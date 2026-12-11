@@ -28,6 +28,8 @@ import {
   withRouteAttempts,
   withRouteResult,
   isRouteSport,
+  nextRouteGrade,
+  routeValuesOf,
 } from './routes';
 
 const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
@@ -450,5 +452,32 @@ describe('Routen im Fortschritt (REQ-007)', () => {
     const strength = training({ sportKey: 'strength' });
     expect(routeProgress([strength], [ENRICO], '2026-09-21')).toEqual([]);
     expect(routeSessions([strength], [ENRICO], '2026-09-21')).toEqual([]);
+  });
+});
+
+describe('Nächste Route (Entscheidung 8)', () => {
+  it('centres on the newest graded route, else the last hardest top, else nothing', () => {
+    const before = training({ date: '2026-12-02', routes: [top('6B'), top('6A')] });
+    const older = training({ date: '2026-11-02', routes: [top('7A')] });
+    const today = training({ routes: [route({ grade: '6A' }), route({ color: 'red' })] });
+    expect(nextRouteGrade([older, before, today], today)).toBe('6A');
+    const fresh = training({ routes: [] });
+    expect(nextRouteGrade([older, before, fresh], fresh)).toBe('6B');
+    expect(nextRouteGrade([fresh], fresh)).toBeUndefined();
+  });
+
+  it('the values of a route for the sheet, without id and unknown fields', () => {
+    const own = {
+      ...route({ grade: '6A', color: 'red', name: 'Kante', attempts: 2, result: 'top' }),
+      wall: 'x',
+    };
+    expect(routeValuesOf(own)).toEqual({
+      grade: '6A',
+      color: 'red',
+      name: 'Kante',
+      attempts: 2,
+      result: 'top',
+    });
+    expect(routeValuesOf(route())).toEqual({ attempts: 0 });
   });
 });

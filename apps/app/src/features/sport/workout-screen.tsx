@@ -10,6 +10,7 @@ import {
 import {
   FORMER_MEMBER,
   usesExercises,
+  usesRoutes,
   usesTrack,
   workoutPerson,
   workoutSubtitle,
@@ -41,6 +42,7 @@ import { useTrainingChange } from './training-change';
 import { TrackView } from './track-view';
 import { trainingHref, useStartPlanned } from './training-start';
 import { WorkoutExercises } from './workout-exercises';
+import { WorkoutRoutes } from './workout-routes';
 import { useWorkoutSheet } from './workout-sheet';
 
 /**
@@ -241,6 +243,10 @@ export function WorkoutScreen() {
               readOnly={readOnly}
               onChange={change}
             />
+          </Section>
+        ) : usesRoutes(workout, sportTypes) ? (
+          <Section title="Routen">
+            <WorkoutRoutes workout={workout} mode="review" readOnly={readOnly} onChange={change} />
           </Section>
         ) : null}
         <Row>

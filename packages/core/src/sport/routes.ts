@@ -334,6 +334,36 @@ export function restoreRoute(workout: Workout, removed: RemovedRoute): Workout {
   return { ...workout, routes: routes.slice(0, ROUTES_MAX) };
 }
 
+/** The values „Route bearbeiten“ starts with. */
+export function routeValuesOf(route: WorkoutRoute): RouteValues {
+  const values: RouteValues = { attempts: route.attempts };
+  if (route.grade !== undefined) values.grade = route.grade;
+  if (route.color !== undefined) values.color = route.color;
+  if (route.name !== undefined) values.name = route.name;
+  if (route.result !== undefined) values.result = route.result;
+  return values;
+}
+
+/**
+ * Entscheidung 8: the grade the chips of „Nächste Route“ centre on: the newest route with a grade,
+ * else the hardest top of the person's previous training of the Sportart, else none (the default).
+ */
+export function nextRouteGrade(workouts: readonly Workout[], current: Workout): string | undefined {
+  const own = [...(current.routes ?? [])].reverse().find((route) => route.grade !== undefined);
+  if (own?.grade) return own.grade;
+  const previous = workouts
+    .filter(
+      (workout) =>
+        workout.id !== current.id &&
+        workout.memberId === current.memberId &&
+        workout.sportKey === current.sportKey &&
+        isEarlier(workout, current) &&
+        hardestGrade(workout.routes ?? [], current.sportKey) !== undefined,
+    )
+    .sort((a, b) => (isEarlier(a, b) ? 1 : -1))[0];
+  return previous ? hardestGrade(previous.routes ?? [], current.sportKey) : undefined;
+}
+
 // --- Summary (REQ-004, REQ-005) ------------------------------------------------------------------
 
 /** The hardest topped grade (Top or Flash; only Flash with `flashOnly`); undefined without one. */

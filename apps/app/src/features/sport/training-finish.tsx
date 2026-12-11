@@ -36,6 +36,11 @@ import {
   preferredPlanEntry,
   progressionSettings,
   reasonLabel,
+  newRouteBests,
+  routeStatusText,
+  routeSummary,
+  routeTitle,
+  usesRoutes,
   setsSummary,
   suggestionLabel,
   usesExercises,
@@ -139,6 +144,10 @@ export function TrainingFinish(props: {
   const exercises = usesExercises(workout, sportTypes);
   const planned = workout.exercises.some((exercise) => exercise.sets.some(hasTarget));
   const offerPlan = exercises && workout.memberId !== null && next.length > 0;
+  // Spec 0144, REQ-004: a training with Routen shows Tops, Flash and the hardest grade.
+  const routes = !exercises && usesRoutes(workout, sportTypes) ? (workout.routes ?? []) : undefined;
+  const routeStats = routeSummary(workout);
+  const routeBests = new Set(newRouteBests(workouts, workout).map((best) => best.routeId));
   const totals = workoutTotals(workout);
   const title = workoutTitle(workout, sportTypes);
 
@@ -229,6 +238,50 @@ export function TrainingFinish(props: {
             <Stat label="Volumen" value={formatVolume(totals.volumeKg)} testID="stat-volume" />
           </Row>
         </Surface>
+      ) : null}
+
+      {routes ? (
+        <Surface>
+          <Row justify="space-between" align="flex-start" gap={12}>
+            <Stat
+              label="Tops"
+              value={`${routeStats.tops} / ${routeStats.routes}`}
+              testID="stat-tops"
+            />
+            <Stat label="Flash" value={String(routeStats.flashes)} testID="stat-flashes" />
+            <Stat label="Schwerster" value={routeStats.hardest ?? '–'} testID="stat-hardest" />
+          </Row>
+        </Surface>
+      ) : null}
+
+      {routes && routes.length > 0 ? (
+        <List testID="training-finish-routes">
+          {routes.map((route, index) => {
+            const best = routeBests.has(route.id);
+            return (
+              <ListRow
+                key={route.id}
+                title={routeTitle(route, index)}
+                subtitle={routeStatusText(route)}
+                leading={
+                  <Icon
+                    name={best ? 'trophy' : 'mountain'}
+                    size={20}
+                    color={best ? 'accent' : 'muted'}
+                  />
+                }
+                trailing={
+                  best ? (
+                    <Text variant="smallStrong" color="accent">
+                      Bestwert
+                    </Text>
+                  ) : undefined
+                }
+                testID={`finish-route-${route.id}`}
+              />
+            );
+          })}
+        </List>
       ) : null}
 
       {exercises && workout.exercises.length > 0 ? (

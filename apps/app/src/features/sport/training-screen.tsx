@@ -18,6 +18,7 @@ import {
   timerClock,
   timerState,
   usesExercises,
+  usesRoutes,
   workoutTitle,
   type WorkoutExercise,
 } from '@housekeeping/core';
@@ -53,6 +54,7 @@ import { useTrainingStart, workoutAskHref, workoutHref } from './training-start'
 import { TIMER_PATH, useSportTimer, useTimerNow } from './timer-context';
 import { useDarkBrowserChrome } from './timer-screen';
 import { WorkoutExercises } from './workout-exercises';
+import { WorkoutRoutes } from './workout-routes';
 
 /** The width of the Trainingsmodus on tablets and desktops. */
 const TRAINING_MAX_WIDTH = 720;
@@ -175,6 +177,7 @@ function LiveTraining(props: {
   const title = workoutTitle(workout, sportTypes);
   const readOnly = workout.memberId === null;
   const exercises = usesExercises(workout, sportTypes);
+  const routes = !exercises && usesRoutes(workout, sportTypes);
   const forgotten = forgottenSuggestion(workout, now);
 
   const run = timer.run;
@@ -318,6 +321,8 @@ function LiveTraining(props: {
             onChange={change}
             onTicked={tick}
           />
+        ) : routes ? (
+          <WorkoutRoutes workout={workout} mode="live" readOnly={readOnly} onChange={change} />
         ) : (
           <View style={{ alignItems: 'center', paddingVertical: 24 }}>
             <BigDigits color={theme.colors.accent} accessibilityLabel={`Läuft seit ${clock}`}>

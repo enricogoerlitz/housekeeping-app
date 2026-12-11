@@ -14,13 +14,16 @@ import {
   chooseProposalTarget,
   EXERCISE_LOG_TYPES,
   formatDuration,
+  isRouteSport,
   isTrackSport,
   localCaptureProposal,
   mergeAiProposal,
   proposalBadge,
+  proposalRouteText,
   proposalSetFields,
   proposalTrackText,
   stepProposalSet,
+  toggleProposalRoute,
   toggleProposalSet,
   toggleProposalTraining,
   type CaptureProposal,
@@ -83,10 +86,15 @@ export function CaptureSheet(props: {
   const sportTypes = useSportTypes();
   // Spec 0139, Entscheidung 11: a Strecken-Sportart reads „5,2 km 28:30“ itself.
   const [track] = useState(() => isTrackSport(workout.sportKey, sportTypes));
+  // Spec 0144, REQ-009: a Routen-Sportart reads „6a flash“ and „gelb top 3 Versuche“ itself.
+  const [routeSport] = useState(() =>
+    isRouteSport(workout.sportKey, sportTypes) ? workout.sportKey : undefined,
+  );
   const [start] = useState(() =>
     localCaptureProposal(request.lines, catalog, workout.exercises, newKey, {
       track,
       status: workout.status,
+      routeSport,
     }),
   );
   const [proposal, setProposal] = useState<CaptureProposal>(start.proposal);
@@ -140,6 +148,7 @@ export function CaptureSheet(props: {
     proposal.lines.length === 0 &&
     proposal.photos === 0 &&
     !proposal.exercises.some((exercise) => exercise.sets.some((set) => set.chosen)) &&
+    !proposal.routes?.some((route) => route.chosen) &&
     !proposal.training?.durationChosen &&
     !proposal.training?.noteChosen &&
     !(proposal.training?.track && proposal.training.trackChosen);
@@ -189,6 +198,24 @@ export function CaptureSheet(props: {
             onChange={setProposal}
           />
         ))}
+        {proposal.routes && proposal.routes.length > 0 ? (
+          <View testID="capture-routes" style={{ gap: 10 }}>
+            <Text variant="bodyStrong">Routen</Text>
+            <Row gap={8} wrap>
+              {proposal.routes.map((route, index) => (
+                <Chip
+                  key={route.key}
+                  label={proposalRouteText(route.values, (workout.routes?.length ?? 0) + index)}
+                  hold={route.values.color}
+                  icon={route.chosen ? 'check' : undefined}
+                  selected={route.chosen}
+                  onPress={() => setProposal((current) => toggleProposalRoute(current, route.key))}
+                  testID={`capture-route-${index}`}
+                />
+              ))}
+            </Row>
+          </View>
+        ) : null}
         {ai.state === 'reading' ? (
           <LoadingLines
             label={captureReadingText(unread.length, photos)}
