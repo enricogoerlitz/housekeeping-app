@@ -31,6 +31,7 @@ import { ChoreSheet } from '@/features/chores/chore-sheet';
 import { EntrySheet } from '@/features/meal-plan/entry-sheet';
 import { errorMessage, FAILED_MESSAGE } from '@/features/shell/error-message';
 import { useOnlineOnly } from '@/features/shell/offline';
+import { WeightSheet } from '@/features/sport/weight-sheet';
 
 import { useDueNotices } from './use-due-notices';
 
@@ -68,6 +69,7 @@ const KIND_ICON: Record<NoticeKind, IconName> = {
   activity: 'calendar-days',
   deadline: 'timer',
   packing: 'luggage',
+  weight: 'weight',
 };
 
 /**
@@ -116,6 +118,9 @@ function TargetSheet(props: { target: NotificationTarget; onClose: () => void })
   // it, hidden while that page is on top (spec 0106, REQ-002).
   const focused = useIsFocused();
   const { target } = props;
+  // Spec 0133, REQ-006: „Gewicht nachtragen?“ opens the input right over the page.
+  if (target.screen === 'weight')
+    return <WeightSheet onClose={props.onClose} testID="notice-weight-sheet" />;
   if (target.screen === 'calendar' && target.entryId !== undefined)
     return (
       <EntrySheet
@@ -142,7 +147,9 @@ function TargetSheet(props: { target: NotificationTarget; onClose: () => void })
 /** Whether a notice opens its own window over the page instead of leading to another page. */
 function opensWindow(target: NotificationTarget): boolean {
   return (
-    target.screen === 'chore' || (target.screen === 'calendar' && target.entryId !== undefined)
+    target.screen === 'chore' ||
+    target.screen === 'weight' ||
+    (target.screen === 'calendar' && target.entryId !== undefined)
   );
 }
 

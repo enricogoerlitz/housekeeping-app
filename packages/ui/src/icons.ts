@@ -134,6 +134,7 @@ import {
   HeartPulse,
   MountainSnow,
   PersonStanding,
+  Weight,
 } from 'lucide-react-native';
 
 /** The icon set of the app. Add icons here, never import lucide in feature code. */
@@ -271,6 +272,8 @@ export const icons = {
   utensils: Utensils,
   volleyball: Volleyball,
   waves: Waves,
+  // Spec 0133: Gewicht, „Gewicht nachtragen?“.
+  weight: Weight,
   'wifi-off': WifiOff,
   wine: Wine,
   x: X,

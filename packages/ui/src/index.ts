@@ -51,6 +51,7 @@ export { focusPageHeading } from './return-focus';
 export { ariaRef, useSoftDisabled } from './hint';
 export { WithBadge } from './count-badge';
 export { PersonDot } from './person-color';
+export { TrendLine } from './trend-line';
 export { useWakeLock } from './use-wake-lock';
 export { BigDigits } from './big-digits';
 export { needsPortraitHint } from './portrait-hint';

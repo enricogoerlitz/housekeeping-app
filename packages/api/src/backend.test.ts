@@ -496,8 +496,8 @@ describe('a new cache version (AC-018)', () => {
     return itemId;
   }
 
-  it('spec 0130: version 31 for the sport catalogue', () => {
-    expect(CACHE_VERSION).toBe(31);
+  it('spec 0133: version 32 for Körperprofile and Gewichtseinträge', () => {
+    expect(CACHE_VERSION).toBe(32);
   });
 
   it('spec 0012: a queued pack entry survives the version bump and is sent', async () => {

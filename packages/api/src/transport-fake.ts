@@ -1015,9 +1015,57 @@ function savedPromptValid(row: Row): boolean {
   );
 }
 
+/** Spec 0133: the tables of a person's health data; RLS lets only the person write her rows. */
+const BODY_TABLES: ReadonlySet<string> = new Set(['body_profiles', 'weight_entries']);
+
+const between = (value: unknown, min: number, max: number) =>
+  value == null || (typeof value === 'number' && value >= min && value <= max);
+
+/**
+ * The checks of body_profiles and weight_entries (spec 0133, Entscheidung 6) and their guard
+ * triggers against the future; one profile per person and household.
+ */
+function checkBodyRow(table: string, row: Row, tables: TableRows): void {
+  const utcToday = new Date().toISOString().slice(0, 10);
+  if (table === 'body_profiles') {
+    const valid =
+      between(row.height_cm, 100, 250) &&
+      between(row.birth_year, 1900, 9999) &&
+      between(row.resting_pulse, 25, 120) &&
+      between(row.max_pulse, 100, 230) &&
+      (row.sex == null || ['female', 'male', 'diverse'].includes(String(row.sex))) &&
+      (row.experience == null ||
+        ['beginner', 'intermediate', 'advanced'].includes(String(row.experience)));
+    if (!valid) throw new TransportError('permanent', '23514', 400);
+    if (typeof row.birth_year === 'number' && row.birth_year > Number(utcToday.slice(0, 4))) {
+      throw new TransportError('permanent', 'invalid_body_profile', 400);
+    }
+    const clash = Object.values(tables.body_profiles ?? {}).some(
+      (other) => other.id !== row.id && row.member_id != null && other.member_id === row.member_id,
+    );
+    if (clash) throw new TransportError('permanent', '23505', 409);
+  }
+  if (table === 'weight_entries') {
+    const valid =
+      typeof row.weight_kg === 'number' &&
+      between(row.weight_kg, 20, 300) &&
+      between(row.body_fat_pct, 3, 60) &&
+      between(row.waist_cm, 40, 200) &&
+      String(row.measured_on) >= '1900-01-01';
+    if (!valid) throw new TransportError('permanent', '23514', 400);
+    const tomorrow = new Date(Date.parse(`${utcToday}T00:00:00Z`) + 86_400_000)
+      .toISOString()
+      .slice(0, 10);
+    if (String(row.measured_on) > tomorrow) {
+      throw new TransportError('permanent', 'invalid_weight_entry', 400);
+    }
+  }
+}
+
 /** Row checks of the database that a client bug could break (spec 0004, 0006, 0007). */
 function checkRow(householdId: string, table: string, row: Row, tables: TableRows): void {
   checkNotificationColumns(table, row);
+  checkBodyRow(table, row, tables);
   // item_comments_one_target, item_comments_text_valid (spec 0098, REQ-003).
   if (table === 'item_comments') {
     const targets = [row.recipe_id, row.restaurant_id, row.activity_id].filter((id) => id != null);
@@ -2362,6 +2410,10 @@ export function createFakeServer(): FakeServer {
           }
           if (tables[op.table]?.[op.row.id])
             throw new TransportError('permanent', 'duplicate', 409);
+          // body_profiles_insert, weight_entries_insert (spec 0133, Entscheidung 2).
+          if (BODY_TABLES.has(op.table) && op.row.member_id !== userId) {
+            throw new TransportError('permanent', '42501', 403);
+          }
           const defaults =
             op.table === 'shopping_items'
               ? {
@@ -2395,7 +2447,19 @@ export function createFakeServer(): FakeServer {
                       ? { due_time: null, remind_at_due_time: true, ...NOT_POSTPONED }
                       : op.table === 'trips'
                         ? { kind: 'trip' }
-                        : {};
+                        : op.table === 'body_profiles'
+                          ? {
+                              height_cm: null,
+                              birth_year: null,
+                              sex: null,
+                              resting_pulse: null,
+                              max_pulse: null,
+                              experience: null,
+                              weight_reminder: true,
+                            }
+                          : op.table === 'weight_entries'
+                            ? { body_fat_pct: null, waist_cm: null }
+                            : {};
           if (op.table === 'collection_recipes') checkCollectionRecipeInsert(op.row, tables);
           tables = withRow(
             tables,
@@ -2450,7 +2514,9 @@ export function createFakeServer(): FakeServer {
           if (
             !row ||
             (op.table === 'notification_settings' && row.member_id !== userId) ||
-            (op.table === 'item_comments' && row.author_id !== userId)
+            (op.table === 'item_comments' && row.author_id !== userId) ||
+            // body_profiles_update, weight_entries_update (spec 0133): only the person herself.
+            (BODY_TABLES.has(op.table) && row.member_id !== userId)
           ) {
             throw new TransportError('permanent', 'row_not_found', 404);
           }
@@ -2497,6 +2563,9 @@ export function createFakeServer(): FakeServer {
           // one of a member who left (author_id null) any member deletes (spec 0109, AC-001).
           const author = tables.item_comments?.[op.id]?.author_id;
           if (op.table === 'item_comments' && author !== userId && author !== null) continue;
+          // body_profiles_delete, weight_entries_delete (spec 0133): own rows and former members'.
+          const person = tables[op.table]?.[op.id]?.member_id;
+          if (BODY_TABLES.has(op.table) && person !== userId && person !== null) continue;
           tables = withoutRows(tables, op.table, [op.id]);
         }
       }
@@ -4191,10 +4260,13 @@ export function createFakeServer(): FakeServer {
                 next = withRow(next, reference.table, { ...row, [reference.column]: null });
               }
             }
-            // Spec 0111, Entscheidung 5: her trainings stay, without the person.
-            for (const row of Object.values(next.workouts ?? {})) {
-              if (row.member_id === profileId) {
-                next = withRow(next, 'workouts', { ...row, member_id: null });
+            // Spec 0111, Entscheidung 5: her trainings stay, without the person; spec 0133,
+            // Entscheidung 3: her Körperprofil and Gewichtseinträge too.
+            for (const table of ['workouts', 'body_profiles', 'weight_entries']) {
+              for (const row of Object.values(next[table] ?? {})) {
+                if (row.member_id === profileId) {
+                  next = withRow(next, table, { ...row, member_id: null });
+                }
               }
             }
             return [next, undefined];

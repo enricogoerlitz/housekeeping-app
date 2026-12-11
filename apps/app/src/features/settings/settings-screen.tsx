@@ -30,7 +30,11 @@ import { useState } from 'react';
 import { View } from 'react-native';
 
 import { SearchIndexSettings } from '@/features/ai-agent/search-index';
-import { SportColorChoice, SportManageSection } from '@/features/sport/sport-settings';
+import {
+  SportBodySection,
+  SportColorChoice,
+  SportManageSection,
+} from '@/features/sport/sport-settings';
 import { useSignedInEmail } from '@/features/household/household-forms';
 import { useOnlineOnly } from '@/features/shell/offline';
 import { ScrollColumn } from '@/features/shell/scroll-column';
@@ -46,18 +50,21 @@ import { useSignOut } from './sign-out';
 import { ThemePicker } from './theme-picker';
 import { errorMessage } from '@/features/shell/error-message';
 
-export type SettingsSection = 'profile' | 'appearance' | 'ai';
+export type SettingsSection = 'profile' | 'appearance' | 'ai' | 'body';
 
 /** The section in the address, `?abschnitt=…` (spec 0019, REQ-014). */
 const SECTION_OF_SLUG = {
   profil: 'profile',
   darstellung: 'appearance',
   ki: 'ai',
+  // Spec 0133: Sport only.
+  koerper: 'body',
 } as const satisfies Record<string, SettingsSection>;
 const SLUG_OF_SECTION = {
   profile: 'profil',
   appearance: 'darstellung',
   ai: 'ki',
+  body: 'koerper',
 } as const satisfies Record<SettingsSection, keyof typeof SECTION_OF_SLUG>;
 
 /** Spec 0078: the section is there for the agent's search too; the switches only with `ai`. */
@@ -67,6 +74,7 @@ const SECTION_TITLES: Record<SettingsSection, string> = {
   profile: 'Profil',
   appearance: 'Darstellung',
   ai: 'KI',
+  body: 'Körper',
 };
 
 /**
@@ -94,6 +102,7 @@ export function SettingsScreen(props: { experience?: 'home' | 'sport' }) {
       <Screen testID="settings" clearFab={false} header={header}>
         <ProfileSection withSignOut />
         <AppearanceSection sport={sport} />
+        {sport ? <SportBodySection /> : null}
         {sport ? <SportManageSection /> : null}
         {hasAiSection ? <AiSection /> : null}
         <ExperienceLink />
@@ -102,9 +111,12 @@ export function SettingsScreen(props: { experience?: 'home' | 'sport' }) {
     );
   }
 
-  const sections: SettingsSection[] = hasAiSection
-    ? ['profile', 'appearance', 'ai']
-    : ['profile', 'appearance'];
+  const sections: SettingsSection[] = [
+    'profile',
+    'appearance',
+    ...(sport ? (['body'] as const) : []),
+    ...(hasAiSection ? (['ai'] as const) : []),
+  ];
   return (
     <Screen
       testID="settings"
@@ -129,6 +141,8 @@ export function SettingsScreen(props: { experience?: 'home' | 'sport' }) {
             <ProfileSection />
           ) : chosen === 'appearance' ? (
             <AppearanceSection sport={sport} />
+          ) : chosen === 'body' && sport ? (
+            <SportBodySection />
           ) : (
             <AiSection />
           )

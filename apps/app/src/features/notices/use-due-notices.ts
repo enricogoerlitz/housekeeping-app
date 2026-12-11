@@ -1,6 +1,7 @@
 import {
   useAcknowledgedNotices,
   useActivities,
+  useBodyProfiles,
   useChores,
   useCurrentMemberId,
   useHousehold,
@@ -10,6 +11,7 @@ import {
   useRecipeBook,
   useRestaurants,
   useToday,
+  useWeightEntries,
 } from '@housekeeping/api';
 import { addDays, dueNotices, SERIES_NOTICE_DAYS, type Notice } from '@housekeeping/core';
 import { useEffect, useMemo, useState } from 'react';
@@ -51,6 +53,11 @@ export function useDueNotices(): Notice[] {
   const listBags = usePackingListBags();
   const items = usePackingItems();
   const packing = useMemo(() => ({ listBags, items }), [listBags, items]);
+  // Spec 0133, REQ-007: on unless the person switched it off in Sport's settings.
+  const weightEntries = useWeightEntries();
+  const reminder =
+    useBodyProfiles().find((profile) => profile.memberId === me)?.weightReminder ?? true;
+  const weight = useMemo(() => ({ entries: weightEntries, reminder }), [weightEntries, reminder]);
   const now = useMinuteClock(clock);
   const restaurantsById = useMemo(
     () => Object.fromEntries(restaurants.map((restaurant) => [restaurant.id, restaurant])),
@@ -75,6 +82,7 @@ export function useDueNotices(): Notice[] {
         away,
         acknowledged,
         packing,
+        weight,
       }),
     [
       me,
@@ -89,6 +97,7 @@ export function useDueNotices(): Notice[] {
       away,
       acknowledged,
       packing,
+      weight,
     ],
   );
 }

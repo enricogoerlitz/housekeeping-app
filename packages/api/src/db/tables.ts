@@ -51,6 +51,9 @@ export const ID_TABLES = [
   'sport_types',
   'equipment',
   'exercises',
+  // Spec 0133: Körperprofile and Gewichtseinträge.
+  'body_profiles',
+  'weight_entries',
 ] as const;
 
 /**
@@ -270,6 +273,18 @@ export const WRITABLE_COLUMNS = {
   sport_types: [],
   equipment: ['name', 'name_key', 'aliases', 'kind', 'body_parts'],
   exercises: ['name', 'name_key', 'aliases', 'body_parts', 'log_type', 'equipment_id'],
+  // Spec 0133: the person (member_id) is set on insert only; RLS demands the caller (Entscheidung 2).
+  body_profiles: [
+    'member_id',
+    'height_cm',
+    'birth_year',
+    'sex',
+    'resting_pulse',
+    'max_pulse',
+    'experience',
+    'weight_reminder',
+  ],
+  weight_entries: ['member_id', 'measured_on', 'weight_kg', 'body_fat_pct', 'waist_cm'],
   // Spec 0101: author_id is only accepted on insert, and the server overwrites it with auth.uid().
   saved_prompts: ['title', 'prompt', 'author_id'],
   // Spec 0098: author_id is only accepted on insert, and the server overwrites it with auth.uid();
@@ -317,6 +332,17 @@ export const PATCH_COLUMNS: Partial<Record<WritableTable, readonly string[]>> = 
   saved_prompts: ['title', 'prompt'],
   // Spec 0098, REQ-003: only the text of a comment changes.
   item_comments: ['text'],
+  // Spec 0133, Entscheidung 2: a row keeps its person.
+  body_profiles: [
+    'height_cm',
+    'birth_year',
+    'sex',
+    'resting_pulse',
+    'max_pulse',
+    'experience',
+    'weight_reminder',
+  ],
+  weight_entries: ['measured_on', 'weight_kg', 'body_fat_pct', 'waist_cm'],
 };
 
 /**

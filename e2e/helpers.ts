@@ -1022,7 +1022,7 @@ function databaseContainer(): string {
 }
 
 /** Runs SQL as postgres in the local database container; returns the unaligned output. */
-function sql(statement: string): string {
+export function sql(statement: string): string {
   const result = spawnSync(
     'docker',
     [

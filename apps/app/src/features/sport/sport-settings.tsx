@@ -1,18 +1,32 @@
 import {
   setSportColor,
+  setWeightReminder,
+  useBodyProfiles,
   useCurrentMember,
   useOwnSportColor,
   useSportColors,
 } from '@housekeeping/api';
 import { SPORT_COLORS, sportColorLabel, type SportColor } from '@housekeeping/core';
-import { Chip, Icon, List, ListRow, Row, Section, Stack, Text, toast } from '@housekeeping/ui';
+import {
+  Chip,
+  Icon,
+  List,
+  ListRow,
+  Row,
+  Section,
+  Stack,
+  SwitchRow,
+  Text,
+  toast,
+  useBreakpoint,
+} from '@housekeeping/ui';
 import { useRouter, type Href } from 'expo-router';
 import { useState } from 'react';
 
 import { errorMessage } from '@/features/shell/error-message';
 import { useOnlineOnly } from '@/features/shell/offline';
 
-import { SPORT_MANAGE_ENTRIES } from './sport-nav';
+import { SPORT_MANAGE_ENTRIES, SPORT_REVIEW_ENTRIES } from './sport-nav';
 
 const STANDARD = 'standard';
 
@@ -89,6 +103,59 @@ export function SportManageSection() {
           />
         ))}
       </List>
+    </Section>
+  );
+}
+
+/**
+ * „Körper“ in Sport's settings (spec 0133): on phones the way to „Körper und Gewicht“ (REQ-005),
+ * everywhere „Monatlich ans Gewicht erinnern“ for the own person (REQ-007). The switch needs the
+ * network; offline it is greyed out with the hint (AC-028).
+ */
+export function SportBodySection() {
+  const router = useRouter();
+  const { isPhone } = useBreakpoint();
+  const member = useCurrentMember();
+  const own = useBodyProfiles().find((profile) => profile.memberId === member.id);
+  const online = useOnlineOnly();
+  const remind = (on: boolean) => {
+    try {
+      setWeightReminder(on);
+    } catch (caught) {
+      toast.show({ message: errorMessage(caught) });
+    }
+  };
+  return (
+    <Section title="Körper" testID="settings-sport-body">
+      <Stack gap={12}>
+        {isPhone ? (
+          <List>
+            {SPORT_REVIEW_ENTRIES.map((entry) => (
+              <ListRow
+                key={entry.key}
+                title="Körper und Gewicht"
+                leading={<Icon name={entry.icon} color="muted" />}
+                trailing={<Icon name="chevron-right" size={20} color="muted" />}
+                onPress={() => router.push(entry.href as Href)}
+                testID={`settings-sport-${entry.key}`}
+              />
+            ))}
+          </List>
+        ) : null}
+        <SwitchRow
+          label="Monatlich ans Gewicht erinnern"
+          description="„Gewicht nachtragen?“ an der Glocke in Zuhause, wenn du im Monat noch nichts eingetragen hast."
+          value={own?.weightReminder ?? true}
+          onValueChange={remind}
+          disabled={online.disabled}
+          testID="settings-weight-reminder"
+        />
+        {online.hint ? (
+          <Text variant="small" color="warn" testID="settings-weight-reminder-offline">
+            {online.hint}
+          </Text>
+        ) : null}
+      </Stack>
     </Section>
   );
 }

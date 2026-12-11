@@ -566,6 +566,67 @@ export type Database = {
           },
         ];
       };
+      body_profiles: {
+        Row: {
+          birth_year: number | null;
+          created_at: string;
+          experience: string | null;
+          height_cm: number | null;
+          household_id: string;
+          id: string;
+          max_pulse: number | null;
+          member_id: string | null;
+          resting_pulse: number | null;
+          sex: string | null;
+          updated_at: string;
+          weight_reminder: boolean;
+        };
+        ComputedFields: never;
+        Insert: {
+          birth_year?: number | null;
+          created_at?: string;
+          experience?: string | null;
+          height_cm?: number | null;
+          household_id: string;
+          id?: string;
+          max_pulse?: number | null;
+          member_id?: string | null;
+          resting_pulse?: number | null;
+          sex?: string | null;
+          updated_at?: string;
+          weight_reminder?: boolean;
+        };
+        Update: {
+          birth_year?: number | null;
+          created_at?: string;
+          experience?: string | null;
+          height_cm?: number | null;
+          household_id?: string;
+          id?: string;
+          max_pulse?: number | null;
+          member_id?: string | null;
+          resting_pulse?: number | null;
+          sex?: string | null;
+          updated_at?: string;
+          weight_reminder?: boolean;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'body_profiles_household_id_fkey';
+            columns: ['household_id'];
+            isOneToOne: false;
+            referencedRelation: 'households';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'body_profiles_member_fkey';
+            columns: ['household_id', 'member_id'];
+            isOneToOne: true;
+            referencedRelation: 'household_members';
+            referencedColumns: ['household_id', 'profile_id'];
+          },
+        ];
+      };
       chore_events: {
         Row: {
           chore_id: string | null;
@@ -2658,6 +2719,58 @@ export type Database = {
           },
           {
             foreignKeyName: 'visit_ratings_member_fkey';
+            columns: ['household_id', 'member_id'];
+            isOneToOne: false;
+            referencedRelation: 'household_members';
+            referencedColumns: ['household_id', 'profile_id'];
+          },
+        ];
+      };
+      weight_entries: {
+        Row: {
+          body_fat_pct: number | null;
+          created_at: string;
+          household_id: string;
+          id: string;
+          measured_on: string;
+          member_id: string | null;
+          updated_at: string;
+          waist_cm: number | null;
+          weight_kg: number;
+        };
+        ComputedFields: never;
+        Insert: {
+          body_fat_pct?: number | null;
+          created_at?: string;
+          household_id: string;
+          id?: string;
+          measured_on: string;
+          member_id?: string | null;
+          updated_at?: string;
+          waist_cm?: number | null;
+          weight_kg: number;
+        };
+        Update: {
+          body_fat_pct?: number | null;
+          created_at?: string;
+          household_id?: string;
+          id?: string;
+          measured_on?: string;
+          member_id?: string | null;
+          updated_at?: string;
+          waist_cm?: number | null;
+          weight_kg?: number;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'weight_entries_household_id_fkey';
+            columns: ['household_id'];
+            isOneToOne: false;
+            referencedRelation: 'households';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'weight_entries_member_fkey';
             columns: ['household_id', 'member_id'];
             isOneToOne: false;
             referencedRelation: 'household_members';
