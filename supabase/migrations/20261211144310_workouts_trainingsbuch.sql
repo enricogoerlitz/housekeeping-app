@@ -1,3 +1,4 @@
+-- contract: workouts.started_at, der Status „running“ und die Soll-Felder entfallen (Spec 0148), Sport ist noch nicht produktiv, keine App liest diese Spalten, die Mindestversion bleibt; min_app_version: 2026.12.1
 -- Spec 0148 "Sport: Trainingsseite als Trainingsbuch". Nothing runs any more: a training is
 -- "planned" (nothing done yet) or "done", its status follows the content (the app sets it), a
 -- planned set is a set with values and without doneAt, and sets and exercises carry a Notiz.
@@ -481,4 +482,14 @@ begin
     end;
   end loop;
 end
+$$;
+
+-- Unchanged: no released app reads workouts (Sport is not in production yet).
+create or replace function public.min_app_version()
+returns text
+language sql
+stable
+set search_path = ''
+as $$
+  select '2026.12.1'::text
 $$;
