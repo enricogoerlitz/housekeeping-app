@@ -10,7 +10,7 @@ import type { ReactNode } from 'react';
 import { View } from 'react-native';
 
 /** Cooking and store mode cover the tab bar on phones; the sidebar stays (spec 0005, D5). */
-export const FULL_SCREEN_PAGES = new Set(['kochen', 'einkaufen', 'ki-agent', 'timer', 'training']);
+export const FULL_SCREEN_PAGES = new Set(['kochen', 'einkaufen', 'ki-agent', 'timer', 'studio']);
 
 /** Whether the route `name` (a stack's route, e.g. "rezept/[id]/kochen") covers the tab bar. */
 function coversTabBar(name: string): boolean {

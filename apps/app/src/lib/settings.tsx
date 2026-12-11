@@ -3,14 +3,12 @@ import {
   parseFoldedGroups,
   parseListSorts,
   parseListViews,
-  parsePartnerRests,
   parseSportPersonFilters,
   parseTimerRun,
   parseTimerTemplates,
   type FoldedGroups,
   type ListSorts,
   type ListViews,
-  type PartnerRest,
   type SportPersonFilter,
   type TimerRun,
   type TimerTemplate,
@@ -58,8 +56,6 @@ export interface LocalSettings {
   timerSoundWhenMuted: boolean;
   /** Sport's person filter per signed-in member, „Alle“ unless chosen (spec 0137, REQ-006). */
   sportPersonFilters: Record<string, SportPersonFilter>;
-  /** The rests of others captured on this device (spec 0143, REQ-008), beside `timerRun`. */
-  timerRests: PartnerRest[];
 }
 
 const STORAGE_KEY = 'housekeeping.settings.v1';
@@ -76,7 +72,6 @@ const defaults: LocalSettings = {
   timerTemplates: parseTimerTemplates(undefined),
   timerSoundWhenMuted: false,
   sportPersonFilters: {},
-  timerRests: [],
 };
 
 const withTimerRun = (run: TimerRun | undefined) => (run ? { timerRun: run } : {});
@@ -112,7 +107,6 @@ function parseSettings(raw: string | null): LocalSettings {
       timerTemplates: parseTimerTemplates(record.timerTemplates),
       timerSoundWhenMuted: record.timerSoundWhenMuted === true,
       sportPersonFilters: parseSportPersonFilters(record.sportPersonFilters),
-      timerRests: parsePartnerRests(record.timerRests),
       ...withTimerRun(parseTimerRun(record.timerRun)),
     };
   } catch {

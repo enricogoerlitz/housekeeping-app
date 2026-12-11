@@ -1,8 +1,6 @@
 import {
-  deleteWorkout,
   discardWorkout,
   planTraining,
-  restoreWorkout,
   saveWorkout,
   useCurrentMemberId,
   useMembers,
@@ -44,7 +42,6 @@ import {
   Stack,
   Text,
   TextField,
-  toast,
 } from '@housekeeping/ui';
 import { useRouter, type Href } from 'expo-router';
 import { createContext, useContext, useMemo, useState, type ReactNode } from 'react';
@@ -138,9 +135,7 @@ function WorkoutSheet(props: {
     (workout) => workout.id === props.request.workoutId,
   );
   const readOnly = existing !== undefined && existing.memberId === null;
-  // Spec 0132, REQ-012: a running training has no duration yet; „Fertig“ gives it one.
-  const running = existing?.status === 'running';
-  // Spec 0140, REQ-002: a planned training has none either, and its day lies ahead.
+  // Spec 0140, REQ-002: a planned training's day lies ahead (spec 0148: its Dauer is optional).
   const planned = existing ? existing.status === 'planned' : props.request.plan === true;
   const router = useRouter();
 
@@ -190,7 +185,8 @@ function WorkoutSheet(props: {
   // Spec 0139, REQ-004: a Strecken-Sportart takes distance and time instead of minutes.
   const [form, setForm] = useState(() => (existing ? trackFormOf(existing) : emptyTrackForm('')));
   const track = sportKey !== undefined && isTrackSport(sportKey, sportTypes);
-  const trackErrors = trackFormErrors(form, !running);
+  // Spec 0148, Entscheidung 3: the Dauer of a training already there is optional.
+  const trackErrors = trackFormErrors(form, !existing);
 
   // Recently used first, then the rest of the list (REQ-001, AC-007); a key of a newer app
   // version stays choosable on its own training (AC-011).
@@ -200,19 +196,20 @@ function WorkoutSheet(props: {
     return keys;
   }, [workouts, existing]);
 
-  // Spec 0140: a planned training has no Ist yet, neither a duration nor a Strecke.
-  const durationError = planned
+  // Spec 0140: a new plan has no duration nor Strecke yet; spec 0148: an existing training may
+  // have none (Entscheidung 3), a new entry needs one.
+  const durationError = newPlan
     ? undefined
     : track
       ? Object.values(trackErrors).find(Boolean)
-      : running
+      : existing && minutes.trim() === ''
         ? undefined
         : durationMinutesError(minutes);
   const canSave = !readOnly && sportKey !== undefined && durationError === undefined;
 
   const save = () => {
     if (!canSave || sportKey === undefined) return;
-    const values = track && !planned ? trackFromForm(form, existing?.track) : undefined;
+    const values = track && !newPlan ? trackFromForm(form, existing?.track) : undefined;
     try {
       if (newPlan) {
         const plan = planTraining({
@@ -235,7 +232,11 @@ function WorkoutSheet(props: {
         sportKey,
         name: name.trim() === '' ? null : name.trim(),
         date,
-        durationS: running || planned ? null : (values?.durationS ?? Number(minutes.trim()) * 60),
+        durationS: values
+          ? (values.durationS ?? null)
+          : minutes.trim() === ''
+            ? null
+            : Number(minutes.trim()) * 60,
         note: note.trim() === '' ? null : note.trim(),
         // Spec 0136: a new training at a Termin hangs there, unless its day was changed away.
         link:
@@ -249,18 +250,6 @@ function WorkoutSheet(props: {
         caught instanceof Error ? caught.message : 'Das Training ließ sich nicht speichern.',
       );
     }
-  };
-
-  const remove = () => {
-    if (!existing) return;
-    const removed = deleteWorkout(existing.id);
-    props.onClose();
-    if (!removed) return;
-    toast.show({
-      message: `„${workoutTitle(removed, sportTypes)}“ gelöscht`,
-      actionLabel: 'Rückgängig',
-      onAction: () => restoreWorkout(removed),
-    });
   };
 
   const title = readOnly
@@ -385,20 +374,19 @@ function WorkoutSheet(props: {
           </Stack>
         )}
 
-        {planned ? null : track && sportKey !== undefined ? (
+        {newPlan ? null : track && sportKey !== undefined ? (
           <TrackFields
             form={form}
             errors={trackErrors}
             sportKey={sportKey}
             onChange={setForm}
-            withoutTime={running}
             editable={!readOnly}
             testID="workout-track"
           />
-        ) : running ? null : (
+        ) : (
           <Stack gap={8}>
             <TextField
-              label="Dauer in Minuten"
+              label={existing ? 'Dauer in Minuten (optional)' : 'Dauer in Minuten'}
               placeholder="z. B. 45"
               value={minutes}
               onChangeText={(value) => setMinutes(value.replace(/[^\d]/g, ''))}
@@ -485,16 +473,6 @@ function WorkoutSheet(props: {
           <Text variant="small" color="warn" testID="workout-error">
             {error}
           </Text>
-        ) : null}
-
-        {existing ? (
-          <Button
-            label="Training löschen"
-            icon="trash"
-            variant={readOnly ? 'secondary' : 'ghost'}
-            onPress={remove}
-            testID="workout-delete"
-          />
         ) : null}
       </Stack>
     </Sheet>

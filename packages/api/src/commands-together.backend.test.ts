@@ -105,6 +105,33 @@ describe('Für mich kopieren (REQ-003)', () => {
     );
   });
 
+  it('0148 REQ-004: „Für Nadja kopieren“ copies my training for her, not into a group', async () => {
+    await start();
+    const day = addDays(getState().today, 2);
+    const mine = planTraining({ sportKey: 'strength', name: 'Push', date: day, memberId: ENRICO });
+    offline();
+    const copy = copyTraining(mine.id, { date: day, start: false, memberId: NADJA });
+    expect(visible(copy.id)).toMatchObject({
+      memberId: NADJA,
+      status: 'planned',
+      date: day,
+      copiedFromId: mine.id,
+    });
+    expect(copy.groupId ?? null).toBeNull();
+    expect(mark(copy.id)).toBe('pending');
+    // Her own training is not copied for her, nor for someone outside the household.
+    expect(() => copyTraining(copy.id, { date: day, start: false, memberId: NADJA })).toThrow(
+      'Das ist schon das Training dieser Person.',
+    );
+    expect(() => copyTraining(mine.id, { date: day, start: false, memberId: uuid(99) })).toThrow(
+      'Diese Person gehört nicht zum Haushalt.',
+    );
+    // Starting is only for me.
+    expect(() =>
+      copyTraining(mine.id, { date: getState().today, start: true, memberId: NADJA }),
+    ).toThrow('Starten geht nur für dich.');
+  });
+
   it('REQ-003 with „Gemeinsam trainieren“: both in one group, hers is not written', async () => {
     await start();
     const day = addDays(getState().today, 2);

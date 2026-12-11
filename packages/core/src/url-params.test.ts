@@ -629,16 +629,10 @@ describe('"Zeitraum" of "Reisen" as a list (spec 0100, REQ-001)', () => {
 });
 
 describe('Trainingsmodus and the page of a training (spec 0132, Entscheidung 20)', () => {
-  it('REQ-011: „Fertig um 18:52“ opens „Fertig“ with its minutes; wrong values leave', () => {
-    expect(readPageParams('training', { id: LASAGNE, fertig: '1', dauer: '52' }).values).toEqual({
-      id: LASAGNE,
-      fertig: '1',
-      dauer: 52,
-    });
-    expect(readPageParams('training', { fertig: 'ja', dauer: '1441' }).invalid).toEqual([
-      'fertig',
-      'dauer',
-    ]);
+  it('0148 AC-009, AC-023: the old address and „Im Studio“ carry only the id', () => {
+    expect(readPageParams('training', { id: LASAGNE }).values).toEqual({ id: LASAGNE });
+    expect(readPageParams('studio', { id: LASAGNE }).values).toEqual({ id: LASAGNE });
+    expect(readPageParams('studio', { id: 'abc' }).invalid).toEqual(['id']);
     expect(readPageParams('trainingseinheit', { id: 'abc' }).invalid).toEqual(['id']);
   });
 

@@ -1,7 +1,6 @@
 import {
   useActivitiesById,
   useCurrentMemberId,
-  useRunningWorkout,
   useSportColors,
   useSportTypes,
   useToday,
@@ -31,7 +30,6 @@ import {
   Text,
   useTheme,
 } from '@housekeeping/ui';
-import type { Href } from 'expo-router';
 import type { ReactNode } from 'react';
 import { View } from 'react-native';
 
@@ -39,7 +37,7 @@ import { openLink } from '@/lib/open-link';
 
 import { sportIcon, useMemberNames } from './sport-labels';
 import { entryParams, sportCalendarUrl, sportUrl } from './sport-links';
-import { trainingHref, workoutHref, type StartAtEntry } from './training-start';
+import { workoutHref, type StartAtEntry } from './training-start';
 
 /**
  * What an entry or Termin offers for my training (spec 0136, REQ-007): start today, open mine,
@@ -68,8 +66,6 @@ export function useEntryTraining(
   const trainings = useWorkoutsAtEntry(entry);
   const me = useCurrentMemberId();
   const today = useToday();
-  // A running training of mine: „Starten“ would lead into it (spec 0132), so no „Noch ein Training“.
-  const running = useRunningWorkout() !== undefined;
   if (!entry || entry.date === null || !isSportEntry(entry, activitiesById)) return undefined;
   const sportKeys = (entry.activityId && activitiesById[entry.activityId]?.sportKeys) || [];
   const mine = trainings.find((workout) => workout.memberId === me);
@@ -78,7 +74,7 @@ export function useEntryTraining(
     trainings,
     // Spec 0140, AC-035: my plan at today's Termin is what „Mein Training starten“ starts.
     action: entryPrimaryAction(step, mine),
-    another: mine && !(step === 'start' && running) ? step : 'none',
+    another: mine ? step : 'none',
     mine,
     atEntry: {
       link: entryLinkFields(entry),
@@ -88,13 +84,6 @@ export function useEntryTraining(
     },
     sportKey: sportKeys[0],
   };
-}
-
-/** Where a training opens: the Trainingsmodus while it runs and is mine, else its page. */
-export function trainingPageHref(workout: WorkoutListItem, me: string): Href {
-  return workout.status === 'running' && workout.memberId === me
-    ? trainingHref(workout.id)
-    : workoutHref(workout.id);
 }
 
 export const ACTION_LABEL: Record<EntryAction, string> = {
@@ -184,11 +173,10 @@ export function EntryTrainingList(props: {
  */
 export function HomeEntryTraining(props: { entry: MealPlanEntry | undefined; title: string }) {
   const training = useEntryTraining(props.entry, props.title);
-  const me = useCurrentMemberId();
   const { entry } = props;
   if (!training || !entry) return null;
   const openWorkout = (workout: WorkoutListItem) =>
-    openLink(sportUrl(String(trainingPageHref(workout, me))));
+    openLink(sportUrl(String(workoutHref(workout.id))));
   const act = () => {
     if (training.action === 'open' && training.mine) openWorkout(training.mine);
     else openLink(sportCalendarUrl({ ...entryParams(entry), starten: '1' }));

@@ -2,7 +2,6 @@ import {
   startPlannedTraining,
   startTraining,
   useCurrentMemberId,
-  useRunningWorkout,
   useSportTypes,
   useToday,
   useWorkouts,
@@ -44,30 +43,18 @@ import {
 } from './template-choice';
 import { useWorkoutSheet } from './workout-sheet';
 
-// „Training starten“ (spec 0132, REQ-001): ⊕, the button top right on wider screens and the quick
-// starts open it. With a running training of mine it leads straight into the Trainingsmodus: at
-// most one per person (Entscheidung 2).
+// „Training starten“ (spec 0132, REQ-001; spec 0148, REQ-011): ⊕, the button top right on wider
+// screens and the quick starts open it; „Starten“ creates today's training and opens its page.
+// Nothing runs (spec 0148). Redesigned in spec 0150.
 
-/** The Trainingsmodus: a page without the tab bar, like the timer (Entscheidung 20). */
-export const TRAINING_PATH = '/sport/training';
-
-export function trainingHref(id: string): Href {
-  return `${TRAINING_PATH}?id=${id}` as Href;
-}
-
-/** „Fertig um 18:52“ (REQ-011): „Fertig“ of the training, with its minutes when known. */
-export function finishHref(id: string, minutes: number | undefined): Href {
-  const duration = minutes === undefined ? '' : `&dauer=${minutes}`;
-  return `${TRAINING_PATH}?id=${id}&fertig=1${duration}` as Href;
-}
-
+/** The page of one training (spec 0148, REQ-004): today's, planned and past ones alike. */
 export function workoutHref(id: string): Href {
   return `/sport/trainings/${id}` as Href;
 }
 
-/** Spec 0136, REQ-008: after „Fertig“ the page asks „Im Kalender eintragen?“. */
-export function workoutAskHref(id: string): Href {
-  return `/sport/trainings/${id}?eintragen=1` as Href;
+/** Spec 0148, REQ-008: „Im Studio“, the same page dark on the whole screen. */
+export function studioHref(id: string): Href {
+  return `/sport/studio?id=${id}` as Href;
 }
 
 /**
@@ -85,8 +72,7 @@ export interface StartAtEntry {
 type OpenStart = (sportKey?: string, atEntry?: StartAtEntry) => void;
 
 /**
- * Spec 0140, REQ-003: starts my planned training and opens the Trainingsmodus; with a running
- * training of mine that one opens and the plan stays planned (AC-011).
+ * Spec 0140, REQ-003; spec 0148: takes up my planned training today and opens its page.
  */
 export function useStartPlanned(): (id: string) => void {
   const router = useRouter();
@@ -94,9 +80,7 @@ export function useStartPlanned(): (id: string) => void {
     (id: string) => {
       try {
         const started = startPlannedTraining(id);
-        if (!started) return;
-        if (started.id !== id) toast.show({ message: 'Erst das laufende Training beenden' });
-        router.push(trainingHref(started.id));
+        if (started) router.push(workoutHref(started.id));
       } catch (caught) {
         toast.show({
           message:
@@ -120,7 +104,6 @@ export function useTrainingStart(): { open: OpenStart } {
 
 export function TrainingStartProvider(props: { children: ReactNode }) {
   const router = useRouter();
-  const runningId = useRunningWorkout()?.id;
   const [shown, setShown] = useState<{
     sportKey?: string;
     atEntry?: StartAtEntry;
@@ -130,15 +113,11 @@ export function TrainingStartProvider(props: { children: ReactNode }) {
   const value = useMemo(
     () => ({
       open: (sportKey?: string, atEntry?: StartAtEntry) => {
-        if (runningId) {
-          router.push(trainingHref(runningId));
-          return;
-        }
         setShown((before) => ({ sportKey, atEntry, opening: (before?.opening ?? 0) + 1 }));
         setVisible(true);
       },
     }),
-    [router, runningId],
+    [],
   );
   return (
     <StartContext.Provider value={value}>
@@ -152,7 +131,7 @@ export function TrainingStartProvider(props: { children: ReactNode }) {
           onClose={() => setVisible(false)}
           onStarted={(id) => {
             setVisible(false);
-            router.push(trainingHref(id));
+            router.push(workoutHref(id));
           }}
         />
       ) : null}
@@ -199,7 +178,7 @@ function StartSheet(props: {
         sportKey,
         name: name.trim() === '' ? null : name.trim(),
         link: atEntry?.link,
-        // REQ-005: with the Soll of the Vorlage or of „Wie letztes Mal“.
+        // REQ-005: with the sets of the Vorlage or of „Wie letztes Mal“ (open).
         exercises: choice.resolve(source)?.exercises,
       });
       props.onStarted(started.id);
@@ -336,7 +315,7 @@ function StartSheet(props: {
             testID="training-start-plan"
           />
           <Text variant="small" color="muted">
-            Mit Übungen und Soll-Sätzen, zum Abarbeiten am Tag.
+            Mit Übungen und Sätzen, zum Abhaken am Tag.
           </Text>
         </Stack>
       </Stack>

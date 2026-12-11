@@ -1,3 +1,3 @@
-import { TrainingScreen } from '@/features/sport/training-screen';
+import { TrainingRedirect } from '@/features/sport/workout-screen';
 
-export default TrainingScreen;
+export default TrainingRedirect;

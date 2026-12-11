@@ -10,7 +10,6 @@ import {
 import { TogetherProvider } from '@/features/sport/together';
 import { TimerBar } from '@/features/sport/timer-bar';
 import { TimerProvider } from '@/features/sport/timer-context';
-import { TrainingBar } from '@/features/sport/training-bar';
 import { TrainingStartProvider, useTrainingStart } from '@/features/sport/training-start';
 import { WorkoutSheetProvider } from '@/features/sport/workout-sheet';
 
@@ -40,13 +39,8 @@ function SportTabs() {
       nav={SPORT_NAV}
       screens={SPORT_SCREENS}
       renderSidebar={(props) => <SportSidebar {...props} />}
-      // Spec 0132, REQ-002; spec 0131, REQ-010: the bars back to a running training and timer.
-      renderAboveBar={() => (
-        <>
-          <TrainingBar />
-          <TimerBar />
-        </>
-      )}
+      // Spec 0131, REQ-010: the bar back to a running timer (spec 0148: no training runs).
+      renderAboveBar={() => <TimerBar />}
       onAction={(key) => {
         if (key === SPORT_ADD_KEY) start.open();
       }}

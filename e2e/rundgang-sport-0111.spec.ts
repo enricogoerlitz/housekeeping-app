@@ -7,7 +7,8 @@ import { seedIds } from './seed-ids';
 // Spec 0111 on the Sport build (global-setup.ts serves it on its own port): entering, seeing,
 // changing and deleting trainings, also offline, and a second device seeing the last state.
 // Trainings are named „Sport …“ and deleted at the end, so the walk-through runs on a shared
-// local database too.
+// local database too. Since spec 0148 a training's page has one way to edit (the chips open the
+// sheet) and one way to delete (⋯ › „Training löschen“, asked first).
 
 const SPORT = process.env.E2E_SPORT_URL ?? `http://127.0.0.1:${E2E_SPORT_PORT}`;
 const NADJA = seedIds['m-nadja'];
@@ -34,17 +35,23 @@ async function openEntry(page: Page, from = 'tab-starten'): Promise<void> {
   await expect(tid(page, 'workout-sheet')).toBeVisible();
 }
 
-/** Spec 0132, REQ-012: a row opens the training's page; „Bearbeiten“ opens the sheet. */
+/** Spec 0148: a row opens the training's page; its name chip opens the sheet. */
 async function openSheetOf(page: Page, name: string, screen = 'sport-today'): Promise<void> {
   await row(page, name, screen).click();
-  await tid(page, 'workout-page-edit').click();
+  await tid(page, 'workout-page-name').click();
   await expect(tid(page, 'workout-sheet')).toBeVisible();
 }
 
-/** Deletes on the training's page and comes back to the list it was opened from. */
+/** Deletes on the training's page (⋯ › dialog) and comes back to the list it was opened from. */
+async function deleteOpen(page: Page): Promise<void> {
+  await tid(page, 'workout-page-more').click();
+  await tid(page, 'workout-page-more-delete').click();
+  await tid(page, 'workout-delete-confirm').click();
+}
+
 async function deleteVia(page: Page, name: string, screen = 'sport-today'): Promise<void> {
   await row(page, name, screen).click();
-  await tid(page, 'workout-page-delete').click();
+  await deleteOpen(page);
   await expect(tid(page, screen)).toBeVisible();
 }
 
@@ -56,7 +63,7 @@ async function removeLeftovers(page: Page): Promise<void> {
     .filter({ hasText: /^Sport / });
   for (let round = 0; round < 20 && (await leftovers.count()) > 0; round += 1) {
     await leftovers.first().click();
-    await tid(page, 'workout-page-delete').click();
+    await deleteOpen(page);
     await expect(tid(page, 'sport-trainings')).toBeVisible();
   }
   await page.goto(`${SPORT}/sport`);

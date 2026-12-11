@@ -19,7 +19,8 @@ import {
 import { seedIds } from './seed-ids';
 
 // Spec 0136 on both builds: Sport's calendar with „Nur Sport“, my training at a Termin, „Training
-// eintragen“ afterwards, „Im Kalender eintragen?“ after „Fertig“, the section „Training“ and
+// eintragen“ afterwards, „Im Kalender eintragen“ on the page (since spec 0148 there is no „Fertig“
+// that asks, and a training is „geplant“ or „fertig“, never „läuft“), the section „Training“ and
 // „Trainings hier“ in Zuhause, and „Alle · Nur ich“. The activities, the series and the entry are
 // named „Sport0136 …“ and created through the API; everything is deleted at the end, so the
 // walk-through runs on a shared local database too.
@@ -117,11 +118,22 @@ async function signIn(page: Page, origin: string, start: string): Promise<void> 
 
 const termin = (on: string) => `${SPORT}/sport/kalender?serie=${SERIES}&termin=${on}`;
 
-async function finishRunning(page: Page, minutes: 30 | 45): Promise<void> {
-  await tid(page, 'training-finish').click();
-  await tid(page, `training-finish-minutes-${minutes}`).click();
-  await tid(page, 'training-finish-save').click();
-  await expect(tid(page, 'workout-page')).toBeVisible();
+/** Spec 0148: a training is done by content; a typed set (today) ticks itself. */
+async function makeDone(page: Page): Promise<void> {
+  await tid(page, 'training-add-exercise').click();
+  await tid(page, 'exercise-picker-search-input').fill('Bankdrücken');
+  await tid(page, 'exercise-picker').getByText('Bankdrücken', { exact: true }).first().click();
+  await tid(page, 'exercise-picker-add').click();
+  const sets = page.locator('[data-testid^="sets-"]:visible').first();
+  await sets.locator('[data-testid^="set-add-"]').click();
+  const reps = sets.locator('[data-testid^="set-"][data-testid$="-reps"]').first();
+  // „+ Satz“ may take the last time's value over; an unchanged value ticks nothing (AC-032).
+  await reps.fill((await reps.inputValue()) === '8' ? '9' : '8');
+  await reps.blur();
+  await expect(sets.locator('[data-testid^="set-check-"]').first()).toHaveAttribute(
+    'aria-checked',
+    'true',
+  );
 }
 
 test("AC-011 to AC-014, AC-016, AC-018, AC-021, AC-022, AC-026: Sport's calendar and my training at the Termin", async ({
@@ -159,29 +171,30 @@ test("AC-011 to AC-014, AC-016, AC-018, AC-021, AC-022, AC-026: Sport's calendar
   await expect(tid(page, 'training-start-for')).toHaveText(`Für „${PREFIX} McFit · 18:00“`);
   await tid(page, 'training-start-name').fill(`${PREFIX} Termin`);
   await tid(page, 'training-start').click();
-  await expect(tid(page, 'training')).toBeVisible();
+  await expect(tid(page, 'workout-page')).toBeVisible();
 
   // AC-016: the training stands at the Termin; AC-014: the dumbbell.
   await page.goto(termin(TODAY));
   await expect(tid(page, 'sport-entry-trainings')).toContainText(
-    `Enrico (Test) · ${PREFIX} Termin · läuft`,
+    `Enrico (Test) · ${PREFIX} Termin · geplant`,
   );
-  await expect(tid(page, 'sport-entry-action')).toHaveText(/Mein Training öffnen/);
+  // Still „geplant“ (nothing ticked): the action is labelled as starting my planned one.
+  await expect(tid(page, 'sport-entry-action')).toHaveText(/Mein Training starten/);
   await page.goto(`${SPORT}/sport/kalender`);
   await expect(tid(page, `entry-training-${SERIES}:${TODAY}`).first()).toBeVisible();
 
-  // AC-022: done, „Mein Training öffnen“ and „Noch ein Training“; a Termin's training asks nothing.
+  // AC-022: done by content, then „Noch ein Training“; a Termin's training asks nothing.
   await page.goto(termin(TODAY));
   await tid(page, 'sport-entry-action').click();
-  await expect(tid(page, 'training')).toBeVisible();
-  await finishRunning(page, 45);
+  await expect(tid(page, 'workout-page')).toBeVisible();
+  await makeDone(page);
   await expect(tid(page, 'workout-calendar')).toContainText(`Kalender: ${PREFIX} McFit`);
   await expect(tid(page, 'workout-calendar-sheet')).toHaveCount(0);
   await page.goto(termin(TODAY));
   await expect(tid(page, 'sport-entry-trainings')).toContainText(`${PREFIX} Termin · fertig`);
   await expect(tid(page, 'sport-entry-another')).toBeVisible();
 
-  // AC-026: a training without a Termin asks after „Fertig“ and hangs at the Termin of its day.
+  // AC-026: a training without a Termin is hung at the Termin of its day with „Im Kalender eintragen“.
   await page.goto(`${SPORT}/sport`);
   await expect(tid(page, 'sport-today')).toBeVisible();
   await page.goto(`${SPORT}/sport/trainings`);
@@ -190,8 +203,9 @@ test("AC-011 to AC-014, AC-016, AC-018, AC-021, AC-022, AC-026: Sport's calendar
   await tid(page, 'training-start-sport-strength').click();
   await tid(page, 'training-start-name').fill(`${PREFIX} Frei`);
   await tid(page, 'training-start').click();
-  await expect(tid(page, 'training')).toBeVisible();
-  await finishRunning(page, 30);
+  await expect(tid(page, 'workout-page')).toBeVisible();
+  await makeDone(page);
+  await tid(page, 'workout-calendar-add').click();
   await expect(tid(page, 'workout-calendar-sheet')).toBeVisible();
   await tid(page, `workout-calendar-attach-${SERIES}:${TODAY}`).click();
   await expect(tid(page, 'workout-calendar')).toContainText(`Kalender: ${PREFIX} McFit`);
@@ -275,7 +289,6 @@ test('AC-028: offline the question offers only hanging it at a Termin', async ({
       name: `${PREFIX} Offline`,
       date: TODAY,
       status: 'done',
-      started_at: new Date(Date.now() - 2 * 3600_000).toISOString(),
       duration_s: 1800,
       note: null,
       capture: null,

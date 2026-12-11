@@ -239,6 +239,29 @@ export function addExercise(workout: Workout, choice: ExerciseChoice, id: string
   return { ...workout, exercises: [...workout.exercises, exercise] };
 }
 
+/**
+ * Spec 0148, AC-029: „Übung hinzufügen“ in a training of several people: each choice the training
+ * does not have yet (the same catalogue entry, else the same name). A planned copy may have it
+ * already, when my change of the plan it follows reached it first (spec 0143, `followPlan`).
+ */
+export function addExercisesOnce(
+  workout: Workout,
+  choices: readonly ExerciseChoice[],
+  newId: () => string,
+): Workout {
+  return choices.reduce((current, choice) => {
+    const probe: WorkoutExercise = {
+      id: '',
+      exerciseId: choice.exerciseId ?? null,
+      name: choice.name,
+      sets: [],
+    };
+    return current.exercises.some((exercise) => sameExercise(exercise, probe))
+      ? current
+      : addExercise(current, choice, newId());
+  }, workout);
+}
+
 export interface RemovedExercise {
   exercise: WorkoutExercise;
   index: number;

@@ -67,16 +67,32 @@ function copyOf(
  */
 export function copyTraining(
   sourceId: string,
-  options: { date: ISODate; start: boolean; together?: boolean },
+  options: {
+    date: ISODate;
+    start: boolean;
+    together?: boolean;
+    /** Spec 0148, REQ-004 „Für Nadja kopieren“: whose copy it is; without it mine. */
+    memberId?: string;
+  },
 ): Workout {
   const state = getState();
   const source = find(sourceId);
-  if (source.memberId === state.currentMemberId) throw new Error('Das ist schon dein Training.');
+  const memberId = options.memberId ?? state.currentMemberId;
+  const mine = memberId === state.currentMemberId;
+  if (!getData().household.memberIds.includes(memberId)) {
+    throw new Error('Diese Person gehört nicht zum Haushalt.');
+  }
+  if (source.memberId === memberId) {
+    throw new Error(
+      mine ? 'Das ist schon dein Training.' : 'Das ist schon das Training dieser Person.',
+    );
+  }
+  if (options.start && !mine) throw new Error('Starten geht nur für dich.');
   if (options.start && options.date !== state.today) throw new Error('Starten geht nur heute.');
   const problem = planDateProblem(options.date, state.today);
   if (problem) throw new Error(problem);
   // Entscheidung 16: the copy joins her group (her id when she has none); hers is not written.
-  const copy = copyOf(source, state.currentMemberId, {
+  const copy = copyOf(source, memberId, {
     date: options.date,
     groupId: options.together ? workoutGroupKey(source) : undefined,
   });
@@ -106,7 +122,6 @@ export function trainTogether(id: string): Workout {
  * a copy with her weights in my group on my day. Returns her training.
  */
 export function addTrainingPartner(workoutId: string, memberId: string): Workout {
-  const state = getState();
   const data = getData();
   const mine = find(workoutId);
   if (!data.household.memberIds.includes(memberId) || memberId === mine.memberId) {

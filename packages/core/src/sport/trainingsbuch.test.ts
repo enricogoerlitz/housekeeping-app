@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { WorkoutSchema, type Workout, type WorkoutExercise, type WorkoutSet } from '../workouts';
 import {
+  addExercisesOnce,
   addNextSet,
   enterSetValue,
   isWorkoutDone,
@@ -384,5 +385,33 @@ describe('REQ-013: Eintippen = gemacht', () => {
       today: TODAY,
     });
     expect(cleared.exercises[0]?.sets[0]).toEqual({ id: uuid(2001), reps: 8 });
+  });
+});
+
+describe('REQ-011: ein gemeinsames Training', () => {
+  it('AC-029: „Übung hinzufügen“ für alle fügt nur hinzu, was einem Training fehlt', () => {
+    // Her plan's change already reached my planned copy (spec 0143, followPlan).
+    const mine = workout({
+      exercises: [exercise(1, [], { name: 'Wadenheben', exerciseId: null })],
+    });
+    const ids = [uuid(9001), uuid(9002)];
+    const added = addExercisesOnce(
+      mine,
+      [
+        { exerciseId: null, name: 'wadenheben', logType: 'weight_reps' },
+        { exerciseId: uuid(500), name: 'Bankdrücken', logType: 'weight_reps' },
+      ],
+      () => ids.shift() ?? uuid(9999),
+    );
+    expect(added.exercises.map((item) => [item.id, item.name])).toEqual([
+      [uuid(1001), 'Wadenheben'],
+      [uuid(9001), 'Bankdrücken'],
+    ]);
+    const again = addExercisesOnce(
+      added,
+      [{ exerciseId: uuid(500), name: 'Bankdrücken', logType: 'weight_reps' }],
+      () => uuid(9003),
+    );
+    expect(again).toBe(added);
   });
 });

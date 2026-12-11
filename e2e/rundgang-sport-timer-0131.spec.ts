@@ -5,7 +5,8 @@ import { expect, test, tid } from './helpers';
 
 // Spec 0131 on the Sport build: the Pausen-Timer and the Zirkel-Timer, their bar, a reload, offline.
 // The timer lives only on the device; nothing is written to the database. Playwright's clock moves
-// time, so a whole Tabata runs in a moment.
+// time, so a whole Tabata runs in a moment. Since spec 0148 a rest starts only by hand (the chips on
+// „Heute“); ticking a set starts none.
 
 const SPORT = process.env.E2E_SPORT_URL ?? `http://127.0.0.1:${E2E_SPORT_PORT}`;
 

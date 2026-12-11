@@ -8,7 +8,6 @@ import {
   useActivitySeriesExceptions,
   useCurrentMemberId,
   useHousehold,
-  useRunningWorkout,
   useSportTypes,
   useToday,
   useWorkouts,
@@ -43,7 +42,7 @@ import { useOpenerBack, usePageParams } from '@/lib/url-state';
 
 import { useMemberNames } from './sport-labels';
 import { TemplateNameSheet } from './template-name-sheet';
-import { trainingHref } from './training-start';
+import { workoutHref } from './training-start';
 import { WorkoutExercises, type TrainingChange } from './workout-exercises';
 import { useWorkoutSheet } from './workout-sheet';
 
@@ -53,37 +52,31 @@ export function templateHref(id: string) {
 }
 
 /**
- * „Jetzt starten“ (REQ-005): a training of mine with the Vorlage's name and Soll-Sätze, through the
- * offline queue; a running training of mine opens instead and nothing new starts (AC-018).
+ * „Jetzt starten“ (REQ-005; spec 0148, REQ-011): a training of mine today with the Vorlage's name
+ * and its sets open, through the offline queue; its page opens.
  */
 export function useStartTemplate(): (template: WorkoutTemplate) => void {
   const router = useRouter();
-  const runningId = useRunningWorkout()?.id;
   return useCallback(
     (template: WorkoutTemplate) => {
-      if (runningId) {
-        toast.show({ message: 'Erst das laufende Training beenden' });
-        router.push(trainingHref(runningId));
-        return;
-      }
       try {
         const started = startTraining({
           sportKey: template.sportKey,
           name: template.name,
           exercises: template.exercises,
         });
-        router.push(trainingHref(started.id));
+        router.push(workoutHref(started.id));
       } catch (caught) {
         toast.show({ message: errorMessage(caught, 'Das Training ließ sich nicht starten.') });
       }
     },
-    [router, runningId],
+    [router],
   );
 }
 
 /**
  * The page of a Vorlage (REQ-003): name, Sportart and who saved it, „Einplanen“ and „Jetzt
- * starten“, the exercises with their Soll-Sätze in the plan editor of spec 0140, „Umbenennen“ and
+ * starten“, the exercises with their sets in the table of spec 0148, „Umbenennen“ and
  * „Vorlage löschen“. Every member may change it; offline it only reads (AC-012).
  */
 export function TemplateScreen() {
@@ -278,7 +271,7 @@ export function TemplateScreen() {
               memberId: me,
               today,
             })}
-            mode="plan"
+            ticks={false}
             readOnly={online.disabled}
             onChange={change}
           />

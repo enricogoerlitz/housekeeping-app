@@ -1,7 +1,5 @@
 import {
   useActivitySeries,
-  useEquipment,
-  useExercises,
   usePlanEntries,
   useSportTypes,
   useToday,
@@ -11,7 +9,6 @@ import {
 import {
   choreDayLabel,
   likeLastTime,
-  progressionSettings,
   sportUsesExercises,
   templateChoices,
   templateLastUsed,
@@ -81,8 +78,6 @@ export function useTemplateChoice(input: {
   const workouts = useWorkouts();
   const all = useWorkoutTemplates();
   const sportTypes = useSportTypes();
-  const catalog = useExercises();
-  const equipment = useEquipment();
   const entries = usePlanEntries();
   const series = useActivitySeries();
   const today = useToday();
@@ -100,11 +95,8 @@ export function useTemplateChoice(input: {
     const preferIds = activityId
       ? new Set(workoutsAtActivity(activityId, workouts, { entries, series }).map((w) => w.id))
       : undefined;
-    const last = likeLastTime(
-      workouts,
-      { memberId, sportKey, preferIds },
-      (exercise) => progressionSettings(exercise, catalog, equipment),
-      () => crypto.randomUUID(),
+    const last = likeLastTime(workouts, { memberId, sportKey, preferIds }, () =>
+      crypto.randomUUID(),
     );
     return {
       empty: templates.length === 0 && last === undefined,
@@ -133,19 +125,7 @@ export function useTemplateChoice(input: {
           : undefined;
       },
     };
-  }, [
-    sportKey,
-    memberId,
-    link,
-    today,
-    sportTypes,
-    all,
-    workouts,
-    entries,
-    series,
-    catalog,
-    equipment,
-  ]);
+  }, [sportKey, memberId, link, today, sportTypes, all, workouts, entries, series]);
 }
 
 /**

@@ -1,13 +1,5 @@
+import { useSportTypes, useToday, useWorkouts, type WorkoutListItem } from '@housekeeping/api';
 import {
-  useRunningWorkout,
-  useSportTypes,
-  useToday,
-  useWorkouts,
-  type WorkoutListItem,
-} from '@housekeeping/api';
-import {
-  forgottenSuggestion,
-  forgottenText,
   formatLongDate,
   recentSportKeys,
   sportTypeOf,
@@ -19,7 +11,6 @@ import {
   Chip,
   EmptyState,
   List,
-  Notice,
   Row,
   Screen,
   ScreenHeader,
@@ -28,7 +19,6 @@ import {
   useBreakpoint,
 } from '@housekeeping/ui';
 
-import { useRouter } from 'expo-router';
 import { useMemo } from 'react';
 import { View } from 'react-native';
 
@@ -44,11 +34,9 @@ import {
   type SportPeople,
 } from './sport-person-filter';
 import { TimerSection } from './timer-section';
-import { clockTime } from './training-screen';
 import { WorkoutRow } from './workout-row';
-import { useTimerNow } from './timer-context';
 import { TrainingWeeksCard } from './training-weeks-card';
-import { finishHref, useStartPlanned, useTrainingStart } from './training-start';
+import { useStartPlanned, useTrainingStart } from './training-start';
 import { SportHeaderActions } from './sport-header-actions';
 
 /** How many trainings „Zuletzt“ shows (spec 0111, REQ-004). */
@@ -61,7 +49,7 @@ const TODAY_WEEKS = 8;
  * quick starts with the three sports used last, „Zuletzt“ with the household's five newest
  * trainings; spec 0131, REQ-011: „Timer“ below the quick starts. Phones: the avatar in the header,
  * ⊕ in the tab bar. Wider screens: „Training starten“ top right (spec 0132, REQ-001), and the
- * suggestion for a forgotten training (REQ-011). Spec 0137: the Duell der Woche and „Neue
+ * no suggestion for a forgotten training any more (spec 0148). Spec 0137: the Duell der Woche and „Neue
  * Bestwerte“ on top, the person filter, and on wider screens the training time of 8 weeks beside
  * „Zuletzt“ (REQ-005; designs desk-heute.png, phone-heute.png). Spec 0136, REQ-010: „Zuletzt“
  * follows the person filter too.
@@ -168,7 +156,6 @@ export function SportTodayScreen() {
       }
     >
       <Stack gap={24}>
-        <ForgottenNotice />
         {isPhone ? (
           <>
             {duel}
@@ -250,40 +237,5 @@ function UpcomingSection(props: {
         ))}
       </List>
     </Section>
-  );
-}
-
-/** „Läuft seit 7 h – fertig mit dem letzten Satz um 18:52?“ (spec 0132, REQ-011, AC-041). */
-function ForgottenNotice() {
-  const workout = useRunningWorkout();
-  const router = useRouter();
-  const now = useTimerNow(workout !== undefined);
-  const suggestion = workout ? forgottenSuggestion(workout, now) : undefined;
-  if (!workout || !suggestion) return null;
-  const end = suggestion.endAt ? clockTime(suggestion.endAt) : undefined;
-  return (
-    <Notice
-      icon="clock"
-      text={forgottenText(suggestion, end)}
-      action={
-        <Button
-          label={end ? `Fertig um ${end}` : 'Fertig'}
-          variant="secondary"
-          size="sm"
-          onPress={() =>
-            router.push(
-              finishHref(
-                workout.id,
-                suggestion.durationS === undefined
-                  ? undefined
-                  : Math.round(suggestion.durationS / 60),
-              ),
-            )
-          }
-          testID="sport-forgotten-finish"
-        />
-      }
-      testID="sport-forgotten"
-    />
   );
 }
