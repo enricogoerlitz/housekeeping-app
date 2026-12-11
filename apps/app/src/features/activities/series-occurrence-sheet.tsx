@@ -75,6 +75,7 @@ import { useOnlineOnly } from '@/features/shell/offline';
 import { VisitStars } from '@/features/shell/visits';
 import { useOpenRecipe } from '@/features/recipes/navigation';
 import { useOpenRestaurant } from '@/features/restaurants/navigation';
+import { HomeEntryTraining } from '@/features/sport/entry-trainings';
 import { PlanDateCalendar } from '@/lib/plan-date-calendar';
 
 import { useActivityIcon } from './activity-photo';
@@ -298,6 +299,8 @@ export function SeriesOccurrenceSheet(props: {
               />
             </View>
           ) : null}
+          {/* Spec 0136, REQ-006: my training at a Termin of an activity with a Sportart. */}
+          {activity ? <HomeEntryTraining entry={termin} title={name} /> : null}
           {termin && isPastVisit(termin, today) ? (
             <View testID="occurrence-visit">
               <Text variant="smallStrong" style={{ marginBottom: 6 }}>

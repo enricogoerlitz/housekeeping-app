@@ -11,7 +11,9 @@ import {
   isSportActivity,
   isSportEntry,
   linkCandidates,
+  linkedEntry,
   slotForStartTime,
+  trainingAtEntryLabel,
   startTimeOfDay,
   startSportKeys,
   weekSummary,
@@ -164,12 +166,41 @@ describe('the link of a training (spec 0136)', () => {
     ).toHaveLength(0);
   });
 
+  it('AC-026: a training finds its entry, its (moved) Termin, or the entry its Termin became', () => {
+    const single = entry();
+    const context = { entries: [single], series: [series()], exceptions: [] };
+    expect(linkedEntry(workout(1, { planEntryId: ENTRY }), context)?.id).toBe(ENTRY);
+    expect(linkedEntry(atSeries(2), context)?.series).toEqual({
+      seriesId: SERIES,
+      on: '2026-12-08',
+    });
+    const moved: ActivitySeriesException = {
+      id: uuid(51),
+      seriesId: SERIES,
+      on: '2026-12-08',
+      movedTo: '2026-12-09',
+    };
+    expect(linkedEntry(atSeries(3), { ...context, exceptions: [moved] })?.date).toBe('2026-12-09');
+    const cancelled: ActivitySeriesException = { id: uuid(50), seriesId: SERIES, on: '2026-12-08' };
+    const adopted = entry({ id: uuid(32) });
+    expect(
+      linkedEntry(atSeries(4), { entries: [adopted], series: [series()], exceptions: [cancelled] })
+        ?.id,
+    ).toBe(adopted.id);
+    expect(linkedEntry(workout(5), context)).toBeUndefined();
+    expect(linkedEntry(workout(6, { planEntryId: uuid(39) }), context)).toBeUndefined();
+  });
+
   it('AC-008: the schema refuses entry and series together, a series without its day', () => {
     const base = workout(1);
     expect(WorkoutSchema.safeParse(base).success).toBe(true);
     expect(
-      WorkoutSchema.safeParse({ ...base, planEntryId: ENTRY, seriesId: SERIES, occurrenceDate: '2026-12-08' })
-        .success,
+      WorkoutSchema.safeParse({
+        ...base,
+        planEntryId: ENTRY,
+        seriesId: SERIES,
+        occurrenceDate: '2026-12-08',
+      }).success,
     ).toBe(false);
     expect(WorkoutSchema.safeParse({ ...base, seriesId: SERIES }).success).toBe(false);
     expect(WorkoutSchema.safeParse({ ...base, occurrenceDate: '2026-12-08' }).success).toBe(false);
@@ -183,6 +214,23 @@ describe('the link of a training (spec 0136)', () => {
       seriesId: null,
       occurrenceDate: null,
     });
+  });
+});
+
+describe('the trainings in the entry window (spec 0136, REQ-005)', () => {
+  it('AC-016: „Enrico · Oberkörper · fertig“ and „Nadja · Beine · läuft“', () => {
+    const names = { [ENRICO]: 'Enrico', [NADJA]: 'Nadja' };
+    expect(trainingAtEntryLabel(atSeries(1, { name: 'Oberkörper' }), names)).toBe(
+      'Enrico · Oberkörper · fertig',
+    );
+    expect(
+      trainingAtEntryLabel(
+        atSeries(2, { memberId: NADJA, name: 'Beine', status: 'running', durationS: null }),
+        names,
+      ),
+    ).toBe('Nadja · Beine · läuft');
+    // Without a name the Sportart stands there.
+    expect(trainingAtEntryLabel(atSeries(3), names)).toBe('Enrico · Krafttraining · fertig');
   });
 });
 

@@ -92,6 +92,7 @@ import { useOnlineOnly } from '@/features/shell/offline';
 import { VisitStars } from '@/features/shell/visits';
 import { PantryCheckSheet } from '@/features/shopping/pantry-check-sheet';
 import { RepeatFields } from '@/features/activities/series-fields';
+import { HomeEntryTraining } from '@/features/sport/entry-trainings';
 
 import { EntryPhoto } from './entry-photo';
 import { ENTRY_EXAMPLES, entryTitle } from './labels';
@@ -669,6 +670,8 @@ export function EntrySheet(props: {
             ) : null}
           </Row>
         ) : null}
+        {/* Spec 0136, REQ-006: my training at an activity with a Sportart. */}
+        {activity ? <HomeEntryTraining entry={entry} title={title} /> : null}
         {rated ? (
           <View testID="entry-visit">
             <Label>Wie war’s?</Label>

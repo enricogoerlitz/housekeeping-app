@@ -1,4 +1,4 @@
-import { isSeriesDay } from '../activity-series';
+import { isSeriesDay, seriesPlanEntries } from '../activity-series';
 import { startOfWeek, addDays } from '../dates';
 import { matchMealSlot } from '../meal-slot-match';
 import type {
@@ -10,6 +10,8 @@ import type {
   MealPlanEntry,
   TimeOfDay,
 } from '../types';
+import { workoutPerson, workoutTitle } from '../workout-labels';
+import type { SportType } from '../sport-catalog';
 import { sortWorkouts, type Workout } from '../workouts';
 
 // Spec 0136 "Sport: Kalender und Aktivitäten": a training at a calendar entry, sport in the
@@ -22,7 +24,11 @@ export interface WorkoutLinkFields {
   occurrenceDate: ISODate | null;
 }
 
-export const NO_LINK: WorkoutLinkFields = { planEntryId: null, seriesId: null, occurrenceDate: null };
+export const NO_LINK: WorkoutLinkFields = {
+  planEntryId: null,
+  seriesId: null,
+  occurrenceDate: null,
+};
 
 /** What a training at `entry` stores: a Termin by its series and own day, an entry by its id. */
 export function entryLinkFields(entry: Pick<MealPlanEntry, 'id' | 'series'>): WorkoutLinkFields {
@@ -82,9 +88,56 @@ export function workoutsAtEntry<T extends Workout>(
     if (entry.kind !== 'activity' || entry.date !== workout.occurrenceDate) return false;
     const origin = seriesById.get(workout.seriesId);
     if (!origin || origin.activityId !== entry.activityId) return false;
-    return !occurrenceExists(workout.seriesId, workout.occurrenceDate, seriesById, context.exceptions);
+    return !occurrenceExists(
+      workout.seriesId,
+      workout.occurrenceDate,
+      seriesById,
+      context.exceptions,
+    );
   });
   return sortWorkouts(found);
+}
+
+/**
+ * AC-026: the entry or Termin a training hangs at, as the calendar shows it (a moved Termin on its
+ * new day); for a Termin that is gone the entry of its activity on that day (Entscheidung 9).
+ */
+export function linkedEntry(
+  workout: WorkoutLinkFields,
+  context: SeriesContext & { entries: readonly MealPlanEntry[] },
+): MealPlanEntry | undefined {
+  if (workout.planEntryId !== null) {
+    return context.entries.find((entry) => entry.id === workout.planEntryId);
+  }
+  const { seriesId, occurrenceDate: on } = workout;
+  if (seriesId === null || on === null) return undefined;
+  const origin = context.series.find((series) => series.id === seriesId);
+  if (!origin) return undefined;
+  const moved = context.exceptions.find(
+    (exception) => exception.seriesId === seriesId && exception.on === on,
+  )?.movedTo;
+  const day = moved ?? on;
+  const termin = seriesPlanEntries([origin], context.exceptions, day, day).find(
+    (entry) => entry.series?.on === on,
+  );
+  if (termin) return termin;
+  const sameDay = [
+    ...context.entries.filter((entry) => entry.date === on),
+    ...seriesPlanEntries(context.series, context.exceptions, on, on),
+  ];
+  return sameDay.find(
+    (entry) => entry.kind === 'activity' && entry.activityId === origin.activityId,
+  );
+}
+
+/** AC-016: „Nadja · Beine · läuft“, a training in the window of its entry. */
+export function trainingAtEntryLabel(
+  workout: Workout,
+  namesById: Record<string, string>,
+  sportTypes: readonly SportType[] = [],
+): string {
+  const state = workout.status === 'running' ? 'läuft' : 'fertig';
+  return `${workoutPerson(workout, namesById)} · ${workoutTitle(workout, sportTypes)} · ${state}`;
 }
 
 /** REQ-009: the trainings at entries and Termine of an activity, newest first. */

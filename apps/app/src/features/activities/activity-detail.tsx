@@ -47,6 +47,7 @@ import { DetailPhotoBlock } from '@/features/shell/own-photo';
 import { useDeletePlace } from '@/features/shell/use-delete-place';
 import { VisitList, VisitsLine, useVisitsJump, type SectionRef } from '@/features/shell/visits';
 import { ItemComments, RatingWithComments } from '@/features/comments/item-comments';
+import { HomeActivityTrainings } from '@/features/sport/activity-trainings';
 import { openLink } from '@/lib/open-link';
 import { shareTarget } from '@/lib/share';
 
@@ -347,6 +348,9 @@ function ActivityDetailBody(props: ActivityDetailProps & { activity: Activity })
             />
           </Row>
         </Stack>
+
+        {/* Spec 0136, REQ-009: the trainings at its entries, only with a Sportart. */}
+        <HomeActivityTrainings activity={activity} />
 
         <VisitList
           ref={historySection}

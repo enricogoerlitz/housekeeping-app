@@ -274,8 +274,8 @@ Vorschau-Test prüfen):
 ## Daten
 
 - **`workouts` neu:** `plan_entry_id uuid` (→ `meal_plan_entries (household_id, id)`, `on delete set
-  null (plan_entry_id)`), `series_id uuid` (→ `activity_series (household_id, id)`, `on delete set null
-  (series_id)`), `occurrence_date date`; Prüfung `workouts_link_valid` (nicht Eintrag und Serie
+null (plan_entry_id)`), `series_id uuid` (→ `activity_series (household_id, id)`, `on delete set null
+(series_id)`), `occurrence_date date`; Prüfung `workouts_link_valid` (nicht Eintrag und Serie
   zugleich; Serie ⇔ Tag; Tag 2020 bis 2100); Indizes je Verweis; Grants insert/update auf die drei
   Spalten. `guard_workout` leert den Tag ohne Serie und setzt `updated_by` bei neuer Verknüpfung.
   `save_workout` liest `plan_entry_id`, `series_id`, `occurrence_date` (fehlend = unverändert bzw. leer
@@ -288,18 +288,18 @@ Vorschau-Test prüfen):
 
 ## Risiken
 
-| Risiko                                                                 | Gegenmaßnahme                                                                    | Test                     |
-| ---------------------------------------------------------------------- | -------------------------------------------------------------------------------- | ------------------------ |
-| Verweis auf Eintrag/Serie eines fremden Haushalts verrät oder verknüpft | zusammengesetzter Fremdschlüssel mit `household_id`; `save_workout` leert ihn    | pgTAP (AC-007)           |
-| Fremder Haushalt oder Abgemeldete lesen/setzen Verweise                | RLS und Grants von 0111 unverändert, neue Spalten in denselben Policies          | pgTAP (AC-010)           |
-| Gelöschter Eintrag lässt ein wartendes Training scheitern („Nicht gespeichert“) | `save_workout` leert fehlende Verweise statt abzulehnen                     | pgTAP (AC-006)           |
-| Löschen von Eintrag/Serie/Aktivität löscht Trainings mit               | `on delete set null`, nie `cascade`                                              | pgTAP (AC-004, AC-005)   |
-| Ältere App löscht den Verweis beim Speichern                           | fehlendes Feld = unverändert                                                     | pgTAP (AC-009)           |
-| Halber Zustand bei „Neu eintragen“ (Eintrag ohne Verweis)              | erst Eintrag bestätigt, dann Training; scheitert das zweite, bleibt nur der Eintrag | Unit (Reihenfolge)     |
-| Neuer Eintrag kommt nach dem Training an, Verweis geht verloren        | `commitWatched` wartet auf den Server, erst dann die Warteschlange               | Unit + e2e (AC-027)      |
-| Fester Zuhause-Pfad im Sport-Build leitet auf `/sport` um              | Sport-Variante ohne Zuhause-Blätter; Zuhause nur über `openLink`                 | e2e (AC-012, AC-013)     |
-| Zuhause-Kalender ändert sich unbemerkt                                 | Variante nur per Prop; bestehende Tests unverändert grün                         | e2e/Unit (AC-015)        |
-| Migration bricht bestehende Zeilen oder wartende Einträge alter Form   | neue Spalten nullbar, fehlende Felder erlaubt                                    | pgTAP (Dokument 0132)    |
+| Risiko                                                                          | Gegenmaßnahme                                                                       | Test                   |
+| ------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- | ---------------------- |
+| Verweis auf Eintrag/Serie eines fremden Haushalts verrät oder verknüpft         | zusammengesetzter Fremdschlüssel mit `household_id`; `save_workout` leert ihn       | pgTAP (AC-007)         |
+| Fremder Haushalt oder Abgemeldete lesen/setzen Verweise                         | RLS und Grants von 0111 unverändert, neue Spalten in denselben Policies             | pgTAP (AC-010)         |
+| Gelöschter Eintrag lässt ein wartendes Training scheitern („Nicht gespeichert“) | `save_workout` leert fehlende Verweise statt abzulehnen                             | pgTAP (AC-006)         |
+| Löschen von Eintrag/Serie/Aktivität löscht Trainings mit                        | `on delete set null`, nie `cascade`                                                 | pgTAP (AC-004, AC-005) |
+| Ältere App löscht den Verweis beim Speichern                                    | fehlendes Feld = unverändert                                                        | pgTAP (AC-009)         |
+| Halber Zustand bei „Neu eintragen“ (Eintrag ohne Verweis)                       | erst Eintrag bestätigt, dann Training; scheitert das zweite, bleibt nur der Eintrag | Unit (Reihenfolge)     |
+| Neuer Eintrag kommt nach dem Training an, Verweis geht verloren                 | `commitWatched` wartet auf den Server, erst dann die Warteschlange                  | Unit + e2e (AC-027)    |
+| Fester Zuhause-Pfad im Sport-Build leitet auf `/sport` um                       | Sport-Variante ohne Zuhause-Blätter; Zuhause nur über `openLink`                    | e2e (AC-012, AC-013)   |
+| Zuhause-Kalender ändert sich unbemerkt                                          | Variante nur per Prop; bestehende Tests unverändert grün                            | e2e/Unit (AC-015)      |
+| Migration bricht bestehende Zeilen oder wartende Einträge alter Form            | neue Spalten nullbar, fehlende Felder erlaubt                                       | pgTAP (Dokument 0132)  |
 
 ## Umsetzung
 

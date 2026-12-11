@@ -226,15 +226,20 @@ export function EntryLine(props: {
   } = useDragSource({
     id: dragSourceKey({ kind: 'entry', entryId: entry.id }),
     preview: () => <KindLine kind={kind} title={title} size={size} leading={leading} />,
-    // A Termin of a series moves in its window ("Termin verschieben"), not by dragging.
-    disabled: online.disabled || series,
-    onBlocked: () =>
-      toast.show({
-        message: series
-          ? 'Einen Termin einer Serie verschiebst du in seinem Fenster.'
-          : (online.hint ?? OFFLINE_EDIT_HINT),
-      }),
+    // A Termin of a series moves in its window ("Termin verschieben"), not by dragging. Sport
+    // moves nothing (spec 0136, REQ-004).
+    disabled: online.disabled || series || data.sport,
+    onBlocked: data.sport
+      ? undefined
+      : () =>
+          toast.show({
+            message: series
+              ? 'Einen Termin einer Serie verschiebst du in seinem Fenster.'
+              : (online.hint ?? OFFLINE_EDIT_HINT),
+          }),
   });
+  // Spec 0136, AC-014: the dumbbell at an entry with a training (Sport only).
+  const training = data.hasTraining(entry);
   return (
     <View ref={ref} {...sourceProps} style={[style, dragging ? { opacity: LIFTED_OPACITY } : null]}>
       <KindLine
@@ -243,12 +248,24 @@ export function EntryLine(props: {
         size={size}
         leading={leading}
         detail={
-          reminder || people || shownStars !== undefined || (series && !props.compact) ? (
+          reminder ||
+          people ||
+          shownStars !== undefined ||
+          training ||
+          (series && !props.compact) ? (
             <View>
-              {people || series || shownStars !== undefined ? (
+              {people || series || training || shownStars !== undefined ? (
                 <View
                   style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 4 }}
                 >
+                  {training ? (
+                    <Icon
+                      name="dumbbell"
+                      size={12}
+                      color="accent"
+                      testID={`entry-training-${entry.id}`}
+                    />
+                  ) : null}
                   {series ? <Icon name="repeat" size={12} color="muted" /> : null}
                   {people ? (
                     <Text variant="caption" color="muted" testID={`entry-people-${entry.id}`}>
@@ -271,11 +288,16 @@ export function EntryLine(props: {
           series,
           entry.notes,
           stars === undefined ? undefined : formatAverage(stars),
+          training,
         )}
-        accessibilityAction={{
-          label: 'Verschieben',
-          onAction: () => (series ? props.onPress(entry) : openMove(entry)),
-        }}
+        accessibilityAction={
+          data.sport
+            ? undefined
+            : {
+                label: 'Verschieben',
+                onAction: () => (series ? props.onPress(entry) : openMove(entry)),
+              }
+        }
         tooltip={lineTooltip(entryCountRole(entry, data.recipesById), title)}
         // Spec 0071, REQ-011: the Notiz as a symbol and in the tooltip; spec 0096: as Markdown.
         note={entry.notes}
@@ -305,11 +327,13 @@ function withPeople(
   series: boolean,
   notes?: string,
   stars?: string,
+  training?: boolean,
 ): string {
   return [
     label,
     people ? `mit ${people}` : undefined,
     series ? 'Serie' : undefined,
+    training ? 'mit Training' : undefined,
     stars ? `${stars} Sterne` : undefined,
     notes ? `Notiz: ${notes}` : undefined,
   ]

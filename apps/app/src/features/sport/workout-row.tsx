@@ -19,7 +19,12 @@ import { workoutHref } from './training-start';
  * from the household's Sportarten (Entscheidung 13). Spec 0132, REQ-012: „· 2 Übungen“ in the line,
  * the names of the exercises under it, and a tap opens the training's page.
  */
-export function WorkoutRow(props: { workout: WorkoutListItem; names: Record<string, string> }) {
+export function WorkoutRow(props: {
+  workout: WorkoutListItem;
+  names: Record<string, string>;
+  /** Spec 0136: Zuhause opens the training in Sport (another address) instead. */
+  onPress?: () => void;
+}) {
   const { workout } = props;
   const today = useToday();
   const router = useRouter();
@@ -64,7 +69,7 @@ export function WorkoutRow(props: { workout: WorkoutListItem; names: Record<stri
           </Text>
         )
       }
-      onPress={() => router.push(workoutHref(workout.id))}
+      onPress={props.onPress ?? (() => router.push(workoutHref(workout.id)))}
       testID={`workout-${workout.id}`}
     />
   );

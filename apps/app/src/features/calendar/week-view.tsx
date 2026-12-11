@@ -260,20 +260,23 @@ function WeekGrid(props: WeekViewProps) {
             </View>
           </View>
         ) : null}
-        <View style={{ flexDirection: 'row', gap: 4 }} testID="household-row">
-          <RowLabel>Haushalt</RowLabel>
-          {dates.map((date) => (
-            <View key={date} style={cell(date)} testID={`household-row-${date}`}>
-              {/* Full rows: a chore's name wraps onto two lines (spec 0021, AC-014). */}
-              <HouseholdDay
-                items={chores[date] ?? []}
-                data={data}
-                peopleBelow
-                onOpenChore={props.onOpenChore}
-              />
-            </View>
-          ))}
-        </View>
+        {/* Spec 0136, AC-013: Sport's calendar has no household row. */}
+        {data.sport ? null : (
+          <View style={{ flexDirection: 'row', gap: 4 }} testID="household-row">
+            <RowLabel>Haushalt</RowLabel>
+            {dates.map((date) => (
+              <View key={date} style={cell(date)} testID={`household-row-${date}`}>
+                {/* Full rows: a chore's name wraps onto two lines (spec 0021, AC-014). */}
+                <HouseholdDay
+                  items={chores[date] ?? []}
+                  data={data}
+                  peopleBelow
+                  onOpenChore={props.onOpenChore}
+                />
+              </View>
+            ))}
+          </View>
+        )}
       </View>
       {data.slots.map((slot) => (
         <View
@@ -307,7 +310,7 @@ function WeekGrid(props: WeekViewProps) {
                     onPress={props.onOpenEntry}
                   />
                 ))}
-              <AddCell date={date} slotId={slot.id} onAdd={props.onAdd} />
+              {data.sport ? null : <AddCell date={date} slotId={slot.id} onAdd={props.onAdd} />}
             </SlotTarget>
           ))}
         </View>
@@ -460,7 +463,9 @@ function WeekList(props: WeekViewProps) {
                   </SlotTarget>
                 );
               })}
-              <AddToDay date={date} slotId={presetSlotId} onAdd={props.onAdd} />
+              {data.sport ? null : (
+                <AddToDay date={date} slotId={presetSlotId} onAdd={props.onAdd} />
+              )}
             </View>
           </View>
         );
