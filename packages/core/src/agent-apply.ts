@@ -113,6 +113,8 @@ export interface ResolvedEntry {
    * it the rest of the change runs without them (REQ-002).
    */
   fieldProblems?: FieldProblem[];
+  /** Spec 0128: the lines of a change, one per field ("Adresse: … statt …"), for its dialog. */
+  changes?: string[];
   command?: AgentCommand;
   /** The state of the rows it touches; another one later means "changed meanwhile". */
   seen: string;
@@ -130,18 +132,6 @@ const byIdOrName = <T extends { id: Id }>(
 // Spec 0069, AC-089: every line of a card the same way ("Sa 5.12."), never "morgen" beside "So 6.12.".
 function dayText(date: ISODate | null | undefined): string {
   return date ? `${weekdayShort(date)} ${formatShortDate(date)}` : 'vorgemerkt';
-}
-
-/**
- * Spec 0069, AC-088: a plan line the person moved in the card to another day (null = vorgemerkt)
- * or Tageszeit. It stays a proposal of the agent and resolves through `resolveAction` as before.
- */
-export function editPlanAction(
-  action: AgentAction,
-  edit: { date: ISODate | null; slot: string },
-): AgentAction {
-  const { date: _date, ...rest } = action;
-  return { ...rest, ...(edit.date ? { date: edit.date } : {}), slot: edit.slot };
 }
 
 function slotOf(

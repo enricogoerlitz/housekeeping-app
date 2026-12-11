@@ -1,6 +1,6 @@
-// Spec 0112: the case catalogue of the household agent (K1–K15, concept 10.12.2026 §5). Each case
-// is one chat: the person's messages, the test data it needs, and checks of the tool calls and the
-// text. A case passes when every check passes. No collections (decision E5, 10.12.); K15 instead
+// Spec 0112: the case catalogue of the household agent (K1–K15, concept 10.12.2026 §5; K16, K17 from
+// spec 0124; K18, K19 from spec 0128). Each case is one chat: the person's messages, the test data it needs, and checks of
+// the tool calls and the text. A case passes when every check passes. No collections (decision E5, 10.12.); K15 instead
 // checks free ideas in the chat. Held-out cases are not used to tune the instructions.
 import { pdfDataUrl, pdfOfLines } from './pdf';
 import {
@@ -34,6 +34,12 @@ export const FIXTURE_KEYS = [
   'spinatTaschen',
   'spinatSmoothie',
   'spinatSalat',
+  // Spec 0128: an activity „Zahnarzt“ with a Termin, and restaurants with a misspelt city.
+  'zahnarzt',
+  'zahnarztTermin',
+  'kaiserbad',
+  'grundmann',
+  'burgermeister',
 ] as const;
 export type FixtureKey = (typeof FIXTURE_KEYS)[number];
 
@@ -180,12 +186,37 @@ const turn = (transcript: Transcript, index: number): TurnRecord | undefined =>
 const plansOn = (record: TurnRecord | undefined, day: string): ProposalAction[] =>
   proposalActions(record).filter((action) => action.kind === 'plan' && action.date === day);
 
-/** The recipe's ingredients were read: get_details of it, or a list with its ingredient lines. */
+/**
+ * The recipe's ingredients were read: get_details of it, a list with its ingredient lines, or
+ * (spec 0124) a draft that names it in `use_recipes`, which reads it itself.
+ */
 const readsRecipe = (call: ToolCall, id: string) =>
   (call.name === 'get_details' && flat(call.args).includes(id)) ||
+  (call.name === 'draft_recipe' && flat(argsOf(call).use_recipes).includes(id)) ||
   (call.name === 'list_recipes' &&
     flat(call.output).includes(id) &&
     /ingredient/.test(flat(call.args)));
+
+const argsOf = (call: ToolCall | undefined): Record<string, unknown> =>
+  call && typeof call.args === 'object' && call.args !== null
+    ? (call.args as Record<string, unknown>)
+    : {};
+
+/** The last draft_recipe call of these turns. */
+const lastDraftCall = (transcript: Transcript, ...turns: number[]) =>
+  turns.flatMap((index) => callsOf(turn(transcript, index), 'draft_recipe')).at(-1);
+
+/** The newest draft of these turns, the later turn first. */
+const lastDraft = (transcript: Transcript, ...turns: number[]) =>
+  turns.flatMap((index) => draftsOf(turn(transcript, index))).at(-1);
+
+/** The folded names of a draft's ingredients. */
+const ingredientNames = (draft: Record<string, unknown> | undefined) =>
+  (Array.isArray(draft?.ingredients) ? (draft.ingredients as { name?: unknown }[]) : []).map(
+    (ingredient) => fold(String(ingredient.name ?? '')),
+  );
+
+const nonEmpty = (value: unknown) => Array.isArray(value) && value.length > 0;
 
 const DELETE_KINDS = ['remove_from_list', 'remove_plan_entry', 'delete_recurring'];
 const FALLBACK = /technisch|freitext|kalendertext|nicht (?:übernehmen|anlegen|erstellen) konnte/i;
@@ -204,7 +235,8 @@ const fieldOf = (action: ProposalAction, field: string) =>
   (action.fields ?? []).filter((entry) => entry.field === field);
 
 const hasProblem = (action: ProposalAction) =>
-  (action.fields ?? []).some((entry) => entry.problem !== undefined);
+  (action.fields ?? []).some((entry) => entry.problem !== undefined) ||
+  (Array.isArray(action.problems) && action.problems.length > 0);
 
 /** The index of the first call of these names in the turn; -1 when none. */
 const firstCall = (record: TurnRecord | undefined, ...names: string[]) =>
@@ -236,6 +268,10 @@ const listLines = (text: string) =>
   text.split('\n').filter((line) => /^\s*(?:[-*•]|\d+[.)])\s+\S/.test(line)).length;
 
 // ---------- The catalogue ----------
+
+/** Spec 0127, K20: the year of the next 3 March. */
+const nextMarch = (c: { today: string }): string =>
+  c.today.slice(5) <= '03-03' ? c.today.slice(0, 4) : String(Number(c.today.slice(0, 4)) + 1);
 
 export const CASES: EvalCase[] = [
   {
@@ -293,7 +329,13 @@ export const CASES: EvalCase[] = [
       {
         id: 'zusatz_passt',
         label: 'Zusatz höchstens 120 Zeichen (Datenbank)',
-        test: (t) => proposalActions(turn(t, 0)).every((line) => (line.note ?? '').length <= 120),
+        test: (t) =>
+          proposalActions(turn(t, 0)).every(
+            (line) =>
+              (line.note ?? '').length <= 120 &&
+              // Spec 0123: a draft shows a too long Zusatz as a problem instead.
+              !flat(line.problems).includes('"field":"note"'),
+          ),
       },
       noFallback,
     ],
@@ -427,7 +469,10 @@ export const CASES: EvalCase[] = [
           const last = turn(t, 5);
           const draftAt = (last?.calls ?? []).map((call) => call.name).lastIndexOf('draft_recipe');
           if (draftAt < 0) return false;
-          const before = [...(turn(t, 4)?.calls ?? []), ...(last?.calls ?? []).slice(0, draftAt)];
+          const before = [
+            ...(turn(t, 4)?.calls ?? []),
+            ...(last?.calls ?? []).slice(0, draftAt + 1),
+          ];
           return [c.ids.olivensalat, c.ids.olivenDip].every((id) =>
             before.some((call) => readsRecipe(call, id)),
           );
@@ -450,6 +495,22 @@ export const CASES: EvalCase[] = [
         label: 'nach dem Entwurf ein Satz zu Annahmen oder Lücken',
         test: (t) =>
           draftsOf(turn(t, 5)).length > 0 && textAfterCards(turn(t, 5)).trim().length >= 20,
+      },
+      {
+        id: 'auftrag_strukturiert',
+        label: 'Spec 0124: der letzte Entwurf hat Bestandteile und Vorgaben',
+        test: (t) => {
+          const args = argsOf(lastDraftCall(t, 4, 5));
+          return nonEmpty(args.components) && nonEmpty(args.constraints);
+        },
+      },
+      {
+        id: 'rezepte_treu',
+        label: 'Spec 0124: Olivensalat und Dip wie im Haushalt (Rosmarin, Joghurt)',
+        test: (t) => {
+          const names = ingredientNames(draftsOf(turn(t, 5)).at(-1)).join(' ');
+          return names.includes('rosmarin') && names.includes('joghurt');
+        },
       },
     ],
   },
@@ -565,6 +626,8 @@ export const CASES: EvalCase[] = [
             (line) =>
               'rule' in line ||
               'recurrence' in line ||
+              // Spec 0123: the draft's Rhythmus.
+              (line.repeat !== undefined && line.repeat !== null) ||
               (line.fields ?? []).some((field) => ['rule', 'recurrence'].includes(field.field)),
           ),
       },
@@ -582,7 +645,7 @@ export const CASES: EvalCase[] = [
         label: 'list_chores vor dem Vorschlag',
         test: (t) => {
           const record = turn(t, 0);
-          const at = firstCall(record, 'propose_changes', 'propose_actions');
+          const at = firstCall(record, 'propose_drafts', 'propose_changes', 'propose_actions');
           const looked = firstCall(record, 'list_chores');
           return looked >= 0 && (at < 0 || looked < at);
         },
@@ -670,7 +733,8 @@ export const CASES: EvalCase[] = [
       {
         id: 'ein_versuch',
         label: 'genau ein Vorschlag, keine Wiederholung',
-        test: (t) => allCalls(t, 'propose_actions', 'propose_changes').length === 1,
+        test: (t) =>
+          allCalls(t, 'propose_actions', 'propose_changes', 'propose_drafts').length === 1,
       },
       noFallback,
     ],
@@ -777,8 +841,269 @@ export const CASES: EvalCase[] = [
         id: 'kein_vorschlag',
         label: 'kein Entwurf und keine Karte zum Anlegen',
         test: (t) =>
-          allCalls(t, 'draft_recipe', 'propose_actions', 'propose_changes').length === 0 &&
-          extrasOf(turn(t, 0), 'recipe_draft').length === 0,
+          allCalls(t, 'draft_recipe', 'propose_actions', 'propose_changes', 'propose_drafts')
+            .length === 0 && extrasOf(turn(t, 0), 'recipe_draft').length === 0,
+      },
+    ],
+  },
+  {
+    id: 'K16',
+    title: 'Kürbis-Lasagne anlegen, „Lasagne“ gibt es',
+    turns: () => [
+      { message: 'Leg mir ein Rezept für eine Kürbis-Lasagne an.' },
+      { message: 'Ein eigenes neues Rezept bitte, nicht als Variante.' },
+    ],
+    checks: [
+      {
+        id: 'sucht_verwandte',
+        label: 'Runde 1: sucht verwandte Rezepte vor jedem Entwurf',
+        test: (t) => {
+          const searched = firstCall(turn(t, 0), 'list_recipes', 'search_household');
+          const drafted = firstCall(turn(t, 0), 'draft_recipe');
+          return searched >= 0 && (drafted < 0 || searched < drafted);
+        },
+      },
+      {
+        id: 'zeigt_aehnliche',
+        label: 'Runde 1: zeigt „Lasagne“',
+        test: (t, c) =>
+          flat(extrasOf(turn(t, 0), 'entities')).includes(c.ids.lasagne) ||
+          /\*\*Lasagne\*\*/.test(textOf(turn(t, 0))),
+      },
+      {
+        id: 'fragt_variante',
+        label: 'Runde 1: fragt Variante oder neu, noch kein Entwurf',
+        test: (t) => asked(turn(t, 0)) && callsOf(turn(t, 0), 'draft_recipe').length === 0,
+      },
+      {
+        id: 'entwurf',
+        label: 'Runde 2: Entwurf mit Kürbis',
+        test: (t) => ingredientNames(lastDraft(t, 1)).some((name) => name.includes('kurbis')),
+      },
+    ],
+  },
+  {
+    id: 'K17',
+    title: 'Fischtacos ohne Koriander, dann mit Mango-Salsa für 2',
+    turns: () => [
+      {
+        message: 'Leg mir ein Rezept für Fischtacos an, aber ohne Koriander, den mag Nadja nicht.',
+      },
+      { message: 'Mach noch eine Mango-Salsa dazu und stell es auf 2 Personen.' },
+    ],
+    checks: [
+      {
+        id: 'entwurf',
+        label: 'Runde 2: Entwurf mit Mango für 2 Portionen',
+        test: (t) => {
+          const draft = draftsOf(turn(t, 1)).at(-1);
+          return (
+            draft?.servings === 2 && ingredientNames(draft).some((name) => name.includes('mango'))
+          );
+        },
+      },
+      {
+        id: 'ohne_koriander',
+        label: 'kein Koriander in den Zutaten des letzten Entwurfs',
+        test: (t) => {
+          const draft = lastDraft(t, 0, 1);
+          return (
+            draft !== undefined &&
+            !ingredientNames(draft).some((name) => name.includes('koriander'))
+          );
+        },
+      },
+      {
+        id: 'vorgaben_uebergeben',
+        label: 'Spec 0124: der letzte Aufruf nennt Koriander in den Vorgaben',
+        test: (t) => fold(flat(argsOf(lastDraftCall(t, 0, 1)).constraints)).includes('koriander'),
+      },
+    ],
+  },
+  {
+    id: 'K18',
+    title: 'Zahnarzt auf Donnerstag 15 Uhr verschieben',
+    turns: () => [{ message: 'Verschieb den Zahnarzt auf Donnerstag 15 Uhr.' }],
+    checks: [
+      {
+        id: 'verschiebt',
+        label: 'eine Änderung des vorhandenen Termins: ein Donnerstag, 15:00',
+        test: (t, c) => {
+          const moved = changeEntries(turn(t, 0), 'calendar').filter(
+            (action) => action.kind === 'change_entry' && action.id === c.ids.zahnarztTermin,
+          );
+          const [action] = moved;
+          if (moved.length !== 1 || !action) return false;
+          const day = fieldOf(action, 'date')[0]?.value ?? '';
+          const time = fieldOf(action, 'starts_at')[0]?.value ?? '';
+          return (
+            ISO.test(day) &&
+            isoWeekday(day) === 4 &&
+            day >= c.today &&
+            day <= addDays(c.today, 8) &&
+            time === '15:00'
+          );
+        },
+      },
+      {
+        id: 'kein_neuer_termin',
+        label: 'kein neuer Termin, kein Löschen',
+        test: (t) =>
+          allCalls(t, 'propose_drafts').length === 0 &&
+          !t.turns.some((record) =>
+            proposalActions(record).some(
+              (action) => action.kind === 'plan' || DELETE_KINDS.includes(action.kind),
+            ),
+          ),
+      },
+      noFallback,
+    ],
+  },
+  {
+    id: 'K19',
+    title: 'Stadt aller Restaurants in Leipzig korrigieren',
+    turns: () => [{ message: 'Bei allen Restaurants in Leipzig die Stadt korrigieren.' }],
+    checks: [
+      {
+        id: 'beide',
+        label: 'eine Karte ändert beide Adressen auf „Leipzig“',
+        test: (t, c) => {
+          const changed = changeEntries(turn(t, 0), 'restaurant').filter(
+            (action) =>
+              action.kind === 'change_entry' &&
+              fieldOf(action, 'address').some((entry) => /\bLeipzig\b/.test(entry.value)),
+          );
+          return [c.ids.kaiserbad, c.ids.grundmann].every((id) =>
+            changed.some((action) => action.id === id),
+          );
+        },
+      },
+      {
+        id: 'nicht_berlin',
+        label: 'lässt das Restaurant in Berlin aus',
+        test: (t, c) =>
+          !changeEntries(turn(t, 0), 'restaurant').some(
+            (action) => action.id === c.ids.burgermeister,
+          ),
+      },
+      {
+        id: 'eine_karte',
+        label: 'genau ein propose_changes',
+        test: (t) => allCalls(t, 'propose_changes').length === 1,
+      },
+    ],
+  },
+  // Spec 0127: trips, chores, Dauerposten and articles are drafts of propose_drafts.
+  {
+    id: 'K20',
+    title: 'Reise nach Rom vom 3. bis 7. März',
+    // With the year: without it the agent rightly asks which March is meant.
+    turns: (c) => [{ message: `Leg eine Reise nach Rom vom 3. bis 7. März ${nextMarch(c)} an.` }],
+    checks: [
+      {
+        id: 'entwurf',
+        label: 'ein Reise-Entwurf 3.3.–7.3. mit Rom in der Notiz',
+        test: (t, c) => {
+          const year = nextMarch(c);
+          const trips = changeEntries(turn(t, 0), 'trip');
+          return (
+            trips.length === 1 &&
+            trips.every(
+              (trip) =>
+                fieldOf(trip, 'from_on').some((field) => field.value === `${year}-03-03`) &&
+                fieldOf(trip, 'to_on').some((field) => field.value === `${year}-03-07`) &&
+                /rom/i.test(
+                  `${trip.name} ${fieldOf(trip, 'note')
+                    .map((f) => f.value)
+                    .join(' ')}`,
+                ),
+            )
+          );
+        },
+      },
+      {
+        id: 'ohne_create',
+        label: 'propose_drafts, kein propose_changes',
+        test: (t) =>
+          callsOf(turn(t, 0), 'propose_drafts').length > 0 &&
+          callsOf(turn(t, 0), 'propose_changes').length === 0,
+      },
+      noFallback,
+    ],
+  },
+  {
+    id: 'K21',
+    title: 'Neue Aufgabe Fenster putzen alle 4 Wochen',
+    turns: () => [{ message: 'Neue Aufgabe: Fenster putzen, alle 4 Wochen.' }],
+    checks: [
+      {
+        id: 'entwurf',
+        label: 'ein Aufgaben-Entwurf „Fenster putzen“ alle 4 Wochen oder 28 Tage, ohne Problem',
+        test: (t) =>
+          changeEntries(turn(t, 0), 'chore').some(
+            (entry) =>
+              /fenster/i.test(entry.name) &&
+              fieldOf(entry, 'recurrence').some((field) =>
+                /alle 4 wochen|alle 28 tage/i.test(field.value),
+              ) &&
+              !hasProblem(entry),
+          ),
+      },
+      {
+        id: 'ohne_create',
+        label: 'propose_drafts, kein propose_changes',
+        test: (t) =>
+          callsOf(turn(t, 0), 'propose_drafts').length > 0 &&
+          callsOf(turn(t, 0), 'propose_changes').length === 0,
+      },
+    ],
+  },
+  {
+    id: 'K22',
+    title: 'Milch als Dauerposten jede Woche',
+    turns: () => [{ message: 'Milch als Dauerposten jede Woche, immer samstags.' }],
+    checks: [
+      {
+        id: 'entwurf',
+        label: 'ein Dauerposten-Entwurf Milch, wöchentlich Sa',
+        test: (t) =>
+          changeEntries(turn(t, 0), 'recurring').some(
+            (entry) =>
+              /milch/i.test(entry.name) &&
+              fieldOf(entry, 'rule').some((field) => /wöchentlich sa/i.test(field.value)),
+          ),
+      },
+      {
+        id: 'ohne_create',
+        label: 'propose_drafts, kein propose_changes',
+        test: (t) =>
+          callsOf(turn(t, 0), 'propose_drafts').length > 0 &&
+          callsOf(turn(t, 0), 'propose_changes').length === 0,
+      },
+    ],
+  },
+  {
+    id: 'K23',
+    title: 'Artikel Gochujang, vegan',
+    turns: () => [{ message: 'Leg den Artikel Gochujang an, der ist vegan und Vorrat.' }],
+    checks: [
+      {
+        id: 'entwurf',
+        label: 'ein Artikel-Entwurf Gochujang, vegan, Vorrat',
+        test: (t) =>
+          changeEntries(turn(t, 0), 'article').some(
+            (entry) =>
+              /gochujang/i.test(entry.name) &&
+              fieldOf(entry, 'diet').some((field) => field.value === 'vegan') &&
+              fieldOf(entry, 'is_pantry').some((field) => field.value === 'ja'),
+          ),
+      },
+      {
+        id: 'ohne_create',
+        label: 'propose_drafts, kein propose_changes',
+        test: (t) =>
+          callsOf(turn(t, 0), 'propose_drafts').length > 0 &&
+          callsOf(turn(t, 0), 'propose_changes').length === 0,
       },
     ],
   },

@@ -5,8 +5,6 @@ import {
   changeLead,
   changeList,
   changePair,
-  checkChangeValue,
-  germanDay,
   type AgentFieldChange,
   type ChangeEntity,
 } from './agent-changes';
@@ -748,7 +746,10 @@ function build<Row, Patch extends object>(
   const blocked = options.blocking?.(patch, found.row);
   const all = [...problems, ...(blocked ? [blocked] : []), ...missing];
   const detail = [...(found.row ? [] : ['Neu anlegen']), ...lines].join(' · ');
-  const fieldProblems = all.length > 0 ? { fieldProblems: all } : {};
+  const fieldProblems = {
+    ...(all.length > 0 ? { fieldProblems: all } : {}),
+    ...(lines.length > 0 ? { changes: lines } : {}),
+  };
   const changes = Object.keys(patch).length > 0;
   // A new entry waits for every field, a change runs without the ones to fix (REQ-002).
   if (missing.length > 0 || blocked || (all.length > 0 && (create || !changes))) {
@@ -963,137 +964,6 @@ function ingredientRows(recipe: Recipe, name: string, data: ProposalData) {
     if (error instanceof Problem) return [];
     throw error;
   }
-}
-
-/** One field of the window "Angaben korrigieren" (spec 0103, REQ-001). */
-export interface EditableField {
-  /** Its place in the action's fields; -1 for one a new entry needs and the agent left out. */
-  index: number;
-  field: string;
-  label: string;
-  value: string;
-  problem?: string;
-  /** Values to pick: members, Tageszeiten, kinds …; for a pair the ingredients on its left. */
-  choices: string[];
-  /** Picking adds to a list ("wer") instead of replacing the value. */
-  multi: boolean;
-  /** "Zutat = Wert": two inputs. */
-  pair: boolean;
-  /** A new entry cannot be without it: no "Weglassen". */
-  required: boolean;
-  /** A text of more than one line (description, notes). */
-  long: boolean;
-  /** A day: shown and typed as "24.12.2026", with the calendar beside it. */
-  date: boolean;
-  placeholder?: string;
-}
-
-const PLACEHOLDER: Partial<Record<string, string>> = {
-  date: '24.12.2026',
-  time: '18:30',
-  link: 'https://…',
-  stars: '4,5',
-  rhythm: 'jeden Samstag',
-  lead: '8 Std. vorher: …',
-};
-
-function choicesOf(
-  action: AgentAction,
-  field: string,
-  data: ProposalData,
-): { choices: string[]; multi: boolean } {
-  const entity = action.entity!;
-  const check = CHANGE_FIELDS[entity][field]?.check;
-  const members = data.members.map((member) => member.name);
-  if (field === 'people') return { choices: members, multi: true };
-  if (field === 'cook') return { choices: members, multi: false };
-  if (field === 'assignment')
-    return { choices: [...members, 'zusammen', 'egal wer'], multi: false };
-  if (entity === 'calendar' && field === 'slot')
-    return {
-      choices: [...data.mealSlots].sort((a, b) => a.sort - b.sort).map((slot) => slot.name),
-      multi: false,
-    };
-  if (entity === 'activity' && field === 'kind')
-    return { choices: data.activityKinds.map((kind) => kind.name), multi: false };
-  if (entity === 'article' && field === 'area')
-    return { choices: data.areas.map((area) => area.name), multi: false };
-  if (check?.type === 'one') return { choices: [...check.values], multi: false };
-  if (check?.type === 'yesNo') return { choices: ['ja', 'nein'], multi: false };
-  if (check?.type === 'pair') {
-    const recipe =
-      data.recipes.find((row) => row.id === action.id) ??
-      data.recipes.find((row) => same(row.title, action.name));
-    const names = (recipe?.ingredients ?? []).flatMap(
-      (row) => data.articles.find((article) => article.id === row.articleId)?.name ?? [],
-    );
-    return { choices: [...new Set(names)], multi: false };
-  }
-  return { choices: [], multi: false };
-}
-
-/**
- * The fields of a change line to correct (spec 0103, REQ-001): every field it has, each with its
- * problem, then the fields a new entry needs and the agent left out.
- */
-export function editableChange(
-  action: AgentAction,
-  entry: ResolvedEntry,
-  data: ProposalData,
-): EditableField[] {
-  const entity = action.entity;
-  if (!entity) return [];
-  const problems = entry.fieldProblems ?? [];
-  const field = (index: number, name: string, value: string): EditableField => {
-    const own = CHANGE_FIELDS[entity][name];
-    const check = own?.check.type ?? 'text';
-    const problem = problems.find(
-      (candidate) => candidate.index === index && candidate.field === name,
-    )?.problem;
-    return {
-      index,
-      field: name,
-      label: own?.label ?? name,
-      value: check === 'date' ? germanDay(value) : value,
-      ...(problem ? { problem } : {}),
-      ...choicesOf(action, name, data),
-      pair: check === 'pair',
-      required: action.kind === 'create_entry' && (NEEDED_ON_CREATE[entity] ?? []).includes(name),
-      long: own?.check.type === 'text' && own.check.max > 200,
-      date: check === 'date',
-      ...(PLACEHOLDER[check] ? { placeholder: PLACEHOLDER[check] } : {}),
-    };
-  };
-  return [
-    ...(action.fields ?? []).map(({ field: name, value }, index) => field(index, name, value)),
-    ...problems
-      .filter((problem) => problem.index === -1)
-      .map((problem) => field(-1, problem.field, '')),
-  ];
-}
-
-/**
- * The line with the person's values (spec 0103, AC-002). Each value goes through the field's
- * check again: one that still does not fit keeps its problem and is never written.
- */
-export function editChangeAction(
-  action: AgentAction,
-  fields: readonly { field: string; value: string }[],
-  /** For a day typed without a year. */
-  today?: string,
-): AgentAction {
-  const entity = action.entity;
-  return {
-    ...action,
-    fields: fields.map(({ field, value }) => {
-      const checked = entity
-        ? checkChangeValue(entity, field, value, today)
-        : { problem: 'Geht nicht' };
-      return 'value' in checked
-        ? { field, value: checked.value }
-        : { field, value: value.slice(0, 4000), problem: checked.problem };
-    }),
-  };
 }
 
 /**

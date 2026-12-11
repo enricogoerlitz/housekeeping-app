@@ -76,7 +76,8 @@ import {
 import { clearDraftPhoto } from './agent-draft-photo';
 import { ContinuedLink, ContinueHint, HandoverCard, useHandover } from './agent-handover';
 import { AgentInput } from './agent-input';
-import { AgentOpenHost, type OpenTarget } from './agent-open';
+import { AgentOpenHost } from './agent-open';
+import type { OpenTarget } from './agent-open-context';
 import { AgentMessages } from './agent-messages';
 import { AgentSearchResult } from './agent-search-result';
 import { AgentSearchStart, AgentStart } from './agent-start';

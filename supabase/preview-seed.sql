@@ -1331,6 +1331,160 @@ insert into public.shopping_contributions (id, household_id, item_id, source, co
 
 
 
+insert into public.saved_prompts (id, household_id, title, prompt, author_id, created_at) values
+  ('c6f01fbd-c0a2-510e-aa2b-b7b75213f142', 'c1437b0b-9d8a-50e6-b93b-6a826feaae34', 'DB-Tickets importieren', 'Im Anhang sind ein oder mehrere PDFs mit Tickets der Deutschen Bahn. Lies alle vollständig aus und trag die Fahrten nach diesen Regeln als Entwurf in den Kalender ein:
+
+1. Aktivität: Jede Fahrt bekommt die Aktivität „DB Fahrt“. Gibt es sie im Haushalt nicht, schlag zuerst vor, sie anzulegen, und nimm danach diese.
+2. Eine Fahrt = ein Eintrag: Alles von Start bis Ziel ist ein Eintrag, auch mit Umstiegen (Berlin → München → Salzburg ist eine Fahrt nach Salzburg). Hin- und Rückfahrt sind zwei Einträge.
+3. Uhrzeit: von = Abfahrt am Startbahnhof, bis = Ankunft am Ziel. Endet die Fahrt erst am nächsten Tag, ist „bis“ leer und die Ankunft steht in der Notiz.
+4. Zusatz: Kurze Bezeichnung der Fahrt, höchstens 120 Zeichen. Steht unten nichts, nimm „nach {Ziel}“, für die Rückfahrt „zurück nach {Ziel}“ (z. B. „nach Salzburg“, „zurück nach Berlin“).
+5. Personen: Die Namen auf dem Ticket ordnest du den Mitgliedern des Haushalts zu. Wer kein Mitglied ist, kommt in „Gäste“. Kannst du einen Namen nicht sicher zuordnen, frag nach.
+6. Notiz immer genau nach diesem Schema, je Teilstrecke ein Block, Werte nur aus dem Ticket:
+
+   {Zug} · {Start} {Abfahrt} Gl. {Gleis} → {Ziel} {Ankunft} Gl. {Gleis}
+   Wagen {Nr} · Platz {Nr} ({Name}), Platz {Nr} ({Name})
+
+   Danach:
+   Umstieg {Bahnhof}: {Minuten} min
+   Auftrag {Auftragsnummer} · {Tarif, z. B. Sparpreis mit Zugbindung / Flexpreis}
+
+   Ohne Reservierung schreibst du „ohne Reservierung“. Fehlt ein Gleis im Ticket, lässt du „Gl. …“ weg. Erfunden wird nichts.
+7. Schon vorhanden: Gibt es für dieselbe Verbindung schon einen Eintrag (z. B. hat die andere Person ihre Tickets schon importiert), legst du keinen zweiten an. Schlag stattdessen vor, die Person dazuzunehmen und ihre Plätze in der Notiz zu ergänzen. Unterscheiden sich Zug, Tag oder Uhrzeit, wird es ein eigener Eintrag.
+8. Reise: Hab ich unten nichts dazu gesagt, frag, ob du für den ganzen Zeitraum (Hinfahrt bis Rückfahrt) auch eine Reise eintragen sollst, mit Namen „{Ziel}“ (z. B. „Salzburg“).
+9. Unsicher (unlesbares PDF, zwei mögliche Deutungen, fehlende Rückfahrt): Frag kurz nach, statt zu raten. Sag am Ende in einem Satz, was du angenommen hast.
+
+Weitere Angaben:
+', 'ecc63aaa-a39f-59d0-b7c7-55980a57c2f3', now() + make_interval(days => -10, secs => -10800.000000)),
+  ('d85b3bc8-a43c-5a40-83af-1ee815eebee4', 'c1437b0b-9d8a-50e6-b93b-6a826feaae34', 'Flugtickets importieren', 'Im Anhang sind ein oder mehrere Flugtickets bzw. Buchungsbestätigungen. Lies alle vollständig aus und trag die Flüge nach diesen Regeln als Entwurf in den Kalender ein:
+
+1. Aktivität: Jeder Flug bekommt die Aktivität „Flug“. Gibt es sie im Haushalt nicht, schlag zuerst vor, sie anzulegen, und nimm danach diese.
+2. Ein Flug = ein Eintrag: Alles vom Abflughafen bis zum Ziel ist ein Eintrag, auch mit Umsteigen. Hin- und Rückflug sind zwei Einträge.
+3. Uhrzeit: von = Abflug in Ortszeit des Abflughafens, bis = Ankunft in Ortszeit des Ziels. Liegt die Ankunft an einem anderen Tag oder in einer anderen Zeitzone, ist „bis“ leer und die Ankunft mit Datum und Ortszeit steht in der Notiz.
+4. Zusatz: Kurze Bezeichnung, höchstens 120 Zeichen. Steht unten nichts, nimm „nach {Ziel}“ bzw. „zurück nach {Ziel}“.
+5. Personen: Passagiere ordnest du den Mitgliedern des Haushalts zu, alle anderen kommen in „Gäste“. Im Zweifel frag nach.
+6. Notiz nach diesem Schema, je Teilstrecke ein Block, Werte nur aus dem Ticket:
+
+   {Flugnummer} {Airline} · {Abflughafen (Code)} {Abflug} Terminal {T} → {Ziel (Code)} {Ankunft} Terminal {T}
+   Sitz {Nr} ({Name}), Sitz {Nr} ({Name})
+
+   Danach:
+   Umsteigen {Flughafen}: {Dauer}
+   Gepäck: {z. B. 1 × 23 kg aufgegeben, Handgepäck 8 kg}
+   Buchungscode {PNR} · Check-in ab {Zeitpunkt, falls angegeben}
+
+   Was fehlt (Terminal, Gate, Sitz), lässt du weg. Gates erfindest du nie.
+7. Schon vorhanden: Gibt es denselben Flug schon, nimm die Person dazu und ergänze ihren Sitz, statt doppelt einzutragen. Anderer Flug = eigener Eintrag.
+8. Reise: Hab ich unten nichts dazu gesagt, frag, ob du für den Zeitraum Hinflug bis Rückflug eine Reise „{Ziel}“ eintragen sollst. Gibt es dort schon eine Reise, schlag vor, sie zu verwenden oder anzupassen.
+9. Unsicher: kurz nachfragen statt raten. Am Ende in einem Satz sagen, was du angenommen hast.
+
+Weitere Angaben:
+', 'ecc63aaa-a39f-59d0-b7c7-55980a57c2f3', now() + make_interval(days => -9, secs => -10799.999999)),
+  ('d63a07f1-8d81-585b-9f1e-1b971645ece4', 'c1437b0b-9d8a-50e6-b93b-6a826feaae34', 'Tickets importieren (Konzert, Park …)', 'Im Anhang sind ein oder mehrere Tickets für eine Veranstaltung oder einen Ausflug (Konzert, Musical, Freizeitpark, Ausstellung, Sport …). Lies alle vollständig aus und geh so vor:
+
+1. Aktivität zuerst: Such im Haushalt, ob es die Aktivität schon gibt. Achte dabei auf ähnliche Namen und Schreibweisen (z. B. „Harry Potter Studio Tour“ ≈ „Warner Bros. Studio Tour London“). Passt eine, nimm sie. Gibt es keine, schlag im ersten Schritt „Aktivität anlegen“ vor: Name wie der Ort bzw. das Erlebnis, nicht wie der einzelne Termin (also „Disneyland Paris“, nicht „Disneyland 14.3.“), passende Art, Adresse aus dem Ticket. Erst danach kommt der Kalendereintrag.
+2. Ein Eintrag je Termin: Für ein Konzert ein Eintrag. Mehrtagestickets (z. B. 3 Tage Freizeitpark): Frag, ob du je Tag einen Eintrag oder einen Eintrag am ersten Tag mit Hinweis anlegen sollst, außer ich hab es unten gesagt.
+3. Uhrzeit: von = Beginn, oder Einlass, wenn nur der angegeben ist. bis = Ende, wenn angegeben, sonst leer. Steht nur ein Zeitfenster für den Einlass auf dem Ticket, gilt dessen Anfang.
+4. Zusatz: Kurze Bezeichnung, höchstens 120 Zeichen, z. B. der Name des Künstlers, der Show oder „Tag 1 von 3“.
+5. Personen: Namen auf den Tickets ordnest du den Mitgliedern des Haushalts zu, alle anderen kommen in „Gäste“. Stehen keine Namen drauf, nimm die Anzahl der Tickets und frag, wer mitkommt.
+6. Notiz nach diesem Schema, Werte nur aus dem Ticket:
+
+   Einlass {Uhrzeit} · Beginn {Uhrzeit}
+   {Block/Bereich} · Reihe {R} · Platz {P} ({Name})
+   Tickets: {Anzahl} × {Kategorie} · Nr. {Ticket- oder Bestellnummer}
+   Hinweise: {nur Wichtiges aus dem Ticket, z. B. Taschenregel, Ausweis nötig, kein Wiedereinlass}
+
+   Was fehlt, lässt du weg.
+7. Schon vorhanden: Gibt es denselben Termin bei dieser Aktivität schon, nimm Personen und Plätze dazu, statt doppelt einzutragen.
+8. Anreise: Ist der Ort weit weg und es gibt noch keine Reise, frag, ob du eine Reise eintragen sollst.
+9. Unsicher: kurz nachfragen statt raten. Am Ende in einem Satz sagen, was du angenommen hast.
+
+Weitere Angaben:
+', 'ecc63aaa-a39f-59d0-b7c7-55980a57c2f3', now() + make_interval(days => -8, secs => -10799.999998)),
+  ('a184c6d2-973f-545d-9edd-f7ca7eab504a', 'c1437b0b-9d8a-50e6-b93b-6a826feaae34', 'Hotel oder Ferienwohnung importieren', 'Im Anhang sind eine oder mehrere Buchungsbestätigungen für Hotel, Ferienwohnung oder Unterkunft. Lies alle vollständig aus und geh so vor:
+
+1. Reise: Prüf, ob es für diesen Zeitraum schon eine Reise gibt (gleiche oder überlappende Tage).
+   - Gibt es eine, schlag vor, sie zu ergänzen: Zeitraum anpassen, wenn die Unterkunft länger ist, und die Unterkunft in die Notiz.
+   - Gibt es keine, schlag „Reise eintragen“ vor: von = Anreise, bis = Abreise, Personen aus der Buchung.
+2. Notiz der Reise, höchstens 500 Zeichen, genau nach diesem Schema:
+
+   {Ort}
+   {Name der Unterkunft} · {Adresse}
+   Check-in ab {Uhrzeit} · Check-out bis {Uhrzeit}
+   {Zimmer-/Wohnungstyp} · {Verpflegung, z. B. mit Frühstück}
+   Buchung {Buchungsnummer} · {Portal, z. B. Booking.com} · Storno bis {Datum}
+   Kontakt {Telefon}
+
+   Die erste Zeile ist der Name der Reise und bleibt kurz, z. B. „Salzburg“. Was fehlt, lässt du weg; erfunden wird nichts.
+3. Mehrere Unterkünfte in einer Reise (Rundreise): Eine Reise über den ganzen Zeitraum, in der Notiz je Unterkunft eine kurze Zeile mit Datum. Wird es zu lang, frag, ob du kürzen oder getrennte Reisen anlegen sollst.
+4. Personen: Namen aus der Buchung ordnest du den Mitgliedern des Haushalts zu. Steht nur die Anzahl da, frag, wer mitkommt.
+5. Kalendereinträge für Check-in und Check-out legst du nur an, wenn ich es unten sage.
+6. Unsicher (Datum unklar, zwei Buchungen für denselben Zeitraum): kurz nachfragen statt raten. Am Ende in einem Satz sagen, was du angenommen hast.
+
+Weitere Angaben:
+', 'ecc63aaa-a39f-59d0-b7c7-55980a57c2f3', now() + make_interval(days => -7, secs => -10799.999997)),
+  ('36216b24-6b1d-5df5-9892-1632b068a485', 'c1437b0b-9d8a-50e6-b93b-6a826feaae34', 'Restaurant-Reservierung eintragen', 'Im Anhang ist eine Reservierungsbestätigung (Mail, Screenshot oder PDF) für ein Restaurant. Lies sie aus und geh so vor:
+
+1. Restaurant zuerst: Such im Haushalt, ob es das Restaurant schon gibt. Achte auf ähnliche Schreibweisen („Trattoria Da Mario“ ≈ „Da Mario“).
+   - Passt eins, nimm es.
+   - Gibt es keins, schlag im ersten Schritt „Restaurant anlegen“ vor: Name, Adresse aus der Bestätigung, Küche, wenn sie klar erkennbar ist.
+2. Kalendereintrag mit diesem Restaurant als Ziel: Tag und Uhrzeit der Reservierung als „von“, „bis“ bleibt leer.
+3. Zusatz: kurz, z. B. „Tisch für 4“ oder der Anlass, wenn ich ihn unten nenne (z. B. „Geburtstag Nadja“).
+4. Personen: Wer aus dem Haushalt mitkommt, steht unten. Sonst nimm die, auf deren Namen reserviert ist, und frag nach dem Rest. Weitere Gäste kommen in „Gäste“, wenn ich sie nenne.
+5. Notiz nach diesem Schema:
+
+   Reserviert auf {Name} · {Anzahl} Personen
+   Reservierung {Nummer} · Storno bis {Frist}
+   {Besonderes, z. B. Terrasse, Kinderstuhl, Menü vorbestellt}
+   Tel. {Telefon}
+
+   Was fehlt, lässt du weg.
+6. Schon vorhanden: Steht für dieses Restaurant an dem Tag schon ein Eintrag, ergänze ihn, statt einen zweiten anzulegen.
+7. Unsicher: kurz nachfragen. Am Ende in einem Satz sagen, was du angenommen hast.
+
+Weitere Angaben:
+', 'ecc63aaa-a39f-59d0-b7c7-55980a57c2f3', now() + make_interval(days => -6, secs => -10799.999996)),
+  ('4ab70da5-e178-517d-b63b-c8f1a485605f', 'c1437b0b-9d8a-50e6-b93b-6a826feaae34', 'Termine aus Brief oder Mail', 'Im Anhang oder unten ist ein Brief, eine Mail oder ein Screenshot mit einem oder mehreren Terminen. Lies alles aus und geh so vor:
+
+1. Aktivität zuerst: Such im Haushalt nach der passenden Aktivität (z. B. „Zahnarzt Dr. Weber“, „Kinderarzt“, „Elternabend Kita“). Achte auf ähnliche Namen.
+   - Passt eine, nimm sie.
+   - Gibt es keine, schlag im ersten Schritt „Aktivität anlegen“ vor: Name wie die Praxis, Firma oder Einrichtung (nicht wie der einzelne Termin), passende Art, Adresse aus dem Schreiben.
+2. Kalendereintrag:
+   - Tag und Uhrzeit aus dem Schreiben.
+   - „bis“ nur, wenn ein Ende oder eine Dauer genannt ist.
+   - Ein Zeitfenster („zwischen 8 und 12 Uhr“, typisch beim Handwerker) wird von–bis.
+3. Zusatz: kurz, worum es geht, z. B. „Kontrolle“, „Heizung Wartung“, „Elterngespräch“.
+4. Personen: Wen der Termin betrifft, steht im Schreiben (Patient, Kind) oder unten. Sonst frag nach.
+5. Notiz nach diesem Schema:
+
+   {Worum es geht, ein Satz}
+   Mitbringen: {z. B. Versichertenkarte, Überweisung, Impfpass}
+   Vorher: {z. B. nüchtern kommen, 10 min früher da sein}
+   {Adresse, falls anders als bei der Aktivität} · Tel. {Telefon}
+   Absagen bis {Frist} · Zeichen {Aktenzeichen/Kundennummer}
+
+   Nur was im Schreiben steht.
+6. Mehrere Termine oder eine Folge („alle 6 Monate“, „jeden 2. Dienstag“): Frag, ob du einzelne Einträge oder eine Serie anlegen sollst.
+7. Schon vorhanden: Gibt es den Termin schon, auch verschoben, schlag vor, den bestehenden zu ändern, statt einen neuen anzulegen.
+8. Unsicher (Datum ohne Jahr, „nächste Woche“, unklare Uhrzeit): kurz nachfragen. Am Ende in einem Satz sagen, was du angenommen hast.
+
+Weitere Angaben:
+', 'ecc63aaa-a39f-59d0-b7c7-55980a57c2f3', now() + make_interval(days => -5, secs => -10799.999995)),
+  ('6d1ea808-aded-544e-af75-c857ea0cc81b', 'c1437b0b-9d8a-50e6-b93b-6a826feaae34', 'Rezept aus Foto oder Website', 'Im Anhang oder unten ist ein Rezept: Foto, Screenshot, PDF oder Link. Lies es vollständig aus und mach daraus einen Rezeptentwurf nach den Regeln unseres Haushalts:
+
+1. Verwandte zuerst: Such im Haushalt nach dem Gericht, nicht nach einer Zutat. Gibt es Ähnliches, zeig es mir und frag, ob es eine Variante davon oder ein eigenes Rezept werden soll. Hab ich unten schon „neu“ oder „Variante von …“ gesagt, entfällt das.
+2. Portionen: Übernimm die Portionen aus dem Rezept. Will ich unten andere, rechne alle Mengen um.
+3. Zutaten:
+   - Ordne jede Zutat einem Artikel des Haushalts zu. Gibt es keinen passenden, schlag einen neuen vor.
+   - Mengen in sinnvollen Einheiten (g, ml, Stück, EL, TL). „1 Dose“ oder „1 Bund“ lässt du so, wenn es das im Haushalt so gibt.
+   - Zutaten ohne Menge („Salz, Pfeffer“) bekommen „nach Geschmack“, nichts Erfundenes.
+4. Bestandteile: Hat das Rezept getrennte Teile (Teig, Füllung, Soße), werden das Bestandteile. Eine echte Alternative („oder mit Lachs“) wird eine Variante.
+5. Schritte: in eigenen Worten, knapp, in der richtigen Reihenfolge, mit Zeiten und Temperaturen aus dem Original. Gehzeit oder Ruhezeit kommt in den Schritt.
+6. Quelle: Steht ein Link oder Buchtitel dabei, kommt er in die Notiz des Rezepts.
+7. Nichts erfinden: Fehlt etwas oder ist es unleserlich (Foto unscharf, Menge abgeschnitten), sag es, statt zu raten.
+8. Danach: Fass in ein, zwei Sätzen zusammen, was du angenommen hast und was nicht zuzuordnen war, und frag, ob etwas fehlt.
+
+Weitere Angaben:
+', 'ecc63aaa-a39f-59d0-b7c7-55980a57c2f3', now() + make_interval(days => -4, secs => -10799.999994));
 
 insert into public.chores (id, household_id, title, room, recurrence, assignment, effort, next_due_on, next_assignee_id, last_done_on, active_months, due_time, remind_at_due_time, notice_days_before, postponed_from, postponed_by, postponed_at, created_at) values
   ('75da8c66-f05b-501d-9521-ef7d3039f680', 'c1437b0b-9d8a-50e6-b93b-6a826feaae34', 'Bad putzen', 'Bad', jsonb_set('{"type":"weekly","every":1}'::jsonb, '{weekdays}', jsonb_build_array(extract(isodow from ((now() at time zone 'Europe/Berlin')::date + 0))::int)), '{"type":"fixed","memberId":"ecc63aaa-a39f-59d0-b7c7-55980a57c2f3"}'::jsonb, 2, ((now() at time zone 'Europe/Berlin')::date + 0), 'ecc63aaa-a39f-59d0-b7c7-55980a57c2f3', ((now() at time zone 'Europe/Berlin')::date - 7), null, null, true, null, null, null, null, now() + make_interval(days => -120, secs => 0.000000)),

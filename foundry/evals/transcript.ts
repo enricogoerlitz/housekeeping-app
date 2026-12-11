@@ -2,6 +2,8 @@
 // is one message of the person: the stream of the edge function ai-agent (text and cards in their
 // order) plus the tool calls of that turn as Foundry keeps them (name, arguments, output).
 
+import { legacyFormActions, type AgentDraft } from '@housekeeping/core';
+
 export interface Extra {
   kind: string;
   [key: string]: unknown;
@@ -80,12 +82,81 @@ export const callsOf = (turn: TurnRecord | undefined, ...names: string[]): ToolC
 export const allCalls = (transcript: Transcript, ...names: string[]): ToolCall[] =>
   transcript.turns.flatMap((turn) => callsOf(turn, ...names));
 
-/** The entries of every card of the turn that came from propose_actions or propose_changes. */
-export function proposalActions(turn: TurnRecord | undefined): ProposalAction[] {
-  return extrasOf(turn, 'proposal').flatMap((extra) => {
-    const proposal = extra.proposal as { actions?: unknown } | undefined;
-    return Array.isArray(proposal?.actions) ? (proposal.actions as ProposalAction[]) : [];
+const objectOf = (value: unknown): Record<string, unknown> =>
+  typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : {};
+
+/**
+ * Spec 0123: the calendar entry drafts of a drafts card as plan lines – the target's name or that of
+ * the place draft its ref points at, `time` the start; the rest of the draft beside it.
+ */
+function draftLines(turn: TurnRecord | undefined): ProposalAction[] {
+  return extrasOf(turn, 'drafts').flatMap((extra) => {
+    const drafts = (Array.isArray(extra.drafts) ? extra.drafts : []).map(objectOf);
+    const places = new Map(
+      drafts.flatMap((draft) =>
+        draft.form !== 'calendar_entry' && typeof draft.ref === 'string'
+          ? [[draft.ref, objectOf(draft.activity ?? draft.restaurant)] as const]
+          : [],
+      ),
+    );
+    // Spec 0127: trips, chores, Dauerposten, articles and places on their own as lines "Neu
+    // anlegen", as an app without `forms` reads them.
+    const forms = drafts.flatMap((draft) =>
+      legacyFormActions([draft as unknown as AgentDraft]).map((action): ProposalAction => ({
+        ...action,
+        ...(Array.isArray(draft.problems) && draft.problems.length > 0
+          ? { problems: draft.problems }
+          : {}),
+      })),
+    );
+    return [
+      ...forms,
+      ...drafts.flatMap((draft): ProposalAction[] => {
+        if (draft.form !== 'calendar_entry') return [];
+        const entry = objectOf(draft.entry);
+        const target = objectOf(entry.target);
+        const place = typeof target.ref === 'string' ? places.get(target.ref) : undefined;
+        const name = place?.name ?? target.name;
+        const fields = Object.entries({
+          target: target.kind,
+          id: target.id,
+          date: entry.date,
+          slot: entry.slot,
+          time: entry.starts_at,
+          ends_at: entry.ends_at,
+          note: entry.note,
+          notes: entry.notes,
+          people: entry.people,
+          guests: entry.guests,
+          cook: entry.cook,
+          repeat: entry.repeat,
+          address: place?.address,
+          problems: draft.problems,
+        }).filter(([, value]) => value !== undefined);
+        return [
+          {
+            kind: 'plan',
+            name: typeof name === 'string' ? name : '',
+            ...Object.fromEntries(fields),
+          },
+        ];
+      }),
+    ];
   });
+}
+
+/**
+ * The entries of every card of the turn that came from propose_actions or propose_changes, and the
+ * calendar entry drafts of propose_drafts as plan lines (spec 0123).
+ */
+export function proposalActions(turn: TurnRecord | undefined): ProposalAction[] {
+  return [
+    ...extrasOf(turn, 'proposal').flatMap((extra) => {
+      const proposal = extra.proposal as { actions?: unknown } | undefined;
+      return Array.isArray(proposal?.actions) ? (proposal.actions as ProposalAction[]) : [];
+    }),
+    ...draftLines(turn),
+  ];
 }
 
 /** It asked back: a survey, or a question in its text. */

@@ -21,10 +21,11 @@ import {
 import { useState } from 'react';
 import { View } from 'react-native';
 
+import type { ChangeProposal } from '@/features/shell/change-proposal';
 import { useOnlineOnly } from '@/features/shell/offline';
 import { useOriginBack, usePageParams } from '@/lib/url-state';
 
-import { useRecurringForm } from './recurring-form';
+import { useRecurringForm, type RecurringFormProps } from './recurring-form';
 
 type Editing = { kind: 'new' } | { kind: 'existing'; id: Id };
 
@@ -33,11 +34,19 @@ export function RecurringSheet(props: {
   recurringId?: Id;
   onClose: () => void;
   onOpen: (recurringId: Id) => void;
+  /** Spec 0128, REQ-003: a change the AI Agent proposes, "Vorschlag prüfen". */
+  proposal?: ChangeProposal & { row: RecurringItem };
+  /** Spec 0127, REQ-005: an agent's draft ("Vorschlag prüfen"). */
+  seed?: RecurringFormProps['seed'];
+  onSaved?: () => void;
 }) {
   const form = useRecurringForm({
     recurringId: props.recurringId,
     onDone: props.onClose,
     onOpen: props.onOpen,
+    ...(props.proposal ? { proposal: props.proposal } : {}),
+    seed: props.seed,
+    onSaved: props.onSaved,
   });
   return (
     <Sheet

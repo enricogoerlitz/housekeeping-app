@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { findTarget, matchTarget } from './agent-target';
+import { findTarget, matchMember, matchTarget } from './agent-target';
 
 const rows = [
   { id: 'a1', name: 'DB Fahrt' },
@@ -65,5 +65,35 @@ describe('agent targets (spec 0113)', () => {
       status: 'new',
       similar: [],
     });
+  });
+});
+
+describe('members by name (spec 0123, REQ-003; spec 0103, REQ-004)', () => {
+  const members = [
+    { id: 'm1', name: 'Enrico Goerlitz' },
+    { id: 'm2', name: 'Beispiel-Nadja' },
+    { id: 'm3', name: 'Nadja' },
+    { id: 'm4', name: 'Paul Muster' },
+    { id: 'm5', name: 'Paul Beispiel' },
+  ];
+  it('AC-011: the exact name, else the only one of that first name, else all words', () => {
+    expect(matchMember(members, 'nadja')).toEqual({ status: 'linked', id: 'm3', name: 'Nadja' });
+    expect(matchMember(members, 'Enrico')).toEqual({
+      status: 'linked',
+      id: 'm1',
+      name: 'Enrico Goerlitz',
+    });
+    expect(matchMember(members, 'Muster')).toEqual({
+      status: 'linked',
+      id: 'm4',
+      name: 'Paul Muster',
+    });
+  });
+  it('AC-011: two of that first name are ambiguous, an unknown name is new', () => {
+    expect(matchMember(members, 'Paul')).toEqual({
+      status: 'ambiguous',
+      candidates: ['Paul Muster', 'Paul Beispiel'],
+    });
+    expect(matchMember(members, 'Paula')).toEqual({ status: 'new', similar: [] });
   });
 });

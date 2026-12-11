@@ -19,7 +19,7 @@ import {
 
 import { AgentEntities } from './agent-entities';
 import { SearchBubble } from './agent-messages';
-import { useAgentOpen } from './agent-open';
+import { useAgentOpen } from './agent-open-context';
 import type { ChatSearch, ChatSearches } from './use-chat-searches';
 
 /**

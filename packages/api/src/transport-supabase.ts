@@ -465,6 +465,8 @@ export function createSupabaseTransport(
       nothing('set_visit_comment', { entry_id: entryId, comment }),
     setTripRating: (tripId, stars, comment) =>
       nothing('set_trip_rating', { trip_id: tripId, stars, comment }),
+    setSavedPromptPin: (promptId, pinned) =>
+      nothing('set_saved_prompt_pin', { prompt_id: promptId, pinned }),
     rateOccurrence: (householdId, ops, entryId, stars, target, comment) =>
       comment === undefined
         ? nothing('rate_occurrence', {
@@ -589,6 +591,8 @@ export function createSupabaseTransport(
           page: before ? { before } : {},
           full: true,
           edits: true,
+          drafts: true,
+          forms: true,
           surveys: true,
         },
         AGENT_LOAD_TIMEOUT_MS,

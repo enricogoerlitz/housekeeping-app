@@ -175,9 +175,8 @@ test('AC-001 to AC-014: comments at a visit, in "Wie war\'s?" and at the recipe'
     await tid(page, 'confirm-delete-comment-confirm').click();
     await expect(page.getByText('Mit noch mehr Käse')).toHaveCount(0);
 
-    // AC-003: taking the stars back takes the comment along.
-    await tid(page, 'recipe-history-0-clear').click();
-    await expect(page.getByText('Etwas zu salzig')).toHaveCount(0);
+    // Spec 0146, REQ-001: the stars are no longer taken back here (no ×), the comment stays.
+    await expect(tid(page, 'recipe-history-0-clear')).toHaveCount(0);
 
     // Offline: reading stays, writing is grey.
     await goOffline(page);

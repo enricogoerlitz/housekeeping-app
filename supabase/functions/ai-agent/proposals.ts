@@ -3,10 +3,30 @@
 // written: applying is the app's, through its own commands); `show_images` asks Serper for Google
 // images; `draft_recipe` runs the draft pipeline of ai-recipe-draft (same schema, same catalog,
 // same link readers with their rules) and reads only, under the person's RLS. Every argument of
-// the model is checked in core agent-proposals.ts first.
+// the model is checked in core agent-proposals.ts first. Spec 0123: `propose_drafts` checks and
+// resolves calendar entry drafts (core agent-drafts.ts); the app saves them in its own dialog.
+import {
+  DRAFTS_EXAMPLE,
+  DRAFTS_TOOL,
+  draftsFeedback,
+  draftTargetKinds,
+  formRowKinds,
+  heldDrafts,
+  heldForms,
+  linkedDrafts,
+  linkedIds,
+  parseDrafts,
+  resolveDrafts,
+  resolveFormDrafts,
+  type FormRowKind,
+  type FormRows,
+} from '../_shared/agent-drafts.gen.ts';
 import {
   AGENT_PROPOSAL_LIMITS,
+  DRAFT_ARGS_MISSING,
   deleteWished,
+  draftOrderData,
+  draftRecipes,
   parseChangeArgs,
   parseChangeProposal,
   parseDraftArgs,
@@ -62,6 +82,7 @@ import { configuredProviders } from '../_shared/web-search.ts';
 export const CARD_TOOLS = new Set([
   'propose_actions',
   'propose_changes',
+  DRAFTS_TOOL,
   'make_image',
   'show_images',
   'show_entities',
@@ -138,7 +159,9 @@ export interface CardContext {
    */
   made: { image: boolean; images: boolean; draftImage: boolean };
   /** Spec 0069, AC-086: the household's Tageszeiten a plan line must name. */
-  slots: readonly { name: string; sort: number }[];
+  slots: readonly { id?: string; name: string; sort: number }[];
+  /** Spec 0123, REQ-003: the household's members a draft's people and cook name. */
+  members: readonly { id: string; name: string }[];
   /** Spec 0103: the app shows fields to fix; without it they are left out. */
   edits: boolean;
   /**
@@ -146,6 +169,8 @@ export interface CardContext {
    * the chat's household.
    */
   targets: (kinds: readonly TargetKind[]) => Promise<TargetRows>;
+  /** Spec 0127, REQ-003: the rows the forms name (articles, Bereiche, …), read like `targets`. */
+  forms: (kinds: readonly FormRowKind[]) => Promise<FormRows>;
   /** Lines that held a card once in this answer: sent again unchanged they count as new. */
   accepted: Set<string>;
 }
@@ -165,14 +190,15 @@ const RESEND =
 
 /** Spec 0113, REQ-002: a card held back because a target is not clear yet. */
 const HOLD =
-  'Noch keine Karte gezeigt, weil ein Ziel nicht eindeutig ist (lines). ambiguous: nimm den gemeinten Namen aus candidates genau so, oder frag die Person mit show_survey und den Kandidaten. new mit similar: Ist einer davon gemeint (bei einem allgemeinen Eintrag meist ja), schick die Zeile mit genau diesem Namen und schreib Einzelheiten in time und note; ist wirklich Neues gemeint, schick sie unverändert noch einmal. Immer die ganze Karte in einem Aufruf.';
+  'Noch keine Karte gezeigt, weil ein Ziel nicht eindeutig ist (lines). ambiguous: nimm den gemeinten Namen aus candidates genau so, oder frag die Person mit show_survey und den Kandidaten. new mit similar: Ist einer davon gemeint (bei einem allgemeinen Eintrag meist ja), schick die Zeile mit genau diesem Namen; ist wirklich Neues gemeint, schick sie unverändert noch einmal. Immer die ganze Karte in einem Aufruf.';
 
 const byLine = (a: { line?: number }, b: { line?: number }) => (a.line ?? 0) - (b.line ?? 0);
 
 /** Spec 0103, AC-016: why a whole call gave nothing, and the way that works. */
 const INVALID_CHANGE = {
+  // Spec 0127, AC-006: new entries are drafts now.
   not_creatable:
-    'Neu anlegen geht hier nur für restaurant, activity, article, recurring, chore und trip. Einen Termin schlägst du mit propose_actions plan vor, ein Rezept mit draft_recipe.',
+    'propose_changes ändert nur Vorhandenes. Neues schlägst du mit propose_drafts vor (form trip, chore, recurring, article, activity oder restaurant), einen Termin auch mit propose_drafts, ein Rezept mit draft_recipe.',
   unknown_entity: 'Diese Art gibt es nicht: nimm eine aus der Liste von entity.',
 } as const;
 
@@ -221,6 +247,67 @@ export async function targetRows(
   return rows;
 }
 
+/** One read of `formRows`; a read that fails leaves it empty (every name is then new). */
+async function readRows(
+  client: UserClient,
+  table: 'articles' | 'areas' | 'recurring_items',
+  columns: string,
+  householdId: string,
+): Promise<Record<string, unknown>[]> {
+  const { data, error } = await client
+    .from(table)
+    .select(columns)
+    .eq('household_id', householdId)
+    .limit(5000);
+  if (error || !Array.isArray(data)) {
+    console.error('ai_agent_form_rows_failed');
+    return [];
+  }
+  return data as Record<string, unknown>[];
+}
+
+const named = (rows: readonly Record<string, unknown>[]) =>
+  rows.flatMap((row) =>
+    typeof row.id === 'string' && typeof row.name === 'string'
+      ? [{ id: row.id, name: row.name }]
+      : [],
+  );
+
+/**
+ * Spec 0127, REQ-003: the rows the forms of a call name – read as the person, in the chat's
+ * household only (RLS and the filter), like `targetRows`.
+ */
+export async function formRows(
+  client: UserClient,
+  householdId: string,
+  kinds: readonly FormRowKind[],
+): Promise<FormRows> {
+  const wants = new Set(kinds);
+  const [chores, articles, areas, recurring] = await Promise.all([
+    wants.has('chores')
+      ? targetRows(client, householdId, ['chore']).then((rows) => rows.chore)
+      : [],
+    wants.has('articles') ? readRows(client, 'articles', 'id,name,synonyms', householdId) : [],
+    wants.has('areas') ? readRows(client, 'areas', 'id,name', householdId) : [],
+    wants.has('recurring') ? readRows(client, 'recurring_items', 'article_id', householdId) : [],
+  ]);
+  return {
+    chores,
+    articles: articles.flatMap((row) => {
+      const [article] = named([row]);
+      if (!article) return [];
+      const synonyms = Array.isArray(row.synonyms)
+        ? row.synonyms.filter((name): name is string => typeof name === 'string')
+        : [];
+      return [{ ...article, synonyms }];
+    }),
+    areas: named(areas),
+    recurring: recurring.flatMap((row) =>
+      typeof row.article_id === 'string' ? [row.article_id] : [],
+    ),
+  };
+}
+
 const DELETES_REFUSED =
   'Löschen schlägst du nur vor, wenn die Person es selbst in ihrer Nachricht wünscht. In einem langen Text zählt nur ihr Satz am Anfang oder Ende: bitte sie um eine kurze Nachricht.';
 
@@ -236,6 +323,8 @@ async function runActionsTool(
   const parsed = parseProposalArgs(call.args, {
     id: call.callId,
     deletesAllowed: deleteWished(context.message),
+    // Spec 0123, AC-007: appointments are drafts now.
+    allowPlan: false,
   });
   const refusal = slotRefusal(parsed.proposal.actions, context.slots);
   if (refusal) return json(refusal);
@@ -279,14 +368,99 @@ async function runActionsTool(
   });
 }
 
-/** propose_actions, propose_changes, fill_week and make_image: the card and what the model hears. */
+/** Spec 0123, AC-006: nothing of the call was usable; the problems say how each draft fits. */
+const DRAFTS_RESEND =
+  'Nichts gezeigt: kein Entwurf war brauchbar. Korrigier die Entwürfe aus problems nach fix und schick alle noch einmal in einem Aufruf, aufgebaut wie example; frag die Person nur, wenn der fix eine Angabe von ihr braucht.';
+
+/** Spec 0123, REQ-003: held back once because a target is not clear yet. */
+const DRAFTS_HOLD =
+  'Noch keine Karte gezeigt, weil ein Ziel nicht eindeutig ist (drafts). ambiguous: nimm den gemeinten Namen aus candidates genau so in target.name, oder frag die Person mit show_survey und den Kandidaten. new mit similar: Ist einer davon gemeint (bei einem allgemeinen Eintrag meist ja), nimm genau diesen Namen in target.name, ohne activity- oder restaurant-Entwurf; ist wirklich Neues gemeint, schick den Aufruf unverändert noch einmal. Ein Rezept, das es nicht gibt: erst draft_recipe, oder target.kind text. Ein Entwurf chore, recurring, article, activity oder restaurant mit similar (bei recurring unter article): ist einer davon gemeint, nimm genau diesen Namen; ist wirklich Neues gemeint, schick ihn unverändert noch einmal. Immer alle Entwürfe in einem Aufruf.';
+
+/** Spec 0123, REQ-004: nothing is saved; the person checks each draft in the app's dialog. */
+const DRAFTS_SHOWN =
+  'Nichts ist eingetragen: die Person prüft die Entwürfe in der Karte und trägt sie im Dialog der App ein. Sag in einem Satz, was du angenommen hast (assumed) und was offen ist (open, problems); wiederhol die Einträge nicht.';
+
+/**
+ * propose_drafts (spec 0123): each draft checked on its own, target, people, cook and Tageszeit
+ * resolved in the chat's household (read as the person) before anything is shown. A draft with
+ * problems is shown all the same; the card keeps only ids the check linked (AC-012).
+ */
+async function runDraftsTool(
+  call: { callId: string; args: string },
+  context: CardContext,
+): Promise<string> {
+  const parsed = parseDrafts(call.args);
+  const problems = parsed.problems.length > 0 ? { problems: parsed.problems } : {};
+  if (parsed.drafts.length === 0)
+    return json({
+      shown: false,
+      entries: 0,
+      ...problems,
+      hint: DRAFTS_RESEND,
+      example: DRAFTS_EXAMPLE,
+    });
+  const kinds = draftTargetKinds(parsed.drafts);
+  const rows =
+    kinds.length > 0
+      ? await context.targets(kinds)
+      : { recipe: [], restaurant: [], activity: [], chore: [] };
+  const household = {
+    rows: { recipe: rows.recipe, restaurant: rows.restaurant, activity: rows.activity },
+    members: context.members,
+    slots: context.slots,
+  };
+  const resolved = resolveDrafts(parsed.drafts, household);
+  // Spec 0127, REQ-003: trips, chores, Dauerposten, articles and places on their own.
+  const formKinds = formRowKinds(parsed.drafts);
+  const forms = resolveFormDrafts(parsed.drafts, {
+    ...household,
+    ...(formKinds.length > 0
+      ? await context.forms(formKinds)
+      : { chores: [], articles: [], areas: [], recurring: [] }),
+  });
+  const drafts = draftsFeedback(parsed.drafts, resolved, forms);
+  const held = [
+    ...heldDrafts(resolved, context.accepted),
+    ...heldForms(forms, context.accepted),
+  ].filter((key, index, all) => all.indexOf(key) === index);
+  if (held.length > 0) {
+    for (const key of held) context.accepted.add(key);
+    return json({ shown: false, entries: 0, drafts, ...problems, hint: DRAFTS_HOLD });
+  }
+  const shown = context.emit({
+    kind: 'drafts',
+    id: call.callId,
+    ...(parsed.title ? { title: parsed.title } : {}),
+    drafts: linkedDrafts(parsed.drafts, linkedIds(resolved)),
+  });
+  if (!shown)
+    return json({
+      shown: false,
+      entries: 0,
+      drafts,
+      hint: 'Diese App zeigt die Entwürfe nicht: nenne die Einträge im Text, die Person trägt sie selbst ein.',
+    });
+  return json({
+    shown: true,
+    entries: resolved.length + forms.length,
+    drafts,
+    ...problems,
+    note: DRAFTS_SHOWN,
+  });
+}
+
+/**
+ * propose_actions, propose_changes, propose_drafts, fill_week and make_image: the card and what the
+ * model hears.
+ */
 export async function runCardTool(
   call: { name: string; callId: string; args: string },
   context: CardContext,
 ): Promise<string> {
   if (call.name === 'propose_actions') return await runActionsTool(call, context);
+  if (call.name === DRAFTS_TOOL) return await runDraftsTool(call, context);
   if (call.name === 'propose_changes') {
-    const parsed = parseChangeProposal(call.args, call.callId);
+    const parsed = parseChangeProposal(call.args, call.callId, { allowCreate: false });
     if (parsed.invalid)
       return json({ shown: false, error: parsed.invalid, hint: INVALID_CHANGE[parsed.invalid] });
     // Spec 0103, AC-006: an app that cannot fix values gets the card without them.
@@ -528,7 +702,7 @@ const UNREADABLE_HINT =
   'Lies die Seite mit deiner Websuche und ruf draft_recipe noch einmal mit dem Rezepttext als page_text und page_url auf. Geht das auch nicht, sag es ehrlich und bitte um den Text oder Screenshots – erfinde keine Mengen.';
 
 const PHOTOS_IN_CHAT_HINT =
-  'Lies die Fotos selbst: schreib Titel, alle Zutaten mit Mengen und die Schritte knapp daraus in wish (höchstens 1.800 Zeichen) und ruf draft_recipe noch einmal ohne photos auf.';
+  'Lies die Fotos selbst: schreib Titel, alle Zutaten mit Mengen und die Schritte daraus als page_text (page_url null) und ruf draft_recipe noch einmal ohne photos auf.';
 const NO_PHOTO_HINT =
   'Dieses Foto gibt es in der Nachricht nicht: zähl nur die Fotos ab 1, in ihrer Reihenfolge.';
 const FOREIGN_LINK_HINT =
@@ -549,6 +723,11 @@ export async function runDraftTool(
     /** The texts of the person's earlier messages in this chat (read only when needed). */
     earlierMessages: () => Promise<string[]>;
     made: CardContext['made'];
+    /**
+     * Spec 0124, REQ-002: the output of `get_details` for these ids, read as the person in the
+     * chat's household (search.ts).
+     */
+    details: (ids: string[]) => Promise<string>;
   },
   stepId: string,
 ): Promise<{ output: string; step: AgentStep; reply?: RecipeDraftReply }> {
@@ -558,7 +737,7 @@ export async function runDraftTool(
     step: proposalStep('draft_recipe', call.args, output, stepId)!,
     ...(reply ? { reply } : {}),
   });
-  if (!args) return done(json({ error: 'invalid_arguments' }));
+  if (!args) return done(json({ error: 'invalid_arguments', problems: DRAFT_ARGS_MISSING }));
   const current = args.refine ? await context.previous(args.refineTitle) : undefined;
   if (args.refine && !current) return done(json({ error: 'no_draft_to_change' }));
   // A page the agent read itself stands in for the same link (one source, not two).
@@ -585,7 +764,14 @@ export async function runDraftTool(
   );
   // Spec 0075, REQ-013: photos of an earlier message or of a question asked again are only in the
   // chat, where the agent sees them; the draft model would invent a recipe without them.
-  if (args.usePhotos && photos.length === 0 && links.length === 0 && !args.page && !current)
+  if (
+    args.usePhotos &&
+    photos.length === 0 &&
+    links.length === 0 &&
+    !args.page &&
+    !args.ownText &&
+    !current
+  )
     return done(json({ error: 'photos_only_in_chat', hint: PHOTOS_IN_CHAT_HINT }));
   if (dropped.length > 0 && links.length === 0 && !args.page && photos.length === 0)
     return done(json({ error: 'link_not_from_person', urls: dropped, hint: FOREIGN_LINK_HINT }));
@@ -599,9 +785,21 @@ export async function runDraftTool(
         hint: UNREADABLE_HINT,
       }),
     );
+  const { order } = args;
+  // Spec 0124, REQ-002: the household's recipes of the order, read like get_details (RLS, the
+  // chat's household); a failed read drafts without them and says so (AC-007).
+  const wanted = order?.useRecipes ?? [];
+  const details = wanted.length > 0 ? await context.details(wanted).catch(() => '') : '';
+  const recipesUnread = wanted.length > 0 && !/"items"/.test(details);
+  const recipes = draftRecipes(wanted, details);
+  const text =
+    order?.dish ||
+    args.wish ||
+    order?.components.map((part) => part.name).join(', ') ||
+    (args.ownText ? 'Rezept aus dem abgeschriebenen Text' : '');
   const request = RecipeDraftRequestSchema.safeParse({
     householdId: input.householdId,
-    text: args.wish.slice(0, RECIPE_DRAFT_LIMITS.text),
+    text: text.slice(0, RECIPE_DRAFT_LIMITS.text),
     links: links.slice(0, RECIPE_DRAFT_LIMITS.links - (args.page ? 1 : 0)),
     photos,
     imagePrompt: true,
@@ -612,6 +810,15 @@ export async function runDraftTool(
     const made = await draftRecipe(deps, client, request.data, {
       read: read.slice(0, request.data.links.length),
       ...(args.page ? { pages: [args.page] } : {}),
+      ...(order || args.ownText
+        ? {
+            agent: {
+              ...(order ? { auftrag: draftOrderData(order) } : {}),
+              recipes: recipes.recipes,
+              ...(args.ownText ? { ownText: args.ownText } : {}),
+            },
+          }
+        : {}),
     });
     const reply = RecipeDraftReplySchema.parse({
       draft: made.draft,
@@ -639,7 +846,19 @@ export async function runDraftTool(
         title: 'Habt ihr schon',
         items: existing.map((recipe) => ({ kind: 'recipe' as const, id: recipe.id })),
       });
-    return done(draftOutput(reply, existing), reply);
+    const findings = made.findings && {
+      assumptions: made.findings.assumptions,
+      unverified: [
+        ...made.findings.unverified,
+        ...(recipesUnread
+          ? [`Rezepte des Haushalts nicht gelesen: ${recipes.notFound.join(', ')}`]
+          : []),
+      ],
+      usedRecipes: recipes.used,
+      notFound: recipes.notFound,
+      problems: args.problems ?? [],
+    };
+    return done(draftOutput(reply, existing, findings), reply);
   } catch (error) {
     if (!(error instanceof HttpError)) console.error('ai_agent_draft_failed');
     return done(json({ error: 'draft_failed' }));

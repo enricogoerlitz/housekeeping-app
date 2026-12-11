@@ -39,7 +39,7 @@ export function seededServer(): FakeServer {
       dislikes: (profile.dislikes ?? []) as string[],
     });
   }
-  const rows = householdToRows({ ...seeded, articles });
+  const rows = householdToRows({ ...seeded, articles, savedPrompts: [] });
   const { households, household_members: members, ...tables } = rows;
   const household = households?.[0];
   if (!household || !members) throw new Error('fixture');

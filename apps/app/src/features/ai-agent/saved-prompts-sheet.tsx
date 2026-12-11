@@ -1,6 +1,7 @@
 import {
   createSavedPrompt,
   deleteSavedPrompt,
+  toggleSavedPromptPin,
   updateSavedPrompt,
   useCurrentMemberId,
   useMembers,
@@ -9,6 +10,7 @@ import {
 } from '@housekeeping/api';
 import {
   filterSavedPrompts,
+  isSavedPromptPinned,
   savedPromptErrors,
   savedPromptFilters,
   savedPromptPreview,
@@ -21,6 +23,7 @@ import {
   CreateButton,
   EmptyState,
   focusAfterChange,
+  Icon,
   List,
   ListRow,
   Menu,
@@ -41,7 +44,8 @@ import { useOnlineOnly } from '@/features/shell/offline';
 // Spec 0101: the household's saved prompts of the AI Agent. "Prompts" behind "+" lists them with a
 // filter by author; a tap puts one into the input field (nothing is sent). "Neuer Prompt", ⋯
 // "Bearbeiten" and "Löschen" for everyone in the household; "Als Prompt speichern" at a message
-// opens the form with its text. Offline the list is complete, writing is greyed out.
+// opens the form with its text. Offline the list is complete, writing is greyed out. Spec 0146:
+// ⋯ "Anpinnen" puts a prompt on top of the list, only for the one who pinned it.
 
 const PHONE_SHARE = 0.75;
 
@@ -195,6 +199,20 @@ export function SavedPromptsSheet(props: {
   const current = filters.some((chip) => chip.value === filter) ? filter : 'all';
   const shown = filterSavedPrompts(prompts, current, me);
 
+  // Spec 0146, REQ-002: pins are per person; the list re-sorts, the hint says what happened.
+  const togglePin = (prompt: SavedPrompt) => {
+    const pinned = isSavedPromptPinned(prompt, me);
+    try {
+      toggleSavedPromptPin(prompt.id);
+    } catch (caught) {
+      toast.show({ message: errorMessage(caught, FAILED_MESSAGE) });
+      return;
+    }
+    toast.show({
+      message: pinned ? `„${prompt.title}“ nicht mehr angepinnt` : `„${prompt.title}“ angepinnt`,
+    });
+  };
+
   const remove = (prompt: SavedPrompt) =>
     confirmFirst({
       title: `„${prompt.title}“ löschen?`,
@@ -283,6 +301,7 @@ export function SavedPromptsSheet(props: {
         <List testID="agent-prompts-list">
           {shown.map((prompt) => {
             const author = nameOf(prompt.authorId);
+            const pinned = isSavedPromptPinned(prompt, me);
             return (
               <SwipeToRemove
                 key={prompt.id}
@@ -299,16 +318,33 @@ export function SavedPromptsSheet(props: {
                       {[author, savedPromptPreview(prompt.prompt)].filter(Boolean).join(' · ')}
                     </Text>
                   }
-                  accessibilityLabel={`${prompt.title} einfügen`}
+                  accessibilityLabel={`${prompt.title}${pinned ? ', angepinnt,' : ''} einfügen`}
                   onPress={() => props.onInsert(prompt.prompt)}
+                  // Spec 0146, Entscheidung 7: the pin at the end of the row, before ⋯.
+                  trailing={
+                    pinned ? (
+                      <Icon
+                        name="pin"
+                        size={16}
+                        color="accent"
+                        testID={`agent-prompt-${prompt.id}-pinned`}
+                      />
+                    ) : undefined
+                  }
                   controls={
-                    <Menu<'edit' | 'delete'>
+                    <Menu<'pin' | 'edit' | 'delete'>
                       trigger="icon"
                       icon="ellipsis"
                       iconSize={44}
                       label="Mehr"
                       accessibilityLabel={`Mehr zu „${prompt.title}“`}
                       options={[
+                        {
+                          value: 'pin',
+                          label: pinned ? 'Nicht mehr anpinnen' : 'Anpinnen',
+                          disabled: online.disabled,
+                          hint: online.hint,
+                        },
                         {
                           value: 'edit',
                           label: 'Bearbeiten',
@@ -323,9 +359,11 @@ export function SavedPromptsSheet(props: {
                         },
                       ]}
                       onChange={(action) =>
-                        action === 'edit'
-                          ? toForm(formStep(prompt, prompt.prompt, true))
-                          : remove(prompt)
+                        action === 'pin'
+                          ? togglePin(prompt)
+                          : action === 'edit'
+                            ? toForm(formStep(prompt, prompt.prompt, true))
+                            : remove(prompt)
                       }
                       testID={`agent-prompt-${prompt.id}-more`}
                     />

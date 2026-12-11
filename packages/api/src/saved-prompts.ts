@@ -53,6 +53,35 @@ export function updateSavedPrompt(promptId: Id, draft: SavedPromptDraft): void {
   );
 }
 
+/**
+ * Spec 0146, AC-006/AC-007: pins the prompt for the signed-in member, or unpins it. Pins are per
+ * person: their own RPC, never the diff; offline it throws OfflineError (REQ-002).
+ */
+export function toggleSavedPromptPin(promptId: Id): void {
+  existing(promptId);
+  const me = getState().currentMemberId;
+  const prompt = getData().savedPrompts.find((entry) => entry.id === promptId);
+  const pinned = prompt?.pins?.[me] === undefined;
+  commit(
+    {
+      path: 'rpc',
+      send: (transport) => transport.setSavedPromptPin(promptId, pinned),
+      inverse: (transport) => transport.setSavedPromptPin(promptId, !pinned),
+    },
+    () =>
+      updateData((data) => ({
+        ...data,
+        savedPrompts: data.savedPrompts.map((entry) => {
+          if (entry.id !== promptId) return entry;
+          const { pins: before, ...rest } = entry;
+          const { [me]: _old, ...others } = before ?? {};
+          const pins = pinned ? { ...others, [me]: nowISO() } : others;
+          return Object.keys(pins).length === 0 ? rest : { ...rest, pins };
+        }),
+      })),
+  );
+}
+
 /** AC-007: "Löschen" (asked first in the app) of any prompt of the household. */
 export function deleteSavedPrompt(promptId: Id): void {
   existing(promptId);

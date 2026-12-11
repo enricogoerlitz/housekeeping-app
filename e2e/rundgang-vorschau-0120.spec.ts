@@ -222,7 +222,7 @@ test('AC-006: offline ⊘ and „Rückgängig“ go through the store queue; onl
   await expect(tid(page, `sm-not-here-${milch}`)).toBeVisible();
 });
 
-test('AC-007, AC-008, AC-009: setting stars says what was saved, without „Rückgängig“; × keeps it', async ({
+test('AC-007, AC-008, AC-009: setting stars says what was saved, without „Rückgängig“; no × (0146)', async ({
   page,
 }) => {
   test.setTimeout(150_000);
@@ -316,9 +316,8 @@ test('AC-007, AC-008, AC-009: setting stars says what was saved, without „Rüc
   // Counted at once: toHaveCount(0) would wait for the toast to run out.
   expect(await tid(page, 'toast-action').count()).toBe(0);
 
-  // AC-010: × stays as it was, with „Rückgängig“ (spec 0119, REQ-004).
+  // AC-010 replaced by spec 0146, REQ-001: there is no × any more; the stars stay.
   await page.goto(`/kalender?tag=${day(-1)}&eintrag=${first}`);
-  await tid(page, 'entry-visit-clear').click(SYNC);
-  await expect(toastMessage(page)).toHaveText('Bewertung gelöscht');
-  await expect(tid(page, 'toast-action')).toHaveText('Rückgängig');
+  await expect(tid(page, 'entry-visit-stars')).toBeVisible(SYNC);
+  await expect(tid(page, 'entry-visit-clear')).toHaveCount(0);
 });

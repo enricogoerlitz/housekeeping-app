@@ -134,6 +134,8 @@ export async function sendAgentMessage(
             ...(input.regenerate ? { regenerate: true as const } : {}),
             full: true,
             edits: true,
+            drafts: true,
+            forms: true,
           },
           signal,
         );

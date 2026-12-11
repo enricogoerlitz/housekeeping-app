@@ -21,7 +21,7 @@ Kochmodus steht beim Wischen der Nachbar daneben.
 
 - Wie sich ein Fenster beim Kommen der Tastatur verhält (Höhe, Feld über der Tastatur), bleibt bei
   der Tastatur-Runde (V-17). Diese Spec ändert nur, wann und wie das Fenster einfährt.
-- Kein gemeinsames Fenster für Serie und Einzeleintrag (V-44, siehe Entscheidung 8).
+- Kein gemeinsames Fenster für Serie und Einzeleintrag (V-44, siehe Entscheidung 8 und Spec 0126).
 - Am Tablet und Desktop ändert sich nichts; dort gibt es weder Blatt-Einfahrt noch Wischen.
 
 ## Anforderungen
@@ -124,7 +124,7 @@ lesend (Löschen ist offline grau).
 vier Läufen auf dem iPhone Air (Simulator) blieb das Fenster voll; keine Änderung.
 
 **REQ-015 — Serienfenster wie Einzeleintrag (V-44).** `verworfen` für diese Runde, siehe
-Entscheidung 8.
+Entscheidung 8; gebaut in [Spec 0126](../0126-serie-bearbeiten-wie-eintrag/spec.md).
 
 ## Entscheidungen
 
@@ -152,8 +152,8 @@ Entscheidung 8.
 8. V-44 ist nachgestellt, aber nicht gebaut. Das Einzelfenster speichert live mit „Fertig“ im Kopf,
    „Serie bearbeiten“ hat „Speichern“/„Zurück“ unten, eine andere Reihenfolge der Felder und keine
    Notiz. Ein gemeinsames Fenster ändert, wie eine Serie gespeichert wird, und braucht Enricos
-   Entscheidung.
-   OFFEN: eigene Spec dafür.
+   Entscheidung. Entschieden (Option A: Aussehen wie das Einzelfenster, „Speichern“ bleibt) und
+   gebaut in [Spec 0126](../0126-serie-bearbeiten-wie-eintrag/spec.md).
 
 ## Daten
 

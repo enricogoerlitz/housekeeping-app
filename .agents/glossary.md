@@ -1460,11 +1460,27 @@ Die Karte eines Vorschlags des Agenten (Spec 0067, REQ-009): je Eintrag eine Zei
 Haushalts mit Häkchen, darunter „n übernehmen“ und danach „Rückgängig“. Jeder Eintrag läuft über
 einen Befehl der App; Löschen hat einen eigenen Knopf mit Rückfrage. Der Agent selbst schreibt nie.
 Seit Spec 0069 (REQ-006) ändert ein Eintrag beliebige Felder oder legt mit Feldern neu an; eine lange Karte zeigt
-die ersten zwölf Zeilen und „Alle n zeigen“.
+die ersten zwölf Zeilen und „Alle n zeigen“. Seit Spec 0128 öffnet die Änderung eines vorhandenen Eintrags den
+echten Bearbeiten-Dialog seiner Art mit dem Titel „Vorschlag prüfen“ und oben „Der Agent ändert“ (eine Zeile:
+„Prüfen und ändern“, mehrere: „Ändern“ je Zeile); gespeichert wird mit „Speichern“ des Dialogs, ein Rezept auf
+seiner Seite im Bearbeiten-Modus. Herz und eigene Sterne bleiben Zeilen der Karte.
 
 - **Im Code:** `propose_actions`, `propose_changes`, `CHANGE_FIELDS`, `resolveChange`, `AgentProposal`, `AgentAction`, `resolveAction`,
-  `runAgentCommand`, `AgentProposalCard`
+  `runAgentCommand`, `AgentProposalCard`, `changeSeed`, `AgentChangeDialog`, `ChangeProposal`
 - **Nicht verwenden:** Auftrag, Befehl (für den Vorschlag), Batch
+
+### Entwurfskarte (Agent)
+
+Die Karte eines Kalender-Entwurfs des Agenten (Spec 0123): je Entwurf eine Zeile mit Ziel, Tag, Zeiten und
+Status („verknüpft“, „neu“, offene Probleme). Eine Zeile öffnet mit „Prüfen und einplanen“ (neues Ziel: „Prüfen
+und anlegen“) den echten Dialog „Hinzufügen“ mit dem Titel „Vorschlag prüfen“; mehrere fehlerfreie Zeilen gehen
+mit „n übernehmen“, jede Zeile hat „Ändern“. Ein Entwurf ist kein Schreibweg: gespeichert wird nur über den
+Dialog bzw. dieselben Befehle. Eine neue Aktivität oder ein neues Restaurant hängt per Verweis (`ref`) am
+Kalender-Entwurf.
+
+- **Im Code:** `propose_drafts`, `CalendarEntryDraftSchema`, `checkCalendarDraft`, `resolveDrafts`,
+  `calendarDraftSeed`, `AgentDraftCard`, Fähigkeit `drafts`
+- **Nicht verwenden:** Plan-Zeile (das ist die alte Sammelkarte), Vorlage, Formularvorschlag
 
 ### Ansicht (Normal / KI zuerst)
 
@@ -1525,6 +1541,18 @@ schickt die Antworten als Nachricht; danach zeigt die Karte sie nur noch (Spec 0
 - **Im Code:** `AgentSurvey`, `show_survey`, `AgentSurveyCard`
 - **Nicht verwenden:** Formular, Fragebogen, Quiz
 
+### Rezeptentwurf (Agent)
+
+Ein neues Rezept, das der Agent als Karte vorschlägt; „Prüfen und anlegen“ öffnet es im
+Bearbeitungsmodus der Rezeptseite, erst „Speichern“ legt es an (Spec 0067). Seit Spec 0124 entsteht er
+aus dem Gericht, seinen **Bestandteilen** (Basis, Belag, Beilage …), Varianten, den im Chat
+vereinbarten **Vorgaben** und Rezepten des Haushalts, die er genau übernimmt. Was der Entwurf annimmt
+oder nicht prüfen konnte, sagt der Agent danach im Text, nicht in den Notizen des Rezepts.
+
+- **Im Code:** `draft_recipe`, `DraftArgs` (`dish`, `components`, `variants`, `constraints`,
+  `use_recipes`), `AgentRecipeDraftSchema` (`assumptions`, `unverified`), `AgentRecipeDraftCard`
+- **Nicht verwenden:** Auftrag (für die Karte), Sammlung (für ein Gericht aus mehreren Rezepten)
+
 ### Bezugspunkt (KI-Agent)
 
 Wo der KI-Agent sucht: der aktuelle Standort des Geräts (Standard), ein gewählter Ort (Adresse oder
@@ -1557,6 +1585,16 @@ einer eigenen Nachricht legt einen aus ihrem Text an.
 - **Nicht verwenden:** Vorlage, Textbaustein, Favorit
 - **Abgrenzung:** Der Reiter _Prompt_ von „Mit KI ausfüllen“ ist ein einmaliger Wunsch, nichts
   Gespeichertes.
+
+### Angepinnter Prompt
+
+Ein gespeicherter Prompt, den ein Mitglied über ⋯ „Anpinnen“ für sich oben in der Prompt-Liste hält
+(Spec 0146): in jedem Filter vor den anderen, der zuletzt angepinnte zuerst, mit Pin-Zeichen. Nur für
+die Person, die ihn angepinnt hat; „Nicht mehr anpinnen“ nimmt ihn zurück.
+
+- **Im Code:** `SavedPrompt.pins`, `saved_prompt_pins`, `set_saved_prompt_pin`, `toggleSavedPromptPin`,
+  `isSavedPromptPinned`
+- **Nicht verwenden:** Favorit, Lesezeichen, oben halten
 
 ### Änderungsansicht
 

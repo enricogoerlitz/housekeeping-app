@@ -40,7 +40,7 @@ import {
   createSseParser,
   enrichmentFromHits,
   functionOutput,
-  extraForApp,
+  extrasForApp,
   longChat,
   mergeCards,
   messagesFromItems,
@@ -67,6 +67,7 @@ import { agentConfig, foundryClient, type Foundry } from './foundry-agent.ts';
 import {
   CARD_TOOLS,
   draftTitled,
+  formRows,
   lastDraft,
   ownMessage,
   personMessages,
@@ -110,6 +111,7 @@ const CARD_ONLY = new Set([
   'show_suggestions',
   'propose_actions',
   'propose_changes',
+  'propose_drafts',
   'make_image',
   'show_entities',
   'change_recipe',
@@ -130,7 +132,7 @@ const RETRIED = new Set(['show_entities']);
  * say in a sentence what it assumed or left open; replaces "no further model run" of spec 0067,
  * AC-017.
  */
-const FEEDBACK = new Set(['propose_actions', 'propose_changes']);
+const FEEDBACK = new Set(['propose_actions', 'propose_changes', 'propose_drafts']);
 /** Reads that are never answered from an earlier call of the answer (they cost or change). */
 const UNCACHED = new Set(['draft_recipe', 'show_images', 'look_at_photos', 'read_page']);
 
@@ -428,7 +430,7 @@ async function truncateFrom(
 
 type Shows = Pick<
   Extract<AgentRequest, { action: 'load' }>,
-  'blocks' | 'surveys' | 'full' | 'edits' | 'handover'
+  'blocks' | 'surveys' | 'full' | 'edits' | 'drafts' | 'forms' | 'handover'
 >;
 
 /** What the app that asks can show. */
@@ -438,6 +440,8 @@ const messageOptions = (shows: Shows) => ({
   stepKey: agentStepKey,
   ...(shows.full ? { full: true } : {}),
   ...(shows.edits ? { edits: true } : {}),
+  ...(shows.drafts ? { drafts: true } : {}),
+  ...(shows.forms ? { forms: true } : {}),
   ...(shows.blocks ? { blocks: true } : {}),
   ...(shows.surveys ? { surveys: true } : {}),
   ...(shows.handover ? { handover: true } : {}),
@@ -861,14 +865,17 @@ async function streamTurn(
   const cardContext: CardContext = {
     message: own,
     emit: (extra) => {
-      const shown = extraForApp(extra, input);
-      if (shown) emit({ type: 'extra', extra: shown });
-      return shown !== undefined;
+      // Spec 0127, REQ-006: an app without `forms` gets the forms as lines of a second card.
+      const shown = extrasForApp(extra, input);
+      for (const one of shown) emit({ type: 'extra', extra: one });
+      return shown.length > 0;
     },
     made: { image: false, images: false, draftImage: false },
     slots: base.mealSlots,
+    members: base.members,
     edits: input.edits === true,
     targets: (kinds) => targetRows(client, chat.household_id, kinds),
+    forms: (kinds) => formRows(client, chat.household_id, kinds),
     accepted: new Set(),
   };
   // Spec 0069, AC-012: what a list tool found last, whole, for `show_entities` with `all_from`.
@@ -1089,6 +1096,20 @@ async function streamTurn(
               earlierMessages: async () =>
                 personMessages(await foundry.items(chat.conversation_id, 'desc', 1)),
               made: cardContext.made,
+              // Spec 0124, REQ-002: the recipes of the order, read exactly as get_details reads.
+              details: async (ids) =>
+                (
+                  await runSearchTool(
+                    deps,
+                    { name: 'get_details', args: JSON.stringify({ ids }) },
+                    {
+                      client,
+                      householdId: chat.household_id,
+                      base,
+                      stepId: stepFor(call.callId),
+                    },
+                  )
+                ).output,
             },
             stepFor(call.callId),
           );

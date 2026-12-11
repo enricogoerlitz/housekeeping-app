@@ -2,9 +2,7 @@
 // commands the pages use (session, RLS, the commands' checks). What it changes was resolved and
 // checked in core agent-change-apply.ts; hearts and stars are the person's own.
 import {
-  ingredientRowOf,
-  placeIngredientRow,
-  sectionDraft,
+  recipeChangeSections,
   type AgentEntityRef,
   type ChangeCommand,
   type Id,
@@ -58,42 +56,10 @@ function changeRecipe({ id, patch }: Change<'recipe'>): void {
     if (!row) throw new Error('Das Rezept gibt es nicht mehr');
     return row;
   };
-  const { favorite, stars, ingredients = [], addLinks = [], leadTime, ...fields } = patch;
-  const { title, description, servings, totalMinutes, course, cuisine, tags, notes } = fields;
-  const touched = (values: unknown[]) => values.some((value) => value !== undefined);
+  const { favorite, stars, ...fields } = patch;
+  // Spec 0128, decision 5: the same sections the page's edit mode opens with.
   commit({ path: 'diff' }, () => {
-    if (touched([title, description, servings, totalMinutes]))
-      applySection(id, {
-        ...sectionDraft(recipe(), 'head'),
-        ...given({ title, description }),
-        ...(servings === undefined ? {} : { servings: String(servings) }),
-        ...(totalMinutes === undefined ? {} : { totalMinutes: String(totalMinutes ?? '') }),
-      });
-    if (touched([course, cuisine, tags]))
-      applySection(id, {
-        ...sectionDraft(recipe(), 'classification'),
-        ...given({ course, cuisine, tags }),
-      });
-    if (leadTime !== undefined)
-      applySection(id, {
-        ...sectionDraft(recipe(), 'steps'),
-        leadTimeText: leadTime?.text ?? '',
-        leadTimeHours: leadTime ? String(leadTime.hoursBefore) : '',
-      });
-    if (notes !== undefined) applySection(id, { ...sectionDraft(recipe(), 'notes'), notes });
-    if (addLinks.length > 0) {
-      const draft = sectionDraft(recipe(), 'links');
-      applySection(id, { ...draft, links: [...draft.links, ...addLinks.map((url) => ({ url }))] });
-    }
-    if (ingredients.length > 0) {
-      let draft = sectionDraft(recipe(), 'ingredients');
-      for (const { ingredientId, ...change } of ingredients) {
-        const row = ingredientRowOf(recipe(), ingredientId);
-        if (!row) throw new Error('Die Zutat gibt es nicht mehr');
-        draft = placeIngredientRow(draft, { ...row, ...change });
-      }
-      applySection(id, draft);
-    }
+    for (const draft of recipeChangeSections(recipe(), fields)) applySection(id, draft);
   });
   setOwn(id, { favorite, stars }, recipe(), { toggle: toggleFavorite, rate: rateRecipe });
 }

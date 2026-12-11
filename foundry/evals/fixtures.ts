@@ -19,7 +19,16 @@ interface RecipeFixture {
   steps: string[];
 }
 
-const RECIPES: Record<Exclude<FixtureKey, 'dbFahrt'>, RecipeFixture> = {
+/** Spec 0128: the rows of the change cases K18 and K19, not recipes. */
+type ChangeFixture = 'zahnarzt' | 'zahnarztTermin' | 'kaiserbad' | 'grundmann' | 'burgermeister';
+
+const RESTAURANTS: Record<'kaiserbad' | 'grundmann' | 'burgermeister', [string, string]> = {
+  kaiserbad: ['Kaiserbad', 'Karl-Heine-Str. 93, 04229 Leipzg'],
+  grundmann: ['Café Grundmann', 'August-Bebel-Str. 2, 04275 Leipizg'],
+  burgermeister: ['Burgermeister Kreuzberg', 'Oberbaumstr. 8, 10997 Berlin'],
+};
+
+const RECIPES: Record<Exclude<FixtureKey, 'dbFahrt' | ChangeFixture>, RecipeFixture> = {
   pancakes: {
     title: 'Pancakes',
     servings: 2,
@@ -150,7 +159,7 @@ const ARTICLES = [
 ];
 
 export interface Created {
-  table: 'recipes' | 'activities';
+  table: 'recipes' | 'activities' | 'restaurants' | 'meal_plan_entries';
   id: string;
 }
 
@@ -224,10 +233,78 @@ async function ensureDbFahrt(local: Local, record: (created: Created) => void): 
   return id;
 }
 
+/** The day after `today` that is a Monday (the Zahnarzt's Termin, K18). */
+function nextMonday(today: string): string {
+  const date = new Date(`${today}T12:00:00Z`);
+  date.setUTCDate(date.getUTCDate() + ((8 - date.getUTCDay()) % 7 || 7));
+  return date.toISOString().slice(0, 10);
+}
+
+/** Spec 0128: the activity „Zahnarzt“ with a Termin next Monday 10:00, and three restaurants. */
+async function ensureChangeFixtures(
+  local: Local,
+  record: (created: Created) => void,
+  today: string,
+): Promise<Record<ChangeFixture, string>> {
+  let zahnarzt = await activityId(local, 'Zahnarzt');
+  if (!zahnarzt) {
+    zahnarzt = randomUUID();
+    record({ table: 'activities', id: zahnarzt });
+    await insert(local, 'activities', {
+      id: zahnarzt,
+      household_id: local.householdId,
+      name: 'Zahnarzt',
+      name_key: normalizeText('Zahnarzt'),
+    });
+  }
+  const [own] = await get<{ meal_slots: { id: string; name: string }[] }>(
+    local,
+    `households?id=eq.${local.householdId}&select=meal_slots`,
+  );
+  const slots = own?.meal_slots ?? [];
+  const slot = slots.find((entry) => /vormittag|morgen/i.test(entry.name)) ?? slots[0];
+  if (!slot) throw new Error('Testhaushalt ohne Tageszeiten');
+  const termin = randomUUID();
+  record({ table: 'meal_plan_entries', id: termin });
+  await insert(local, 'meal_plan_entries', {
+    id: termin,
+    household_id: local.householdId,
+    date: nextMonday(today),
+    slot_id: slot.id,
+    kind: 'activity',
+    activity_id: zahnarzt,
+    starts_at: '10:00',
+  });
+  const restaurants: Partial<Record<keyof typeof RESTAURANTS, string>> = {};
+  for (const [key, [name, address]] of Object.entries(RESTAURANTS) as [
+    keyof typeof RESTAURANTS,
+    [string, string],
+  ][]) {
+    const [existing] = await get<{ id: string }>(
+      local,
+      `restaurants?${household(local)}&name=eq.${encodeURIComponent(name)}&select=id&limit=1`,
+    );
+    if (existing) {
+      restaurants[key] = existing.id;
+      continue;
+    }
+    const id = randomUUID();
+    record({ table: 'restaurants', id });
+    await insert(local, 'restaurants', { id, household_id: local.householdId, name, address });
+    restaurants[key] = id;
+  }
+  return {
+    zahnarzt,
+    zahnarztTermin: termin,
+    ...(restaurants as Record<keyof typeof RESTAURANTS, string>),
+  };
+}
+
 /** Every fixture of the catalogue: ids by key; created rows go to `record` before the insert. */
 export async function ensureFixtures(
   local: Local,
   record: (created: Created) => void,
+  today: string,
 ): Promise<Record<FixtureKey, string>> {
   const articles = await get<{ id: string; name: string }>(
     local,
@@ -236,7 +313,10 @@ export async function ensureFixtures(
   const articleId = new Map(articles.map((article) => [article.name, article.id]));
   const missing = ARTICLES.filter((name) => !articleId.has(name));
   if (missing.length > 0) throw new Error(`Artikel fehlen: ${missing.join(', ')}`);
-  const ids: Partial<Record<FixtureKey, string>> = { dbFahrt: await ensureDbFahrt(local, record) };
+  const ids: Partial<Record<FixtureKey, string>> = {
+    dbFahrt: await ensureDbFahrt(local, record),
+    ...(await ensureChangeFixtures(local, record, today)),
+  };
   for (const [key, recipe] of Object.entries(RECIPES) as [keyof typeof RECIPES, RecipeFixture][]) {
     const existing = await recipeId(local, recipe.title);
     if (existing) {
@@ -272,7 +352,8 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
  */
 export function deleteCreated(local: Local, rows: readonly Created[]): Created[] {
   const failed: Created[] = [];
-  for (const row of rows) {
+  // Newest first: a Termin goes before its activity.
+  for (const row of [...rows].reverse()) {
     if (!UUID.test(row.id) || !UUID.test(local.householdId)) {
       failed.push(row);
       continue;
