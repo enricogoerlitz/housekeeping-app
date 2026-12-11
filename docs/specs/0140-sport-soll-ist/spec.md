@@ -1,5 +1,5 @@
 ---
-status: entwurf
+status: umgesetzt
 datum: 2026-12-11
 ---
 
@@ -291,18 +291,45 @@ null default 'increase'` (`increase` · `hold`), Grants für insert/update. Addi
 
 ## Umsetzung
 
-- [ ] 1. Schema in `packages/core/src/workouts.ts`: `planned`, Soll-Felder, Tag-Grenze (AC-001–003)
-- [ ] 2. Reine Logik `packages/core/src/sport/plan.ts`: Starten, Soll-Anzeige, Vergleich,
+- [x] 1. Schema in `packages/core/src/workouts.ts`: `planned`, Soll-Felder, Tag-Grenze (AC-001–003)
+- [x] 2. Reine Logik `packages/core/src/sport/plan.ts`: Starten, Soll-Anzeige, Vergleich,
       Fortschreibung, `−`/`+`, Einplanen, „Als Nächstes“ (AC-009–027, AC-028, AC-031, AC-032)
-- [ ] 3. Migration: `planned`, Soll-Felder, Tag, `progression_step`/`progression_rule`; pgTAP
+- [x] 3. Migration: `planned`, Soll-Felder, Tag, `progression_step`/`progression_rule`; pgTAP
       (AC-001–004, AC-025)
-- [ ] 4. `packages/api`: Mapping, Katalog-Felder, `planTraining`, `startPlannedTraining`,
+- [x] 4. `packages/api`: Mapping, Katalog-Felder, `planTraining`, `startPlannedTraining`,
       Cache-Version, Fake-Transport (AC-008, AC-011, AC-030)
-- [ ] 5. App: Planen-Blatt, Seite, Trainingsmodus-Kacheln, Fertig mit Vergleich, Nächstes Mal,
+- [x] 5. App: Planen-Blatt, Seite, Trainingsmodus-Kacheln, Fertig mit Vergleich, Nächstes Mal,
       Einplanen; Heute „Als Nächstes“, Trainings „Geplant“, Termin-Blatt; Übung bearbeiten
       (AC-005–007, AC-009, AC-012–017, AC-026, AC-028–029, AC-032–035)
-- [ ] 6. e2e `e2e/rundgang-sport-0140.spec.ts` (Playwright, Desktop und Telefon, lokal über
+- [x] 6. e2e `e2e/rundgang-sport-0140.spec.ts` (Playwright, Desktop und Telefon, lokal über
       `tmp/0140/pw.config.ts` ohne Datenbank-Reset), Simulator hell/dunkel
-- [ ] 7. Glossar, Konzept-README, Spec-README
-- [ ] 8. `/security-check`, `spec-auditor`
-- [ ] Nachweis: `pnpm format:check && pnpm check && pnpm build:web` grün, `pnpm exec supabase test db`
+- [x] 7. Glossar, Konzept-README, Spec-README
+- [x] 8. `/security-check`, `spec-auditor`
+- [x] Nachweis (unten)
+
+## Nachweis
+
+- **Rot → grün** (Ausgaben in `tmp/0140/red-*.txt` und `green-*.txt`): `workouts.test.ts` 2 rot →
+  32 grün; `plan.test.ts` rot (Modul fehlt) → 36 grün, dazu Schritt-Eingabe (3 rot → 39 grün) und
+  Termin-Vorwahl/Start am Termin (AC-007, AC-028, AC-031, AC-035: 3 rot → 42 grün);
+  `workout-labels` 3 rot → 30 grün; „Zuletzt“ ohne geplante (AC-032) 1 rot → 33 grün; api
+  `commands-plan-training.backend.test.ts` 10 rot (`planTraining` fehlt) → grün, Cache-Version 39
+  rot → grün; pgTAP `workouts_plan.test.sql` rot (Spalten fehlen) → grün, dazu Schritt und Regel
+  über `apply_changes` (AC-023, Tests 33–36) rot → grün. Nach dem Rebase auf 0139: „Fertig“ eines
+  Laufs behält die Strecke (Regressionstest, sofort grün).
+- **Gesamt** (nach Rebase auf `feat/sport` mit 0138, 0139, 0141): `pnpm format:check && pnpm check`
+  grün (core 3 386, api 1 402, ui 2 358, edge 584, foundry 47 Tests); `pnpm exec supabase test db`
+  87 Dateien, 3 933 Tests, PASS (ohne Reset, lokale DB per `migration up`); `pnpm build:web`
+  exportiert (vor dem Rebase).
+- **e2e** (`tmp/0140/pw.config.ts`, Sport-Build Port 8911, ohne Reset): 0140 Telefon und Desktop
+  grün; Regression 0132 und 0136 auf dem Telefon grün, nachdem „Einplanen“ nicht mehr vorgewählt ist
+  (Entscheidung 10 – vorher legte jedes „Fertig“ in 0132 ungewollt einen Plan an).
+- **Selbsttest:** Playwright Telefon und Desktop, hell und dunkel (`tmp/0140/shots/`): Planen-Blatt,
+  Seite mit Soll, Kacheln „Soll 8 × 75“, Halten zum Abweichen, „Fertig“ mit „Geplant ↔ gemacht“ und
+  „Nächstes Mal“, Heute „Als Nächstes“, Trainings „Geplant“, Termin-Blatt, Übung mit Fortschreibung.
+  iPhone-18-Pro-Simulator hell und dunkel: Heute, Starten, Kacheln, Halten, Fertig, Trainings.
+  Testdaten „Sport0140“ danach gelöscht.
+- **`/security-check`:** keine Befunde; ein Hinweis (Starten nur eigener Pläne ist eine Regel der
+  App) unter Risiken.
+- **`spec-auditor`:** fehlende Tests zu AC-007, AC-028, AC-031, AC-035 ergänzt; REQ-002 (Planen am
+  heutigen Termin) und Entscheidung 14 (frühester Tag) nachgezogen; AC-002 dokumentiert.
