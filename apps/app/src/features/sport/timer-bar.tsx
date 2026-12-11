@@ -1,9 +1,24 @@
 import { timerBarLabel, timerState } from '@housekeeping/core';
 import { Icon, keyboardFocusRing, Text, useBreakpoint, useTheme } from '@housekeeping/ui';
-import { usePathname, useRouter } from 'expo-router';
+import { useIsFocused, usePathname, useRouter } from 'expo-router';
+import { useEffect, useSyncExternalStore } from 'react';
 import { Pressable, View } from 'react-native';
 
 import { TIMER_PATH, useSportTimer, useTimerNow } from './timer-context';
+
+// Spec 0149, REQ-001: a page with the Mitschrift at its bottom shows the bar above it itself, so
+// the bar over the tab bar does not lie on the field.
+let hosts = 0;
+const hostListeners = new Set<() => void>();
+function setHosts(next: number) {
+  hosts = next;
+  for (const listener of hostListeners) listener();
+}
+function subscribeHosts(listener: () => void): () => void {
+  hostListeners.add(listener);
+  return () => hostListeners.delete(listener);
+}
+const hostsSnapshot = () => hosts;
 
 /**
  * The way back to a running timer (spec 0131, REQ-010): „Zirkel · Runde 3/8 · 0:23 ›“ over the tab
@@ -11,6 +26,26 @@ import { TIMER_PATH, useSportTimer, useTimerNow } from './timer-context';
  * timer itself.
  */
 export function TimerBar() {
+  const { isPhone } = useBreakpoint();
+  const takenOver = useSyncExternalStore(subscribeHosts, hostsSnapshot, hostsSnapshot) > 0;
+  return isPhone && takenOver ? null : <TimerPill />;
+}
+
+/** On phones the bar above the Mitschrift of the shown page instead of over the tab bar (spec 0149). */
+export function HostedTimerBar() {
+  const { isPhone } = useBreakpoint();
+  // Only while its page is shown: a page left open under another tab takes nothing over.
+  const focused = useIsFocused();
+  const hosting = isPhone && focused;
+  useEffect(() => {
+    if (!hosting) return;
+    setHosts(hosts + 1);
+    return () => setHosts(hosts - 1);
+  }, [hosting]);
+  return hosting ? <TimerPill hosted /> : null;
+}
+
+function TimerPill({ hosted = false }: { hosted?: boolean }) {
   const timer = useSportTimer();
   const theme = useTheme();
   const router = useRouter();
@@ -22,7 +57,13 @@ export function TimerBar() {
   const label = timerBarLabel(run, now);
   const finished = timerState(run, now).finished;
   return (
-    <View style={isPhone ? { paddingHorizontal: theme.shape.gutter, paddingBottom: 8 } : undefined}>
+    <View
+      style={
+        isPhone
+          ? { paddingHorizontal: hosted ? 0 : theme.shape.gutter, paddingBottom: 8 }
+          : undefined
+      }
+    >
       <Pressable
         testID="sport-timer-bar"
         accessibilityRole="button"

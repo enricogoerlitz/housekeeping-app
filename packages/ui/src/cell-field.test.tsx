@@ -41,4 +41,34 @@ describe('CellField (spec 0148, REQ-005)', () => {
     expect(field.getAttribute('autocomplete')).toBe('off');
     expect(field.getAttribute('name')).toMatch(/^hksearch\d+$/);
   });
+
+  it('spec 0149, AC-012, AC-013: a marked field looks different; leaving it unchanged confirms', () => {
+    const commit = vi.fn();
+    const confirm = vi.fn();
+    const { rerender } = render(
+      <CellField
+        value="25"
+        marked
+        onCommit={commit}
+        onConfirm={confirm}
+        accessibilityLabel="Satz 4, kg"
+        testID="cell"
+      />,
+    );
+    const field = screen.getByTestId('cell') as HTMLInputElement;
+    const markedBackground = field.style.backgroundColor;
+    fireEvent.focus(field);
+    fireEvent.blur(field);
+    expect(confirm).toHaveBeenCalledTimes(1);
+    expect(commit).not.toHaveBeenCalled();
+    fireEvent.focus(field);
+    fireEvent.change(field, { target: { value: '2,5' } });
+    fireEvent.blur(field);
+    expect(commit).toHaveBeenCalledWith('2,5');
+    expect(confirm).toHaveBeenCalledTimes(1);
+    rerender(
+      <CellField value="25" onCommit={commit} accessibilityLabel="Satz 4, kg" testID="cell" />,
+    );
+    expect(field.style.backgroundColor).not.toBe(markedBackground);
+  });
 });

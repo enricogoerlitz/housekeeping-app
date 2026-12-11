@@ -2,6 +2,7 @@ import { useToday, useWorkouts } from '@housekeeping/api';
 import {
   addNextSet,
   bestSetId,
+  confirmSetValue,
   enterSetValue,
   exerciseLogType,
   heldSeconds,
@@ -19,6 +20,7 @@ import {
   tickTimedSet,
   timerClock,
   toggleSet,
+  unsureFields,
   WORKOUT_SETS_MAX,
   type SetFormField,
   type Workout,
@@ -40,6 +42,7 @@ import {
 import { useMemo, useState } from 'react';
 import { Pressable, View } from 'react-native';
 
+import { SetGlow } from './capture-glow';
 import type { NoteRequest } from './note-sheet';
 import { useSportTimer, useTimerNow } from './timer-context';
 
@@ -196,8 +199,11 @@ export function SetTable(props: {
         const view = counting ? setCountdownView(timer.run, set.id, now) : undefined;
         const done = set.doneAt !== undefined;
         const name = `${who}Satz ${index + 1}`;
+        // Spec 0149, REQ-005: values the Mitschrift read unsure stand yellow until confirmed.
+        const unsure = unsureFields(set);
         return (
           <View key={set.id} style={{ gap: 2 }} testID={`set-${set.id}`}>
+            <SetGlow setId={set.id} />
             <Row gap={6} style={{ minHeight: large ? 60 : 48 }}>
               <Row gap={2} style={{ width: width.index }}>
                 <Text
@@ -245,21 +251,34 @@ export function SetTable(props: {
                   </Text>
                 </View>
               ) : (
-                fields.map((field, column) => (
-                  <View key={field.key} style={{ width: width.field }}>
-                    <CellField
-                      value={setFieldText(field.key, set[field.key])}
-                      onCommit={(typed) => enter(set, field, typed)}
-                      accessibilityLabel={`${name}, ${field.label}`}
-                      keyboard={field.keyboard}
-                      placeholder={before ? setFieldText(field.key, before[field.key]) : undefined}
-                      large={large}
-                      editable={!props.readOnly}
-                      autoFocus={column === 0 && set.id === focusSet}
-                      testID={`set-${set.id}-${field.key}`}
-                    />
-                  </View>
-                ))
+                fields.map((field, column) => {
+                  const marked = unsure.some((key) => key === field.key);
+                  return (
+                    <View key={field.key} style={{ width: width.field }}>
+                      <CellField
+                        value={setFieldText(field.key, set[field.key])}
+                        onCommit={(typed) => enter(set, field, typed)}
+                        marked={marked && !props.readOnly}
+                        onConfirm={() =>
+                          props.onChange((current) =>
+                            confirmSetValue(current, exercise.id, set.id, field.key),
+                          )
+                        }
+                        accessibilityLabel={`${name}, ${field.label}${
+                          marked ? ', unsicher gelesen – antippen zum Bestätigen' : ''
+                        }`}
+                        keyboard={field.keyboard}
+                        placeholder={
+                          before ? setFieldText(field.key, before[field.key]) : undefined
+                        }
+                        large={large}
+                        editable={!props.readOnly}
+                        autoFocus={column === 0 && set.id === focusSet}
+                        testID={`set-${set.id}-${field.key}`}
+                      />
+                    </View>
+                  );
+                })
               )}
               {timed ? (
                 <View style={{ width: width.check, alignItems: 'center' }}>

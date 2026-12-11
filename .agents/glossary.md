@@ -1948,27 +1948,30 @@ den Werten von damals (Spec 0148). Fehlt, wenn es kein solches Training gibt (Sp
 
 ### Mitschrift
 
-Freier Text auf der [Trainingsseite](#trainingsseite), den ich
-nebenbei tippe oder diktiere, z. B. „rudern 3x12 50“, dazu angehängte Bilder (Screenshots, Foto vom
-Zettel); gespeichert eine Sekunde nach dem letzten Tippen und beim Verlassen, höchstens 4 000 Zeichen.
-„[Eintragen](#eintragen-mitschrift)“ macht daraus Übungen und Sätze (Spec 0135). Eingetragene Zeilen
-tragen „✓ “ und stehen durchgestrichen; gelesene Bilder bleiben nur als kleine Fassung mit ✓.
+Freier Text unten auf der [Trainingsseite](#trainingsseite) und „Im Studio“, wie die Eingabezeile
+eines Chats, den ich nebenbei tippe oder diktiere, z. B. „rudern 3x12 50“, dazu angehängte Bilder
+(Screenshots, Foto vom Zettel); bis zum „Eintragen“ als Entwurf gespeichert, eine Sekunde nach dem
+letzten Tippen und beim Verlassen, höchstens 4 000 Zeichen. „[Eintragen](#eintragen-mitschrift)“
+schreibt daraus Übungen und Sätze ins Training, der Text verlässt das Feld (Spec 0149, vorher 0135);
+gelesene Bilder bleiben nur als kleine Fassung mit ✓ unten auf der Seite.
 
 - **Im Code:** `capture` (Spalte `workouts.capture`, `Workout.capture`), Bilder
-  `Workout.capturePhotos` (`workouts.capture_photos`)
+  `Workout.capturePhotos` (`workouts.capture_photos`), `CaptureBar`
 - **Nicht verwenden:** Notiz (die ist die Bemerkung in „Fertig“), Protokoll, Log, Zettel, Logbuch
 - **Abgrenzung:** Die _Notiz_ eines Trainings ist die kurze Bemerkung zum Ganzen („Schulter ok“).
 
 ### Eintragen (Mitschrift)
 
-Aus den neuen Zeilen und Bildern der [Mitschrift](#mitschrift) einen Vorschlag machen und ihn nach
-dem Prüfen ins Training schreiben: Die App liest übliche Zeilen selbst („bank 3x8 75“, auch ohne
-Netz), den Rest und die Bilder liest die KI (nur online). Das Blatt „Aus der Mitschrift“ zeigt je
-Übung die Zuordnung zum Katalog („„rudern“ → Rudern am Kabel“, „Meintest du …?“, „anlegen“) und die
-Sätze mit `−`/`+` und ✓; „Eintragen“ schreibt die gewählten Sätze abgehakt ins Training (Spec 0135).
+Den Text und die Bilder der [Mitschrift](#mitschrift) direkt ins Training schreiben, ohne Vorschau:
+Die App liest übliche Zeilen selbst („bank 3x8 75“, auch ohne Netz), den Rest und die Bilder liest
+die KI (nur online). Offene geplante Sätze derselben Übung werden der Reihe nach gefüllt und
+abgehakt, der Rest wird abgehakt angehängt, neue Übungen kommen dazu. Unsicher gelesene Werte
+(„8x25g“) stehen gelb und werden durch Antippen bestätigt. Ein Toast „10 Sätze eingetragen ·
+Rückgängig“ nimmt alles zurück, auch den Text (Spec 0149).
 
-- **Im Code:** `parseCaptureLine`, `localCaptureProposal`, `mergeAiProposal`, `applyCaptureProposal`
-  (`packages/core/src/sport/capture.ts`), Edge Function `ai-workout-capture`, `CaptureSheet`
+- **Im Code:** `parseCaptureLine`, `readCaptureLocally`, `mergeAiReading`, `applyCaptureReading`,
+  `undoCapture` (`packages/core/src/sport/capture.ts`), `enterCapture`, `undoEnteredCapture`
+  (`packages/api/src/capture.ts`), Edge Function `ai-workout-capture`, Satzfeld `unsure`
 - **Nicht verwenden:** Übernehmen (das heißt „Für mich kopieren“ beim Training eines anderen),
   Importieren, Parsen (in der Oberfläche)
 

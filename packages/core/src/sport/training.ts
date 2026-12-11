@@ -12,6 +12,8 @@ import {
   WORKOUT_DURATION_MIN_S,
   WORKOUT_EXERCISES_MAX,
   WORKOUT_SETS_MAX,
+  SET_UNSURE_FIELDS,
+  type SetUnsureField,
   type Workout,
   type WorkoutExercise,
   type WorkoutSet,
@@ -387,11 +389,40 @@ export function setSetField(
   const current = exercise?.sets.find((item) => item.id === setId);
   if (!current || current[key] === value) return workout;
   return mapSet(workout, exerciseId, setId, (set) => {
-    const next: WorkoutSet = { ...set };
+    const next = withoutUnsure({ ...set }, key);
     if (value === undefined) delete next[key];
     else next[key] = value;
     return next;
   });
+}
+
+/** Spec 0149, REQ-005: the values of a set marked as read unsure. */
+export function unsureFields(set: Pick<WorkoutSet, 'unsure'>): SetUnsureField[] {
+  const marked = new Set(set.unsure?.split(' ') ?? []);
+  return SET_UNSURE_FIELDS.filter((field) => marked.has(field));
+}
+
+/** The set without the mark on `key`; the same object when it has none there. */
+function withoutUnsure(set: WorkoutSet, key: string): WorkoutSet {
+  const fields = unsureFields(set);
+  if (!fields.some((field) => field === key)) return set;
+  const rest = fields.filter((field) => field !== key);
+  const { unsure: _mark, ...unmarked } = set;
+  return rest.length > 0 ? { ...unmarked, unsure: rest.join(' ') } : unmarked;
+}
+
+/** Spec 0149, AC-013: leaving a marked field unchanged confirms its value. */
+export function confirmSetValue(
+  workout: Workout,
+  exerciseId: string,
+  setId: string,
+  key: keyof SetValues,
+): Workout {
+  const set = workout.exercises
+    .find((exercise) => exercise.id === exerciseId)
+    ?.sets.find((item) => item.id === setId);
+  if (!set || !unsureFields(set).some((field) => field === key)) return workout;
+  return mapSet(workout, exerciseId, setId, (current) => withoutUnsure(current, key));
 }
 
 /**

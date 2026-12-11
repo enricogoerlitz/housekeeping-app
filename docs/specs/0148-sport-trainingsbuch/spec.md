@@ -23,7 +23,8 @@ mit großen Zeilen hat, das den Bildschirm anlässt.
 ## Nicht-Ziele
 
 - Die neue Mitschrift unten angeheftet mit Rückgängig und unsicheren Werten (0149). Die heutige
-  Mitschrift bleibt auf der neuen Seite, wie sie ist.
+  Mitschrift bleibt auf der neuen Seite, wie sie ist. _Ersetzt durch 0149: die Mitschrift steht
+  unten angeheftet._
 - Das neue Start-Blatt, Kalender-Tipp, „Nächstes Mal planen“ und nicht gemachte Pläne (0150).
 - Das gemeinsame Training mit Filter, „Mitmachen“ und „Nadja dazunehmen“ (0151); hier nur so, dass
   es sinnvoll angezeigt wird.

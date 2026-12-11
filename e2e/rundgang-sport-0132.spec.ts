@@ -208,11 +208,8 @@ test('AC-005, AC-013, AC-036, AC-046, AC-048, AC-049: offline in the cellar, the
   // AC-049: quietly „wird gesendet“.
   await expect(tid(page, 'workout-page-sync')).toHaveText('Wird gesendet');
   await expect(tid(page, 'workout-page-rejected')).toHaveCount(0);
-  // AC-036: the Mitschrift offline waits quietly too.
+  // AC-036: the Mitschrift offline waits quietly too (spec 0149: a draft without a status line).
   await tid(page, 'workout-page-capture').fill('landmine 1x8 40');
-  await expect(tid(page, 'workout-page-capture-status')).toHaveText('wird gesendet', {
-    timeout: 15_000,
-  });
   await tid(page, 'workout-page-duration').click();
   await tid(page, 'duration-minutes').fill('45');
   await tid(page, 'duration-save').click();

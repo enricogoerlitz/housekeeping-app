@@ -75,7 +75,7 @@ export function jsonbTextBytes(value: unknown): number {
 }
 
 /** Notiz and Mitschrift: 1 to `max` characters, line breaks allowed, no other control characters. */
-const textValid = (text: string, max: number) =>
+export const textValid = (text: string, max: number) =>
   length(text) >= 1 && length(text) <= max && !CONTROL_BUT_NEWLINE.test(text);
 
 /**
@@ -88,11 +88,39 @@ const scalarExtras =
     Object.entries(value).every(
       ([key, item]) => known.includes(key) || item === null || typeof item !== 'object',
     );
-const SET_KEYS = ['id', 'reps', 'weightKg', 'durationS', 'distanceM', 'attempts', 'doneAt', 'note'];
+const SET_KEYS = [
+  'id',
+  'reps',
+  'weightKg',
+  'durationS',
+  'distanceM',
+  'attempts',
+  'doneAt',
+  'note',
+  'unsure',
+];
 const EXERCISE_KEYS = ['id', 'exerciseId', 'name', 'logType', 'addedWeight', 'note', 'sets'];
 
 /** Spec 0148, REQ-002: the Notiz of a set or an exercise. */
 const itemNote = z.string().refine((note) => textValid(note, WORKOUT_ITEM_NOTE_MAX));
+
+/** Spec 0149, REQ-005: the values of a set that may be marked as read unsure. */
+export const SET_UNSURE_FIELDS = ['reps', 'weightKg', 'durationS', 'distanceM'] as const;
+export type SetUnsureField = (typeof SET_UNSURE_FIELDS)[number];
+
+/**
+ * Spec 0149, Entscheidung 1: the marks as one text („weightKg“, „reps weightKg“), each field once;
+ * a list would be an object, which the database refuses at a set. Read tolerantly: the database
+ * takes any scalar there (a newer app, another member), and a set the device cannot read would
+ * empty the whole training. Unknown names and repeats are dropped, anything else is no mark.
+ */
+const unsureText = z.preprocess((value) => {
+  if (typeof value !== 'string') return undefined;
+  const known = value
+    .split(' ')
+    .filter((field) => (SET_UNSURE_FIELDS as readonly string[]).includes(field));
+  return known.length === 0 ? undefined : [...new Set(known)].join(' ');
+}, z.string().optional());
 
 /** A Satz: each value optional, as the Erfassungsart needs it; limits of spec 0132, REQ-005. */
 export const WorkoutSetSchema = z
@@ -107,6 +135,8 @@ export const WorkoutSetSchema = z
     /** When the set was ticked off; absent = open, a planned set (spec 0148, REQ-001). */
     doneAt: z.iso.datetime({ offset: true }).optional(),
     note: itemNote.optional(),
+    /** Spec 0149, REQ-005: values read unsure from the Mitschrift, shown yellow until confirmed. */
+    unsure: unsureText,
   })
   .refine(scalarExtras(SET_KEYS));
 

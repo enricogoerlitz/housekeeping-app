@@ -82,6 +82,7 @@ export { pickImageFile, pickImageFiles } from './pick-image';
 export { COMPOSER } from './field-grow';
 export { useImageDropAndPaste } from './image-drop';
 export { useKeyboard } from './keyboard';
+export { useKeyboardGlide } from './keyboard-glide';
 export { KEEPS_KEYBOARD, useChatKeyboard } from './chat-keyboard';
 export { glassStyle } from './field-grow';
 export { focusAfterChange, focusOnArrival, openKeyboardNow } from './keyboard-proxy';
