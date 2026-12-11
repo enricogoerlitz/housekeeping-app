@@ -211,10 +211,10 @@ test("AC-023, AC-024: „Training eintragen“ at yesterday's Termin, nothing ah
   await expect(tid(page, 'workout-sheet')).toHaveCount(0);
   await page.goto(termin(YESTERDAY));
   await expect(tid(page, 'sport-entry-trainings')).toContainText(`${PREFIX} Gestern · fertig`);
-  // AC-024: next week's Termin has neither.
+  // AC-024: next week's Termin has neither; since spec 0140 (Entscheidung 11) it plans.
   await page.goto(termin(day(7)));
   await expect(tid(page, 'sport-entry-sheet')).toBeVisible();
-  await expect(tid(page, 'sport-entry-action')).toHaveCount(0);
+  await expect(tid(page, 'sport-entry-action')).toHaveText(/Training planen/);
 });
 
 test('AC-019, AC-020, AC-030, AC-031: „Training“ and „Trainings hier“ in Zuhause', async ({
@@ -242,7 +242,7 @@ test('AC-019, AC-020, AC-030, AC-031: „Training“ and „Trainings hier“ in
   await expect(tid(page, 'activity-trainings')).toHaveCount(0);
 });
 
-test('AC-017, AC-024: a gone Termin, „starten“ does nothing ahead or without a Sportart', async ({
+test('AC-017, AC-024: a gone Termin, „starten“ plans ahead and does nothing without a Sportart', async ({
   page,
 }) => {
   await signIn(page, SPORT, 'sport-today');
@@ -250,10 +250,11 @@ test('AC-017, AC-024: a gone Termin, „starten“ does nothing ahead or without
   await page.goto(`${SPORT}/sport/kalender?serie=${randomUUID()}&termin=${TODAY}`);
   await expect(page.getByText('Diesen Eintrag gibt es nicht mehr')).toBeVisible();
   await expect(tid(page, 'sport-entry-sheet')).toHaveCount(0);
-  // `starten=1` ahead of time or at an entry without a Sportart opens only the window.
+  // `starten=1` ahead of time plans there (spec 0140, Entscheidung 11), it starts nothing.
   await page.goto(`${SPORT}/sport/kalender?serie=${SERIES}&termin=${day(7)}&starten=1`);
-  await expect(tid(page, 'sport-entry-sheet')).toBeVisible();
+  await expect(tid(page, 'workout-sheet')).toContainText('Training planen');
   await expect(tid(page, 'training-start-sheet')).toHaveCount(0);
+  // At an entry without a Sportart it opens only the window.
   await page.goto(`${SPORT}/sport/kalender?tag=${TODAY}&eintrag=${KINO_ENTRY}&starten=1`);
   await expect(tid(page, 'sport-entry-sheet')).toBeVisible();
   await expect(tid(page, 'training-start-sheet')).toHaveCount(0);

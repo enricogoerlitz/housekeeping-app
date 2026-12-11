@@ -568,6 +568,9 @@ const exerciseRow = (householdId: string, exercise: Exercise) =>
     body_parts: [...exercise.bodyParts],
     log_type: exercise.logType,
     equipment_id: exercise.equipmentId ?? null,
+    // Spec 0140, REQ-007.
+    progression_step: exercise.progressionStep ?? null,
+    progression_rule: exercise.progressionRule ?? 'increase',
   }));
 
 // Spec 0133: the person's Körperprofil and Gewichtseinträge.
@@ -1292,6 +1295,9 @@ function toExercise(row: Row): Exercise {
     // A newer Erfassungsart reads as the first; this version can only show the known ones.
     logType: r.log_type && isExerciseLogType(r.log_type) ? r.log_type : 'weight_reps',
     equipmentId: opt(r.equipment_id),
+    // Spec 0140, REQ-007: absent = the standard; a rule of a newer version reads as „Steigern“.
+    ...(r.progression_step == null ? {} : { progressionStep: Number(r.progression_step) }),
+    ...(r.progression_rule === 'hold' ? { progressionRule: 'hold' as const } : {}),
   };
 }
 
@@ -1363,7 +1369,8 @@ function toWorkout(row: Row): Workout {
     name: r.name ?? null,
     date: r.date ?? '',
     // Spec 0132: a status of a newer version reads as finished; a running one has no duration.
-    status: r.status === 'running' ? 'running' : 'done',
+    // Spec 0140: „geplant“.
+    status: r.status === 'running' || r.status === 'planned' ? r.status : 'done',
     startedAt: r.started_at ?? null,
     durationS: r.duration_s ?? null,
     note: r.note ?? null,

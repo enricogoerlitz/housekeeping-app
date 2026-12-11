@@ -1,16 +1,39 @@
-import { startTraining, useRunningWorkout, useSportTypes, useWorkouts } from '@housekeeping/api';
+import {
+  startPlannedTraining,
+  startTraining,
+  useCurrentMemberId,
+  useRunningWorkout,
+  useSportTypes,
+  useToday,
+  useWorkouts,
+} from '@housekeeping/api';
 import {
   recentSportKeys,
+  startableWorkouts,
   SPORT_TYPES,
   sportTypeOf,
   startSportKeys,
   WORKOUT_NAME_MAX,
+  workoutDayLabel,
+  workoutTitle,
   type ISODate,
   type WorkoutLinkFields,
 } from '@housekeeping/core';
-import { Button, Chip, GroupLabel, Row, Sheet, Stack, Text, TextField } from '@housekeeping/ui';
+import {
+  Button,
+  Chip,
+  GroupLabel,
+  List,
+  ListRow,
+  Row,
+  Sheet,
+  Stack,
+  Text,
+  TextField,
+  toast,
+} from '@housekeeping/ui';
 import { useRouter, type Href } from 'expo-router';
-import { createContext, useContext, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react';
 
 import { sportIcon } from './sport-labels';
 import { useWorkoutSheet } from './workout-sheet';
@@ -54,6 +77,32 @@ export interface StartAtEntry {
 }
 
 type OpenStart = (sportKey?: string, atEntry?: StartAtEntry) => void;
+
+/**
+ * Spec 0140, REQ-003: starts my planned training and opens the Trainingsmodus; with a running
+ * training of mine that one opens and the plan stays planned (AC-011).
+ */
+export function useStartPlanned(): (id: string) => void {
+  const router = useRouter();
+  return useCallback(
+    (id: string) => {
+      try {
+        const started = startPlannedTraining(id);
+        if (!started) return;
+        if (started.id !== id) toast.show({ message: 'Erst das laufende Training beenden' });
+        router.push(trainingHref(started.id));
+      } catch (caught) {
+        toast.show({
+          message:
+            caught instanceof Error && caught.name === 'Error'
+              ? caught.message
+              : 'Das Training ließ sich nicht starten.',
+        });
+      }
+    },
+    [router],
+  );
+}
 
 const StartContext = createContext<{ open: OpenStart }>({
   open: () => undefined,
@@ -115,6 +164,11 @@ function StartSheet(props: {
   const workouts = useWorkouts();
   const sportTypes = useSportTypes();
   const workoutSheet = useWorkoutSheet();
+  const me = useCurrentMemberId();
+  const today = useToday();
+  const startPlanned = useStartPlanned();
+  // Spec 0140, Entscheidung 12: my plans of today or earlier stand on top.
+  const plans = props.atEntry ? [] : startableWorkouts(workouts, me, today);
   const [sportKey, setSportKey] = useState(props.sportKey);
   const [name, setName] = useState('');
   const [error, setError] = useState<string>();
@@ -162,6 +216,33 @@ function StartSheet(props: {
             {atEntry.label}
           </Text>
         ) : null}
+        {plans.length > 0 ? (
+          <Stack gap={8}>
+            <GroupLabel>Geplant</GroupLabel>
+            <List testID="training-start-plans">
+              {plans.map((plan) => (
+                <ListRow
+                  key={plan.id}
+                  title={workoutTitle(plan, sportTypes)}
+                  subtitle={workoutDayLabel(plan, today)}
+                  trailing={
+                    <Button
+                      label="Starten"
+                      icon="play"
+                      size="sm"
+                      onPress={() => {
+                        props.onClose();
+                        startPlanned(plan.id);
+                      }}
+                      testID={`training-start-plan-${plan.id}`}
+                    />
+                  }
+                  testID={`training-start-planned-${plan.id}`}
+                />
+              ))}
+            </List>
+          </Stack>
+        ) : null}
         <Stack gap={8}>
           <GroupLabel>Sportart</GroupLabel>
           <Row wrap gap={8}>
@@ -206,6 +287,22 @@ function StartSheet(props: {
           />
           <Text variant="small" color="muted">
             Für ein Training, das schon vorbei ist – auch für jemand anderen.
+          </Text>
+        </Stack>
+        <Stack gap={6}>
+          <Button
+            label="Für später planen"
+            icon="calendar-plus"
+            variant="secondary"
+            onPress={() => {
+              props.onClose();
+              // At today's Termin the plan keeps its day and link (REQ-002).
+              workoutSheet.open({ sportKey, plan: true, date: atEntry?.date, link: atEntry?.link });
+            }}
+            testID="training-start-plan"
+          />
+          <Text variant="small" color="muted">
+            Mit Übungen und Soll-Sätzen, zum Abarbeiten am Tag.
           </Text>
         </Stack>
       </Stack>

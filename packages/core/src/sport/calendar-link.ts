@@ -136,7 +136,8 @@ export function trainingAtEntryLabel(
   namesById: Record<string, string>,
   sportTypes: readonly SportType[] = [],
 ): string {
-  const state = workout.status === 'running' ? 'läuft' : 'fertig';
+  const state =
+    workout.status === 'running' ? 'läuft' : workout.status === 'planned' ? 'geplant' : 'fertig';
   return `${workoutPerson(workout, namesById)} · ${workoutTitle(workout, sportTypes)} · ${state}`;
 }
 
@@ -178,12 +179,16 @@ export function isSportEntry(
   );
 }
 
-/** REQ-007, Entscheidung 10: start today, enter afterwards, nothing ahead or without a day. */
+/**
+ * REQ-007: start today, enter afterwards, nothing without a day; spec 0140, Entscheidung 11: plan
+ * ahead (replaces Entscheidung 10 of spec 0136, „nothing ahead“).
+ */
 export function entryTrainingAction(
   date: ISODate | null,
   today: ISODate,
-): 'start' | 'log' | 'none' {
-  if (date === null || date > today) return 'none';
+): 'start' | 'log' | 'plan' | 'none' {
+  if (date === null) return 'none';
+  if (date > today) return 'plan';
   return date === today ? 'start' : 'log';
 }
 

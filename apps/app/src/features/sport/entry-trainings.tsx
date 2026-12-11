@@ -10,6 +10,7 @@ import {
 } from '@housekeeping/api';
 import {
   entryLinkFields,
+  entryPrimaryAction,
   entryTrainingAction,
   isSportEntry,
   sportTypeOf,
@@ -28,14 +29,17 @@ import { trainingHref, workoutHref, type StartAtEntry } from './training-start';
 
 /**
  * What an entry or Termin offers for my training (spec 0136, REQ-007): start today, open mine,
- * enter one afterwards; nothing ahead. Only for an activity with a Sportart (AC-020).
+ * enter one afterwards; spec 0140: plan one ahead, start my planned one today. Only for an activity
+ * with a Sportart (AC-020).
  */
+export type EntryAction = 'start' | 'startPlanned' | 'open' | 'log' | 'plan';
+
 export interface EntryTraining {
   trainings: WorkoutListItem[];
-  /** The primary: „Mein Training starten“, „… öffnen“, „Training eintragen“, or none. */
-  action: 'start' | 'open' | 'log' | 'none';
-  /** „Noch ein Training“ beside „Mein Training öffnen“: start today, enter on a past day. */
-  another: 'start' | 'log' | 'none';
+  /** The primary: „Mein Training starten“, „… öffnen“, „Training eintragen“, „… planen“, or none. */
+  action: EntryAction | 'none';
+  /** „Noch ein Training“ beside „Mein Training öffnen“: start today, enter on a past day, plan. */
+  another: 'start' | 'log' | 'plan' | 'none';
   mine: WorkoutListItem | undefined;
   /** What „Training starten“ and „Training eintragen“ get: link, Sportarten, label. */
   atEntry: StartAtEntry;
@@ -58,7 +62,8 @@ export function useEntryTraining(
   const step = entryTrainingAction(entry.date, today);
   return {
     trainings,
-    action: step === 'none' ? 'none' : mine ? 'open' : step,
+    // Spec 0140, AC-035: my plan at today's Termin is what „Mein Training starten“ starts.
+    action: entryPrimaryAction(step, mine),
     another: mine && !(step === 'start' && running) ? step : 'none',
     mine,
     atEntry: {
@@ -78,11 +83,13 @@ export function trainingPageHref(workout: WorkoutListItem, me: string): Href {
     : workoutHref(workout.id);
 }
 
-export const ACTION_LABEL = {
+export const ACTION_LABEL: Record<EntryAction, string> = {
   start: 'Mein Training starten',
+  startPlanned: 'Mein Training starten',
   open: 'Mein Training öffnen',
   log: 'Training eintragen',
-} as const;
+  plan: 'Training planen',
+};
 
 /** Every training at the entry, each in its person's colour (AC-016, AC-018). */
 export function EntryTrainingList(props: {
@@ -155,7 +162,11 @@ export function HomeEntryTraining(props: { entry: MealPlanEntry | undefined; tit
         <Row>
           <Button
             label={ACTION_LABEL[training.action]}
-            icon={training.action === 'start' ? 'play' : 'external-link'}
+            icon={
+              training.action === 'start' || training.action === 'startPlanned'
+                ? 'play'
+                : 'external-link'
+            }
             variant="secondary"
             onPress={act}
             testID="entry-training-action"

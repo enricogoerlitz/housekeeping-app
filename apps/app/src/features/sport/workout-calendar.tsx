@@ -50,7 +50,7 @@ import { entryParams } from './sport-links';
 const OFFLINE_PLAN_HINT = 'Offline – zum Eintragen brauchst du Netz';
 
 /** The entries and Termine of a day, as the calendar orders them. */
-function useDayEntries(date: ISODate): MealPlanEntry[] {
+export function useDayEntries(date: ISODate): MealPlanEntry[] {
   const entries = usePlanEntries();
   const series = useActivitySeries();
   const exceptions = useActivitySeriesExceptions();
@@ -70,7 +70,7 @@ function useDayEntries(date: ISODate): MealPlanEntry[] {
 }
 
 /** „McFit“: what an entry is called (with its Zusatz). */
-function useEntryName(): (entry: MealPlanEntry) => string {
+export function useEntryName(): (entry: MealPlanEntry) => string {
   const recipesById = useRecipesById();
   const restaurantsById = useRestaurantsById();
   const activitiesById = useActivitiesById();

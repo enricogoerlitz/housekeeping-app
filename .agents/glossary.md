@@ -1836,6 +1836,55 @@ App „fertig“ mit dem letzten Satz vor (Spec 0132).
   gehört zum Kalender), Vorschlag allein (das Wort gehört der KI; hier „fertig mit dem letzten Satz
   um …?“)
 
+### Geplantes Training
+
+Ein bewusst vorher angelegtes Training: Zustand „geplant“, ohne Start und Dauer, an einem Tag bis
+ein Jahr im Voraus, optional an einem Termin. Seine Sätze tragen nur ein [Soll](#soll-und-ist).
+„Starten“ (nur die eigenen, am Tag oder später) macht daraus das [laufende Training](#laufendes-training);
+es steht unter „Als Nächstes“ auf „Heute“ und unter „Geplant“ in „Trainings“ und zählt nicht in
+Duell, Serien und Fortschritt (Spec 0140).
+
+- **Im Code:** `Workout` mit `status: 'planned'`; `planWorkout`, `startPlannedWorkout`,
+  `startableWorkouts`, `upcomingWorkouts` (`packages/core/src/sport/plan.ts`); `planTraining`,
+  `startPlannedTraining`
+- **Nicht verwenden:** Trainingsplan (kommt als Vorlage), Entwurf, Vorlage (eine Vorlage ist kein
+  Training mit Tag)
+
+### Soll und Ist
+
+**Soll** ist, was ein Satz geplant hat („8 × 75 · Soll“), **Ist**, was gemacht wurde. Beim Starten
+wird das Soll ins Ist übernommen: Antippen hakt „wie geplant“ ab, Halten weicht ab; die Kachel zeigt
+dann „7 × 75“ und klein „Soll 8 × 75“. „Fertig“ vergleicht je Übung unter „Geplant ↔ gemacht“:
+„wie geplant“, „mehr“, „weniger“, „ausgelassen“, „extra“ (Spec 0140).
+
+- **Im Code:** `targetReps`, `targetWeightKg`, `targetDurationS`, `targetDistanceM` am Satz;
+  `hasTarget`, `setTileLabel`, `planComparison`, `PlanMark`
+- **Nicht verwenden:** Ziel (das Wort gehört den Zielen, Spec 0138), Vorgabe, Plan-Wert
+
+### Fortschreibung
+
+Die Regel, nach der „Fertig“ das Soll fürs nächste Mal vorschlägt, fest im Code und ohne KI: alle
+Soll-Sätze erreicht → um den Schritt steigern; teilweise → halten; zum zweiten Mal in Folge verfehlt
+→ −10 %; ausgelassen → halten; ohne Soll → „wie heute“. Je Übung im Katalog: „Fortschreibung“
+(Steigern oder Halten) und **Steigern um** (leer = Standard: 2,5 kg, Beine und Kreuzheben 5 kg,
+Kurzhantel 1 kg, +1 Wdh., +5 s). `−`/`+` unter „Nächstes Mal“ ändern nur diesen Vorschlag
+(Spec 0140).
+
+- **Im Code:** `nextTimeSuggestions`, `NextSuggestion`, `progressionSettings`,
+  `defaultProgressionStep`, `adjustSuggestion`; `exercises.progression_step`, `progression_rule`
+  (`Exercise.progressionStep`, `progressionRule`)
+- **Nicht verwenden:** Progression (in der Oberfläche), Steigerungsautomatik, KI-Vorschlag
+
+### Einplanen (Training)
+
+Auf „Fertig“ der Schalter unter „Nächstes Mal“ (aus, auf Wunsch an): „Speichern“ legt zusätzlich ein
+[geplantes Training](#geplantes-training) mit den Vorschlägen als Soll an – gleiche Person, Sportart
+und Name, am nächsten Termin derselben Serie oder in einer Woche, mit Termin oder „Ohne Termin“.
+Beide gehen als je ein Dokument durch die [Offline-Warteschlange](#offline-warteschlange) (Spec 0140).
+
+- **Im Code:** `planNextWorkout`, `nextSeriesEntry`, `nextPlanDay`, `finishTrainingAndPlan`
+- **Nicht verwenden:** Wiederholen, Kopieren (das ist „Für mich kopieren“)
+
 ### Mitschrift
 
 Freier Text im [Trainingsmodus](#trainingsmodus) und auf der Seite eines Trainings, den ich

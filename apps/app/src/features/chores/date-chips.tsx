@@ -1,7 +1,7 @@
 import { addDays, choreDayLabel, relativeDayLabel, type ISODate } from '@housekeeping/core';
 import { Chip, Stack, Unfold } from '@housekeeping/ui';
-import { useState } from 'react';
-import { ScrollView } from 'react-native';
+import { useRef, useState } from 'react';
+import { ScrollView, View, type ScrollViewInstance } from 'react-native';
 
 import { PlanDateCalendar } from '@/lib/plan-date-calendar';
 
@@ -18,6 +18,7 @@ function dateChipLabel(iso: ISODate, today: ISODate): string {
  * „Datum …“, then the quick days — the next `days` days from today, or with `past` today and the
  * days before it. „Datum …“ opens the month calendar under the chips; a day chosen there stands on
  * that chip („Di 16.3.2027“) and is selected. `min` and `max` bound what can be chosen.
+ * A preselected day further out (spec 0140: „in einer Woche“) is scrolled into view once.
  */
 export function DateChips(props: {
   today: ISODate;
@@ -45,6 +46,20 @@ export function DateChips(props: {
       (props.max === undefined || date <= props.max),
   );
   const custom = props.value !== undefined && !quick.includes(props.value);
+  const scroller = useRef<ScrollViewInstance>(null);
+  // The chosen chip's place and the row's width; children report their layout before the row.
+  const revealed = useRef(false);
+  const visibleWidth = useRef(0);
+  const chosenAt = useRef<{ x: number; width: number } | undefined>(undefined);
+  const reveal = () => {
+    const chip = chosenAt.current;
+    if (revealed.current || !chip || visibleWidth.current === 0) return;
+    revealed.current = true;
+    // Only when it is cut off; a little of the chip before it stays in view.
+    if (chip.x + chip.width > visibleWidth.current) {
+      scroller.current?.scrollTo({ x: chip.x - 96, animated: false });
+    }
+  };
   const pick = (value: ISODate | undefined) => {
     setOpen(false);
     props.onChange(value);
@@ -52,6 +67,11 @@ export function DateChips(props: {
   return (
     <Stack gap={8}>
       <ScrollView
+        ref={scroller}
+        onLayout={(event) => {
+          visibleWidth.current = event.nativeEvent.layout.width;
+          reveal();
+        }}
         horizontal
         showsHorizontalScrollIndicator={false}
         contentContainerStyle={{ gap: 8, paddingVertical: 2 }}
@@ -74,14 +94,23 @@ export function DateChips(props: {
           testID={`${props.testIDPrefix}-pick`}
         />
         {quick.map((date) => (
-          <Chip
+          <View
             key={date}
-            label={dateChipLabel(date, today)}
-            selected={props.value === date}
-            disabled={props.disabled}
-            onPress={() => pick(date)}
-            testID={`${props.testIDPrefix}-${date}`}
-          />
+            onLayout={(event) => {
+              if (props.value !== date) return;
+              const { x, width } = event.nativeEvent.layout;
+              chosenAt.current = { x, width };
+              reveal();
+            }}
+          >
+            <Chip
+              label={dateChipLabel(date, today)}
+              selected={props.value === date}
+              disabled={props.disabled}
+              onPress={() => pick(date)}
+              testID={`${props.testIDPrefix}-${date}`}
+            />
+          </View>
         ))}
       </ScrollView>
       <Unfold open={open}>

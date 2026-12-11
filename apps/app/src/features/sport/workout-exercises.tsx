@@ -2,19 +2,23 @@ import { useExercises, useToday, useWorkouts } from '@housekeeping/api';
 import {
   addExercise,
   addSet,
+  addTargetSet,
   bestSetId,
   bodyPartLabel,
   exerciseLogType,
   lastTimeLabel,
   lastTimeOf,
   nextSetValues,
+  nextTargetValues,
   removeExercise,
   removeSet,
   restoreExercise,
-  setLabel,
+  setTileLabel,
   setValuesOf,
+  targetValuesOf,
   toggleSet,
   updateSet,
+  updateTargets,
   WORKOUT_EXERCISES_MAX,
   WORKOUT_SETS_MAX,
   type Workout,
@@ -44,15 +48,20 @@ import { SetEditor, type SetEditorRequest } from './set-editor';
 /** A change of the training, saved as a whole document (spec 0132, REQ-013). */
 export type TrainingChange = (change: (workout: Workout) => Workout) => void;
 
+/** `plan`: a planned training; a tap opens its Soll (spec 0140, AC-006). */
+type ExercisesMode = 'live' | 'review' | 'plan';
+
 /**
  * The exercises of a training with their sets (spec 0132, REQ-003 to REQ-007): one card per
  * exercise with its sets as tiles, `+`, „Letztes Mal“ and the Bestwert frame. In the Trainingsmodus
  * (`live`) a tap ticks a set off or takes it back and holding opens „Satz bearbeiten“; in the view of
  * a training a tap opens it (Entscheidung 6). `readOnly` for a former member's training (AC-047).
+ * Spec 0140: in a planned training (`plan`) `+` and the editor write the Soll; a tile shows Soll and
+ * Ist (REQ-004).
  */
 export function WorkoutExercises(props: {
   workout: Workout;
-  mode: 'live' | 'review';
+  mode: ExercisesMode;
   readOnly: boolean;
   onChange: TrainingChange;
   /** A set was ticked off (live only): the rest starts (REQ-008). */
@@ -95,11 +104,15 @@ export function WorkoutExercises(props: {
   return (
     <Stack gap={12}>
       {workout.exercises.length === 0 ? (
-        props.mode === 'live' ? (
+        props.mode !== 'review' ? (
           <EmptyState
             icon="dumbbell"
             title="Noch keine Übung"
-            text="Such eine Übung aus dem Katalog oder leg eine neue an."
+            text={
+              props.mode === 'plan'
+                ? 'Füg Übungen hinzu und trag ihre Soll-Sätze ein.'
+                : 'Such eine Übung aus dem Katalog oder leg eine neue an.'
+            }
             testID="training-no-exercise"
           >
             {addButton}
@@ -144,6 +157,14 @@ export function WorkoutExercises(props: {
             setEditorVisible(false);
             const { exerciseId, setId } = editing.request;
             const wasDone = editing.request.done;
+            if (editing.request.plan) {
+              props.onChange((current) =>
+                setId
+                  ? updateTargets(current, exerciseId, setId, values)
+                  : addTargetSet(current, exerciseId, crypto.randomUUID(), values),
+              );
+              return;
+            }
             props.onChange((current) => {
               const id = setId ?? crypto.randomUUID();
               let next = setId
@@ -169,7 +190,7 @@ export function WorkoutExercises(props: {
 function ExerciseCard(props: {
   workout: Workout;
   exercise: WorkoutExercise;
-  mode: 'live' | 'review';
+  mode: ExercisesMode;
   readOnly: boolean;
   onChange: TrainingChange;
   onTicked?: (exercise: WorkoutExercise) => void;
@@ -192,14 +213,18 @@ function ExerciseCard(props: {
     return first ? bodyPartLabel(first) : undefined;
   }, [catalog, exercise.exerciseId]);
 
+  const planning = props.mode === 'plan';
   const edit = (set: WorkoutSet | undefined) =>
     props.onEdit({
       exerciseId: exercise.id,
       exerciseName: exercise.name,
       logType,
       setId: set?.id,
-      values: set ? setValuesOf(set) : undefined,
+      // Spec 0140: a planned training edits the Soll; holding a started Soll-Satz edits its Ist,
+      // which is the Soll until then (AC-014).
+      values: set ? (planning ? targetValuesOf(set) : setValuesOf(set)) : undefined,
       done: set?.doneAt !== undefined,
+      plan: planning,
     });
 
   const toggle = (set: WorkoutSet) => {
@@ -211,12 +236,18 @@ function ExerciseCard(props: {
   };
 
   const more = () => {
-    const values = nextSetValues(exercise, lastTime);
+    const values = planning
+      ? nextTargetValues(exercise, lastTime)
+      : nextSetValues(exercise, lastTime);
     if (!values) {
       edit(undefined);
       return;
     }
-    props.onChange((current) => addSet(current, exercise.id, crypto.randomUUID(), values));
+    props.onChange((current) =>
+      planning
+        ? addTargetSet(current, exercise.id, crypto.randomUUID(), values)
+        : addSet(current, exercise.id, crypto.randomUUID(), values),
+    );
   };
 
   const fullSets = exercise.sets.length >= WORKOUT_SETS_MAX;
@@ -300,7 +331,7 @@ function SetTile(props: {
   index: number;
   logType: string;
   best: boolean;
-  mode: 'live' | 'review';
+  mode: ExercisesMode;
   readOnly: boolean;
   onToggle: () => void;
   onEdit: () => void;
@@ -308,9 +339,10 @@ function SetTile(props: {
   const theme = useTheme();
   const { set } = props;
   const done = set.doneAt !== undefined;
-  const label = setLabel(set, props.logType);
+  // Spec 0140, REQ-004: an open Soll-Satz says „Soll“, a ticked one that differs shows its Soll.
+  const label = setTileLabel(set, props.logType);
   const live = props.mode === 'live';
-  const spoken = `Satz ${props.index + 1}: ${label.value} ${label.unit}${props.best ? ', Bestwert' : ''}`;
+  const spoken = `Satz ${props.index + 1}: ${label.spoken}${props.best ? ', Bestwert' : ''}`;
   return (
     <Pressable
       testID={`set-${set.id}`}
@@ -363,9 +395,12 @@ function SetTile(props: {
       <Text
         variant="small"
         color={props.best ? 'accent' : 'muted'}
-        testID={props.best ? `set-best-${set.id}` : undefined}
+        numberOfLines={1}
+        testID={
+          props.best ? `set-best-${set.id}` : label.target ? `set-target-${set.id}` : undefined
+        }
       >
-        {props.best ? 'Bestwert' : label.unit}
+        {props.best ? 'Bestwert' : (label.target ?? label.unit)}
       </Text>
     </Pressable>
   );

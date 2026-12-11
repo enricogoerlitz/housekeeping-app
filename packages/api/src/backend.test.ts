@@ -496,8 +496,8 @@ describe('a new cache version (AC-018)', () => {
     return itemId;
   }
 
-  it('spec 0139: version 38 for the Strecke of a training, after 0138 (37)', () => {
-    expect(CACHE_VERSION).toBe(38);
+  it('spec 0140: version 39 for planned trainings and the step of an exercise, after 0139 (38)', () => {
+    expect(CACHE_VERSION).toBe(39);
   });
 
   it('spec 0012: a queued pack entry survives the version bump and is sent', async () => {

@@ -3,7 +3,9 @@ import { z } from 'zod';
 import { TRACK_MAX_BYTES, WorkoutTrackSchema } from './sport/track-schema';
 import { COUNT_MAX, METERS_MAX, SET_DURATION_MAX_S, WEIGHT_MAX_KG } from './sport/units';
 import { isSportKey, SPORT_TYPES, type SportKey } from './sport-types';
+import { addDays } from './dates';
 import { compareTimestamps } from './sync-delta';
+import type { ISODate } from './types';
 
 // The Trainingseinheit as one document (spec 0111, Entscheidung 1; ADR-0024): the device checks it
 // before queueing and when reading it back. The limits are the database's (workouts_doc_valid,
@@ -26,8 +28,10 @@ export const WORKOUT_CAPTURE_PHOTOS_MAX = 10;
 /** The day of a Termin a training links to, as the database allows it (spec 0136, REQ-003). */
 export const OCCURRENCE_DATE_MIN = '2020-01-01';
 export const OCCURRENCE_DATE_MAX = '2100-12-31';
-/** „läuft“ or „fertig“ (spec 0132, Entscheidung 1). */
-export const WORKOUT_STATUSES = ['running', 'done'] as const;
+/** „läuft“ or „fertig“ (spec 0132, Entscheidung 1); „geplant“ (spec 0140, REQ-001). */
+export const WORKOUT_STATUSES = ['running', 'done', 'planned'] as const;
+/** How far ahead a training can be planned, in days (spec 0140, Entscheidung 2). */
+export const PLAN_DAYS_AHEAD = 365;
 export type WorkoutStatus = (typeof WORKOUT_STATUSES)[number];
 
 // [[:cntrl:]] of Postgres; and the Notiz rule of the database: control and invisible or
@@ -79,7 +83,19 @@ const scalarExtras =
     Object.entries(value).every(
       ([key, item]) => known.includes(key) || item === null || typeof item !== 'object',
     );
-const SET_KEYS = ['id', 'reps', 'weightKg', 'durationS', 'distanceM', 'attempts', 'doneAt'];
+const SET_KEYS = [
+  'id',
+  'reps',
+  'weightKg',
+  'durationS',
+  'distanceM',
+  'attempts',
+  'doneAt',
+  'targetReps',
+  'targetWeightKg',
+  'targetDurationS',
+  'targetDistanceM',
+];
 const EXERCISE_KEYS = ['id', 'exerciseId', 'name', 'logType', 'restS', 'sets'];
 
 /** A Satz: each value optional, as the Erfassungsart needs it; limits of spec 0132, REQ-005. */
@@ -94,6 +110,11 @@ export const WorkoutSetSchema = z
     attempts: z.int().min(0).max(COUNT_MAX).optional(),
     /** When the set was ticked off; absent = open (spec 0132, REQ-004). */
     doneAt: z.iso.datetime({ offset: true }).optional(),
+    /** The Soll of a planned set, within the limits of the Ist (spec 0140, Entscheidung 1). */
+    targetReps: z.int().min(0).max(COUNT_MAX).optional(),
+    targetWeightKg: z.number().min(0).max(WEIGHT_MAX_KG).optional(),
+    targetDurationS: z.int().min(0).max(SET_DURATION_MAX_S).optional(),
+    targetDistanceM: z.number().min(0).max(METERS_MAX).optional(),
   })
   .refine(scalarExtras(SET_KEYS));
 
@@ -195,7 +216,9 @@ export const WorkoutSchema = z
     (workout) =>
       workout.status === 'running'
         ? workout.startedAt !== null && workout.durationS === null
-        : workout.durationS !== null,
+        : workout.status === 'planned'
+          ? workout.startedAt === null && workout.durationS === null
+          : workout.durationS !== null,
     { message: 'status', path: ['status'] },
   )
   .refine(
@@ -213,6 +236,14 @@ export const WorkoutSchema = z
   });
 
 export type Workout = z.infer<typeof WorkoutSchema>;
+
+/**
+ * Spec 0140, AC-002: the day of a planned training, from the past up to a year ahead; the
+ * database allows one day more (its UTC day). Undefined when it can be planned.
+ */
+export function planDateProblem(date: ISODate, today: ISODate): string | undefined {
+  return date > addDays(today, PLAN_DAYS_AHEAD) ? 'Höchstens ein Jahr im Voraus' : undefined;
+}
 
 const UUID_PART = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
 const CAPTURE_PHOTO = new RegExp(`^(${UUID_PART})/workouts/(${UUID_PART})/${UUID_PART}\\.jpg$`);
@@ -249,7 +280,9 @@ export function sortWorkouts<T extends Workout>(workouts: readonly T[]): T[] {
 export function recentSportKeys(workouts: readonly Workout[], limit = 3): SportKey[] {
   const keys: SportKey[] = [];
   const candidates = [
-    ...sortWorkouts(workouts).map((workout) => workout.sportKey),
+    ...sortWorkouts(workouts.filter((workout) => workout.status !== 'planned')).map(
+      (workout) => workout.sportKey,
+    ),
     ...SPORT_TYPES.map((sport) => sport.key),
   ];
   for (const key of candidates) {

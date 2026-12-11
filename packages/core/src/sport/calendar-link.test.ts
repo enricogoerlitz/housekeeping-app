@@ -229,6 +229,13 @@ describe('the trainings in the entry window (spec 0136, REQ-005)', () => {
     ).toBe('Nadja · Beine · läuft');
     // Without a name the Sportart stands there.
     expect(trainingAtEntryLabel(atSeries(3), names)).toBe('Enrico · Krafttraining · fertig');
+    // Spec 0140, REQ-010.
+    expect(
+      trainingAtEntryLabel(
+        atSeries(4, { name: 'Oberkörper', status: 'planned', durationS: null, startedAt: null }),
+        names,
+      ),
+    ).toBe('Enrico · Oberkörper · geplant');
   });
 });
 
@@ -258,10 +265,11 @@ describe('sport in the calendar (spec 0136, REQ-004)', () => {
     );
   });
 
-  it('AC-021, AC-023, AC-024: start today, enter on a past day, nothing on a future day', () => {
+  it('AC-021, AC-023, AC-024: start today, enter on a past day, plan a future day (spec 0140)', () => {
     expect(entryTrainingAction('2026-12-08', '2026-12-08')).toBe('start');
     expect(entryTrainingAction('2026-12-07', '2026-12-08')).toBe('log');
-    expect(entryTrainingAction('2026-12-10', '2026-12-08')).toBe('none');
+    // Spec 0140, Entscheidung 11: a Termin ahead offers „Training planen“.
+    expect(entryTrainingAction('2026-12-10', '2026-12-08')).toBe('plan');
     expect(entryTrainingAction(null, '2026-12-08')).toBe('none');
   });
 

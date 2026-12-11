@@ -3,16 +3,23 @@
 // alike. Each change builds on the training as this device shows it (with its waiting entries), so
 // no tap is lost; the queue keeps one entry per training.
 import {
+  finishWorkout,
   isSportKey,
+  planDateProblem,
+  planNextWorkout,
+  planWorkout,
   runningWorkoutOf,
   slotForStartTime,
+  startPlannedWorkout,
   startTimeOfDay,
   startWorkout,
   workoutsAtActivity,
   workoutsAtEntry,
   WorkoutSchema,
   type Id,
+  type ISODate,
   type MealPlanEntry,
+  type NextSuggestion,
   type Workout,
   type WorkoutLinkFields,
 } from '@housekeeping/core';
@@ -83,6 +90,111 @@ export function changeTraining(
   const workout = WorkoutSchema.parse({ ...changed, editedAt: nowISO() });
   queueStoreAction({ kind: 'saveWorkout', householdId: workout.householdId, workout });
   return workout;
+}
+
+const queueWorkout = (workout: Workout) =>
+  queueStoreAction({ kind: 'saveWorkout', householdId: workout.householdId, workout });
+
+/**
+ * Spec 0140, REQ-002: a planned training of a member, without exercises yet; its page adds them.
+ * Works offline. Throws before anything is queued for an unknown sport, a person outside the
+ * household or a day more than a year ahead (AC-002).
+ */
+export function planTraining(input: {
+  sportKey: string;
+  name: string | null;
+  date: ISODate;
+  memberId: string;
+  link?: WorkoutLinkFields;
+}): Workout {
+  const state = getState();
+  if (!isSportKey(input.sportKey)) throw new Error('Unbekannte Sportart.');
+  if (!getData().household.memberIds.includes(input.memberId)) {
+    throw new Error('Diese Person gehört nicht zum Haushalt.');
+  }
+  const problem = planDateProblem(input.date, state.today);
+  if (problem) throw new Error(problem);
+  const workout = WorkoutSchema.parse({
+    ...planWorkout({
+      id: newId(),
+      householdId: state.activeHouseholdId,
+      memberId: input.memberId,
+      sportKey: input.sportKey,
+      name: input.name,
+      date: input.date,
+      now: nowISO(),
+      link: input.link,
+    }),
+    updatedBy: null,
+  });
+  queueWorkout(workout);
+  return workout;
+}
+
+/**
+ * Spec 0140, REQ-003: starts my planned training from now and returns it; with a running training
+ * of mine already that one, and the plan stays planned (AC-011). Someone else's plan is refused
+ * (AC-012). Works offline.
+ */
+export function startPlannedTraining(id: string): Workout | undefined {
+  const state = getState();
+  const data = getData();
+  const plan = data.workouts.find((workout) => workout.id === id);
+  if (!plan) return undefined;
+  if (plan.memberId !== state.currentMemberId) {
+    throw new Error('Nur eigene Trainings lassen sich starten.');
+  }
+  const running = runningWorkoutOf(data.workouts, state.currentMemberId);
+  if (running) return running;
+  if (plan.status !== 'planned') return plan;
+  return changeTraining(id, (workout) =>
+    startPlannedWorkout(workout, { now: nowISO(), today: state.today }),
+  );
+}
+
+/**
+ * Spec 0140, REQ-009: „Speichern“ of „Fertig“: the training is finished, and with `next` a second
+ * training is planned with the suggestions as Soll. Two documents, each through the offline queue
+ * (concept, section 15); the plan is checked before anything is queued, so nothing stops halfway.
+ */
+export function finishTrainingAndPlan(
+  id: string,
+  values: {
+    durationS: number;
+    note: string | null;
+    /** Spec 0139: the Strecke of „Fertig“; absent leaves the training's. */
+    track?: Workout['track'];
+    next?: { date: ISODate; link: WorkoutLinkFields; suggestions: readonly NextSuggestion[] };
+  },
+): { finished?: Workout; planned?: Workout } {
+  const current = getData().workouts.find((workout) => workout.id === id);
+  if (!current) return {};
+  let planned: Workout | undefined;
+  if (values.next) {
+    const problem = planDateProblem(values.next.date, getState().today);
+    if (problem) throw new Error(problem);
+    planned = WorkoutSchema.parse({
+      ...planNextWorkout({
+        from: current,
+        suggestions: values.next.suggestions,
+        id: newId(),
+        date: values.next.date,
+        link: values.next.link,
+        now: nowISO(),
+        newId,
+      }),
+      updatedBy: null,
+    });
+  }
+  const finished = changeTraining(id, (workout) =>
+    finishWorkout(workout, {
+      durationS: values.durationS,
+      note: values.note,
+      ...(values.track === undefined ? {} : { track: values.track }),
+    }),
+  );
+  if (planned) queueWorkout(planned);
+  return { finished, planned };
 }
 
 /** One training of the current household with its queue mark (REQ-012). */
