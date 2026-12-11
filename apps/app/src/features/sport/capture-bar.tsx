@@ -15,6 +15,7 @@ import {
   type WorkoutListItem,
 } from '@housekeeping/api';
 import {
+  captureAiPart,
   captureEnteredText,
   captureForm,
   capturePartsRest,
@@ -30,26 +31,25 @@ import {
   WORKOUT_CAPTURE_MAX,
   WORKOUT_CAPTURE_PHOTOS_MAX,
   type CaptureEntered,
+  type CaptureForm,
   type CaptureReading,
 } from '@housekeeping/core';
 import {
-  Button,
   Icon,
   IconButton,
   Photo,
   pickImageFiles,
-  Row,
   ScrollRow,
   Section,
   Text,
   toast,
   useBreakpoint,
   useImageDropAndPaste,
-  TAB_BAR_HEIGHT,
   useBottomInset,
   useKeyboard,
   useTheme,
   useToastClearance,
+  useTooltip,
 } from '@housekeeping/ui';
 import { useIsFocused } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
@@ -68,14 +68,20 @@ import { useOnlineOnly } from '@/features/shell/offline';
 import { pasteKeys } from '@/features/shell/photo-window';
 import { usePromptDictation } from '@/lib/use-prompt-dictation';
 
-import { useLightSets } from './capture-glow';
+import { useCheckUnsure, useLightSets } from './capture-glow';
 import { firstName, useMemberNames } from './sport-labels';
 import { useTrainingChange } from './training-change';
 
 /** The draft is saved this long after the last keystroke (spec 0132, Entscheidung 18). */
 const CAPTURE_SAVE_DELAY_MS = 1000;
-/** The field grows to about five lines, then scrolls (spec 0149, REQ-001). */
+/**
+ * The field grows to about five lines, then scrolls (spec 0149, REQ-001); with the keyboard to three,
+ * so the table above keeps its room (spec 0154, REQ-005, R-07).
+ */
 const GROW_LINES = 5;
+const GROW_LINES_TYPING = 3;
+/** Spec 0154, AC-019 (R-10): ten sets take longer than five seconds to look over. */
+const ENTERED_TOAST_MS = 10_000;
 const TILE = 56;
 const STORED_TILE = 72;
 
@@ -84,24 +90,19 @@ const STORED_TILE = 72;
  * it, which takes the returned props.
  * - It rides on the keyboard only for its own field. Typing into a value of the table it would lie
  *   on that row: then it stays out of sight until the keyboard goes.
- * - The toast („3 Sätze eingetragen · Rückgängig“) stands above it, over the tab bar (`tabs`) or
- *   over the bottom edge of a page without one, also right after the keyboard went.
+ * - The toast („3 Sätze eingetragen · Rückgängig“) stands above it, also right after the keyboard
+ *   went. Neither the page of a training nor „Im Studio“ has a tab bar (spec 0154, REQ-005).
  */
-export function useCaptureDock(
-  ref: RefObject<HostInstance | null>,
-  below: 'tabs' | 'edge',
-): {
+export function useCaptureDock(ref: RefObject<HostInstance | null>): {
   style: StyleProp<ViewStyle>;
   pointerEvents: 'box-none' | 'none';
   onLayout: (event: LayoutChangeEvent) => void;
 } {
   const keyboard = useKeyboard();
-  const { isPhone } = useBreakpoint();
   const bottomEdge = useBottomInset();
   const focused = useIsFocused();
   const [height, setHeight] = useState<number | undefined>();
-  const under = below === 'tabs' ? (isPhone ? TAB_BAR_HEIGHT : 0) : -bottomEdge;
-  useToastClearance(focused && height !== undefined ? height + under : undefined);
+  useToastClearance(focused && height !== undefined ? height - bottomEdge : undefined);
   const [typingElsewhere, setTypingElsewhere] = useState(false);
   useEffect(() => {
     if (typeof document === 'undefined') return undefined;
@@ -132,11 +133,13 @@ export function useCaptureDock(
 
 /**
  * The Mitschrift at the bottom of a training's page and „Im Studio“ (spec 0149, REQ-001, REQ-002):
- * a chat line that grows to five lines, 🖼 and 🎤 inside, „Eintragen“ beside it; new pictures as
- * tiles above it, on the desktop also pasted or dropped. „Eintragen“ reads the text (the app
- * itself, then the AI for the rest and the pictures, online) and writes it straight into
- * `workout`; the text leaves the field, a toast offers „Rückgängig“. Offline the lines the app
- * cannot read stay and wait for the AI. Until then the text is a draft saved with the training.
+ * a chat line that grows to five lines (three with the keyboard); since spec 0154, REQ-014 (R-41)
+ * the composer of the KI-Agent: ＋ for a picture, the text, 🎤 and the round „Eintragen“ inside one
+ * pill. New pictures as tiles above it, on the desktop also pasted or dropped. „Eintragen“ reads
+ * the text (the app itself, then the AI for the rest and the pictures, online) and writes it
+ * straight into `workout`; the text leaves the field, a toast offers „Rückgängig“. Offline the
+ * lines the app cannot read stay and wait for the AI. Until then the text is a draft saved with
+ * the training.
  *
  * Spec 0151, REQ-005: `workout` is the training it writes for (in a shared training the person in
  * the filter, else mine); a line „Nadja: …“ goes to Nadja's training of the group, which she gets
@@ -156,11 +159,15 @@ export function CaptureBar(props: {
   const catalog = useExercises();
   const sportTypes = useSportTypes();
   const light = useLightSets();
+  const checkUnsure = useCheckUnsure();
+  const keyboard = useKeyboard();
   const { isPhone } = useBreakpoint();
   const images = useCaptureImages(workout.id);
   const form = captureForm(workout, sportTypes);
   const [text, setText] = useState(workout.capture ?? '');
   const [reading, setReading] = useState(false);
+  /** Spec 0154, AC-023 (R-11): which line the AI could not read, above the field until typing. */
+  const [problem, setProblem] = useState<string | undefined>();
   const pending = useRef<string | undefined>(undefined);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const changeRef = useRef(change);
@@ -187,6 +194,7 @@ export function CaptureBar(props: {
 
   const typing = (value: string) => {
     setText(value);
+    setProblem(undefined);
     pending.current = value;
     if (timer.current) clearTimeout(timer.current);
     timer.current = setTimeout(flush, CAPTURE_SAVE_DELAY_MS);
@@ -240,11 +248,13 @@ export function CaptureBar(props: {
       let rest = part.local.unread;
       if ((rest.length > 0 || photos.length > 0) && !offline && !failed) {
         setReading(true);
+        // Spec 0154, AC-022: with a line it cannot read alone, the AI gets the whole text.
+        const ai = captureAiPart(part.lines, part.local, form);
         try {
           const training = trainingOf(part.memberId);
-          const reply = await readCaptureAsync(training?.id ?? workout.id, rest, photos);
-          read = mergeAiReading(read, reply, {
-            lines: rest,
+          const reply = await readCaptureAsync(training?.id ?? workout.id, ai.lines, photos);
+          read = mergeAiReading(ai.base, reply, {
+            lines: ai.lines,
             photos: photos.length,
             catalog,
             training: training?.exercises ?? [],
@@ -254,7 +264,8 @@ export function CaptureBar(props: {
           if (own) readImages = photos;
         } catch (error) {
           // REQ-002: what the app read itself goes in all the same; the rest stays in the field.
-          toast.show({ message: errorMessage(error) });
+          read = ai.fallback;
+          setProblem(notUnderstood(rest, form) ?? errorMessage(error));
           failed = true;
         } finally {
           setReading(false);
@@ -275,16 +286,36 @@ export function CaptureBar(props: {
       return;
     }
     if (!result) {
-      if (!failed) toast.show({ message: 'Nichts erkannt' });
+      if (!failed)
+        setProblem(
+          notUnderstood(
+            parts.flatMap((part) => part.lines),
+            form,
+          ),
+        );
       return;
     }
     setText(restText ?? '');
-    light(result.entered.flatMap((part) => part.entered.setIds));
+    const setIds = result.entered.flatMap((part) => part.entered.setIds);
+    light(setIds);
     const undo = result.undo;
+    const unsure = result.entered.reduce((sum, part) => sum + part.entered.unsure, 0);
+    // Spec 0154, REQ-015 (R-10): ten seconds, at the bottom above the Mitschrift; „1 Wert prüfen“
+    // leads to the yellow value.
     toast.show({
       message: enteredMessage(result.entered, me, names),
       actionLabel: 'Rückgängig',
       onAction: undo,
+      duration: ENTERED_TOAST_MS,
+      place: 'bottom',
+      ...(unsure > 0
+        ? {
+            secondary: {
+              label: `${unsure === 1 ? '1 Wert' : `${unsure} Werte`} prüfen`,
+              onPress: () => checkUnsure(setIds),
+            },
+          }
+        : {}),
     });
     if (readImages.length > 0) {
       storeCaptureImages(workout.id, readImages).catch((error: unknown) =>
@@ -328,11 +359,15 @@ export function CaptureBar(props: {
 
   const hint = reading
     ? captureReadingText(unread, images.length)
-    : waiting
-      ? captureWaitingText(unread, images.length)
-      : dragging
-        ? 'Zum Anhängen hier loslassen'
-        : undefined;
+    : problem
+      ? problem
+      : waiting
+        ? captureWaitingText(unread, images.length)
+        : dragging
+          ? 'Zum Anhängen hier loslassen'
+          : undefined;
+  const enterLabel = reading ? 'Liest …' : 'Eintragen';
+  const { onTarget, hoverProps, tooltip } = useTooltip(enterLabel, `${testID}-enter`, true);
 
   return (
     <View style={{ gap: 8 }} testID={`${testID}-bar`}>
@@ -351,68 +386,70 @@ export function CaptureBar(props: {
         </ScrollRow>
       ) : null}
       {hint ? (
-        <Text variant="small" color={dragging ? 'accent' : 'muted'} testID={`${testID}-hint`}>
+        <Text
+          variant="small"
+          color={problem && !reading ? 'warn' : dragging ? 'accent' : 'muted'}
+          testID={problem && !reading ? `${testID}-problem` : `${testID}-hint`}
+        >
           {hint}
         </Text>
       ) : null}
-      <Row gap={8} align="flex-end">
-        <View style={{ flex: 1, minWidth: 0 }}>
-          <DictationField
-            accessibilityLabel="Mitschrift"
-            placeholder={
-              props.forPerson
-                ? `Für ${props.forPerson}: ${capturePlaceholder(form)}`
-                : capturePlaceholder(form)
-            }
-            value={text}
-            onChangeText={typing}
-            onBlur={flush}
-            dictation={dictation}
-            multiline
-            grow
-            growLines={GROW_LINES}
-            round
-            composer
-            maxLength={WORKOUT_CAPTURE_MAX}
-            // Gym shorthand is no German word: iOS made „Dips“ into „Duos“ (simulator, 11.12.).
-            autoCorrect={false}
-            editable={!reading}
-            testID={testID}
-            trailing={
-              <IconButton
-                icon="image"
-                label="Bild anhängen"
-                hint={
-                  desktop
-                    ? `Oder Screenshots hierher ziehen oder mit ${pasteKeys()} einfügen`
-                    : undefined
-                }
-                variant="plain"
-                disabled={!canAttach || preparing}
-                onPress={pick}
-                testID={`${testID}-attach`}
-              />
-            }
-          />
-        </View>
-        <View style={{ paddingBottom: 5 }}>
-          <Button
-            label={reading ? 'Liest …' : 'Eintragen'}
-            disabled={!enterable && !dictation.pending}
+      <DictationField
+        accessibilityLabel="Mitschrift"
+        placeholder={capturePlaceholder(form, props.forPerson)}
+        value={text}
+        onChangeText={typing}
+        onBlur={flush}
+        dictation={dictation}
+        multiline
+        grow
+        growLines={keyboard.open ? GROW_LINES_TYPING : GROW_LINES}
+        round
+        composer
+        maxLength={WORKOUT_CAPTURE_MAX}
+        // Gym shorthand is no German word: iOS made „Dips“ into „Duos“ (simulator, 11.12.).
+        autoCorrect={false}
+        editable={!reading}
+        testID={testID}
+        left={
+          <IconButton
+            icon="plus"
+            label="Bild anhängen"
             hint={
-              enterable
-                ? undefined
-                : reading
-                  ? 'Die KI liest noch'
-                  : waiting
-                    ? captureWaitingText(unread, images.length)
-                    : 'Schreib erst, was du gemacht hast'
+              desktop
+                ? `Oder Screenshots hierher ziehen oder mit ${pasteKeys()} einfügen`
+                : undefined
             }
-            onPress={dictation.send}
-            testID={`${testID}-enter`}
+            variant="plain"
+            disabled={!canAttach || preparing}
+            onPress={pick}
+            testID={`${testID}-attach`}
           />
-        </View>
-      </Row>
+        }
+        trailing={
+          <View ref={onTarget} {...hoverProps}>
+            <IconButton
+              icon="send"
+              label={enterLabel}
+              // R-37: greyed out it is the quiet circle, not a faded green one.
+              variant={enterable ? 'filled' : 'soft'}
+              disabled={!enterable && !dictation.pending}
+              hint={
+                enterable
+                  ? undefined
+                  : reading
+                    ? 'Die KI liest noch'
+                    : waiting
+                      ? captureWaitingText(unread, images.length)
+                      : 'Schreib erst, was du gemacht hast'
+              }
+              onPress={dictation.send}
+              testID={`${testID}-enter`}
+            />
+            {tooltip}
+          </View>
+        }
+      />
     </View>
   );
 }
@@ -429,10 +466,22 @@ function enteredMessage(
   const alone = parts.length === 1 && parts[0]?.memberId === me;
   return parts
     .map((part) => {
-      const text = captureEnteredText(part.entered) ?? 'Eingetragen';
+      // „1 Wert prüfen“ is the toast's own button (spec 0154, AC-019), not part of its text.
+      const text = captureEnteredText({ ...part.entered, unsure: 0 }) ?? 'Eingetragen';
       return alone ? text : `${firstName(names[part.memberId] ?? '')}: ${text}`;
     })
     .join(' · ');
+}
+
+/**
+ * Spec 0154, AC-023 (R-11): „„Dips zehn“ nicht verstanden – schreib z. B. Bankdrücken 8x60“ for the
+ * first line nobody could read.
+ */
+function notUnderstood(lines: readonly string[], form: CaptureForm): string | undefined {
+  const line = lines.find((one) => one.trim() !== '')?.trim();
+  if (!line) return undefined;
+  const shown = line.length > 40 ? `${line.slice(0, 39)}…` : line;
+  return `„${shown}“ nicht verstanden – schreib ${capturePlaceholder(form)}`;
 }
 
 function NewTile(props: {

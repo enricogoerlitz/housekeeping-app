@@ -550,11 +550,22 @@ describe('Satz-Countdown (spec 0144, REQ-011)', () => {
     };
     const at = '2026-12-11T08:01:00.000Z';
     const ran = tickTimedSet(workout, source, at);
-    expect(ran.exercises[0]?.sets[0]).toEqual({ id: source.setId, durationS: 45, doneAt: at });
+    // Spec 0154, REQ-017: the time it was to run stays its plan.
+    expect(ran.exercises[0]?.sets[0]).toEqual({
+      id: source.setId,
+      durationS: 45,
+      planDurationS: 45,
+      doneAt: at,
+    });
     // Ticking again leaves it as it is (never takes it back).
     expect(tickTimedSet(ran, source, '2026-12-11T08:02:00.000Z')).toBe(ran);
     const held = tickTimedSet(workout, source, at, 30);
-    expect(held.exercises[0]?.sets[0]).toEqual({ id: source.setId, durationS: 30, doneAt: at });
+    expect(held.exercises[0]?.sets[0]).toEqual({
+      id: source.setId,
+      durationS: 30,
+      planDurationS: 45,
+      doneAt: at,
+    });
     expect(tickTimedSet(workout, { ...source, setId: 'gone' }, at)).toBe(workout);
   });
 

@@ -192,7 +192,7 @@ test('AC-004, AC-010, AC-030: a gemeinsames Mengenziel with a part per person', 
   await tid(page, 'goal-for-shared').click();
   await tid(page, 'goal-metric-km').click();
   await expect(tid(page, 'goal-km-hint')).toHaveText(
-    'Zählt die Strecke der Trainings, z. B. Läufe und Radfahrten, und abgehakte Sätze an Laufband oder Rudergerät.',
+    'Zählt die Strecke der Trainings, z. B. Läufe und Radfahrten, und gemachte Sätze an Laufband oder Rudergerät.',
   );
   await tid(page, 'goal-metric-hours').click();
   await tid(page, 'goal-target').fill('20');

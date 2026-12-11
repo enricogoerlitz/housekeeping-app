@@ -19,11 +19,11 @@ import {
   setSetField,
   setSetNote,
   settleStatus,
-  tickAllSets,
   toggleAddedWeight,
   ticksOnEntry,
   toggleSet,
   workoutOfDay,
+  allAsPlanned,
 } from './training';
 import { parseSetField, tableFields } from './set-form';
 
@@ -316,8 +316,9 @@ describe('REQ-006: ⋯ am Satz und an der Übung, Steigern', () => {
     expect(raiseLabel('distance_time', 5)).toBeUndefined();
   });
 
-  it('AC-020: „Alle Sätze abhaken“, verschieben nach oben und unten', () => {
-    const ticked = tickAllSets(three, uuid(1001), NOW);
+  // Spec 0154, REQ-017: „Alle wie geplant“ replaces „Alle Sätze abhaken“.
+  it('AC-020: „Alle wie geplant“, verschieben nach oben und unten', () => {
+    const ticked = allAsPlanned(three, uuid(1001), NOW);
     expect(ticked.exercises[0]?.sets.every((item) => item.doneAt !== undefined)).toBe(true);
     expect(ticked.exercises[0]?.sets[2]?.doneAt).toBe(NOW);
     const moved = moveExercise(three, uuid(1002), -1);
@@ -351,11 +352,18 @@ describe('REQ-013: Eintippen = gemacht', () => {
     expect(settleStatus(typed).status).toBe('done');
   });
 
-  it('AC-032: übernommene Werte bleiben offen; derselbe Wert ändert nichts', () => {
-    expect(
-      enterSetValue(planned, uuid(1001), uuid(2001), 'weightKg', 50, { now: LATER, today: TODAY }),
-    ).toBe(planned);
+  // Spec 0154, REQ-017: the field shows the plan only as a placeholder, so typing it is done.
+  it('AC-032: übernommene Werte bleiben offen, bis man einen einträgt, auch den geplanten', () => {
     expect(planned.exercises[0]?.sets[0]?.doneAt).toBeUndefined();
+    const typed = enterSetValue(planned, uuid(1001), uuid(2001), 'weightKg', 50, {
+      now: LATER,
+      today: TODAY,
+    });
+    expect(typed.exercises[0]?.sets[0]).toMatchObject({
+      weightKg: 50,
+      planWeightKg: 50,
+      doneAt: LATER,
+    });
   });
 
   it('AC-032: ein abgehakter Satz behält seine Zeit', () => {

@@ -92,7 +92,12 @@ async function pick(page: Page, trigger: Locator, value: string): Promise<void> 
   await tid(page, `${id}-${value}`).click();
 }
 
-const checks = (exercise: Locator) => exercise.locator('[data-testid^="set-check-"]');
+// Spec 0154, REQ-017 (R-42): no ✓; a set's number tells „gemacht“ or „offen“.
+const states = (exercise: Locator) => exercise.locator('[data-testid^="set-state-"]');
+const done = (exercise: Locator, row: number) =>
+  expect(states(exercise).nth(row)).toHaveAccessibleName(/, gemacht$/);
+const open = (exercise: Locator, row: number) =>
+  expect(states(exercise).nth(row)).toHaveAccessibleName(/, offen$/);
 const field = (exercise: Locator, row: number, key: 'reps' | 'weightKg') =>
   exercise.locator(`[data-testid^="set-"][data-testid$="-${key}"]`).nth(row);
 
@@ -125,30 +130,38 @@ test('REQ-004 to REQ-006, REQ-008 to REQ-010, REQ-013: a training as a Trainings
   const bench = card(page, 'Bankdrücken');
   await expect(bench).toBeVisible();
   await expect(card(page, 'Klimmzüge')).toBeVisible();
+  // Spec 0154, REQ-003: an exercise comes with last time's sets; on a shared database Bankdrücken
+  // may have some, so the table is emptied first.
+  for (let left = await states(bench).count(); left > 0; left -= 1) {
+    await pick(page, bench.locator('[data-testid^="set-more-"]').first(), 'delete');
+    await expect(states(bench)).toHaveCount(left - 1);
+  }
 
   // AC-012: „+ Satz“ without a set before: a row with the cursor in „Wdh.“.
   await bench.locator('[data-testid^="set-add-"]').click();
   await expect(field(bench, 0, 'reps')).toBeFocused();
-  // AC-031: typed values tick the set at once (today's training).
-  // Spec 0150: values no earlier training of the shared database has (a typed value equal to the
-  // „Zuletzt“ one it starts with would not count as changed, AC-032).
+  // AC-031: typed values make the set done at once (today's training).
   await field(bench, 0, 'reps').fill('12');
   await field(bench, 0, 'weightKg').fill('22');
   await field(bench, 0, 'weightKg').blur();
-  await expect(checks(bench).nth(0)).toHaveAttribute('aria-checked', 'true');
+  await done(bench, 0);
 
-  // AC-012: the next set takes over 12 × 22, open, until a value changes.
+  // AC-012: the next set takes over 12 × 22 as its plan (spec 0154, REQ-017: the placeholder),
+  // open until a value is typed.
   await bench.locator('[data-testid^="set-add-"]').click();
-  await expect(field(bench, 1, 'reps')).toHaveValue('12');
-  await expect(field(bench, 1, 'weightKg')).toHaveValue('22');
-  await expect(checks(bench).nth(1)).toHaveAttribute('aria-checked', 'false');
-  // AC-032: leaving the field unchanged keeps it open.
+  await expect(field(bench, 1, 'reps')).toHaveValue('');
+  await expect(field(bench, 1, 'reps')).toHaveAttribute('placeholder', '12');
+  await expect(field(bench, 1, 'weightKg')).toHaveAttribute('placeholder', '22');
+  await open(bench, 1);
+  // AC-032: leaving the field without typing keeps it open.
   await field(bench, 1, 'reps').blur();
-  await expect(checks(bench).nth(1)).toHaveAttribute('aria-checked', 'false');
+  await open(bench, 1);
   await field(bench, 1, 'reps').fill('8');
+  await field(bench, 1, 'reps').blur();
+  await done(bench, 1);
   await field(bench, 1, 'weightKg').fill('50');
   await field(bench, 1, 'weightKg').blur();
-  await expect(checks(bench).nth(1)).toHaveAttribute('aria-checked', 'true');
+  await expect(field(bench, 1, 'weightKg')).toHaveValue('50');
   await shot(page, 'phone-light-table');
 
   // AC-013: a weight changed by typing; „abc“ is dropped and 55 stays.
@@ -159,18 +172,24 @@ test('REQ-004 to REQ-006, REQ-008 to REQ-010, REQ-013: a training as a Trainings
   await field(bench, 1, 'weightKg').blur();
   await expect(field(bench, 1, 'weightKg')).toHaveValue('55');
 
-  // AC-014: ✓ takes a tick back and starts no timer or rest.
-  await checks(bench).nth(0).click();
-  await expect(checks(bench).nth(0)).toHaveAttribute('aria-checked', 'false');
+  // AC-014 (spec 0154, REQ-017, AC-030): emptying a done set opens it again, and nothing starts a
+  // timer or rest.
+  await field(bench, 0, 'reps').fill('');
+  await field(bench, 0, 'reps').blur();
+  await field(bench, 0, 'weightKg').fill('');
+  await field(bench, 0, 'weightKg').blur();
+  await open(bench, 0);
   await expect(tid(page, 'sport-timer-bar')).toHaveCount(0);
-  await checks(bench).nth(0).click();
-  await expect(checks(bench).nth(0)).toHaveAttribute('aria-checked', 'true');
+  await field(bench, 0, 'reps').fill('12');
+  await field(bench, 0, 'weightKg').fill('22');
+  await field(bench, 0, 'weightKg').blur();
+  await done(bench, 0);
 
-  // AC-019: „+2,5 kg“ raises the open set only.
+  // AC-019: „+2,5 kg“ raises the plan of the open set only.
   await bench.locator('[data-testid^="set-add-"]').click();
-  await expect(field(bench, 2, 'weightKg')).toHaveValue('55');
+  await expect(field(bench, 2, 'weightKg')).toHaveAttribute('placeholder', '55');
   await bench.locator('[data-testid^="exercise-raise-"]').click();
-  await expect(field(bench, 2, 'weightKg')).toHaveValue('57,5');
+  await expect(field(bench, 2, 'weightKg')).toHaveAttribute('placeholder', '57,5');
   await expect(field(bench, 1, 'weightKg')).toHaveValue('55');
 
   // AC-005: a Notiz at set 2 through ⋯.
@@ -182,17 +201,18 @@ test('REQ-004 to REQ-006, REQ-008 to REQ-010, REQ-013: a training as a Trainings
 
   // AC-017: ⋯ › „Satz löschen“ without a dialog, „Rückgängig“ brings it back.
   await pick(page, bench.locator('[data-testid^="set-more-"]').nth(2), 'delete');
-  await expect(checks(bench)).toHaveCount(2);
+  await expect(states(bench)).toHaveCount(2);
   await page.getByRole('button', { name: 'Rückgängig' }).click();
-  await expect(checks(bench)).toHaveCount(3);
+  await expect(states(bench)).toHaveCount(3);
 
-  // AC-020: „Alle Sätze abhaken“; „nach oben“ is off at the first exercise.
+  // AC-020 (spec 0154, AC-028): „Alle wie geplant“; „nach oben“ is off at the first exercise.
   const benchMore = bench.locator('[data-testid^="exercise-more-"]').first();
   const benchMenu = await benchMore.getAttribute('data-testid');
   await benchMore.click();
   await expect(tid(page, `${benchMenu}-up`)).toHaveAttribute('aria-disabled', 'true');
-  await tid(page, `${benchMenu}-tickAll`).click();
-  await expect(checks(bench).nth(2)).toHaveAttribute('aria-checked', 'true');
+  await tid(page, `${benchMenu}-allPlanned`).click();
+  await done(bench, 2);
+  await expect(field(bench, 2, 'weightKg')).toHaveValue('57,5');
 
   // AC-018: „Übung löschen“ asks first; „Abbrechen“ keeps it, „Löschen“ removes it.
   const pullUps = card(page, 'Klimmzüge');

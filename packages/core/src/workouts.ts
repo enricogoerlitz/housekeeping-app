@@ -98,6 +98,11 @@ const SET_KEYS = [
   'doneAt',
   'note',
   'unsure',
+  'planReps',
+  'planWeightKg',
+  'planDurationS',
+  'planDistanceM',
+  'planAttempts',
 ];
 const EXERCISE_KEYS = ['id', 'exerciseId', 'name', 'logType', 'addedWeight', 'note', 'sets'];
 
@@ -122,6 +127,14 @@ const unsureText = z.preprocess((value) => {
   return known.length === 0 ? undefined : [...new Set(known)].join(' ');
 }, z.string().optional());
 
+/**
+ * Spec 0154, Entscheidung 11: a value of the plan a done set had while open. Read tolerantly like
+ * `unsure`: the database takes any scalar there, and one the device cannot read is dropped rather
+ * than emptying the training.
+ */
+const planValue = <T extends z.ZodType>(schema: T) =>
+  z.preprocess((value) => (schema.safeParse(value).success ? value : undefined), schema.optional());
+
 /** A Satz: each value optional, as the Erfassungsart needs it; limits of spec 0132, REQ-005. */
 export const WorkoutSetSchema = z
   .looseObject({
@@ -137,6 +150,15 @@ export const WorkoutSetSchema = z
     note: itemNote.optional(),
     /** Spec 0149, REQ-005: values read unsure from the Mitschrift, shown yellow until confirmed. */
     unsure: unsureText,
+    /**
+     * Spec 0154, REQ-017 (R-42): the values a done set had while it was open, its plan; absent when
+     * it had none. An open set's own values are its plan.
+     */
+    planReps: planValue(z.int().min(0).max(COUNT_MAX)),
+    planWeightKg: planValue(z.number().min(0).max(WEIGHT_MAX_KG)),
+    planDurationS: planValue(z.int().min(0).max(SET_DURATION_MAX_S)),
+    planDistanceM: planValue(z.number().min(0).max(METERS_MAX)),
+    planAttempts: planValue(z.int().min(0).max(COUNT_MAX)),
   })
   .refine(scalarExtras(SET_KEYS));
 

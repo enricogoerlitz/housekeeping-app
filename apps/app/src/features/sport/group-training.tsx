@@ -1,6 +1,6 @@
-import { useExercises, useToday, useWorkouts } from '@housekeeping/api';
+import { useCurrentMemberId, useExercises, useToday, useWorkouts } from '@housekeeping/api';
 import {
-  addExercise,
+  addExerciseFromLastTime,
   bodyPartLabel,
   groupExerciseCards,
   joinExercise,
@@ -16,7 +16,13 @@ import { ExercisePicker } from './exercise-picker';
 import { useNoteSheet } from './note-sheet';
 import { changeOrTell } from './training-change';
 import type { GroupPerson, TrainingGroup } from './training-group';
-import { ExerciseBody, ExerciseTools, Tag, WorkoutExercises } from './workout-exercises';
+import {
+  ExerciseBody,
+  ExerciseName,
+  ExerciseTools,
+  Tag,
+  WorkoutExercises,
+} from './workout-exercises';
 
 /**
  * The exercises of a training of several people (spec 0151, REQ-002, REQ-003). „Alle“: one card per
@@ -30,6 +36,7 @@ export function GroupExercises(props: { group: TrainingGroup; large?: boolean })
   const today = useToday();
   const workouts = useWorkouts();
   const catalog = useExercises();
+  const myId = useCurrentMemberId();
   const cards = useMemo(() => groupExerciseCards(group.workouts ?? []), [group.workouts]);
   const [picking, setPicking] = useState(false);
   const notes = useNoteSheet('note-sheet');
@@ -73,13 +80,11 @@ export function GroupExercises(props: { group: TrainingGroup; large?: boolean })
           <Surface key={card.key} testID={`group-exercise-${card.key}`}>
             <Stack gap={large ? 14 : 12}>
               <Row gap={8}>
-                <Text
-                  variant={large ? 'heading' : 'cardTitle'}
-                  style={{ flex: 1 }}
-                  numberOfLines={2}
-                >
-                  {card.name}
-                </Text>
+                <ExerciseName
+                  name={card.name}
+                  exerciseId={card.rows[0]?.exercise.exerciseId}
+                  large={large}
+                />
                 {bodyPart ? <Tag label={bodyPart} /> : null}
               </Row>
               {group.people.map((person) => {
@@ -99,7 +104,12 @@ export function GroupExercises(props: { group: TrainingGroup; large?: boolean })
                         icon="plus"
                         variant="secondary"
                         size="sm"
-                        accessibilityLabel={`${card.name}: ${person.name} macht mit`}
+                        // Spec 0154, AC-015 (R-30): an action, not a statement.
+                        accessibilityLabel={
+                          person.memberId === myId
+                            ? `Bei ${card.name} mitmachen`
+                            : `${person.name} bei ${card.name} mitmachen lassen`
+                        }
                         disabled={person.workout.exercises.length >= WORKOUT_EXERCISES_MAX}
                         onPress={() => join(person, card)}
                         testID={`group-join-${person.workout.id}-${card.key}`}
@@ -163,12 +173,15 @@ export function GroupExercises(props: { group: TrainingGroup; large?: boolean })
       <ExercisePicker
         visible={picking}
         memberId={target.memberId}
+        taken={target.exercises}
         onClose={() => setPicking(false)}
         onPick={(choices) => {
           setPicking(false);
+          // Spec 0154, AC-003: each with the sets of my last time.
           changeOrTell(target.id, (current) =>
             choices.reduce(
-              (next, choice) => addExercise(next, choice, crypto.randomUUID()),
+              (next, choice) =>
+                addExerciseFromLastTime(next, choice, workouts, () => crypto.randomUUID()),
               current,
             ),
           );

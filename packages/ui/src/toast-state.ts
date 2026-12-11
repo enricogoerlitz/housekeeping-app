@@ -13,6 +13,13 @@ export interface ToastOptions {
   onExpire?: () => void;
   /** Milliseconds; default 5000 (the undo window). */
   duration?: number;
+  /**
+   * Spec 0154 (R-10): a second button before the action, e.g. „1 Wert prüfen“; pressed, the toast
+   * ends (expired) and it runs.
+   */
+  secondary?: { label: string; onPress: () => void };
+  /** Spec 0154 (R-10): `bottom` stays at the bottom, also where that covers something to press. */
+  place?: 'bottom';
 }
 
 export interface ToastState extends ToastOptions {
@@ -28,6 +35,8 @@ export interface ToastStore {
   hide: () => void;
   /** Runs the action of toast `id` if it is still the one on screen; it does not expire. */
   act: (id: number) => void;
+  /** Runs the second button of toast `id` if it is still the one on screen; it expires first. */
+  second: (id: number) => void;
   get: () => ToastState | null;
   subscribe: (listener: () => void) => () => void;
 }
@@ -76,6 +85,13 @@ export function createToastStore(): ToastStore {
       emit();
       // Hidden first: the action may show a toast of its own (e.g. "offline").
       ended?.onAction?.();
+    },
+    second(id) {
+      if (current?.id !== id) return;
+      const ended = take();
+      emit();
+      ended?.onExpire?.();
+      ended?.secondary?.onPress();
     },
     get: () => current,
     subscribe(listener) {

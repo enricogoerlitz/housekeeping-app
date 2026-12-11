@@ -71,8 +71,9 @@ const card = (page: Page, name: string) =>
     .filter({ has: page.locator('[data-testid^="sets-"]') })
     .filter({ hasText: name })
     .first();
-const checks = (page: Page, name: string) =>
-  card(page, name).locator('[data-testid^="set-check-"]');
+// Spec 0154, REQ-017 (R-42): no ✓; a set's number tells „gemacht“ or „offen“.
+const states = (page: Page, name: string) =>
+  card(page, name).locator('[data-testid^="set-state-"]');
 
 async function openStart(page: Page): Promise<void> {
   await page.goto(`${SPORT}/sport`);
@@ -137,11 +138,12 @@ test('AC-005, AC-006, AC-009, AC-012, AC-023, AC-025, AC-032, AC-034: plan, see,
   await tid(page, 'exercise-picker-create').click();
   await tid(page, 'exercise-picker-add').click();
   await expect(card(page, exercise)).toBeVisible();
-  for (let index = 0; index < 3; index += 1) {
+  // Spec 0154, REQ-003: a new exercise comes with one empty open set.
+  for (let index = 0; index < 2; index += 1) {
     await card(page, exercise).locator('[data-testid^="set-add-"]').click();
   }
-  await expect(checks(page, exercise)).toHaveCount(3);
-  await expect(checks(page, exercise).first()).toHaveAttribute('aria-checked', 'false');
+  await expect(states(page, exercise)).toHaveCount(3);
+  await expect(states(page, exercise).first()).toHaveAccessibleName(/, offen$/);
   await expect(tid(page, 'workout-page-header-subtitle')).not.toContainText('geplant');
 
   // AC-025, AC-023: „Steigern um“ refuses 0 and takes 1,25.
@@ -186,7 +188,8 @@ test('AC-005, AC-006, AC-009, AC-012, AC-023, AC-025, AC-032, AC-034: plan, see,
     await expect(tid(page, 'sport-recent')).not.toContainText(name);
   }
 
-  // AC-009: „Los“ opens the page (spec 0148: nothing runs); a tick makes it „fertig“.
+  // AC-009: „Los“ opens the page (spec 0148: nothing runs); a done set makes it „fertig“
+  // (spec 0154, REQ-017: no ✓, a typed value makes the set done).
   // Spec 0150: other trainings of the day may stand there too, so pick this one by its id.
   const planned = tid(page, 'sport-today-now')
     .locator('[data-testid^="workout-"]')
@@ -197,9 +200,11 @@ test('AC-005, AC-006, AC-009, AC-012, AC-023, AC-025, AC-032, AC-034: plan, see,
   );
   await tid(page, `sport-today-open-${plannedId}`).click();
   await expect(tid(page, 'workout-page-header')).toContainText(name);
-  await expect(checks(page, exercise)).toHaveCount(3);
-  await checks(page, exercise).first().click();
-  await expect(checks(page, exercise).first()).toHaveAttribute('aria-checked', 'true');
+  await expect(states(page, exercise)).toHaveCount(3);
+  const reps = card(page, exercise).locator('[data-testid^="set-"][data-testid$="-reps"]').first();
+  await reps.fill('8');
+  await reps.blur();
+  await expect(states(page, exercise).first()).toHaveAccessibleName(/, gemacht$/);
   await expect(tid(page, 'workout-page-sync')).toHaveCount(0, { timeout: 30_000 });
 
   // Now it is no longer planned: under its month, not under „Geplant“.

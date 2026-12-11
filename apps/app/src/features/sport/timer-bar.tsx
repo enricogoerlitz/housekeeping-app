@@ -1,8 +1,15 @@
 import { timerBarLabel, timerState } from '@housekeeping/core';
-import { Icon, keyboardFocusRing, Text, useBreakpoint, useTheme } from '@housekeeping/ui';
+import {
+  Icon,
+  keyboardFocusRing,
+  Text,
+  useBreakpoint,
+  useTheme,
+  useToastAvoid,
+} from '@housekeeping/ui';
 import { useIsFocused, usePathname, useRouter } from 'expo-router';
-import { useEffect, useSyncExternalStore } from 'react';
-import { Pressable, View } from 'react-native';
+import { useEffect, useRef, useSyncExternalStore } from 'react';
+import { Pressable, View, type HostInstance } from 'react-native';
 
 import { TIMER_PATH, useSportTimer, useTimerNow } from './timer-context';
 
@@ -51,6 +58,10 @@ function TimerPill({ hosted = false }: { hosted?: boolean }) {
   const router = useRouter();
   const pathname = usePathname();
   const { isPhone } = useBreakpoint();
+  // Spec 0154, AC-008 (R-34): a toast stands above the bar over the tab bar, not on it. Hosted
+  // above the Mitschrift, the bar is part of the room the toast keeps clear anyway.
+  const own = useRef<HostInstance>(null);
+  useToastAvoid(own);
   const run = timer.run;
   const now = useTimerNow(run !== undefined);
   if (!run || pathname === TIMER_PATH) return null;
@@ -58,6 +69,7 @@ function TimerPill({ hosted = false }: { hosted?: boolean }) {
   const finished = timerState(run, now).finished;
   return (
     <View
+      ref={hosted ? undefined : own}
       style={
         isPhone
           ? { paddingHorizontal: hosted ? 0 : theme.shape.gutter, paddingBottom: 8 }

@@ -9,7 +9,7 @@ import type { Id, ISODate } from '../types';
 import type { Workout, WorkoutExercise, WorkoutSet } from '../workouts';
 import { recentRouteBests } from './routes';
 import { recentTrackBests, trainingDistanceM } from './track';
-import { bestSetId, exerciseLogType, formatVolume, setsSummary } from './training';
+import { bestSetId, exerciseLogType, formatVolume, setsSummary, unsureFields } from './training';
 import { formatDuration, formatKg, formatMeters } from './units';
 
 // --- Personen-Filter ----------------------------------------------------------------------------
@@ -532,8 +532,11 @@ function bestOf(sets: readonly WorkoutSet[], logType: ExerciseLogType): WorkoutS
         return [set.weightKg ?? 0, set.reps ?? 0];
     }
   };
-  let best = sets[0]!;
-  for (const set of sets.slice(1)) {
+  // Spec 0154 (R-08): a value read unsure is no Bestwert while a sure set is there.
+  const sure = sets.filter((set) => unsureFields(set).length === 0);
+  const candidates = sure.length > 0 ? sure : sets;
+  let best = candidates[0]!;
+  for (const set of candidates.slice(1)) {
     const [a, b] = [value(set), value(best)];
     const index = a.findIndex((item, i) => item !== b[i]);
     if (index >= 0 && a[index]! > b[index]!) best = set;

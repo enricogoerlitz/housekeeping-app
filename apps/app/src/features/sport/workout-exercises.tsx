@@ -1,9 +1,10 @@
 import { useEquipment, useExercises, useToday, useWorkouts } from '@housekeeping/api';
 import {
-  addExercise,
+  addExerciseFromLastTime,
+  allAsPlanned,
   bodyPartLabel,
   exerciseLogType,
-  lastTimeLabel,
+  lastTimeDay,
   lastTimeOf,
   moveExercise,
   offersExtraWeight,
@@ -12,7 +13,7 @@ import {
   raiseOpenSets,
   removeExercise,
   setExerciseNote,
-  tickAllSets,
+  setPlan,
   toggleAddedWeight,
   WORKOUT_EXERCISES_MAX,
   type Workout,
@@ -28,20 +29,29 @@ import {
   Surface,
   Text,
   useTheme,
+  WIDE_GUTTER,
 } from '@housekeeping/ui';
+import { useRouter } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Pressable, View } from 'react-native';
 
 import { confirmFirst } from '@/features/shell/confirm-dialog';
 
+import { exerciseHref } from './exercise-links';
 import { ExercisePicker } from './exercise-picker';
 import { useNoteSheet, type NoteRequest } from './note-sheet';
+import { setPlanEditing } from './plan-editing';
 import { SetTable, type TrainingChange } from './set-table';
 
 export type { TrainingChange } from './set-table';
 
+/** On wide screens a training keeps a table's width, so a row reads at one glance. */
+export const BOOK_WIDTH = { width: '100%', maxWidth: 880, alignSelf: 'center' } as const;
+/** Spec 0154, AC-012: the page of a training or a Vorlage, centred in that width. */
+export const BOOK_PAGE_MAX_WIDTH = BOOK_WIDTH.maxWidth + 2 * WIDE_GUTTER;
+
 /** What ⋯ of an exercise offers (REQ-006). */
-type ExerciseAction = 'note' | 'tickAll' | 'addedWeight' | 'up' | 'down' | 'delete';
+type ExerciseAction = 'note' | 'allPlanned' | 'editPlan' | 'addedWeight' | 'up' | 'down' | 'delete';
 
 /**
  * The exercises of a training (spec 0148, REQ-005, REQ-006, REQ-009): one card per exercise with
@@ -58,6 +68,7 @@ export function WorkoutExercises(props: {
   onChange: TrainingChange;
 }) {
   const { workout } = props;
+  const workouts = useWorkouts();
   const [picking, setPicking] = useState(false);
   const notes = useNoteSheet('note-sheet');
 
@@ -114,12 +125,15 @@ export function WorkoutExercises(props: {
       <ExercisePicker
         visible={picking}
         memberId={workout.memberId}
+        taken={workout.exercises}
         onClose={() => setPicking(false)}
         onPick={(choices) => {
           setPicking(false);
+          // Spec 0154, AC-003: each with the sets of its last time.
           props.onChange((current) =>
             choices.reduce(
-              (next, choice) => addExercise(next, choice, crypto.randomUUID()),
+              (next, choice) =>
+                addExerciseFromLastTime(next, choice, workouts, () => crypto.randomUUID()),
               current,
             ),
           );
@@ -153,13 +167,7 @@ function ExerciseCard(props: {
     <Surface testID={`exercise-${exercise.id}`}>
       <Stack gap={props.large ? 14 : 10}>
         <Row gap={8}>
-          <Text
-            variant={props.large ? 'heading' : 'cardTitle'}
-            style={{ flex: 1 }}
-            numberOfLines={2}
-          >
-            {exercise.name}
-          </Text>
+          <ExerciseName name={exercise.name} exerciseId={exercise.exerciseId} large={props.large} />
           {bodyPart ? <Tag label={bodyPart} /> : null}
           {props.readOnly ? null : (
             <ExerciseTools
@@ -202,7 +210,8 @@ function editExerciseNote(props: {
 }
 
 /**
- * „+2,5 kg“ and ⋯ of one exercise in one training (REQ-006): Notiz, Alle Sätze abhaken,
+ * „+2,5 kg“ and ⋯ of one exercise in one training (REQ-006): Notiz, „Alle wie geplant“ and „Plan
+ * ändern“ (spec 0154, REQ-017),
  * Zusatzgewicht, nach oben/unten (with `position`), Übung löschen after the dialog. Spec 0151: also
  * one person's table in a training of several (`person`: „… bei Nadja löschen?“), without moving.
  */
@@ -233,8 +242,11 @@ export function ExerciseTools(props: {
       case 'note':
         editExerciseNote(props);
         return;
-      case 'tickAll':
-        props.onChange((current) => tickAllSets(current, exercise.id, new Date().toISOString()));
+      case 'allPlanned':
+        props.onChange((current) => allAsPlanned(current, exercise.id, new Date().toISOString()));
+        return;
+      case 'editPlan':
+        setPlanEditing(exercise.id, true);
         return;
       case 'addedWeight':
         props.onChange((current) => toggleAddedWeight(current, exercise.id));
@@ -261,7 +273,7 @@ export function ExerciseTools(props: {
     }
   };
 
-  const allTicked = exercise.sets.every((set) => set.doneAt !== undefined);
+  const open = exercise.sets.filter((set) => set.doneAt === undefined);
   return (
     <>
       {!raise || raised === workout ? null : (
@@ -285,10 +297,11 @@ export function ExerciseTools(props: {
           ...(props.ticks
             ? [
                 {
-                  value: 'tickAll' as const,
-                  label: 'Alle Sätze abhaken',
-                  disabled: exercise.sets.length === 0 || allTicked,
+                  value: 'allPlanned' as const,
+                  label: 'Alle wie geplant',
+                  disabled: !open.some((set) => setPlan(set) !== undefined),
                 },
+                { value: 'editPlan' as const, label: 'Plan ändern', disabled: open.length === 0 },
               ]
             : []),
           ...(weightOffered
@@ -357,12 +370,55 @@ export function ExerciseBody(props: {
         onChange={props.onChange}
         onNote={props.onNote}
       />
+      {/* Spec 0154, AC-010: only the day; the values stand in „Zuletzt“. */}
       {lastTime ? (
         <Text variant="small" color="muted" testID={`exercise-last-${exercise.id}`}>
-          {lastTimeLabel(lastTime, today)}
+          {lastTimeDay(lastTime, today)}
         </Text>
       ) : null}
     </>
+  );
+}
+
+/**
+ * The name in the head of an exercise card; one of the catalogue leads to its page with Bestwert
+ * and Letzte Male (spec 0154, AC-009). Not „Im Studio“, which leaves nothing.
+ */
+export function ExerciseName(props: { name: string; exerciseId?: string | null; large: boolean }) {
+  const router = useRouter();
+  const catalog = useExercises();
+  const known = !props.large && catalog.some((item) => item.id === props.exerciseId);
+  const title = (
+    <Text
+      variant={props.large ? 'heading' : 'cardTitle'}
+      numberOfLines={2}
+      style={{ flexShrink: 1 }}
+    >
+      {props.name}
+    </Text>
+  );
+  if (!known || !props.exerciseId) return <View style={{ flex: 1 }}>{title}</View>;
+  const id = props.exerciseId;
+  return (
+    <View style={{ flex: 1, alignItems: 'flex-start' }}>
+      <Pressable
+        accessibilityRole="link"
+        accessibilityLabel={`${props.name}, Verlauf öffnen`}
+        onPress={() => router.push(exerciseHref(id))}
+        hitSlop={8}
+        testID={`exercise-name-${id}`}
+        style={({ pressed }) => ({
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: 4,
+          minHeight: 36,
+          opacity: pressed ? 0.6 : 1,
+        })}
+      >
+        {title}
+        <Icon name="chevron-right" size={16} color="muted" />
+      </Pressable>
+    </View>
   );
 }
 

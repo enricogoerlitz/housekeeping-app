@@ -8,8 +8,8 @@ import {
   type Exercise,
 } from '../sport-catalog';
 import { normalizeText } from '../text';
-import { WORKOUT_EXERCISE_NAME_MAX } from '../workouts';
-import type { ExerciseChoice } from './training';
+import { WORKOUT_EXERCISE_NAME_MAX, type WorkoutExercise } from '../workouts';
+import { sameExercise, type ExerciseChoice } from './training';
 
 // „Übung hinzufügen“ (spec 0148, REQ-009): every exercise at once, „Zuletzt“ first, then A–Z, with
 // Körperteil chips as filter; the search filters; several are ticked and go in together.
@@ -19,10 +19,12 @@ export interface ExercisePickerRow {
   key: string;
   choice: ExerciseChoice;
   detail: string;
+  /** Spec 0154, AC-016 (R-18): the training has it already („im Training“). */
+  taken?: true;
 }
 
 export interface ExercisePickerSection {
-  key: 'recent' | 'all' | 'hits';
+  key: 'chosen' | 'recent' | 'all' | 'hits';
   label: string;
   rows: ExercisePickerRow[];
 }
@@ -39,6 +41,10 @@ export interface ExercisePickerInput extends ExercisePickerSources {
   query: string;
   /** The chip; absent = „Alle“. */
   bodyPart?: BodyPart;
+  /** Spec 0154, AC-016: the exercises the training has already. */
+  taken?: readonly WorkoutExercise[];
+  /** Spec 0154, AC-017: the ticked keys, which stay in sight while searching. */
+  selected?: readonly string[];
 }
 
 export interface ExercisePickerView {
@@ -77,6 +83,46 @@ const byName = (a: Exercise, b: Exercise) =>
 
 /** AC-024 to AC-026: the sections of the sheet, the chips and what the search offers to create. */
 export function exercisePickerView(input: ExercisePickerInput): ExercisePickerView {
+  const view = pickerSections(input);
+  const taken = input.taken ?? [];
+  const mark = (row: ExercisePickerRow): ExercisePickerRow =>
+    taken.some((exercise) =>
+      sameExercise(exercise, {
+        id: '',
+        exerciseId: row.choice.exerciseId ?? null,
+        name: row.choice.name,
+        sets: [],
+      }),
+    )
+      ? { ...row, taken: true }
+      : row;
+  const sections = view.sections.map((section) => ({ ...section, rows: section.rows.map(mark) }));
+  // Spec 0154, AC-017 (R-18): searching, the ticked ones outside the hits stand above them.
+  if (input.query.trim() !== '' && (input.selected ?? []).length > 0) {
+    const shown = new Set(sections.flatMap((section) => section.rows.map((row) => row.key)));
+    const rows = pickerRows(input).filter(
+      (row) => input.selected!.includes(row.key) && !shown.has(row.key),
+    );
+    const ordered = input.selected!.flatMap((key) => rows.filter((row) => row.key === key));
+    if (ordered.length > 0) {
+      sections.unshift({ key: 'chosen', label: 'Ausgewählt', rows: ordered.map(mark) });
+    }
+  }
+  return { ...view, sections };
+}
+
+/**
+ * Every row the sheet knows without a search, once each: „Zuletzt“, the catalogue, the ones
+ * created (an exercise of „Zuletzt“ stands in the catalogue too).
+ */
+function pickerRows(input: ExercisePickerInput): ExercisePickerRow[] {
+  const rows = pickerSections({ ...input, query: '', bodyPart: undefined }).sections.flatMap(
+    (section) => section.rows,
+  );
+  return rows.filter((row, at) => rows.findIndex((other) => other.key === row.key) === at);
+}
+
+function pickerSections(input: ExercisePickerInput): ExercisePickerView {
   const byId = new Map(input.exercises.map((exercise) => [exercise.id, exercise]));
   const inPart = (exercise: Exercise) =>
     input.bodyPart === undefined || exercise.bodyParts.includes(input.bodyPart);

@@ -203,7 +203,13 @@ test('REQ-001 to REQ-008: entered, today, gemeinsam with her own values, one row
   await tid(page, `sport-today-open-${mine}`).click();
   await expect(tid(page, 'workout-page')).toBeVisible();
   const ownRow = page.locator(`[data-testid^="group-row-${mine}-"]`).first();
-  await ownRow.locator('[data-testid^="set-check-"]').first().click();
+  // Spec 0154, REQ-017: no ✓; a typed value makes the set done.
+  const ownReps = ownRow.locator('[data-testid^="set-"][data-testid$="-reps"]').first();
+  await ownReps.fill('8');
+  await ownReps.blur();
+  await expect(ownRow.locator('[data-testid^="set-state-"]').first()).toHaveAccessibleName(
+    /, gemacht$/,
+  );
   await page.goto(`${SPORT}/sport`);
   await expect(tid(page, `sport-today-open-${mine}`)).toContainText('Weiter');
   await expect(

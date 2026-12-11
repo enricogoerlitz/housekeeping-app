@@ -117,12 +117,13 @@ const card = (page: Page, name: string) =>
     .filter({ has: page.locator('[data-testid^="sets-"]') })
     .filter({ hasText: name })
     .first();
-const checks = (page: Page, name: string) =>
-  card(page, name).locator('[data-testid^="set-check-"]');
+// Spec 0154, REQ-017 (R-42): no ✓; a set's number tells „gemacht“ or „offen“.
+const states = (page: Page, name: string) =>
+  card(page, name).locator('[data-testid^="set-state-"]');
 const field = (page: Page, name: string, index: number, key: 'reps' | 'weightKg') =>
   card(page, name).locator(`[data-testid^="set-"][data-testid$="-${key}"]`).nth(index);
 
-/** Types reps and weight into a set row; a typed value ticks the set of a training up to today. */
+/** Types reps and weight into a set row; a typed value makes a set of a training up to today done. */
 async function typeSet(
   page: Page,
   name: string,
@@ -158,7 +159,7 @@ test('AC-015, AC-044: „Letztes Mal“, Bestwert and the row in „Trainings“
   await expect(card(page, 'Bankdrücken')).toContainText('Brust');
   await card(page, 'Bankdrücken').locator('[data-testid^="set-add-"]').click();
   await typeSet(page, 'Bankdrücken', 0, '8', '75');
-  await expect(checks(page, 'Bankdrücken').first()).toHaveAttribute('aria-checked', 'true');
+  await expect(states(page, 'Bankdrücken').first()).toHaveAccessibleName(/, gemacht$/);
   await tid(page, 'workout-page-duration').click();
   await tid(page, 'duration-minutes').fill('55');
   await tid(page, 'duration-save').click();
@@ -207,7 +208,8 @@ test('REQ-001: a plan ahead has no ✓ and keeps its values open', async ({ page
   await card(page, 'Bankdrücken').locator('[data-testid^="set-add-"]').click();
   await typeSet(page, 'Bankdrücken', 0, '8', '70');
   await expect(field(page, 'Bankdrücken', 0, 'weightKg')).toHaveValue('70');
-  await expect(checks(page, 'Bankdrücken')).toHaveCount(0);
+  // Neither done nor open: a plan has no state at its sets.
+  await expect(states(page, 'Bankdrücken').first()).toHaveAccessibleName(/Satz 1$/);
   await expect(tid(page, 'workout-page')).toContainText('geplant');
 
   await removeLeftovers(page);

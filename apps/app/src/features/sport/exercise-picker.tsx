@@ -10,6 +10,7 @@ import {
   type BodyPart,
   type ExerciseChoice,
   type ExerciseLogType,
+  type WorkoutExercise,
 } from '@housekeeping/core';
 import {
   Button,
@@ -40,11 +41,15 @@ const OFFLINE_EXERCISE_HINT = 'Offline – die Übung kommt nur in dieses Traini
  * with Körperteil chips as filter and a search over names and aliases. Several are ticked and go
  * in together, in the order they were ticked, with „N hinzufügen“ in the head (AC-024, AC-025).
  * Without a hit „„xyz“ anlegen“ with the Erfassungsart ticks the new one (AC-026): online it also
- * goes into the catalogue, offline only into the training (spec 0132, Entscheidung 10).
+ * goes into the catalogue, offline only into the training (spec 0132, Entscheidung 10). Spec 0154,
+ * AC-016, AC-017: what the training has carries „im Training“; searching, the ticked ones stay in
+ * sight under „Ausgewählt“.
  */
 export function ExercisePicker(props: {
   visible: boolean;
   memberId: string | null;
+  /** The exercises the training has already. */
+  taken?: readonly WorkoutExercise[];
   onClose: () => void;
   onPick: (choices: ExerciseChoice[]) => void;
 }) {
@@ -81,9 +86,10 @@ export function ExercisePicker(props: {
     () => recentExerciseChoices(workouts, props.memberId),
     [workouts, props.memberId],
   );
+  const taken = props.taken;
   const view = useMemo(
-    () => exercisePickerView({ exercises, recent, added, query, bodyPart }),
-    [exercises, recent, added, query, bodyPart],
+    () => exercisePickerView({ exercises, recent, added, query, bodyPart, taken, selected }),
+    [exercises, recent, added, query, bodyPart, taken, selected],
   );
   const chosen = exercisePickerChoices(selected, { exercises, recent, added });
   const typing = query.trim() !== '';
@@ -230,7 +236,11 @@ export function ExercisePicker(props: {
                   <SelectRow
                     key={row.key}
                     title={row.choice.name}
-                    subtitle={row.detail || undefined}
+                    subtitle={
+                      (row.taken ? ['im Training', row.detail] : [row.detail])
+                        .filter(Boolean)
+                        .join(' · ') || undefined
+                    }
                     selected={selected.includes(row.key)}
                     onToggle={() => toggle(row.key)}
                     testID={`exercise-picker-${section.key}-${row.key}`}
