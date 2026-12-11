@@ -1976,3 +1976,37 @@ gespeichert“ mit „Verwerfen“ stehen.
   `saveWorkout` und `deleteWorkout`; Senden in `packages/api/src/engine-offline-queue.ts`; auf dem
   Gerät unter dem Schlüssel `queue`
 - **Nicht verwenden:** Outbox, Sync-Queue
+
+### Sport-Kalender
+
+Der Kalender in Sport (`/sport/kalender`): dieselbe Seite wie der [Kalender](#kalender) in Zuhause,
+nur lesend, mit dem Schalter „Nur Sport“ (Einträge und Termine von Aktivitäten mit
+[Sportart](#sportart)). Ein Eintrag öffnet in Sport ein eigenes Blatt; geändert wird in Zuhause
+(„In Zuhause bearbeiten ↗“, Spec 0136).
+
+- **Im Code:** `SportCalendarScreen`, `SportCalendarProvider`/`useSportCalendar` (`calendar-mode.tsx`),
+  `SportEntrySheet`; Abschnitt `sportkalender`; Adresse `alle=1` schaltet „Nur Sport“ aus
+- **Nicht verwenden:** Trainingskalender, Sportplan
+
+### Training am Termin
+
+Ein Training, das auf einen Kalendereintrag oder einen Termin einer Serie verweist („Mein Training
+starten“ am Termin, „Im Kalender eintragen?“ nach „Fertig“). An einem Termin hängen beliebig viele
+Trainings, jedes gehört einer Person. Löschen von Eintrag, Serie oder Aktivität lässt das Training
+stehen und leert nur den Verweis (Spec 0136).
+
+- **Im Code:** `workouts.plan_entry_id` bzw. `series_id` + `occurrence_date`;
+  `Workout.planEntryId`/`seriesId`/`occurrenceDate`, `WorkoutLinkFields`, `entryLinkFields`,
+  `workoutsAtEntry`, `linkedEntry`, `linkTraining`, `planTrainingEntry`
+- **Nicht verwenden:** Kalender-Training, verknüpftes Workout
+
+### Personen-Filter
+
+„Alle · Nur ich“ oben auf den Sport-Seiten (Heute, Trainings, Kalender, Aktivität): eine Wahl für
+alle Sport-Seiten, auf dem Gerät gemerkt, Start „Alle“; ohne zweites Mitglied gibt es ihn nicht.
+„Nur ich“ zeigt im Kalender Einträge, bei denen ich dabei bin oder an denen ein Training von mir
+hängt (Spec 0136).
+
+- **Im Code:** `PersonFilter` (`'all' | 'me'`), `filterWorkoutsByPerson`, `entryShownFor`,
+  `usePersonFilter`, Einstellung `sportPersonFilter`
+- **Nicht verwenden:** Personenauswahl, Mein-Modus
