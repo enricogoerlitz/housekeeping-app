@@ -5,10 +5,11 @@ import {
   useAreas,
   useArticles,
 } from '@housekeeping/api';
-import { searchArticleCatalog, type Id } from '@housekeeping/core';
+import { searchArticleCatalog, type ArticleSeedInput, type Id } from '@housekeeping/core';
 import { SearchOrCreate, Sheet, Stack, Text } from '@housekeeping/ui';
 import { useState } from 'react';
 
+import { DraftProblems } from '@/features/ai-agent/draft-problems';
 import { useOnlineOnly } from '@/features/shell/offline';
 import { errorMessage, FAILED_MESSAGE } from '@/features/shell/error-message';
 
@@ -21,11 +22,18 @@ export function NewArticleSheet(props: {
   initialName?: string;
   onClose: () => void;
   onOpen: (articleId: Id) => void;
+  /**
+   * Spec 0127, REQ-005 (decision 3): an agent's draft, "Vorschlag prüfen". "neu anlegen" creates
+   * the article with the draft's values; "Artikel bearbeiten" shows them afterwards.
+   */
+  seed?: { input: ArticleSeedInput; problems: readonly string[] };
+  /** After "neu anlegen" created the article. */
+  onSaved?: () => void;
 }) {
   const articles = useArticles();
   const areas = useAreas();
   const online = useOnlineOnly();
-  const [query, setQuery] = useState(props.initialName ?? '');
+  const [query, setQuery] = useState(props.seed?.input.name ?? props.initialName ?? '');
   const [error, setError] = useState<string | undefined>();
   const result = searchArticleCatalog(query, articles, starterCatalogEntries);
   const name = query.trim();
@@ -47,11 +55,14 @@ export function NewArticleSheet(props: {
     <Sheet
       visible
       size="m"
-      title="Artikel anlegen"
+      title={props.seed ? 'Vorschlag prüfen' : 'Artikel anlegen'}
       onClose={props.onClose}
       testID="new-article-sheet"
     >
       <Stack gap={12}>
+        {props.seed ? (
+          <DraftProblems lines={props.seed.problems} testID="new-article-draft-problems" />
+        ) : null}
         <SearchOrCreate
           query={query}
           onQueryChange={(value) => {
@@ -76,7 +87,13 @@ export function NewArticleSheet(props: {
           createOptions={
             result.canCreate ? [{ key: 'article', label: `„${name}“ neu anlegen` }] : []
           }
-          onCreate={() => attempt(() => createArticle({ name }))}
+          onCreate={() =>
+            attempt(() => {
+              const id = createArticle(props.seed ? { ...props.seed.input, name } : { name });
+              props.onSaved?.();
+              return id;
+            })
+          }
           brake={
             result.similar
               ? {

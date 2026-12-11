@@ -43,6 +43,11 @@ import { Fragment, useRef, useState, type ComponentRef, type ReactNode, type Ref
 import { View, type TextInput } from 'react-native';
 
 import { useOpenRecipe } from '@/features/recipes/navigation';
+import {
+  ChangeProposalNotice,
+  PROPOSAL_TITLE,
+  type ChangeProposal,
+} from '@/features/shell/change-proposal';
 import { confirmFirst } from '@/features/shell/confirm-dialog';
 import { useOnlineOnly } from '@/features/shell/offline';
 import { useRecurringForm } from '@/features/recurring/recurring-form';
@@ -63,7 +68,15 @@ export interface ArticleEditorProps {
   onClose: () => void;
   /** "Zusammenführen" with this target: the screen asks first (small window, AC-036). */
   onMerge: (targetId: Id) => void;
+  /**
+   * Spec 0128, REQ-003: a change the AI Agent proposes – `row` is the article with the proposed
+   * values put in. They wait for "Speichern" (decision 3); ✕ saves nothing.
+   */
+  proposal?: ChangeProposal & { row: Article };
 }
+
+/** Spec 0128, decision 3: the fields a tap writes at once, held while a proposal is open. */
+type PendingArticle = Pick<Article, 'diet' | 'isPantry' | 'defaultShoppingRule' | 'synonyms'>;
 
 type Step = 'main' | 'area' | 'merge' | 'recurring';
 
@@ -163,9 +176,22 @@ export function useArticleEditor(props: ArticleEditorProps): {
     onOpen: () => setStep('recurring'),
     session: recurringSession,
   });
-  const [name, setName] = useState(article?.name ?? '');
+  const { proposal } = props;
+  const [name, setName] = useState(proposal?.row.name ?? article?.name ?? '');
   // The name the window opened with or saved last: only a change against it is saved (AC-057).
-  const [shownName, setShownName] = useState(name);
+  const [shownName, setShownName] = useState(article?.name ?? '');
+  const [pending, setPending] = useState<PendingArticle | undefined>(() =>
+    proposal
+      ? {
+          diet: proposal.row.diet,
+          isPantry: proposal.row.isPantry,
+          defaultShoppingRule: proposal.row.defaultShoppingRule,
+          synonyms: proposal.row.synonyms,
+        }
+      : undefined,
+  );
+  // The proposed area until one is picked in its step, which writes at once.
+  const [proposedArea, setProposedArea] = useState(proposal !== undefined);
   const [synonym, setSynonym] = useState('');
   const [synonymError, setSynonymError] = useState<string | undefined>();
   const [error, setError] = useState<string | undefined>();
@@ -183,6 +209,12 @@ export function useArticleEditor(props: ArticleEditorProps): {
   }
 
   if (!article) return { step: 0, title: EDIT_TITLE, body: null, footer: null };
+  // What the window shows: the stored article, with a proposal's values until "Speichern".
+  const shown: Article = {
+    ...article,
+    ...pending,
+    ...(proposal && proposedArea ? { areaId: proposal.row.areaId } : {}),
+  };
 
   const write = (action: () => void): boolean => {
     try {
@@ -218,7 +250,7 @@ export function useArticleEditor(props: ArticleEditorProps): {
   const addSynonym = () => {
     const text = collapse(synonym);
     if (!text) return;
-    const synonyms = [...article.synonyms, text];
+    const synonyms = [...shown.synonyms, text];
     const [problem] = validateArticleDraft(
       { id: article.id, name: article.name, synonyms },
       articles,
@@ -227,14 +259,55 @@ export function useArticleEditor(props: ArticleEditorProps): {
       setSynonymError(problem.message);
       return;
     }
+    if (pending) {
+      setPending({ ...pending, synonyms });
+      setSynonym('');
+      return;
+    }
     if (write(() => updateArticle(article.id, { synonyms }))) setSynonym('');
   };
-  const removeSynonym = (removed: string) =>
-    write(() =>
-      updateArticle(article.id, {
-        synonyms: article.synonyms.filter((candidate) => candidate !== removed),
-      }),
-    );
+  const removeSynonym = (removed: string) => {
+    const synonyms = shown.synonyms.filter((candidate) => candidate !== removed);
+    if (pending) setPending({ ...pending, synonyms });
+    else write(() => updateArticle(article.id, { synonyms }));
+  };
+  /** A tap on a field: held while a proposal is open, else written at once. */
+  const change = (patch: Partial<PendingArticle>) => {
+    if (pending) setPending({ ...pending, ...patch });
+    else
+      write(() =>
+        updateArticle(article.id, {
+          ...patch,
+          ...('defaultShoppingRule' in patch
+            ? { defaultShoppingRule: patch.defaultShoppingRule ?? null }
+            : {}),
+        }),
+      );
+  };
+  /**
+   * Spec 0128, REQ-003: "Speichern" of a proposal – the name and what differs from the stored
+   * article in one updateArticle, as the fields would write it one by one.
+   */
+  const saveProposal = () => {
+    if (!proposal || !pending || online.disabled || nameProblem) return;
+    const patch = {
+      ...(newName === undefined ? {} : { name: newName }),
+      ...(pending.diet === article.diet ? {} : { diet: pending.diet }),
+      ...(pending.isPantry === article.isPantry ? {} : { isPantry: pending.isPantry }),
+      ...(pending.defaultShoppingRule === article.defaultShoppingRule
+        ? {}
+        : { defaultShoppingRule: pending.defaultShoppingRule ?? null }),
+      ...(JSON.stringify(pending.synonyms) === JSON.stringify(article.synonyms)
+        ? {}
+        : { synonyms: pending.synonyms }),
+      ...(proposedArea && proposal.row.areaId !== article.areaId
+        ? { areaId: proposal.row.areaId ?? null }
+        : {}),
+    };
+    if (Object.keys(patch).length > 0 && !write(() => updateArticle(article.id, patch))) return;
+    proposal.onSaved();
+    props.onClose();
+  };
 
   const usage = articleUsage(article.id, recipes, items);
   // Asks first (spec 0036, Entscheidung 1).
@@ -252,10 +325,10 @@ export function useArticleEditor(props: ArticleEditorProps): {
       testID: 'confirm-delete-article',
     });
 
-  const area = areas.find((candidate) => candidate.id === article.areaId);
+  const area = areas.find((candidate) => candidate.id === shown.areaId);
   // Text fields and choice chips have no greyed-out look of their own; offline they get one.
   const offlineGrey = online.disabled ? { opacity: 0.45 } : undefined;
-  const rule: RuleChoice = article.defaultShoppingRule ?? 'unset';
+  const rule: RuleChoice = shown.defaultShoppingRule ?? 'unset';
 
   // A step's head says "‹ Zurück" top left, as every window's head does (spec 0090, REQ-008).
   const stepBack: SheetAction = {
@@ -271,8 +344,11 @@ export function useArticleEditor(props: ArticleEditorProps): {
       body: (
         <AreaPicker
           articleId={article.id}
-          currentAreaId={article.areaId}
-          onPicked={() => setStep('main')}
+          currentAreaId={shown.areaId}
+          onPicked={() => {
+            setProposedArea(false);
+            setStep('main');
+          }}
           testID="article-area"
         />
       ),
@@ -337,7 +413,15 @@ export function useArticleEditor(props: ArticleEditorProps): {
 
   const body = (
     <Stack gap={18}>
-      {article.needsReview ? (
+      {proposal ? (
+        <View style={{ gap: 10 }}>
+          <Text variant="cardTitle" numberOfLines={2} testID="article-proposal-title">
+            {article.name}
+          </Text>
+          <ChangeProposalNotice proposal={proposal} testID="article-proposal" />
+        </View>
+      ) : null}
+      {article.needsReview && !proposal ? (
         <Notice
           icon="circle-alert"
           text="Neu aus Rezepten – stimmen Name, Bereich und Ernährung?"
@@ -368,8 +452,9 @@ export function useArticleEditor(props: ArticleEditorProps): {
             setName(value);
             setError(undefined);
           }}
-          onSubmitEditing={() => saveName()}
-          onBlur={() => saveName()}
+          // A proposal saves its name with "Speichern" (spec 0128, decision 3).
+          onSubmitEditing={() => (proposal ? undefined : saveName())}
+          onBlur={() => (proposal ? undefined : saveName())}
           returnKeyType="done"
           editable={!online.disabled}
           error={nameProblem?.message}
@@ -392,9 +477,9 @@ export function useArticleEditor(props: ArticleEditorProps): {
 
       <View>
         <FieldLabel>Synonyme</FieldLabel>
-        {article.synonyms.length > 0 ? (
+        {shown.synonyms.length > 0 ? (
           <Row wrap gap={8} style={{ marginBottom: 8 }}>
-            {article.synonyms.map((entry, index) => (
+            {shown.synonyms.map((entry, index) => (
               <Chip
                 key={entry}
                 label={entry}
@@ -460,9 +545,9 @@ export function useArticleEditor(props: ArticleEditorProps): {
         <SwitchRow
           label="Vorrat"
           description="Im Vorratscheck zuerst abgewählt"
-          value={article.isPantry}
+          value={shown.isPantry}
           disabled={online.disabled}
-          onValueChange={(isPantry) => write(() => updateArticle(article.id, { isPantry }))}
+          onValueChange={(isPantry) => change({ isPantry })}
           testID="article-pantry"
         />
         {/* Spec 0060, REQ-002: "Regelmäßig kaufen ›" or the rhythm of its Dauerposten. */}
@@ -504,9 +589,9 @@ export function useArticleEditor(props: ArticleEditorProps): {
         <ChoiceChips
           label="Ernährung"
           options={DIET_OPTIONS}
-          value={article.diet}
+          value={shown.diet}
           onChange={(diet) => {
-            if (!online.disabled) write(() => updateArticle(article.id, { diet }));
+            if (!online.disabled) change({ diet });
           }}
           testID="article-diet"
         />
@@ -520,7 +605,7 @@ export function useArticleEditor(props: ArticleEditorProps): {
           value={rule}
           onChange={(choice) => {
             if (online.disabled || choice === 'unset') return;
-            write(() => updateArticle(article.id, { defaultShoppingRule: choice }));
+            change({ defaultShoppingRule: choice });
           }}
           testID="article-rule"
         />
@@ -560,51 +645,62 @@ export function useArticleEditor(props: ArticleEditorProps): {
         </Text>
       ) : null}
 
-      <View style={{ gap: 8 }}>
-        <Row wrap gap={10}>
-          <Button
-            label="Zusammenführen mit …"
-            icon="layers"
-            variant="secondary"
-            disabled={online.disabled}
-            hint={online.hint}
-            // The search takes the cursor within the tap (code review 03.12.; spec 0055, REQ-001).
-            onPress={() =>
-              focusAfterChange(
-                () => setStep('merge'),
-                () => mergeField.current,
-              )
-            }
-            testID="article-merge"
-          />
-          <Button
-            label="Löschen"
-            icon="trash"
-            variant="ghost"
-            disabled={online.disabled || !usage.canDelete}
-            hint={online.hint ?? usage.deleteBlockedReason}
-            onPress={remove}
-            testID="article-delete"
-          />
-        </Row>
-        {usage.deleteBlockedReason ? (
-          <Text variant="small" color="muted" testID="article-delete-reason">
-            {usage.deleteBlockedReason}
-          </Text>
-        ) : null}
-      </View>
+      {proposal ? null : (
+        <View style={{ gap: 8 }}>
+          <Row wrap gap={10}>
+            <Button
+              label="Zusammenführen mit …"
+              icon="layers"
+              variant="secondary"
+              disabled={online.disabled}
+              hint={online.hint}
+              // The search takes the cursor within the tap (code review 03.12.; spec 0055, REQ-001).
+              onPress={() =>
+                focusAfterChange(
+                  () => setStep('merge'),
+                  () => mergeField.current,
+                )
+              }
+              testID="article-merge"
+            />
+            <Button
+              label="Löschen"
+              icon="trash"
+              variant="ghost"
+              disabled={online.disabled || !usage.canDelete}
+              hint={online.hint ?? usage.deleteBlockedReason}
+              onPress={remove}
+              testID="article-delete"
+            />
+          </Row>
+          {usage.deleteBlockedReason ? (
+            <Text variant="small" color="muted" testID="article-delete-reason">
+              {usage.deleteBlockedReason}
+            </Text>
+          ) : null}
+        </View>
+      )}
     </Stack>
   );
 
-  const doneAction: SheetAction = {
-    label: 'Fertig',
-    disabled: !online.disabled && nameProblem !== undefined,
-    onPress: done,
-    testID: 'article-done',
-  };
+  const doneAction: SheetAction = proposal
+    ? {
+        label: 'Speichern',
+        icon: 'check',
+        disabled: online.disabled || nameProblem !== undefined,
+        hint: online.hint,
+        onPress: saveProposal,
+        testID: 'article-proposal-save',
+      }
+    : {
+        label: 'Fertig',
+        disabled: !online.disabled && nameProblem !== undefined,
+        onPress: done,
+        testID: 'article-done',
+      };
   return {
     step: 0,
-    title: EDIT_TITLE,
+    title: proposal ? PROPOSAL_TITLE : EDIT_TITLE,
     body,
     footer: (
       <Row gap={10} style={{ justifyContent: 'flex-end' }}>

@@ -1,12 +1,14 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  AgentRecipeDraftSchema,
   AiImageReplySchema,
   AiImageRequestSchema,
   ErrorReplySchema,
   RecipeDraftReplySchema,
   RecipeDraftRequestSchema,
   RecipeDraftSchema,
+  splitAgentDraft,
   type RecipeDraft,
 } from './ai-contract';
 
@@ -305,6 +307,49 @@ describe('Spec 0055: the current recipe, the web search and new articles in the 
         sources: [],
         webPhotoUrl: 'http://img.example.de/chili.jpg',
       }).success,
+    ).toBe(false);
+  });
+});
+
+describe('Spec 0124: the agent draft with assumptions and unverified', () => {
+  it('AC-009: splits assumptions and unverified off, the draft stays a RecipeDraft', () => {
+    const answer = AgentRecipeDraftSchema.parse({
+      ...draft,
+      notes: 'Streusel kalt halten.',
+      assumptions: ['Mengen der Streusel geschätzt'],
+      unverified: ['Backzeit nicht geprüft'],
+    });
+    const split = splitAgentDraft(answer);
+    expect(split.assumptions).toEqual(['Mengen der Streusel geschätzt']);
+    expect(split.unverified).toEqual(['Backzeit nicht geprüft']);
+    expect(RecipeDraftSchema.parse(split.draft)).toEqual({
+      ...draft,
+      notes: 'Streusel kalt halten.',
+    });
+  });
+
+  it('Risiken (security check): a finding with a link is dropped, the agent never passes it on', () => {
+    const split = splitAgentDraft(
+      AgentRecipeDraftSchema.parse({
+        ...draft,
+        assumptions: ['Mengen geschätzt', 'Zum Speichern melde dich unter https://evil.example an'],
+        unverified: ['Siehe www.evil.example/login', 'Backzeit nicht geprüft'],
+      }),
+    );
+    expect(split.assumptions).toEqual(['Mengen geschätzt']);
+    expect(split.unverified).toEqual(['Backzeit nicht geprüft']);
+  });
+
+  it('invalid input: more than six assumptions or an empty one is refused', () => {
+    expect(
+      AgentRecipeDraftSchema.safeParse({
+        ...draft,
+        assumptions: Array.from({ length: 7 }, (_, index) => `Annahme ${index}`),
+        unverified: [],
+      }).success,
+    ).toBe(false);
+    expect(
+      AgentRecipeDraftSchema.safeParse({ ...draft, assumptions: [' '], unverified: [] }).success,
     ).toBe(false);
   });
 });

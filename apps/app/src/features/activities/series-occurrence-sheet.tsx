@@ -26,6 +26,7 @@ import {
   calendarSlotIndex,
   canRateVisit,
   checkEntryNotes,
+  MAX_ENTRY_NOTE,
   MAX_ENTRY_NOTES,
   isPastVisit,
   notThereHint,
@@ -68,11 +69,12 @@ import { View } from 'react-native';
 
 import { AnswerText } from '@/features/ai-agent/agent-answer-text';
 import { AddToCalendar, appLink } from '@/features/calendar/add-to-calendar';
+import { ENTRY_EXAMPLES } from '@/features/meal-plan/labels';
 import { EaterPicker } from '@/features/meal-plan/plan-fields';
 import { confirmFirst } from '@/features/shell/confirm-dialog';
 import { errorMessage, FAILED_MESSAGE } from '@/features/shell/error-message';
 import { useOnlineOnly } from '@/features/shell/offline';
-import { VisitStars } from '@/features/shell/visits';
+import { VisitStars } from '@/features/shell/visit-stars';
 import { useOpenRecipe } from '@/features/recipes/navigation';
 import { useOpenRestaurant } from '@/features/restaurants/navigation';
 import { PlanDateCalendar } from '@/lib/plan-date-calendar';
@@ -82,6 +84,88 @@ import { useOpenActivity } from './navigation';
 import { RepeatFields } from './series-fields';
 
 type Mode = 'view' | 'move' | 'edit';
+
+/** What "Serie bearbeiten" holds until "Speichern" (spec 0126, REQ-002). */
+interface SeriesDraft {
+  repeat: RepeatDraft;
+  slotId: Id;
+  startsAt: TimeOfDay | undefined;
+  endsAt: TimeOfDay | undefined;
+  note: string;
+  notes: string;
+  eaterIds: ActivitySeries['eaterIds'];
+  guests: number;
+  reminder: SeriesReminderDraft;
+}
+
+/** Under "Notiz", under "Erinnern", and what the server refused. */
+interface SeriesErrors {
+  notes?: string;
+  reminder?: string;
+  save?: string;
+}
+
+function draftOf(series: ActivitySeries): SeriesDraft {
+  return {
+    repeat: repeatOf(series),
+    slotId: series.slotId,
+    startsAt: series.startsAt,
+    endsAt: series.endsAt,
+    note: series.note ?? '',
+    notes: series.notes ?? '',
+    eaterIds: series.eaterIds,
+    guests: series.guests,
+    reminder: seriesReminderDraft(series.reminder),
+  };
+}
+
+/**
+ * Saves "Serie bearbeiten" for the Termine from today on, or makes the Termin `on` single when no
+ * rhythm is chosen (spec 0097, REQ-002): the toast's text, or the errors to show.
+ */
+function saveSeries(
+  series: ActivitySeries,
+  on: ISODate,
+  draft: SeriesDraft,
+  today: ISODate,
+): { message: string } | { errors: SeriesErrors } {
+  const rule = repeatRule(draft.repeat);
+  const notesCheck = checkEntryNotes(draft.notes);
+  if (!notesCheck.ok) return { errors: { notes: notesCheck.error } };
+  const { slotId, startsAt, endsAt, note, notes, eaterIds, guests } = draft;
+  if (!rule) {
+    try {
+      singleFromSeries(series.id, on, { slotId, startsAt, endsAt, note, notes, eaterIds, guests });
+    } catch (caught) {
+      return { errors: { save: errorMessage(caught, FAILED_MESSAGE) } };
+    }
+    return { message: 'Als Einzeltermin gespeichert' };
+  }
+  const checked = seriesReminderSave(draft.reminder);
+  if (!checked.ok) return { errors: { reminder: checked.error } };
+  try {
+    const { kind } = editActivitySeries(
+      series.id,
+      {
+        rule,
+        endsOn: draft.repeat.until,
+        slotId,
+        startsAt,
+        endsAt,
+        note,
+        // Spec 0119, REQ-002: only a changed Notiz goes along.
+        ...(notes === (series.notes ?? '') ? {} : { notes }),
+        eaterIds,
+        guests,
+        reminder: checked.reminder,
+      },
+      today,
+    );
+    return { message: kind === 'split' ? 'Serie ab heute geändert' : 'Serie geändert' };
+  } catch (caught) {
+    return { errors: { save: errorMessage(caught, FAILED_MESSAGE) } };
+  }
+}
 
 /** The fields of "Rhythmus" for an existing series. */
 function repeatOf(series: ActivitySeries): RepeatDraft {
@@ -123,6 +207,11 @@ export function SeriesOccurrenceSheet(props: {
   onClose: () => void;
   /** A page opened from it stands above (spec 0106, REQ-002): hidden at once, back at once. */
   suspended?: boolean;
+  /**
+   * The recipe, restaurant or activity whose page the window stands over (spec 0125, REQ-002): no
+   * button opens that page again.
+   */
+  over?: Id;
 }) {
   const series = useActivitySeries().find((candidate) => candidate.id === props.seriesId);
   const exceptions = useActivitySeriesExceptions();
@@ -141,6 +230,9 @@ export function SeriesOccurrenceSheet(props: {
   const online = useOnlineOnly();
   const openActivity = useOpenActivity();
   const [mode, setMode] = useState<Mode>('view');
+  // "Serie bearbeiten": what is typed, kept until "Speichern" or "Zurück" (spec 0126, REQ-002).
+  const [draft, setDraft] = useState<SeriesDraft>();
+  const [errors, setErrors] = useState<SeriesErrors>({});
   if (!series) return null;
   const exception = exceptions.find(
     (candidate) => candidate.seriesId === series.id && candidate.on === props.on,
@@ -194,6 +286,30 @@ export function SeriesOccurrenceSheet(props: {
       testID: 'occurrence-cancel-confirm',
       onConfirm: () => run(() => cancelOccurrence(series.id, props.on), 'Termin abgesagt'),
     });
+  const startEdit = () => {
+    setDraft(draftOf(series));
+    setErrors({});
+    setMode('edit');
+  };
+  const changeDraft = (patch: Partial<SeriesDraft>) => {
+    setDraft((current) => current && { ...current, ...patch });
+    setErrors((current) => ({
+      notes: 'notes' in patch ? undefined : current.notes,
+      reminder: 'reminder' in patch ? undefined : current.reminder,
+    }));
+  };
+  const save = () => {
+    if (!draft || online.disabled) return;
+    const result = saveSeries(series, props.on, draft, today);
+    if ('errors' in result) {
+      setErrors(result.errors);
+      return;
+    }
+    toast.show({ message: result.message });
+    props.onClose();
+  };
+  const editing = mode === 'edit' ? draft : undefined;
+
   const remove = () =>
     confirmFirst({
       title: `Serie „${name}“ löschen?`,
@@ -210,6 +326,35 @@ export function SeriesOccurrenceSheet(props: {
       onClose={props.onClose}
       title={mode === 'move' ? 'Termin verschieben' : mode === 'edit' ? 'Serie bearbeiten' : name}
       size="m"
+      // Spec 0126, Entscheidung 3: a step of the window, sliding in from the right and back.
+      step={mode === 'view' ? 0 : 1}
+      // Spec 0126, REQ-002: "‹ Zurück" and "Speichern" in the head (phone) as in an entry's window.
+      actions={
+        editing
+          ? {
+              cancel: {
+                label: 'Zurück',
+                icon: 'chevron-left',
+                onPress: () => setMode('view'),
+                testID: 'series-edit-back',
+              },
+              primary: {
+                label: editing.repeat.kind === 'none' ? 'Als Einzeltermin speichern' : 'Speichern',
+                disabled: online.disabled,
+                hint: online.hint,
+                onPress: save,
+                testID: 'series-edit-save',
+              },
+            }
+          : undefined
+      }
+      footer={
+        editing && errors.save ? (
+          <Text variant="small" color="warn" testID="series-edit-error">
+            {errors.save}
+          </Text>
+        ) : undefined
+      }
       testID="occurrence-sheet"
     >
       {online.hint ? (
@@ -229,13 +374,14 @@ export function SeriesOccurrenceSheet(props: {
           onBack={() => setMode('view')}
           onMoved={props.onClose}
         />
-      ) : mode === 'edit' ? (
+      ) : editing ? (
         <EditForm
           series={series}
-          on={props.on}
+          draft={editing}
+          onChange={changeDraft}
+          errors={errors}
           disabled={online.disabled}
-          onBack={() => setMode('view')}
-          onSaved={props.onClose}
+          hint={online.hint}
         />
       ) : (
         <Stack gap={14}>
@@ -348,7 +494,7 @@ export function SeriesOccurrenceSheet(props: {
               variant="secondary"
               disabled={online.disabled}
               hint={online.hint}
-              onPress={() => setMode('edit')}
+              onPress={startEdit}
               testID="series-edit"
             />
           </View>
@@ -365,7 +511,7 @@ export function SeriesOccurrenceSheet(props: {
                 testID="occurrence-restore"
               />
             ) : null}
-            {recipe ? (
+            {recipe && recipe.id !== props.over ? (
               <Button
                 label="Rezept öffnen"
                 icon="chevron-right"
@@ -377,7 +523,7 @@ export function SeriesOccurrenceSheet(props: {
                 testID="occurrence-open-recipe"
               />
             ) : null}
-            {restaurant ? (
+            {restaurant && restaurant.id !== props.over ? (
               <Button
                 label="Restaurant öffnen"
                 icon="chevron-right"
@@ -389,7 +535,7 @@ export function SeriesOccurrenceSheet(props: {
                 testID="occurrence-open-restaurant"
               />
             ) : null}
-            {activity ? (
+            {activity && activity.id !== props.over ? (
               <Button
                 label="Aktivität öffnen"
                 icon="chevron-right"
@@ -594,188 +740,129 @@ function MoveForm(props: {
   );
 }
 
+function Label(props: { children: string }) {
+  return (
+    <Text variant="smallStrong" style={{ marginBottom: 6 }}>
+      {props.children}
+    </Text>
+  );
+}
+
+/**
+ * "Serie bearbeiten" (spec 0126, REQ-001): the fields in the order, spacing, words and hints of an
+ * entry's window — Wer ist dabei?, Uhrzeit, Zusatz, Notiz, Erinnern, then "Rhythmus" where the
+ * entry has "Wiederholen", and Tageszeit. The window's head saves it (REQ-002).
+ */
 function EditForm(props: {
   series: ActivitySeries;
-  /** The Termin the window was opened on: "Einmalig" makes it single (spec 0097, REQ-002). */
-  on: ISODate;
+  draft: SeriesDraft;
+  onChange: (patch: Partial<SeriesDraft>) => void;
+  errors: SeriesErrors;
   disabled: boolean;
-  onBack: () => void;
-  onSaved: () => void;
+  /** Why the fields are greyed out (offline). */
+  hint: string | undefined;
 }) {
-  const { series } = props;
+  const { series, draft, onChange } = props;
   const today = useToday();
   const household = useHousehold();
   const members = useMembers();
-  const [repeat, setRepeat] = useState<RepeatDraft>(() => repeatOf(series));
-  const [slotId, setSlotId] = useState(series.slotId);
-  const [startsAt, setStartsAt] = useState(series.startsAt);
-  const [endsAt, setEndsAt] = useState(series.endsAt);
-  const [note, setNote] = useState(series.note ?? '');
-  const [notes, setNotes] = useState(series.notes ?? '');
-  const [notesError, setNotesError] = useState<string | undefined>();
-  const [eaterIds, setEaterIds] = useState(series.eaterIds);
-  const [guests, setGuests] = useState(series.guests);
-  const [reminder, setReminder] = useState(() => seriesReminderDraft(series.reminder));
-  const [reminderError, setReminderError] = useState<string | undefined>();
-  const [error, setError] = useState<string | undefined>();
-
-  const save = () => {
-    const rule = repeatRule(repeat);
-    const notesCheck = checkEntryNotes(notes);
-    if (!notesCheck.ok) {
-      setNotesError(notesCheck.error);
-      return;
-    }
-    if (!rule) {
-      try {
-        singleFromSeries(series.id, props.on, {
-          slotId,
-          startsAt,
-          endsAt,
-          note,
-          notes,
-          eaterIds,
-          guests,
-        });
-      } catch (caught) {
-        setError(errorMessage(caught, FAILED_MESSAGE));
-        return;
-      }
-      toast.show({ message: 'Als Einzeltermin gespeichert' });
-      props.onSaved();
-      return;
-    }
-    const checked = seriesReminderSave(reminder);
-    if (!checked.ok) {
-      setReminderError(checked.error);
-      return;
-    }
-    let kind: string;
-    try {
-      kind = editActivitySeries(
-        series.id,
-        {
-          rule,
-          endsOn: repeat.until,
-          slotId,
-          startsAt,
-          endsAt,
-          note,
-          // Spec 0119, REQ-002: only a changed Notiz goes along.
-          ...(notes === (series.notes ?? '') ? {} : { notes }),
-          eaterIds,
-          guests,
-          reminder: checked.reminder,
-        },
-        today,
-      ).kind;
-    } catch (caught) {
-      setError(errorMessage(caught, FAILED_MESSAGE));
-      return;
-    }
-    toast.show({ message: kind === 'split' ? 'Serie ab heute geändert' : 'Serie geändert' });
-    props.onSaved();
-  };
-
+  const kind = series.recipeId ? 'recipe' : series.restaurantId ? 'restaurant' : 'activity';
+  const examples = ENTRY_EXAMPLES[kind];
   return (
-    <Stack gap={16}>
+    <Stack gap={20}>
       <Text variant="small" color="muted">
-        {repeat.kind === 'none'
+        {draft.repeat.kind === 'none'
           ? 'Dieser Termin wird ein Einzeltermin; spätere Termine entfallen, frühere bleiben.'
           : 'Gilt für alle Termine ab heute; vergangene bleiben, wie sie waren.'}
       </Text>
-      <RepeatFields
-        value={repeat}
-        onChange={setRepeat}
-        startsOn={series.startsOn}
-        today={today}
+      <EaterPicker
+        label={kind === 'activity' ? 'Wer ist dabei?' : undefined}
+        members={members}
+        eaterIds={draft.eaterIds}
+        guests={draft.guests}
+        onEaters={(eaterIds) => onChange({ eaterIds })}
+        onGuests={(guests) => onChange({ guests })}
         disabled={props.disabled}
-      />
-      <Text variant="smallStrong">Tageszeit</Text>
-      <ChoiceChips
-        label="Tageszeit"
-        options={household.mealSlots.map((slot) => ({ value: slot.id, label: slot.name }))}
-        value={slotId}
-        onChange={setSlotId}
-        testID="series-edit-slot"
       />
       <TimeField
         label="Uhrzeit (optional)"
         {...TIME_FIELD_WORDS}
-        value={startsAt}
+        value={draft.startsAt}
         optional
         clearLabel="Uhrzeit entfernen"
-        onChange={(time) => {
-          setStartsAt(time as TimeOfDay | undefined);
-          setSlotId(slotFollowingTime(household.mealSlots, time, slotId));
-        }}
+        onChange={(time) =>
+          onChange({
+            startsAt: time as TimeOfDay | undefined,
+            slotId: slotFollowingTime(household.mealSlots, time, draft.slotId),
+          })
+        }
+        hint={
+          props.hint ??
+          (kind === 'restaurant'
+            ? 'Die Uhrzeit, für die ihr reserviert habt.'
+            : kind === 'activity'
+              ? 'Wann es losgeht.'
+              : undefined)
+        }
+        disabled={props.disabled}
         until={{
-          value: endsAt,
-          onChange: (time) => setEndsAt(time as TimeOfDay | undefined),
+          value: draft.endsAt,
+          onChange: (time) => onChange({ endsAt: time as TimeOfDay | undefined }),
           clearLabel: '„bis“ entfernen',
         }}
         testID="series-edit-time"
       />
-      <EaterPicker
-        label="Wer ist dabei?"
-        members={members}
-        eaterIds={eaterIds}
-        guests={guests}
-        onEaters={setEaterIds}
-        onGuests={setGuests}
-        disabled={props.disabled}
-      />
       <TextField
         label="Zusatz"
-        value={note}
-        onChangeText={setNote}
-        maxLength={120}
+        value={draft.note}
+        onChangeText={(note) => onChange({ note })}
+        maxLength={MAX_ENTRY_NOTE}
+        placeholder={examples.zusatz}
+        editable={!props.disabled}
+        hint="Steht im Kalender in Klammern hinter dem Namen."
         testID="series-edit-note"
       />
       <TextField
         label="Notiz"
-        value={notes}
-        onChangeText={(value) => {
-          setNotes(value);
-          setNotesError(undefined);
-        }}
+        value={draft.notes}
+        onChangeText={(notes) => onChange({ notes })}
         maxLength={MAX_ENTRY_NOTES}
         multiline
         grow
-        growLines={12}
-        error={notesError}
+        growLines={40}
+        followEnd
+        placeholder={examples.notiz}
+        editable={!props.disabled}
+        error={props.errors.notes}
         hint="Mit Markdown: **fett**, *kursiv*, - Liste. Gilt für jeden Termin der Serie."
         testID="series-edit-notes"
       />
       <SeriesReminderFields
-        value={reminder}
-        onChange={(next) => {
-          setReminder(next);
-          setReminderError(undefined);
-        }}
-        error={reminderError}
+        value={draft.reminder}
+        onChange={(reminder) => onChange({ reminder })}
+        error={props.errors.reminder}
         disabled={props.disabled}
       />
-      {error ? (
-        <Text variant="small" color="warn" testID="series-edit-error">
-          {error}
-        </Text>
+      <RepeatFields
+        value={draft.repeat}
+        onChange={(repeat) => onChange({ repeat })}
+        startsOn={series.startsOn}
+        today={today}
+        disabled={props.disabled}
+      />
+      {household.mealSlots.length > 1 ? (
+        <View>
+          <Label>Tageszeit</Label>
+          <ChoiceChips
+            label="Tageszeit"
+            options={household.mealSlots.map((slot) => ({ value: slot.id, label: slot.name }))}
+            value={draft.slotId}
+            onChange={(slotId) => onChange({ slotId })}
+            disabled={props.disabled}
+            testID="series-edit-slot"
+          />
+        </View>
       ) : null}
-      <Row gap={10}>
-        <Button
-          label={repeat.kind === 'none' ? 'Als Einzeltermin speichern' : 'Speichern'}
-          icon="check"
-          disabled={props.disabled}
-          onPress={save}
-          testID="series-edit-save"
-        />
-        <Button
-          label="Zurück"
-          variant="secondary"
-          onPress={props.onBack}
-          testID="series-edit-back"
-        />
-      </Row>
     </Stack>
   );
 }

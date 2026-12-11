@@ -87,3 +87,29 @@ export function matchTarget(
     ? { status: 'ambiguous', candidates: near.slice(0, MAX_CANDIDATES) }
     : { status: 'new', similar: near };
 }
+
+const nameWords = (value: string) =>
+  normalizeText(value)
+    .split(/[^a-z0-9]+/)
+    .filter(Boolean);
+
+/**
+ * Spec 0103, REQ-004, moved here for spec 0123 (REQ-003): a member by her name, else the only one
+ * with this first name, else the only one with all these words in her name ("Nadja" for
+ * "Beispiel-Nadja"); a ticket says "Enrico Goerlitz", the agent "Enrico". Edge and app both use it.
+ */
+export function matchMember(rows: readonly TargetRow[], name: string): TargetMatch {
+  const wanted = normalizeText(name);
+  const exact = rows.find((row) => normalizeText(row.name) === wanted);
+  if (exact) return { status: 'linked', id: exact.id, name: exact.name };
+  const given = nameWords(name);
+  const first = rows.filter((row) => nameWords(row.name)[0] === given[0]);
+  if (first.length === 1) return { status: 'linked', id: first[0]!.id, name: first[0]!.name };
+  const words = rows.filter((row) => given.every((word) => nameWords(row.name).includes(word)));
+  if (words.length === 1 && first.length === 0)
+    return { status: 'linked', id: words[0]!.id, name: words[0]!.name };
+  const near = first.length > 1 ? first : words;
+  return near.length > 1
+    ? { status: 'ambiguous', candidates: near.slice(0, MAX_CANDIDATES).map((row) => row.name) }
+    : { status: 'new', similar: [] };
+}

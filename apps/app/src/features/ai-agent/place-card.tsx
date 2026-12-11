@@ -37,7 +37,7 @@ import { openLink } from '@/lib/open-link';
 
 import { EntryMenu, type HouseholdEntry } from './agent-entry-menu';
 import { EntryToggles, ROW_PHOTO } from './agent-entry-row';
-import { useAgentOpen } from './agent-open';
+import { useAgentOpen } from './agent-open-context';
 
 // Spec 0066, REQ-006/REQ-007: one place the agent found in the web — the Google photo (never
 // stored), name, stars · price · kind, the open status, why it fits, "Speichern" through the app's

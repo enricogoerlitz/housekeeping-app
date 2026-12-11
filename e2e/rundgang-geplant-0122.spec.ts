@@ -17,7 +17,8 @@ import {
 } from './helpers';
 
 // Spec 0122 "Geplant": the coming times above "Besuche", every single entry and only the next
-// Termin of a series; a row opens that entry's window in the calendar. A household of its own.
+// Termin of a series; a row opens that entry's window over the page (spec 0125). A household of
+// its own.
 
 const SYNC = { timeout: 30_000 };
 
@@ -97,13 +98,12 @@ test('AC-001, AC-002, AC-005, AC-006, AC-011 to AC-013: "Geplant" on a restauran
     await expect(tid(page, 'restaurant-history-1')).toContainText('vor 7 Tagen');
     await expect(tid(page, 'restaurant-history-2')).toHaveCount(0);
 
-    // AC-005, AC-011: without network the row still opens the calendar in its week with the
-    // entry's window, all from the cache.
+    // AC-005, AC-011 (since spec 0125 over the page, not in the calendar): without network the
+    // row still opens the entry's window, all from the cache.
     await setNetwork(page.context(), false);
     await expect(planned).toBeVisible();
     await tid(page, 'restaurant-history-planned-0').click();
-    await expect(page).toHaveURL(new RegExp(`/kalender\\?.*eintrag=${soon}`));
-    await expect(page).toHaveURL(new RegExp(`tag=${day(2)}`));
+    await expect(page).toHaveURL(new RegExp(`/restaurant/${mondo}\\?.*eintrag=${soon}`));
     await expect(tid(page, 'entry-sheet')).toBeVisible(SYNC);
     await setNetwork(page.context(), true);
 

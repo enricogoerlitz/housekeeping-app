@@ -3,6 +3,7 @@ import { orderSlotEntries, withNote } from './meal-plan';
 import type { DropTarget } from './plan-move';
 import type {
   Activity,
+  ActivitySeries,
   Course,
   Id,
   ISODate,
@@ -10,6 +11,7 @@ import type {
   PlanEntryVariant,
   Recipe,
   Restaurant,
+  SeriesRule,
   TimeOfDay,
 } from './types';
 
@@ -73,6 +75,23 @@ export interface AddEntryState {
 /** Members and articles for the split of portions; the recipe comes from the choice. */
 export type AddEntryContext = Omit<PortionContext, 'recipe'>;
 
+/**
+ * Spec 0123, REQ-005: the values of an agent's draft for the second step, set after the choice
+ * (agent-draft-seed.ts). `eaterIds` and `guests` undefined keep those of the choice.
+ */
+export interface AddEntryDraftValues {
+  day: ISODate | null;
+  slotId?: Id;
+  note: string;
+  notes: string;
+  startsAt?: TimeOfDay;
+  endsAt?: TimeOfDay;
+  eaterIds?: Id[];
+  guests?: number;
+  cookId?: Id;
+  text?: string;
+}
+
 export type AddEntryAction =
   | { type: 'setTab'; tab: AddEntryTab }
   | { type: 'setQuery'; query: string }
@@ -107,7 +126,9 @@ export type AddEntryAction =
   | { type: 'fail'; error: string }
   | { type: 'setNewTitle'; title: string }
   | { type: 'newTitleFailed'; error: string }
-  | { type: 'setNewServings'; servings: number };
+  | { type: 'setNewServings'; servings: number }
+  /** Spec 0123: an agent's draft fills the second step ("Vorschlag prüfen"). */
+  | { type: 'applyDraft'; values: AddEntryDraftValues; context: AddEntryContext };
 
 const NO_PORTIONS: PortionState = { eaterIds: [], guests: 0, portions: 0, variants: [] };
 
@@ -268,6 +289,33 @@ export function addEntryReducer(state: AddEntryState, action: AddEntryAction): A
       return { ...state, newTitleError: action.error };
     case 'setNewServings':
       return { ...state, newServings: action.servings };
+    case 'applyDraft': {
+      const { values } = action;
+      const eaters = {
+        eaterIds: values.eaterIds ?? state.portions.eaterIds,
+        guests: values.guests ?? state.portions.guests,
+      };
+      const portions =
+        values.eaterIds !== undefined || values.guests !== undefined
+          ? changeEaters(state.portions, eaters, {
+              ...action.context,
+              recipe: recipeOf(state.choice),
+            })
+          : state.portions;
+      return {
+        ...state,
+        day: values.day ?? state.day,
+        later: values.day === null,
+        ...(values.slotId ? { slotId: values.slotId, slotChosen: true } : {}),
+        note: values.note,
+        notes: values.notes,
+        startsAt: values.startsAt,
+        endsAt: values.endsAt,
+        cookId: values.cookId,
+        text: values.text ?? state.text,
+        portions,
+      };
+    }
   }
 }
 
@@ -405,4 +453,39 @@ export function addEntryRequest(state: AddEntryState, atHome: Id[]): AddEntryReq
         },
       };
   }
+}
+
+/**
+ * The series "Einplanen" adds with a Rhythmus (spec 0041, REQ-003), from the entry it would add;
+ * undefined without a recipe, restaurant or activity. With the Notiz (spec 0119, REQ-002), which
+ * the window left out before spec 0123 (decision 7).
+ */
+export function addEntrySeriesInput(
+  request: AddEntryRequest,
+  rule: SeriesRule,
+  startsOn: ISODate,
+  endsOn: ISODate | undefined,
+): Omit<ActivitySeries, 'id'> | undefined {
+  const { input } = request;
+  const target = input.activityId
+    ? { activityId: input.activityId }
+    : input.kind === 'recipe' && input.recipeId
+      ? { recipeId: input.recipeId }
+      : input.restaurantId
+        ? { restaurantId: input.restaurantId }
+        : undefined;
+  if (!target) return undefined;
+  return {
+    ...target,
+    rule,
+    startsOn,
+    ...(endsOn ? { endsOn } : {}),
+    slotId: input.slotId,
+    ...(input.startsAt ? { startsAt: input.startsAt } : {}),
+    ...(input.endsAt ? { endsAt: input.endsAt } : {}),
+    note: input.note,
+    ...(input.notes ? { notes: input.notes } : {}),
+    eaterIds: input.eaterIds,
+    guests: input.guests ?? 0,
+  };
 }

@@ -137,7 +137,7 @@ async function main(): Promise<number> {
   const context: EvalContext = {
     today,
     days: daysFrom(today),
-    ids: { ...(await seedIds(local)), ...(await ensureFixtures(local, record)) },
+    ids: { ...(await seedIds(local)), ...(await ensureFixtures(local, record, today)) },
   };
   const transcripts: Transcript[] = [];
   const job = (evalCase: EvalCase, run: number) => async () => {

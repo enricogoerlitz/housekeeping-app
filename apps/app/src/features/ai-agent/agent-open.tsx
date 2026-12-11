@@ -1,54 +1,22 @@
-import type { Id } from '@housekeeping/core';
 import { clampPanel, SplitHandle, useBreakpoint, useTheme } from '@housekeeping/ui';
 import { useIsFocused } from 'expo-router';
-import { createContext, useContext, useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Modal, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ActivityDetail, type ActivityWindow } from '@/features/activities/activity-detail';
-import { useOpenActivity } from '@/features/activities/navigation';
 import { RecipeDetail } from '@/features/recipes/recipe-detail';
-import { useOpenRecipe } from '@/features/recipes/navigation';
 import { RestaurantDetail, type RestaurantWindow } from '@/features/restaurants/restaurant-detail';
-import { useOpenRestaurant } from '@/features/restaurants/navigation';
 import { useSettings } from '@/lib/settings';
 import { LocalPageParams } from '@/lib/url-state';
+
+import { OpenContext, type OpenTarget } from './agent-open-context';
 
 // Spec 0067, decision 29 (preview 28.11.): the household's own entries opened from the chat stay
 // beside it — on the phone a window over the whole chat (closing it returns to the same place of
 // the chat, like the Maps link), on wider screens a panel to the right of the chat; another card
-// replaces the panel. Outside the agent page the entries open as usual.
-
-export interface OpenTarget {
-  kind: 'recipe' | 'collection' | 'restaurant' | 'activity';
-  id: Id;
-  /**
-   * Opens the entry anew even when it is shown already: "Änderung ansehen" of a second change
-   * card for the recipe beside the chat must start "Mit KI ändern" again (review D, 28.11.).
-   */
-  again?: number;
-}
-
-const OpenContext = createContext<
-  { open: (target: OpenTarget) => void; beside?: OpenTarget } | undefined
->(undefined);
-
-/** The entry standing beside the chat, to mark its card; none on phones, where it covers the chat. */
-export const useOpenedBeside = (): OpenTarget | undefined => useContext(OpenContext)?.beside;
-
-/** Opens an entry: beside the chat on the agent page, otherwise its own page. */
-export function useAgentOpen(): (target: OpenTarget) => void {
-  const inChat = useContext(OpenContext);
-  const openRecipe = useOpenRecipe();
-  const openRestaurant = useOpenRestaurant();
-  const openActivity = useOpenActivity();
-  return (target) => {
-    if (inChat) inChat.open(target);
-    else if (target.kind === 'restaurant') openRestaurant(target.id);
-    else if (target.kind === 'activity') openActivity(target.id);
-    else openRecipe(target.id);
-  };
-}
+// replaces the panel. Outside the agent page the entries open as usual (`useAgentOpen` in
+// `agent-open-context.tsx`).
 
 /** The panel beside the chat on wide screens until it is dragged, and after a double click. */
 const PANEL_WIDTH = 560;

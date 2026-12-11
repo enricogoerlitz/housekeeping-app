@@ -118,6 +118,8 @@ export async function sendTurn(
         attachments: input.attachments ?? [],
         full: true,
         edits: true,
+        drafts: true,
+        forms: true,
         surveys: true,
       }),
     });

@@ -13,7 +13,7 @@ import { RestaurantTile } from '@/features/restaurants/restaurant-entry';
 
 import { EntryMenu, type HouseholdEntry } from './agent-entry-menu';
 import { AgentEntryRow } from './agent-entry-row';
-import { useAgentOpen, useOpenedBeside } from './agent-open';
+import { useAgentOpen, useOpenedBeside } from './agent-open-context';
 import { AgentResults, type AgentResult } from './agent-results';
 import { IMAGE_GENERATING, MakeImageButton } from '@/features/recipes/make-image-button';
 import { useRecipeImageMaker } from '@/features/recipes/use-recipe-image';
