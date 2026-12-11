@@ -386,6 +386,10 @@ export const PAGE_PARAMS = {
     /** Spec 0136, REQ-008: „Im Kalender eintragen?“ after „Fertig“. */
     eintragen: one(Flag),
   },
+  /** Spec 0142, Entscheidung 15: one Vorlage's page, `/sport/trainings/vorlagen/<id>`. */
+  trainingsvorlage: {
+    id: one(Uuid),
+  },
   /** Spec 0136, REQ-009: an activity in Sport, `/sport/kalender/aktivitaet/<id>`. */
   'sport-aktivitaet': {
     id: one(Uuid),

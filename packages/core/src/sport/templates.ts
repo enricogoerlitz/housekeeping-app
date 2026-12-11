@@ -23,6 +23,7 @@ import {
   nextPlanDay,
   nextSeriesEntry,
   nextTimeSuggestions,
+  planWorkout,
   targetsFrom,
   targetValuesOf,
   type ProgressionSettings,
@@ -128,6 +129,28 @@ export function planExercises(
       .filter(hasTarget)
       .map((set) => ({ id: newId(), ...targetsFrom(targetValuesOf(set)) })),
   }));
+}
+
+/**
+ * AC-009: the Vorlage as a planned training of `memberId`, so its page edits exercises and
+ * Soll-Sätze with the plan editor of spec 0140. Only for showing; it is never saved as a training.
+ */
+export function templateWorkout(
+  template: WorkoutTemplate,
+  input: { householdId: Id; memberId: Id; today: ISODate },
+): Workout {
+  return {
+    ...planWorkout({
+      id: template.id,
+      householdId: input.householdId,
+      memberId: input.memberId,
+      sportKey: template.sportKey,
+      name: template.name,
+      date: input.today,
+      now: `${input.today}T00:00:00.000Z`,
+    }),
+    exercises: template.exercises,
+  };
 }
 
 // --- „zuletzt benutzt“ (Entscheidung 6) ---------------------------------------------------------

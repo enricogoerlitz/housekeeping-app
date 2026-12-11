@@ -2,13 +2,16 @@ import {
   deleteWorkout,
   discardWorkout,
   restoreWorkout,
+  saveWorkoutAsTemplate,
   useCurrentMemberId,
   useSportTypes,
   useToday,
   useWorkout,
 } from '@housekeeping/api';
 import {
+  canSaveAsTemplate,
   FORMER_MEMBER,
+  sportTypeOf,
   usesExercises,
   usesRoutes,
   usesTrack,
@@ -31,7 +34,7 @@ import {
   useBreakpoint,
 } from '@housekeeping/ui';
 import { useRouter } from 'expo-router';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { useOpenerBack, usePageParams } from '@/lib/url-state';
 
@@ -39,6 +42,8 @@ import { CaptureSection } from './capture-section';
 import { useMemberNames } from './sport-labels';
 import { WorkoutCalendar } from './workout-calendar';
 import { useTrainingChange } from './training-change';
+import { TemplateNameSheet } from './template-name-sheet';
+import { templateHref } from './template-screen';
 import { TrackView } from './track-view';
 import { trainingHref, useStartPlanned } from './training-start';
 import { WorkoutExercises } from './workout-exercises';
@@ -64,6 +69,9 @@ export function WorkoutScreen() {
   const { isPhone } = useBreakpoint();
   const me = useCurrentMemberId();
   const startPlanned = useStartPlanned();
+  // Spec 0142, REQ-001: „Als Vorlage speichern“ asks for the name in a sheet.
+  const [naming, setNaming] = useState<number>();
+  const [namingVisible, setNamingVisible] = useState(false);
   // Deleted elsewhere (the sheet, another device): back to where the page was opened from.
   const shown = useRef(false);
   const leave = origin.leave;
@@ -250,6 +258,21 @@ export function WorkoutScreen() {
             <WorkoutRoutes workout={workout} mode="review" readOnly={readOnly} onChange={change} />
           </Section>
         ) : null}
+        {/* Spec 0142, REQ-001: a finished or planned training with exercises becomes a Vorlage. */}
+        {canSaveAsTemplate(workout) ? (
+          <Row>
+            <Button
+              label="Als Vorlage speichern"
+              icon="bookmark-plus"
+              variant="secondary"
+              onPress={() => {
+                setNaming((before) => (before ?? 0) + 1);
+                setNamingVisible(true);
+              }}
+              testID="workout-page-save-template"
+            />
+          </Row>
+        ) : null}
         <Row>
           <Button
             label="Training löschen"
@@ -260,6 +283,25 @@ export function WorkoutScreen() {
           />
         </Row>
       </Stack>
+      {naming !== undefined ? (
+        <TemplateNameSheet
+          key={naming}
+          visible={namingVisible}
+          title="Als Vorlage speichern"
+          initialName={workout.name ?? sportTypeOf(workout.sportKey, sportTypes).name}
+          onSave={(name) => {
+            const id = saveWorkoutAsTemplate(workout.id, name);
+            setNamingVisible(false);
+            toast.show({
+              message: `Vorlage „${name}“ gespeichert`,
+              actionLabel: 'Öffnen',
+              onAction: () => router.push(templateHref(id)),
+            });
+          }}
+          onClose={() => setNamingVisible(false)}
+          testID="workout-template-name"
+        />
+      ) : null}
     </Screen>
   );
 }

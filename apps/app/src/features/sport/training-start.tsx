@@ -36,6 +36,12 @@ import { useRouter, type Href } from 'expo-router';
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react';
 
 import { sportIcon } from './sport-labels';
+import {
+  TemplateChips,
+  useSourceName,
+  useTemplateChoice,
+  type PlanSource,
+} from './template-choice';
 import { useWorkoutSheet } from './workout-sheet';
 
 // „Training starten“ (spec 0132, REQ-001): ⊕, the button top right on wider screens and the quick
@@ -173,6 +179,14 @@ function StartSheet(props: {
   const [name, setName] = useState('');
   const [error, setError] = useState<string>();
   const { atEntry } = props;
+  // Spec 0142, REQ-006: „Wie letztes Mal“ or a Vorlage of the sport; its name fills the field.
+  const [source, setSource] = useState<PlanSource>();
+  const choice = useTemplateChoice({ sportKey, memberId: me, link: atEntry?.link });
+  const sourceName = useSourceName(name, setName);
+  const chooseSource = (next: PlanSource | undefined) => {
+    setSource(next);
+    sourceName.follow(choice.resolve(next)?.name ?? null);
+  };
   const sportKeys = useMemo(() => {
     const recent = recentSportKeys(workouts, SPORT_TYPES.length);
     return atEntry ? startSportKeys(atEntry.sportKeys, recent) : recent;
@@ -185,6 +199,8 @@ function StartSheet(props: {
         sportKey,
         name: name.trim() === '' ? null : name.trim(),
         link: atEntry?.link,
+        // REQ-005: with the Soll of the Vorlage or of „Wie letztes Mal“.
+        exercises: choice.resolve(source)?.exercises,
       });
       props.onStarted(started.id);
     } catch (caught) {
@@ -254,13 +270,23 @@ function StartSheet(props: {
                   label={sport.name}
                   icon={sportIcon(sport.icon)}
                   selected={sportKey === key}
-                  onPress={() => setSportKey(key)}
+                  onPress={() => {
+                    if (key === sportKey) return;
+                    setSportKey(key);
+                    chooseSource(undefined);
+                  }}
                   testID={`training-start-sport-${key}`}
                 />
               );
             })}
           </Row>
         </Stack>
+        <TemplateChips
+          choice={choice}
+          value={source}
+          onChange={chooseSource}
+          testIDPrefix="training-start"
+        />
         <TextField
           label="Name (optional)"
           placeholder="z. B. Oberkörper"
@@ -297,7 +323,15 @@ function StartSheet(props: {
             onPress={() => {
               props.onClose();
               // At today's Termin the plan keeps its day and link (REQ-002).
-              workoutSheet.open({ sportKey, plan: true, date: atEntry?.date, link: atEntry?.link });
+              workoutSheet.open({
+                sportKey,
+                plan: true,
+                date: atEntry?.date,
+                link: atEntry?.link,
+                // Spec 0142, AC-022: the choice and the name go along.
+                source,
+                name: name.trim() === '' ? undefined : name.trim(),
+              });
             }}
             testID="training-start-plan"
           />

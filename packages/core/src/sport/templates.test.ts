@@ -16,6 +16,7 @@ import {
   templateNameProblem,
   templatePlanDay,
   templateSubtitle,
+  templateWorkout,
   WorkoutTemplateSchema,
   type WorkoutTemplate,
 } from './templates';
@@ -229,6 +230,27 @@ describe('Vorlagen unter „Pläne“ (REQ-002)', () => {
     expect(
       templateChoices([upper, run, legs], 'strength', history).map((item) => item.name),
     ).toEqual(['Beine', 'Oberkörper A']);
+  });
+});
+
+describe('Seite der Vorlage (REQ-003)', () => {
+  it('AC-009: the editor shows the Vorlage as a planned training of mine with its exercises', () => {
+    const upper = template(8, { name: 'Oberkörper A' });
+    const shown = templateWorkout(upper, {
+      householdId: HOUSEHOLD,
+      memberId: ENRICO,
+      today: '2026-12-11',
+    });
+    expect(shown).toMatchObject({
+      id: upper.id,
+      status: 'planned',
+      memberId: ENRICO,
+      sportKey: 'strength',
+      name: 'Oberkörper A',
+      date: '2026-12-11',
+      exercises: upper.exercises,
+    });
+    expect(WorkoutSchema.safeParse(shown).success).toBe(true);
   });
 });
 

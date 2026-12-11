@@ -1885,6 +1885,31 @@ Beide gehen als je ein Dokument durch die [Offline-Warteschlange](#offline-warte
 - **Im Code:** `planNextWorkout`, `nextSeriesEntry`, `nextPlanDay`, `finishTrainingAndPlan`
 - **Nicht verwenden:** Wiederholen, Kopieren (das ist „Für mich kopieren“)
 
+### Vorlage (Training)
+
+Ein gespeicherter Ablauf eines Trainings ohne Tag, z. B. „Oberkörper A“: Name, Sportart und Übungen
+mit Soll-Sätzen. Entsteht mit „Als Vorlage speichern“ aus einem fertigen oder geplanten Training
+(abgehakte Sätze geben ihr Ist als [Soll](#soll-und-ist)), gehört dem Haushalt, merkt, wer sie
+gespeichert hat, und steht in „Trainings“ unter „Pläne“ → „Vorlagen“. Aus ihr wird „Eingeplant“ (ein
+[geplantes Training](#geplantes-training)) oder „Jetzt starten“ (ein laufendes); im Start- und im
+Planen-Blatt steht sie als Chip. „Zuletzt benutzt“ ist das neueste Training gleicher Sportart und
+gleichen Namens. Nur online änderbar (Spec 0142).
+
+- **Im Code:** `WorkoutTemplate`, `workout_templates`, `templateFromWorkout`, `planExercises`,
+  `templateLastUsed`, `templatePlanDay`, `saveWorkoutAsTemplate`, `changeWorkoutTemplate`
+- **Nicht verwenden:** Trainingsplan, Preset, Routine; „Vorlage“ allein nur in Sport (sonst ist das
+  Wort für Wochen reserviert); nicht verwechseln mit der [Timer-Vorlage](#timer-vorlage)
+
+### Wie letztes Mal
+
+Chip im Start- und im Planen-Blatt: übernimmt die Übungen des letzten fertigen Trainings derselben
+Person und Sportart (an einem Termin zuerst das letzte an derselben Aktivität) als Soll; wo die
+[Fortschreibung](#fortschreibung) einen Vorschlag hat, gilt der. Fehlt, wenn es kein solches
+Training gibt (Spec 0142).
+
+- **Im Code:** `likeLastTime`, `PlanSource` (`kind: 'last'`), `exercisesFromSuggestions`
+- **Nicht verwenden:** Wiederholen, Kopieren (das ist „Für mich kopieren“), Letztes Training laden
+
 ### Mitschrift
 
 Freier Text im [Trainingsmodus](#trainingsmodus) und auf der Seite eines Trainings, den ich

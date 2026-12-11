@@ -1,0 +1,78 @@
+import { templateNameProblem, WORKOUT_NAME_MAX } from '@housekeeping/core';
+import { Sheet, Text, TextField } from '@housekeeping/ui';
+import { useState } from 'react';
+
+import { errorMessage } from '@/features/shell/error-message';
+import { useOnlineOnly } from '@/features/shell/offline';
+
+/**
+ * The name of a Vorlage (spec 0142): „Als Vorlage speichern“ (REQ-001, the training's name
+ * prefilled) and „Umbenennen“ (AC-010). Online only (AC-005): offline „Speichern“ is off with the
+ * hint. `onSave` throws to keep the sheet open with its message.
+ */
+export function TemplateNameSheet(props: {
+  visible: boolean;
+  title: string;
+  initialName: string;
+  onSave: (name: string) => void;
+  onClose: () => void;
+  testID: string;
+}) {
+  const online = useOnlineOnly();
+  const [name, setName] = useState(props.initialName);
+  const [error, setError] = useState<string>();
+  const problem = templateNameProblem(name);
+
+  const save = () => {
+    if (problem || online.disabled) return;
+    try {
+      props.onSave(name.trim());
+    } catch (caught) {
+      setError(errorMessage(caught));
+    }
+  };
+
+  return (
+    <Sheet
+      visible={props.visible}
+      size="s"
+      title={props.title}
+      onClose={props.onClose}
+      testID={props.testID}
+      actions={{
+        primary: {
+          label: 'Speichern',
+          icon: 'check',
+          onPress: save,
+          disabled: online.disabled || problem !== undefined,
+          hint: online.hint ?? (problem && name !== '' ? problem : undefined),
+          testID: `${props.testID}-save`,
+        },
+      }}
+      footer={
+        error ? (
+          <Text variant="small" color="warn" testID={`${props.testID}-error`}>
+            {error}
+          </Text>
+        ) : undefined
+      }
+    >
+      <TextField
+        label="Name"
+        placeholder="z. B. Oberkörper A"
+        value={name}
+        onChangeText={(value) => {
+          setName(value);
+          setError(undefined);
+        }}
+        onSubmitEditing={save}
+        returnKeyType="done"
+        maxLength={WORKOUT_NAME_MAX}
+        error={problem && name !== '' ? problem : undefined}
+        editable={!online.disabled}
+        autoFocus
+        testID={`${props.testID}-name`}
+      />
+    </Sheet>
+  );
+}

@@ -647,3 +647,11 @@ describe('Trainingsmodus and the page of a training (spec 0132, Entscheidung 20)
     expect(sectionOfPath('/sport/training')).toBe('sport');
   });
 });
+
+describe('The page of a Vorlage (spec 0142, Entscheidung 15)', () => {
+  it('AC-009: `/sport/trainings/vorlagen/<id>` takes a uuid and highlights „Trainings“', () => {
+    expect(readPageParams('trainingsvorlage', { id: LASAGNE }).values).toEqual({ id: LASAGNE });
+    expect(readPageParams('trainingsvorlage', { id: 'abc' }).invalid).toEqual(['id']);
+    expect(sectionOfPath(`/sport/trainings/vorlagen/${LASAGNE}`)).toBe('trainings');
+  });
+});
