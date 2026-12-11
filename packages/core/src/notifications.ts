@@ -58,9 +58,9 @@ export type NotificationTarget =
   | { screen: 'calendar'; day: ISODate; entryId?: Id }
   /** The trip window over "Reisen" (spec 0059, REQ-005). */
   | { screen: 'trip'; tripId: Id }
-  /** „Gewicht eintragen“ over the page; its page is „Körper“ in Sport (spec 0133, REQ-006). */
+  /** „Gewicht eintragen“ over the page; its page is „Fortschritt › Körper“ in Sport (spec 0133, REQ-006; spec 0152). */
   | { screen: 'weight' }
-  /** The page „Ziele“ in Sport (spec 0141, REQ-004, REQ-005). */
+  /** „Fortschritt › Ziele“ in Sport (spec 0141, REQ-004, REQ-005; spec 0152). */
   | { screen: 'goals' }
   /** The page of a training in Sport (spec 0143, REQ-011). */
   | { screen: 'workout'; workoutId: Id };
@@ -76,10 +76,11 @@ export function notificationTargetHref(target: NotificationTarget): string {
         : `/kalender?tag=${target.day}&eintrag=${target.entryId}`;
     case 'trip':
       return `/reisen?reise=${target.tripId}`;
+    // Spec 0152, AC-012: „Körper“ and „Ziele“ are tabs of „Fortschritt“.
     case 'weight':
-      return '/sport/koerper';
+      return '/sport/fortschritt?reiter=koerper';
     case 'goals':
-      return '/sport/ziele';
+      return '/sport/fortschritt?reiter=ziele';
     case 'workout':
       return `/sport/trainings/${target.workoutId}`;
   }

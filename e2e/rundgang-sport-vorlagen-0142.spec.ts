@@ -52,6 +52,7 @@ async function removeLeftovers(page: Page): Promise<void> {
   for (let round = 0; round < 10 && (await templateRows(page).count()) > 0; round += 1) {
     await templateRows(page).first().getByText(PREFIX).first().click();
     await tid(page, 'template-page-delete').click();
+    await tid(page, 'template-delete-confirm').click();
     await expect(tid(page, 'sport-trainings')).toBeVisible();
   }
   await expect(templateRows(page)).toHaveCount(0, { timeout: 30_000 });
@@ -275,6 +276,7 @@ test('AC-001 to AC-003, AC-005 to AC-007, AC-009 to AC-014, AC-017, AC-019 to AC
   await openTrainings(page);
   await templateRows(page, renamed).first().getByText(renamed).first().click();
   await tid(page, 'template-page-delete').click();
+  await tid(page, 'template-delete-confirm').click();
   await expect(tid(page, 'sport-trainings')).toBeVisible();
   await expect(templateRows(page, renamed)).toHaveCount(0, { timeout: 30_000 });
   await tid(page, 'toast-action').click();

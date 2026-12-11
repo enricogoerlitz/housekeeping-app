@@ -175,6 +175,8 @@ des Servers).
 - AC-033: Angenommen Übung, Gerät, Sportart · Wenn sie angelegt, geändert und gelöscht werden · Dann
   setzt der Server `updated_at` und legt Grabsteine an, die nur der Haushalt sieht (pgTAP)
 
+> Ersetzt durch 0152 (REQ-001, REQ-003): „Übungen“ mit den Reitern „Übungen · Geräte“ in der Seitenleiste, auf dem Handy aus „Fortschritt“ und „Übung hinzufügen“; nichts mehr in den Einstellungen.
+
 **REQ-009 — Wege zu „Übungen“ und „Geräte“.** Desktop und Tablet: Seitenleiste, Gruppe „Verwalten“ mit
 „Übungen“ und „Geräte“. Handy: in den Sport-Einstellungen (über den Avatar) der Abschnitt
 „Verwalten“ mit beiden. Offline: offline vollständig (Navigation).

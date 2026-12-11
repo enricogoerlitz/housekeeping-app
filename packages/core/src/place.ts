@@ -163,10 +163,8 @@ const SECTION_LABEL: Record<Origin, string> = {
   sport: 'Sport',
   trainings: 'Trainings',
   katalog: 'Übungen',
-  koerper: 'Körper',
   fortschritt: 'Fortschritt',
   sportkalender: 'Kalender',
-  ziele: 'Ziele',
 };
 
 export interface OriginBackPlan {

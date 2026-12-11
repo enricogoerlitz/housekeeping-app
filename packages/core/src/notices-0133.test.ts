@@ -46,7 +46,7 @@ describe('Gewicht nachtragen? (REQ-006)', () => {
       since: '2027-01-02 00:00',
     });
     expect(isNoticeKey(notice?.key ?? '')).toBe(true);
-    expect(notificationTargetHref({ screen: 'weight' })).toBe('/sport/koerper');
+    expect(notificationTargetHref({ screen: 'weight' })).toBe('/sport/fortschritt?reiter=koerper');
   });
 
   it('AC-022: an own entry in this month keeps it quiet', () => {

@@ -92,7 +92,7 @@ gesperrt mit dem Offline-Hinweis; Lesen geht).
   heißt sie überall „Oberkörper B“
 - AC-011: Angenommen die Vorlage „Rücken“ · Wenn ich „Vorlage löschen“ tippe · Dann ist sie weg Und
   „Rückgängig“ holt sie mit ihren Übungen zurück Und Trainings, die aus ihr entstanden, bleiben
-  unverändert
+  unverändert (ergänzt durch 0152, AC-025: vorher fragt ein Dialog)
 - AC-012: Angenommen ich bin offline · Wenn ich die Seite der Vorlage öffne · Dann sehe ich ihre
   Übungen Und „Übung hinzufügen“, Umbenennen und Löschen sind gesperrt mit „Offline – zum Bearbeiten
   brauchst du Netz“

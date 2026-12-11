@@ -17,7 +17,7 @@ import {
 import { useMemo, useState, type ReactNode } from 'react';
 
 import { useOnlineOnly } from '@/features/shell/offline';
-import { useOriginBack } from '@/lib/url-state';
+import { useOriginBack, usePageParams } from '@/lib/url-state';
 
 interface CatalogEntry {
   id: Id;
@@ -29,10 +29,12 @@ interface CatalogEntry {
 export type CatalogEditing = { id: Id } | { newName: string };
 
 /**
- * „Übungen“ and „Geräte“ under „Verwalten“ (spec 0130, REQ-003, REQ-004): the household's entries
- * grouped, with „Suchen oder anlegen“ above them — a typed name that exists is a hit, never a
- * second entry; a look-alike asks „Meinst du …?“. Reading and searching work offline; creating
- * and editing need the network. Phones reach the page from the settings („‹ Einstellungen“).
+ * The tabs „Übungen“ and „Geräte“ of the page „Übungen“ (spec 0130, REQ-003, REQ-004; spec 0152,
+ * REQ-003): the household's entries grouped, with „Suchen oder anlegen“ above them — a typed name
+ * that exists is a hit, never a second entry; a look-alike asks „Meinst du …?“. Reading and
+ * searching work offline; creating and editing need the network. Wider screens reach the page from
+ * the sidebar; phones from „Fortschritt“ and „Übung hinzufügen“, with „‹ Fortschritt“ (or where it
+ * was opened from) as the way back.
  */
 export function CatalogScreen<T extends CatalogEntry>(props: {
   title: string;
@@ -55,14 +57,22 @@ export function CatalogScreen<T extends CatalogEntry>(props: {
   renderItems?: (items: T[], open: (id: Id) => void) => ReactNode;
   /** Windows of the page beside the editor, e.g. „Gerät erkannt“. */
   extra?: (open: (id: Id) => void) => ReactNode;
+  /** Spec 0152, REQ-003: the tabs „Übungen · Geräte“ under the title. */
+  tabs?: ReactNode;
+  /** Spec 0152, REQ-005: a tap on an entry opens its page instead of the editor. */
+  onOpen?: (id: Id) => void;
   testID: string;
 }) {
   const { isPhone } = useBreakpoint();
   const online = useOnlineOnly();
-  const { label: backLabel, back } = useOriginBack(undefined, 'katalog', {
-    label: 'Einstellungen',
-    href: '/sport/einstellungen',
-  });
+  const { label: backLabel, back } = useOriginBack(
+    usePageParams('uebungen').params.von,
+    'katalog',
+    {
+      label: 'Fortschritt',
+      href: '/sport/fortschritt',
+    },
+  );
   const [query, setQuery] = useState('');
   const [editing, setEditing] = useState<CatalogEditing | undefined>();
   const result = useMemo(() => searchCatalog(query, props.entries), [query, props.entries]);
@@ -73,7 +83,8 @@ export function CatalogScreen<T extends CatalogEntry>(props: {
   );
   const count = (n: number) => `${n} ${n === 1 ? props.singular : props.plural}`;
 
-  const open = (id: Id) => setEditing({ id });
+  const edit = (id: Id) => setEditing({ id });
+  const open = props.onOpen ?? edit;
   const header = (
     <ScreenHeader
       title={props.title}
@@ -96,7 +107,7 @@ export function CatalogScreen<T extends CatalogEntry>(props: {
   );
 
   return (
-    <Screen testID={props.testID} header={header}>
+    <Screen testID={props.testID} header={header} tabs={props.tabs}>
       <Stack gap={16}>
         {online.hint ? (
           <Text variant="small" color="warn" testID={`${props.testID}-offline`}>
@@ -172,9 +183,9 @@ export function CatalogScreen<T extends CatalogEntry>(props: {
         )}
       </Stack>
       {editing && ('newName' in editing || byId.has(editing.id))
-        ? props.renderEditor(editing, () => setEditing(undefined), open)
+        ? props.renderEditor(editing, () => setEditing(undefined), edit)
         : null}
-      {props.extra?.(open)}
+      {props.extra?.(edit)}
     </Screen>
   );
 }

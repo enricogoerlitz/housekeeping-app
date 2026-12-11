@@ -1,5 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { useContext, useLayoutEffect } from 'react';
+import { Pressable } from 'react-native';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { safeArea } from '../test/mocks/safe-area';
@@ -1576,6 +1577,30 @@ describe('Sidebar (spec 0005, REQ-010)', () => {
     expect(screen.getByText('Sport')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Kuschel-Nest Sport' })).toBeNull();
     expect(screen.getByRole('heading', { name: 'Kuschel-Nest Sport' })).toBeTruthy();
+  });
+
+  // Spec 0152, REQ-007: the switch to the other app beside the brand, a button of its own.
+  it('0152 AC-021: an accessory beside the brand is pressable on its own', () => {
+    const onBrand = vi.fn();
+    const onSwitch = vi.fn();
+    render(
+      <Sidebar
+        brand="WG"
+        brandLabel="WG, Haushalt wechseln"
+        onBrandPress={onBrand}
+        brandAccessory={
+          <Pressable accessibilityRole="button" accessibilityLabel="Zu Sport" onPress={onSwitch} />
+        }
+        items={items}
+        activeKey="today"
+        onSelect={vi.fn()}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Zu Sport' }));
+    expect(onSwitch).toHaveBeenCalledTimes(1);
+    expect(onBrand).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'WG, Haushalt wechseln' }));
+    expect(onBrand).toHaveBeenCalledTimes(1);
   });
 
   it('spec 0111: the action entry of the tab bar is not in the sidebar', () => {

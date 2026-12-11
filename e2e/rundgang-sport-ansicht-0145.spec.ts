@@ -24,37 +24,41 @@ const device = (page: Page, label: string, name: string) =>
     .first();
 
 async function openEquipment(page: Page): Promise<void> {
-  await page.goto(`${SPORT}/sport/geraete`);
+  await page.goto(`${SPORT}/sport/uebungen?reiter=geraete`);
   await expect(tid(page, 'sport-equipment')).toBeVisible({ timeout: 60_000 });
 }
 
-test('AC-001 to AC-006: Geräte as Kacheln or Liste, remembered on the device', async ({
+// Spec 0152, REQ-008 (replaces AC-001 here): Geräte are a list until a device has a photo; only
+// then is there the switch „Kacheln/Liste“. The seed has no photos, so this walk sees the list.
+test('0152 AC-022, AC-024; 0145 AC-002, AC-003, AC-006: Geräte as a list', async ({
   page,
   context,
 }) => {
   await signIn(page);
   await openEquipment(page);
 
-  // AC-001: without a choice, tiles.
-  await expect(tid(page, 'sport-equipment-view-tiles')).toHaveAttribute('aria-checked', 'true');
-  await expect(tid(page, 'sport-equipment-view-list')).toHaveAttribute('aria-checked', 'false');
-  await expect(group(page, 'Maschine Beine').getByTestId('sport-equipment-tiles')).toBeVisible();
-  await expect(device(page, 'Maschine Beine', 'Beinpresse 45°')).toBeVisible();
-
-  // AC-002: „Liste“ shows rows with a small picture or the symbol; a tap opens the device.
-  await tid(page, 'sport-equipment-view-list').click();
-  await expect(tid(page, 'sport-equipment-view-list')).toHaveAttribute('aria-checked', 'true');
+  // AC-022: no photo, no switch, a list.
+  await expect(tid(page, 'sport-equipment-view-tiles')).toHaveCount(0);
   await expect(group(page, 'Maschine Beine').getByTestId('sport-equipment-list')).toBeVisible();
   const row = device(page, 'Maschine Beine', 'Beinpresse 45°');
   await expect(row).toBeVisible();
-  await expect(
-    row.locator('[data-testid$="-photo"], [data-testid$="-placeholder"]').first(),
-  ).toBeVisible();
+  // Without any photo the rows carry no placeholder picture.
+  await expect(row.locator('[data-testid$="-placeholder"]')).toHaveCount(0);
   const box = await row.boundingBox();
   expect(box?.height ?? 0).toBeLessThan(isPhone(page) ? 100 : 140);
+
+  // AC-024: „Gerät bearbeiten“ starts with the name, the picture small beside it.
   await row.click();
   await expect(tid(page, 'equipment-sheet')).toBeVisible();
   await expect(tid(page, 'equipment-name')).toHaveValue('Beinpresse 45°');
+  const picture = await tid(page, 'equipment-image-photo').boundingBox();
+  const name = await tid(page, 'equipment-name').boundingBox();
+  expect(
+    picture &&
+      name &&
+      picture.height <= 80 &&
+      Math.abs(picture.y + picture.height - (name.y + name.height)) < 40,
+  ).toBe(true);
   await tid(page, 'equipment-sheet-close').click();
   await expect(tid(page, 'equipment-sheet')).toHaveCount(0);
 
@@ -64,27 +68,15 @@ test('AC-001 to AC-006: Geräte as Kacheln or Liste, remembered on the device', 
   await expect(device(page, 'Maschine Beine', 'Beinpresse 45°')).toBeVisible();
   await expect(page.getByText('Latzug', { exact: true })).toHaveCount(0);
   await expect(tid(page, 'sport-equipment-count')).not.toHaveText(all);
-  await expect(group(page, 'Maschine Beine').getByTestId('sport-equipment-list')).toBeVisible();
 
   // Searching works in the list too (the hits of „Suchen oder anlegen“).
   await tid(page, 'sport-equipment-search-input').fill('beinpresse 45');
   await expect(tid(page, 'sport-equipment-search')).toContainText('Beinpresse 45°');
   await tid(page, 'sport-equipment-search-input').fill('');
 
-  // AC-004: after reloading still „Liste“.
-  await page.reload();
-  await expect(tid(page, 'sport-equipment')).toBeVisible({ timeout: 60_000 });
-  await expect(tid(page, 'sport-equipment-view-list')).toHaveAttribute('aria-checked', 'true');
-  await expect(group(page, 'Maschine Beine').getByTestId('sport-equipment-list')).toBeVisible();
-
-  // AC-006: offline the list, the filter and the switch work.
+  // AC-006: offline the list and the filter work.
   await setNetwork(context, false);
   await tid(page, 'sport-equipment-filter-legs').click();
   await expect(device(page, 'Maschine Beine', 'Beinpresse 45°')).toBeVisible();
-  await tid(page, 'sport-equipment-view-tiles').click();
-  await expect(group(page, 'Maschine Beine').getByTestId('sport-equipment-tiles')).toBeVisible();
   await setNetwork(context, true);
-
-  // Back to the default for the next run.
-  await expect(tid(page, 'sport-equipment-view-tiles')).toHaveAttribute('aria-checked', 'true');
 });

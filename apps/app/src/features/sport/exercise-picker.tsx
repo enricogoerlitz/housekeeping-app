@@ -12,6 +12,7 @@ import {
   type ExerciseLogType,
 } from '@housekeeping/core';
 import {
+  Button,
   Chip,
   ChipBar,
   ChoiceChips,
@@ -22,10 +23,14 @@ import {
   Sheet,
   Stack,
   Text,
+  useBreakpoint,
 } from '@housekeeping/ui';
+import { useRouter } from 'expo-router';
 import { useMemo, useState } from 'react';
 
 import { useOnlineOnly } from '@/features/shell/offline';
+
+import { exercisesHref } from './exercise-links';
 
 /** Said in the sheet when a new exercise cannot go into the catalogue (AC-013). */
 const OFFLINE_EXERCISE_HINT = 'Offline – die Übung kommt nur in dieses Training.';
@@ -46,6 +51,8 @@ export function ExercisePicker(props: {
   const exercises = useExercises();
   const workouts = useWorkouts();
   const online = useOnlineOnly();
+  const router = useRouter();
+  const { isPhone } = useBreakpoint();
   const [query, setQuery] = useState('');
   const [bodyPart, setBodyPart] = useState<BodyPart>();
   // Keys in the order they were ticked: the order they go in (AC-025).
@@ -239,6 +246,18 @@ export function ExercisePicker(props: {
                 : 'Noch keine Übungen. Tipp einen Namen, um eine anzulegen.'}
             </Text>
           ) : null}
+          {/* Spec 0152, REQ-003 (AC-009): the way to „Übungen“, on phones one of two. */}
+          <Button
+            label="Übungen verwalten"
+            icon="chevron-right"
+            variant="link"
+            size="sm"
+            onPress={() => {
+              props.onClose();
+              router.push(exercisesHref(isPhone));
+            }}
+            testID="exercise-picker-manage"
+          />
         </Stack>
       )}
     </Sheet>

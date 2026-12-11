@@ -36,6 +36,7 @@ import {
   toast,
 } from '@housekeeping/ui';
 import { useState } from 'react';
+import { View } from 'react-native';
 
 import { confirmFirst, discardFirst } from '@/features/shell/confirm-dialog';
 import { errorMessage, FAILED_MESSAGE } from '@/features/shell/error-message';
@@ -70,6 +71,8 @@ export function EquipmentSheet(props: {
   photo?: EquipmentPhoto;
   /** The new device is on the server (only with `photo`). */
   onSaved?: (equipmentId: Id) => void;
+  /** Spec 0152, REQ-008: „Per Foto erkennen“ in „Neues Gerät“, instead of a second head button. */
+  onPhoto?: () => void;
 }) {
   const equipment = useEquipment();
   const exercises = useExercises();
@@ -158,32 +161,52 @@ export function EquipmentSheet(props: {
             {online.hint}
           </Text>
         ) : null}
-        {existing ? <EquipmentImage device={existing} /> : null}
-        {!existing && props.photo ? (
-          <Row gap={12} align="center">
+        {/* Spec 0152, REQ-008 (S-15): the name first, the picture small beside it. */}
+        <Row gap={12} align="flex-end">
+          {existing ? <EquipmentThumb device={existing} /> : null}
+          {!existing && props.photo ? (
             <Photo
               source={{ uri: props.photo.uri }}
-              width={72}
-              height={72}
+              width={THUMB}
+              height={THUMB}
               alt="Dein Foto"
               testID="equipment-new-photo"
             />
-            <Text variant="small" color="muted" style={{ flex: 1 }}>
-              Aus dem Foto entsteht nach dem Speichern das Gerätebild.
-            </Text>
+          ) : null}
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <TextField
+              label="Name"
+              value={name}
+              onChangeText={(value) => {
+                setName(value);
+                touch();
+              }}
+              maxLength={CATALOG_NAME_MAX}
+              error={error}
+              testID="equipment-name"
+            />
+          </View>
+        </Row>
+        {existing ? <EquipmentImageActions device={existing} /> : null}
+        {!existing && props.photo ? (
+          <Text variant="small" color="muted">
+            Aus dem Foto entsteht nach dem Speichern das Gerätebild.
+          </Text>
+        ) : null}
+        {!existing && !props.photo && props.onPhoto ? (
+          <Row>
+            <Button
+              label="Per Foto erkennen"
+              icon="camera"
+              variant="secondary"
+              size="sm"
+              disabled={online.disabled}
+              hint={online.hint}
+              onPress={props.onPhoto}
+              testID="equipment-photo"
+            />
           </Row>
         ) : null}
-        <TextField
-          label="Name"
-          value={name}
-          onChangeText={(value) => {
-            setName(value);
-            touch();
-          }}
-          maxLength={CATALOG_NAME_MAX}
-          error={error}
-          testID="equipment-name"
-        />
         <Stack gap={8}>
           <Text variant="smallStrong">Art</Text>
           <Menu
@@ -243,17 +266,40 @@ export function EquipmentSheet(props: {
   );
 }
 
+/** The side of the picture beside the name (spec 0152, REQ-008). */
+const THUMB = 72;
+
 /**
- * The Gerätebild in „Gerät bearbeiten“ (spec 0134, REQ-003, AC-011, AC-012, AC-017): large (the
- * full picture, loaded only here), the Ausgangsfoto small beside the actions; „Neues Foto“ replaces
- * both, „Neu erzeugen“ makes a new image from the Ausgangsfoto, „Bild entfernen“ deletes both
- * after asking. Online only; a stored picture shows offline.
+ * The Gerätebild small beside the name (spec 0134, REQ-003; spec 0152, REQ-008): the preview,
+ * the symbol without one, „Bild entsteht …“ while it is made.
  */
-function EquipmentImage(props: { device: Equipment }) {
+function EquipmentThumb(props: { device: Equipment }) {
+  const { device } = props;
+  const pending = useEquipmentImagePending(device.id);
+  const image = usePhoto(device.imagePath, 'thumb');
+  return (
+    <Photo
+      source={image.uri ? { uri: image.uri } : undefined}
+      loading={image.loading}
+      generating={pending ? EQUIPMENT_GENERATING : undefined}
+      placeholderIcon="dumbbell"
+      width={THUMB}
+      height={THUMB}
+      alt={device.imagePath ? `Gerätebild ${device.name}` : undefined}
+      testID="equipment-image-photo"
+    />
+  );
+}
+
+/**
+ * The actions of the Gerätebild in „Gerät bearbeiten“ (spec 0134, REQ-003, AC-011, AC-012,
+ * AC-017): the Ausgangsfoto small beside them; „Neues Foto“ replaces both, „Neu erzeugen“ makes a
+ * new image from the Ausgangsfoto, „Bild entfernen“ deletes both after asking. Online only.
+ */
+function EquipmentImageActions(props: { device: Equipment }) {
   const { device } = props;
   const online = useOnlineOnly();
   const pending = useEquipmentImagePending(device.id);
-  const image = usePhoto(device.imagePath, 'full');
   const source = usePhoto(device.sourcePhotoPath, 'thumb');
   const [busy, setBusy] = useState(false);
   const locked = online.disabled || pending || busy;
@@ -286,15 +332,6 @@ function EquipmentImage(props: { device: Equipment }) {
 
   return (
     <Stack gap={10}>
-      <Photo
-        source={image.uri ? { uri: image.uri } : undefined}
-        loading={image.loading}
-        generating={pending ? EQUIPMENT_GENERATING : undefined}
-        placeholderIcon="dumbbell"
-        aspectRatio={4 / 3}
-        alt={device.imagePath ? `Gerätebild ${device.name}` : undefined}
-        testID="equipment-image-photo"
-      />
       {pending ? (
         <Text variant="small" color="muted" testID="equipment-image-pending">
           {EQUIPMENT_GENERATING}
@@ -312,9 +349,10 @@ function EquipmentImage(props: { device: Equipment }) {
           />
         ) : null}
         <Button
-          label="Neues Foto"
+          label={device.imagePath ? 'Neues Foto' : 'Foto hinzufügen'}
           icon="camera"
           variant="secondary"
+          size="sm"
           disabled={locked}
           hint={online.hint}
           onPress={newPhoto}
@@ -325,6 +363,7 @@ function EquipmentImage(props: { device: Equipment }) {
             label="Neu erzeugen"
             icon="sparkles"
             variant="secondary"
+            size="sm"
             disabled={locked}
             hint={online.hint}
             onPress={() => inBackground(() => regenerateEquipmentImage(device.id))}

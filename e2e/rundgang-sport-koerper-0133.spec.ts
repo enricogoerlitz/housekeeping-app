@@ -28,13 +28,14 @@ async function signIn(page: Page, who: 'enrico' | 'nadja'): Promise<void> {
 }
 
 async function openBody(page: Page): Promise<void> {
-  await page.goto(`${SPORT}/sport/koerper`);
+  // Spec 0152, REQ-002: „Körper“ is a tab of „Fortschritt“.
+  await page.goto(`${SPORT}/sport/fortschritt?reiter=koerper`);
   await expect(tid(page, 'sport-body')).toBeVisible({ timeout: 30_000 });
 }
 
-/** „Gewicht eintragen“: in the header on wide screens, under the weight on phones. */
+/** „Gewicht eintragen“: only in the header (spec 0152, REQ-002), a „+“ on phones. */
 function addButton(page: Page) {
-  return tid(page, isPhone(page) ? 'body-add-weight-inline' : 'body-add-weight');
+  return tid(page, 'body-add-weight');
 }
 
 function entryRow(page: Page, text: string) {
@@ -146,7 +147,9 @@ test('AC-017, AC-018, AC-013: Nadja sees Enrico read-only and her own empty page
   await openBody(page);
   // AC-017: Nadja has no weight yet.
   await expect(tid(page, 'body-weight-empty')).toContainText('Noch kein Gewicht');
-  await expect(tid(page, 'body-add-weight-inline')).toBeVisible();
+  // Spec 0152, AC-006: one „Gewicht eintragen“, in the head, not again in the empty state.
+  await expect(tid(page, 'body-add-weight')).toHaveCount(1);
+  await expect(tid(page, 'body-add-weight-inline')).toHaveCount(0);
 
   // AC-018
   await tid(page, `body-person-${ENRICO}`).click();
@@ -186,7 +189,8 @@ test('AC-027, AC-028, AC-020: the reminder switch and the way to „Körper“ o
   await tid(page, 'profile-button').click();
   await expect(page).toHaveURL(new RegExp('/sport/einstellungen'));
   if (!isPhone(page)) {
-    await tid(page, 'settings-nav-body').click();
+    // Spec 0152, REQ-006: the section „Erinnerung“.
+    await tid(page, 'settings-nav-reminder').click();
   }
   const reminder = tid(page, 'settings-weight-reminder');
   await expect(reminder).toBeVisible();
@@ -205,19 +209,15 @@ test('AC-027, AC-028, AC-020: the reminder switch and the way to „Körper“ o
   await reminder.click();
   await expect.poll(stored).toBe('t');
 
-  // AC-020: on phones „Körper und Gewicht“ in the settings, back with „‹ Einstellungen“.
-  if (isPhone(page)) {
-    await tid(page, 'settings-sport-koerper').click();
-    await expect(tid(page, 'sport-body')).toBeVisible();
-    await page.getByText('Einstellungen', { exact: true }).first().click();
-    await expect(page).toHaveURL(new RegExp('/sport/einstellungen'));
-  }
+  // Spec 0152, REQ-006 (replaces AC-020): no way to „Körper“ in the settings any more.
+  await expect(tid(page, 'settings-sport-koerper')).toHaveCount(0);
 });
 
-test('AC-019: „Körper“ in the sidebar under „Auswertung“, marked', async ({ page }) => {
-  test.skip(isPhone(page), 'the sidebar is for wide screens');
+// Spec 0152, REQ-002 (replaces AC-019): „Körper“ is a tab of „Fortschritt“, marked there.
+test('0152 AC-005: „Körper“ as a tab of „Fortschritt“', async ({ page }) => {
   await signIn(page, 'enrico');
-  await tid(page, 'sport-nav-koerper').click();
+  await page.goto(`${SPORT}/sport/fortschritt`);
+  await tid(page, 'sport-progress-tab-koerper').click();
   await expect(tid(page, 'sport-body')).toBeVisible();
-  await expect(tid(page, 'sport-nav-koerper')).toHaveAttribute('aria-current', 'page');
+  await expect(tid(page, 'sport-progress-tab-koerper')).toHaveAttribute('aria-selected', 'true');
 });
