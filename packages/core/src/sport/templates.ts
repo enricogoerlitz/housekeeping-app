@@ -5,6 +5,7 @@
 import { z } from 'zod';
 
 import { choreDayLabel } from '../chore-schedule';
+import { isSportKey } from '../sport-types';
 import { normalizeText } from '../text';
 import type { ActivitySeries, ActivitySeriesException, Id, ISODate } from '../types';
 import {
@@ -68,7 +69,9 @@ export function canSaveAsTemplate(workout: Workout): boolean {
   return (
     (workout.status === 'done' || workout.status === 'planned') &&
     workout.memberId !== null &&
-    workout.exercises.length > 0
+    workout.exercises.length > 0 &&
+    // AC-029: the database knows only the Sportarten of this version.
+    isSportKey(workout.sportKey)
   );
 }
 

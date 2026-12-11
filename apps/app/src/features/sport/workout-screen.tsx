@@ -36,6 +36,7 @@ import {
 import { useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 
+import { useOnlineOnly } from '@/features/shell/offline';
 import { useOpenerBack, usePageParams } from '@/lib/url-state';
 
 import { CaptureSection } from './capture-section';
@@ -69,6 +70,7 @@ export function WorkoutScreen() {
   const { isPhone } = useBreakpoint();
   const me = useCurrentMemberId();
   const startPlanned = useStartPlanned();
+  const online = useOnlineOnly();
   // Spec 0142, REQ-001: „Als Vorlage speichern“ asks for the name in a sheet.
   const [naming, setNaming] = useState<number>();
   const [namingVisible, setNamingVisible] = useState(false);
@@ -265,6 +267,9 @@ export function WorkoutScreen() {
               label="Als Vorlage speichern"
               icon="bookmark-plus"
               variant="secondary"
+              // REQ-001: online only, like every write of a Vorlage.
+              disabled={online.disabled}
+              hint={online.hint}
               onPress={() => {
                 setNaming((before) => (before ?? 0) + 1);
                 setNamingVisible(true);

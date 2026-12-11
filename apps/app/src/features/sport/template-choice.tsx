@@ -14,6 +14,7 @@ import {
   progressionSettings,
   sportUsesExercises,
   templateChoices,
+  templateLastUsed,
   workoutsAtActivity,
   type Id,
   type WorkoutExercise,
@@ -52,6 +53,8 @@ export interface ChosenSource {
   name: string | null;
   /** „Oberkörper A · 6 Übungen“, under the chips. */
   description: string;
+  /** Entscheidung 10: the series it was last trained at; its Termin comes first in the plan sheet. */
+  seriesId: Id | null;
 }
 
 const count = (exercises: readonly unknown[]) =>
@@ -114,6 +117,7 @@ export function useTemplateChoice(input: {
             ? {
                 exercises: last.exercises,
                 name: last.from.name,
+                seriesId: last.from.seriesId,
                 description: `${last.from.name ?? 'Letztes Training'} · ${choreDayLabel(last.from.date, today)} · ${count(last.exercises)}`,
               }
             : undefined;
@@ -123,6 +127,7 @@ export function useTemplateChoice(input: {
           ? {
               exercises: template.exercises,
               name: template.name,
+              seriesId: templateLastUsed(template, workouts)?.seriesId ?? null,
               description: `${template.name} · ${count(template.exercises)}`,
             }
           : undefined;

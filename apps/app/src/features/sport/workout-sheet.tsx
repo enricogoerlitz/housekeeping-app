@@ -172,7 +172,11 @@ function WorkoutSheet(props: {
   };
   const planChoice = usePlanChoice({
     initialDate: props.request.date ?? today,
-    seriesId: props.request.seriesId ?? props.request.link?.seriesId ?? null,
+    seriesId:
+      props.request.seriesId ??
+      props.request.link?.seriesId ??
+      choice.resolve(source)?.seriesId ??
+      null,
     preset:
       props.request.date && props.request.link
         ? { date: props.request.date, link: props.request.link }

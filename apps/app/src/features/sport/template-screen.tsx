@@ -15,7 +15,6 @@ import {
   useWorkoutTemplates,
 } from '@housekeeping/api';
 import {
-  FORMER_MEMBER,
   sportTypeOf,
   templatePlanDay,
   templateSubtitle,
@@ -167,8 +166,8 @@ export function TemplateScreen() {
   }
 
   const sport = sportTypeOf(template.sportKey, sportTypes);
-  const creator =
-    template.createdBy === null ? FORMER_MEMBER : (names[template.createdBy] ?? FORMER_MEMBER);
+  // REQ-008: once the creator left the household, the Vorlage stays without „von …“.
+  const creator = template.createdBy === null ? undefined : names[template.createdBy];
 
   const remove = () => {
     try {
@@ -231,7 +230,9 @@ export function TemplateScreen() {
       header={
         <ScreenHeader
           title={template.name}
-          subtitle={`Vorlage · ${sport.name} · von ${creator}`}
+          subtitle={['Vorlage', sport.name, creator ? `von ${creator}` : undefined]
+            .filter(Boolean)
+            .join(' · ')}
           subtitleStays
           backLabel={origin.label}
           onBack={origin.back}

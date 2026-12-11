@@ -26,7 +26,8 @@ create table public.workout_templates (
     check (btrim(name) <> '' and char_length(name) <= 80 and name !~ '[[:cntrl:]]'),
   sport_key text not null constraint workout_templates_sport_key_valid check (private.is_sport_key(sport_key)),
   exercises jsonb not null default '[]'::jsonb constraint workout_templates_exercises_valid
-    check (private.workout_exercises_valid(exercises) and octet_length(exercises::text) <= 65536),
+    -- The cheap size limit first, so a huge document is refused before the walk through it.
+    check (octet_length(exercises::text) <= 65536 and private.workout_exercises_valid(exercises)),
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   constraint workout_templates_household_id_id_key unique (household_id, id),

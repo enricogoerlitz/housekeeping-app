@@ -178,6 +178,11 @@ describe('Als Vorlage speichern (REQ-001)', () => {
     expect(canSaveAsTemplate(workout(4, { memberId: null, exercises: bench }))).toBe(false);
   });
 
+  it('AC-029: a Sportart of a newer app version is not saved, the database would refuse it', () => {
+    const bench = [exercise(1, [done(1, 8, 75)])];
+    expect(canSaveAsTemplate(workout(4, { sportKey: 'quidditch', exercises: bench }))).toBe(false);
+  });
+
   it('AC-004: the name has 1 to 80 characters, not only spaces, one line', () => {
     expect(templateNameProblem('Oberkörper A')).toBeUndefined();
     expect(templateNameProblem('')).toBe('1 bis 80 Zeichen');

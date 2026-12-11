@@ -63,7 +63,7 @@ export default defineConfig({
       // the side column and computer cases of spec 0107, the cursor of a new agent chat (spec 0117), "Geplant" opening the calendar (spec 0122), the sidebar entry „Körper“ of Sport (spec 0133), Heute and Fortschritt of Sport (spec 0137).
       name: 'desktop',
       testMatch:
-        /rundgang-(shell|restaurants|version|haushalt|artikel|uebersicht|kalender-0021|kalender-tag|kalender-ziehen|bedienmuster-0054|unfertige-rezepte-0061|notiz-0071|uebersicht-0057|uebersicht-eintrag-0074|listen-0076|neu-websuche-0076|planen-0076|erleben-0074|untergruppen-0077|besuche-0079|urlaub-reise-0080|zutat-tauschen-1204|kalender-bewerten-0079|vorgemerkt-hinzufuegen-0076|uebersicht-serie-wischen-0082|kalender-serie-monat-0084|uebergaenge-blaetter-0090|runde-0712-0095|reisen-zeitraum-0100|runde-1012-0107|agent-fokus-0117|geplant-0122|sport-koerper-0133|sport-fortschritt-0137|sport-ziele-0138|sport-0140)\.spec\.ts$/,
+        /rundgang-(shell|restaurants|version|haushalt|artikel|uebersicht|kalender-0021|kalender-tag|kalender-ziehen|bedienmuster-0054|unfertige-rezepte-0061|notiz-0071|uebersicht-0057|uebersicht-eintrag-0074|listen-0076|neu-websuche-0076|planen-0076|erleben-0074|untergruppen-0077|besuche-0079|urlaub-reise-0080|zutat-tauschen-1204|kalender-bewerten-0079|vorgemerkt-hinzufuegen-0076|uebersicht-serie-wischen-0082|kalender-serie-monat-0084|uebergaenge-blaetter-0090|runde-0712-0095|reisen-zeitraum-0100|runde-1012-0107|agent-fokus-0117|geplant-0122|sport-koerper-0133|sport-fortschritt-0137|sport-ziele-0138|sport-0140|sport-vorlagen-0142)\.spec\.ts$/,
       use: { browserName: 'chromium', viewport: { width: 1440, height: 900 } },
     },
   ],

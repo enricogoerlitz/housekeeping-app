@@ -21,7 +21,10 @@ export function TemplateNameSheet(props: {
   const online = useOnlineOnly();
   const [name, setName] = useState(props.initialName);
   const [error, setError] = useState<string>();
+  // AC-004: the rule shows once the name was touched, also for an emptied field.
+  const [touched, setTouched] = useState(false);
   const problem = templateNameProblem(name);
+  const shownProblem = touched ? problem : undefined;
 
   const save = () => {
     if (problem || online.disabled) return;
@@ -45,7 +48,7 @@ export function TemplateNameSheet(props: {
           icon: 'check',
           onPress: save,
           disabled: online.disabled || problem !== undefined,
-          hint: online.hint ?? (problem && name !== '' ? problem : undefined),
+          hint: online.hint ?? shownProblem,
           testID: `${props.testID}-save`,
         },
       }}
@@ -63,12 +66,13 @@ export function TemplateNameSheet(props: {
         value={name}
         onChangeText={(value) => {
           setName(value);
+          setTouched(true);
           setError(undefined);
         }}
         onSubmitEditing={save}
         returnKeyType="done"
         maxLength={WORKOUT_NAME_MAX}
-        error={problem && name !== '' ? problem : undefined}
+        error={shownProblem}
         editable={!online.disabled}
         autoFocus
         testID={`${props.testID}-name`}

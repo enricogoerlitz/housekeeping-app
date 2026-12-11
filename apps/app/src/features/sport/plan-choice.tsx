@@ -13,7 +13,7 @@ import {
   type MealPlanEntry,
   type WorkoutLinkFields,
 } from '@housekeeping/core';
-import { ChoiceChips, Stack } from '@housekeeping/ui';
+import { ChoiceChips, GroupLabel, Stack } from '@housekeeping/ui';
 import { useState } from 'react';
 
 import { DateChips } from '@/features/chores/date-chips';
@@ -123,13 +123,17 @@ export function PlanChoice(props: {
         disabled={props.disabled}
         testIDPrefix={`${props.testIDPrefix}-day`}
       />
-      <ChoiceChips
-        label="Termin"
-        value={plan.chosen}
-        onChange={plan.choose}
-        options={plan.options}
-        testID={`${props.testIDPrefix}-entry`}
-      />
+      {/* Spec 0142, AC-015: „Termin“ named above its chips, „Ohne Termin“ alone on a free day. */}
+      <Stack gap={8}>
+        <GroupLabel>Termin</GroupLabel>
+        <ChoiceChips
+          label="Termin"
+          value={plan.chosen}
+          onChange={plan.choose}
+          options={plan.options}
+          testID={`${props.testIDPrefix}-entry`}
+        />
+      </Stack>
     </Stack>
   );
 }

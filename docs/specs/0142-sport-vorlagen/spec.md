@@ -1,5 +1,5 @@
 ---
-status: freigegeben
+status: umgesetzt
 datum: 2026-12-11
 ---
 
@@ -232,7 +232,14 @@ Person, bleibt die Vorlage ohne „von …“. Offline: nur online (schreiben), 
     Vorlagen derselben Sportart teilen sich „zuletzt“ (Entscheidung 6).
 15. **Adresse** `/sport/trainings/vorlagen/<id>` (unter „Trainings“, Zurück führt dorthin).
 16. **Löschen mit „Rückgängig“** fügt die Vorlage mit derselben ID wieder ein (wie Ziele, Spec 0138).
-17. `CACHE_VERSION` steigt (neue Tabelle im Cache).
+17. `CACHE_VERSION` steigt auf 41 (neue Tabelle im Cache; 40 hat Spec 0144 genommen).
+18. **Unbekannte Sportart** (AC-029): `WorkoutTemplateSchema` nimmt wie das Training jeden Schlüssel
+    an, damit eine Vorlage einer neueren App-Version im Cache bleibt; vorher prüft
+    `canSaveAsTemplate` (`isSportKey`), die Datenbank lehnt den Rest ab.
+19. **„Jetzt starten“ bei laufendem Training** (AC-018): öffnet das laufende mit der Meldung „Erst
+    das laufende Training beenden“, wie „Starten“ an einem geplanten Training (0140).
+20. **Seite der Vorlage, die verschwindet:** Wird sie auf einem anderen Gerät gelöscht, kehrt die
+    Seite dorthin zurück, woher sie geöffnet wurde (wie die Seite eines Trainings).
 
 ## Daten
 
@@ -250,35 +257,62 @@ updated_at)`, RLS je Operation über `private.my_household_ids()`, Grants: `sele
 
 ## Risiken
 
-| Risiko                                                      | Gegenmaßnahme                                                                                    | Test                      |
-| ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------ | ------------------------- |
-| Fremder Haushalt oder abgemeldet liest oder ändert Vorlagen | RLS je Operation, Grants nur für `authenticated`, `apply_changes` prüft die Mitgliedschaft       | pgTAP AC-028              |
-| Vorlage in einen fremden Haushalt verschieben               | keine Update-Berechtigung auf `household_id`, `with check` der Policy                            | pgTAP AC-028              |
-| Ersteller fälschen                                          | Trigger setzt `created_by := auth.uid()`; kein Update-Recht                                      | pgTAP AC-030              |
-| Ungültige oder riesige Übungen                              | Check `workout_exercises_valid` + 64 KiB in der Datenbank, `WorkoutTemplateSchema` in der App    | pgTAP AC-029, Unit AC-029 |
-| Änderung oder Löschen erreicht die Geräte nicht             | Sync-Trigger (`updated_at`, `deleted_records`), Eintrag in `sync_pull`, Cache-Version            | pgTAP AC-031              |
-| `apply_changes`/`sync_pull` von 0143/0144 parallel ersetzt  | Funktion vom aktuellen Stand, Rebase vor dem PR; pgTAP schreibt die Tabelle über `apply_changes` | pgTAP                     |
-| Starten aus der Vorlage ohne Netz verliert die Sätze        | Starten und Planen gehen als Dokument durch die Warteschlange; die Vorlage wird nur gelesen      | Unit AC-016, AC-017       |
-| „Wie letztes Mal“ nimmt das Training einer anderen Person   | `likeLastTime` filtert nach Person; Planen für Nadja nimmt ihre                                  | Unit AC-027               |
+| Risiko                                                                               | Gegenmaßnahme                                                                                                                            | Test                      |
+| ------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------- | ------------------------- |
+| Fremder Haushalt oder abgemeldet liest oder ändert Vorlagen                          | RLS je Operation, Grants nur für `authenticated`, `apply_changes` prüft die Mitgliedschaft                                               | pgTAP AC-028              |
+| Vorlage in einen fremden Haushalt verschieben                                        | keine Update-Berechtigung auf `household_id`, `with check` der Policy                                                                    | pgTAP AC-028              |
+| Ersteller fälschen                                                                   | Trigger setzt `created_by := auth.uid()`; kein Update-Recht                                                                              | pgTAP AC-030              |
+| Ungültige oder riesige Übungen                                                       | Check `workout_exercises_valid` + 64 KiB in der Datenbank, `WorkoutTemplateSchema` in der App                                            | pgTAP AC-029, Unit AC-029 |
+| Änderung oder Löschen erreicht die Geräte nicht                                      | Sync-Trigger (`updated_at`, `deleted_records`), Eintrag in `sync_pull`, Cache-Version                                                    | pgTAP AC-031              |
+| `apply_changes`/`sync_pull` von 0143/0144 parallel ersetzt                           | Funktion vom aktuellen Stand, Rebase vor dem PR; pgTAP schreibt die Tabelle über `apply_changes`                                         | pgTAP                     |
+| Starten aus der Vorlage ohne Netz verliert die Sätze                                 | Starten und Planen gehen als Dokument durch die Warteschlange; die Vorlage wird nur gelesen                                              | Unit AC-016, AC-017       |
+| „Wie letztes Mal“ nimmt das Training einer anderen Person                            | `likeLastTime` filtert nach Person; Planen für Nadja nimmt ihre                                                                          | Unit AC-027               |
+| Riesiges `exercises` kostet Prüfzeit (Security-Check: niedrig)                       | Der Check prüft erst die Größe (64 KiB), dann die Struktur; `workout_exercises_valid` selbst bleibt unverändert (gehört 0140/0144)       | pgTAP AC-029              |
+| „Rückgängig“ macht die Rückgängig-Tippende zur Erstellerin (Security-Check: Hinweis) | Bewusst so: der Trigger setzt `created_by` immer vom Server; „von …“ hat keine Rechte-Bedeutung, jedes Mitglied darf jede Vorlage ändern | –                         |
 
 ## Umsetzung
 
-- [ ] 1. Core `packages/core/src/sport/templates.ts`: Schema, `templateFromWorkout`,
+- [x] 1. Core `packages/core/src/sport/templates.ts`: Schema, `templateFromWorkout`,
       `canSaveAsTemplate`, `templateNameProblem`, `templateLastUsed`, `sortTemplates`,
       `templateSubtitle`, `templatePlanDay`, `likeLastTime`, `planExercises` (AC-001–004, AC-006,
       AC-014, AC-019, AC-023–027, AC-029)
-- [ ] 2. Migration `workout_templates`, `apply_changes`, `sync_pull`; pgTAP (AC-004, AC-028–031)
-- [ ] 3. `packages/api`: Cache, Mapping, Tabellen, Befehle `saveWorkoutAsTemplate`,
+- [x] 2. Migration `workout_templates`, `apply_changes`, `sync_pull`; pgTAP (AC-004, AC-028–031)
+- [x] 3. `packages/api`: Cache, Mapping, Tabellen, Befehle `saveWorkoutAsTemplate`,
       `renameWorkoutTemplate`, `changeWorkoutTemplate`, `deleteWorkoutTemplate`, `planTraining` und
       `startTraining` mit Übungen, Fake-Transport, Cache-Version (AC-009–011, AC-016–018)
-- [ ] 4. App: „Als Vorlage speichern“, „Pläne“ mit Vorlagen, Seite der Vorlage, Vorlage-Chips im
+- [x] 4. App: „Als Vorlage speichern“, „Pläne“ mit Vorlagen, Seite der Vorlage, Vorlage-Chips im
       Start- und Planen-Blatt, Termin im Planen-Blatt (AC-005–022)
-- [ ] 5. e2e `e2e/rundgang-sport-vorlagen-0142.spec.ts` (Telefon und Desktop, lokal über
+- [x] 5. e2e `e2e/rundgang-sport-vorlagen-0142.spec.ts` (Telefon und Desktop, lokal über
       `tmp/0142/pw.config.ts` ohne Reset), Selbsttest Playwright hell/dunkel, Simulator hell/dunkel
-- [ ] 6. Glossar, Konzept-README, Spec-README
-- [ ] 7. `/security-check`, `spec-auditor`
-- [ ] Nachweis: `pnpm format:check && pnpm check && pnpm build:web` grün, `pnpm exec supabase test db`
+- [x] 6. Glossar, Konzept-README, Spec-README
+- [x] 7. `/security-check`, `spec-auditor`
+- [x] Nachweis: `pnpm format:check && pnpm check && pnpm build:web` grün, `pnpm exec supabase test db`
 
 ## Nachweis
 
-Folgt.
+- **Rot → grün:**
+  - Core `templates.test.ts`: rot, weil das Modul fehlte, dann grün (heute 21 Tests). Später kamen `templateWorkout` (AC-009) und die Prüfung der Sportart in `canSaveAsTemplate` (AC-029) dazu, jeweils erst rot.
+  - `url-params.test.ts` (`trainingsvorlage`): rot, dann grün.
+  - api `commands-templates.backend.test.ts`: rot, weil das Modul fehlte, dann 12 grün.
+  - `backend.test.ts`: Cache-Version 41.
+  - pgTAP `workout_templates.test.sql`: rot, weil die Tabelle fehlte, dann 52 grün.
+  - In der geteilten lokalen DB schlagen nur fremde Prüfungen fehl: `sync_pull` Test 4 und `manage_household` Test 55 wegen `saved_prompt_pins` (develop-Linie), `schema_lint` Test 13 wegen `workout_routes_valid`.
+- **`pnpm format && pnpm check`:** grün (20/20 Tasks).
+- **e2e** `rundgang-sport-vorlagen-0142.spec.ts`, Telefon und Desktop, lokal über `tmp/0142/pw.config.ts` ohne Reset: grün.
+- **Gegenprobe e2e** 0140, 0132, 0136, routen-0144 und matte-0144 auf dem Telefon, 0140 auch auf dem Desktop: grün.
+  - Rot ist nur 0111 „offline, then a second device“: der Test wählt bei „Laufen“ noch `workout-minutes-45`, aber seit 0139 hat Laufen eine Strecke. Das gab es schon vorher; 0142 hat es nicht verursacht.
+- **Selbsttest:**
+  - Playwright auf Telefon und Desktop, hell und dunkel: Seite des Trainings, Namens-Blatt, Meldung, Seite der Vorlage, „Pläne“, Start-Blatt mit Chip, Planen-Blatt mit Vorlage und Termin.
+  - iPhone-18-Pro-Simulator, hell und dunkel: „Pläne“ → Vorlage → Seite → „Einplanen“, vorgewählt Fr 18.12. mit „Ohne Termin“.
+  - Daher kommt die sichtbare Überschrift „Termin“ über den Termin-Chips (AC-015).
+- **`spec-auditor`:**
+  - 24 von 31 Kriterien waren belegt.
+  - Nachgezogen:
+    - e2e für AC-007 („Nur ich“), AC-021 und AC-022
+    - der Hinweis „1 bis 80 Zeichen“ auch bei leerem Namen (AC-004)
+    - Prüfung der Sportart vor dem Speichern (AC-029, Entscheidung 18)
+    - „von …“ entfällt nach Austritt (REQ-008)
+    - „Als Vorlage speichern“ offline gesperrt (REQ-001)
+    - Serie der gewählten Quelle zuerst im Planen-Blatt (Entscheidung 10)
+  - Ohne e2e bleiben AC-008 (die geteilte DB hat immer Pläne) und AC-015. Beide sind im Code; AC-015 hat der Selbsttest im Simulator gezeigt.
+- **`/security-check`:** kein kritischer, hoher oder mittlerer Befund. Den niedrigen Befund (Reihenfolge der Größenprüfung) habe ich behoben. Der Hinweis steht unter „Risiken“.
