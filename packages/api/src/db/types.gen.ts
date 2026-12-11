@@ -2787,6 +2787,7 @@ export type Database = {
       workouts: {
         Row: {
           capture: string | null;
+          capture_photos: NonNullable<Json>;
           created_at: string;
           date: string;
           duration_s: number | null;
@@ -2806,6 +2807,7 @@ export type Database = {
         ComputedFields: never;
         Insert: {
           capture?: string | null;
+          capture_photos?: NonNullable<Json>;
           created_at?: string;
           date: string;
           duration_s?: number | null;
@@ -2824,6 +2826,7 @@ export type Database = {
         };
         Update: {
           capture?: string | null;
+          capture_photos?: NonNullable<Json>;
           created_at?: string;
           date?: string;
           duration_s?: number | null;
@@ -2881,6 +2884,10 @@ export type Database = {
       };
       add_shopping_contributions: {
         Args: { p_entries: Json; p_household_id: string };
+        Returns: Json;
+      };
+      add_workout_capture_photos: {
+        Args: { p_household_id: string; p_paths: string[]; p_workout_id: string };
         Returns: Json;
       };
       adjust_item_count: { Args: { p_delta: number; p_item_id: string }; Returns: Json };

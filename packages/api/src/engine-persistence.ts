@@ -3,7 +3,7 @@
 import { parseStoredQueue, type HouseholdCache, type SyncCache } from '@housekeeping/core';
 
 import { unsent, WRITE_REJECTED_MESSAGE, type EngineContext } from './engine-context';
-import { dropMediaOutside } from './media-cache';
+import { CAPTURE_IMAGES_KEY, dropMediaOutside } from './media-cache';
 
 interface PersistedMeta {
   version: number;
@@ -114,8 +114,10 @@ export async function load(ctx: EngineContext): Promise<void> {
     await storage.clear();
   } else if (stored.version !== cacheVersion) {
     // Another cache version: the cache is loaded again (AC-018), but what waits to be sent and
-    // what was chosen on this device is no cache and stays.
+    // what was chosen on this device is no cache and stays; so do the new pictures of the
+    // Mitschrift (spec 0135).
     await readDeviceState(ctx);
+    const captureImages = await storage.get(CAPTURE_IMAGES_KEY);
     await storage.clear();
     const kept: [string, unknown][] = [
       ['meta', meta(ctx)],
@@ -123,6 +125,7 @@ export async function load(ctx: EngineContext): Promise<void> {
       ['store-choices', ctx.storeChoices],
     ];
     if (ctx.chosenHouseholdId !== undefined) kept.push(['active', ctx.chosenHouseholdId]);
+    if (captureImages !== undefined) kept.push([CAPTURE_IMAGES_KEY, captureImages]);
     await storage.setMany(kept);
   } else {
     const small = (await storage.get('small')) as SyncCache['small'] | undefined;

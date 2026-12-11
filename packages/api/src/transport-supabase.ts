@@ -10,6 +10,7 @@ import {
   AgentStopReplySchema,
   AiImageReplySchema,
   EquipmentRecognitionReplySchema,
+  WorkoutCaptureReplySchema,
   PlacePreviewReplySchema,
   WebSearchReplySchema,
   AiSearchResultSchema,
@@ -158,6 +159,8 @@ const AI_DRAFT_TIMEOUT_MS = 80_000;
 const AI_IMAGE_TIMEOUT_MS = 55_000;
 /** Spec 0134, Entscheidung 11: ai-equipment gives Foundry 30 s for both tries together. */
 const AI_EQUIPMENT_TIMEOUT_MS = 40_000;
+/** Spec 0135: ai-workout-capture gives Foundry 45 s for both tries together (up to 4 pictures). */
+const AI_WORKOUT_CAPTURE_TIMEOUT_MS = 55_000;
 /**
  * Spec 0049: a search asks Serper and maybe Brave (8 s each) and reads up to six recipe pages
  * (6 s); a place preview reads the website (6 s) and gives the model 30 s.
@@ -571,6 +574,12 @@ export function createSupabaseTransport(
         p_image_path: imagePath,
         p_source_photo_path: sourcePhotoPath,
       }),
+    addWorkoutCapturePhotos: (householdId, workoutId, paths) =>
+      parsed(z.array(z.string()), 'add_workout_capture_photos', {
+        p_household_id: householdId,
+        p_workout_id: workoutId,
+        p_paths: [...paths],
+      }),
     beginHouseholdDeletion: (householdId) =>
       parsed(z.array(z.string()), 'begin_household_deletion', { household_id: householdId }),
     deleteHousehold: (householdId) => nothing('delete_household', { household_id: householdId }),
@@ -597,6 +606,13 @@ export function createSupabaseTransport(
         'ai-equipment',
         request,
         AI_EQUIPMENT_TIMEOUT_MS,
+      ),
+    aiWorkoutCapture: (request) =>
+      invokeParsed(
+        WorkoutCaptureReplySchema,
+        'ai-workout-capture',
+        request,
+        AI_WORKOUT_CAPTURE_TIMEOUT_MS,
       ),
     webSearch: (request) =>
       invokeParsed(WebSearchReplySchema, 'web-search', request, WEB_SEARCH_TIMEOUT_MS),

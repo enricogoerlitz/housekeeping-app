@@ -1,7 +1,13 @@
 // „Eintragen“ aus der Mitschrift (spec 0135): the app's own recognition of note lines, the matching
 // to the household's catalogue, the proposal the sheet edits, and entering it into the training as
 // one new state of the document (ADR-0024). The AI's answer joins the same proposal. Pure logic.
-import { bodyPartLabel, searchCatalog, type BodyPart, type Exercise, type ExerciseLogType } from '../sport-catalog';
+import {
+  bodyPartLabel,
+  searchCatalog,
+  type BodyPart,
+  type Exercise,
+  type ExerciseLogType,
+} from '../sport-catalog';
 import { normalizeText } from '../text';
 import type { WorkoutCaptureReply, WorkoutCaptureRun } from '../workout-capture-contract';
 import {
@@ -116,7 +122,8 @@ const DISTANCE = String.raw`\d+(?:[.,]\d{1,3})?(?:km|m)`;
 /** „45s“, „2min“, „1:30“ → seconds. */
 function readTime(token: string): number | undefined {
   let match: RegExpExecArray | null;
-  if ((match = /^(\d+)(?:s|sek|sec)$/.exec(token))) return within(Number(match[1]), SET_DURATION_MAX_S);
+  if ((match = /^(\d+)(?:s|sek|sec)$/.exec(token)))
+    return within(Number(match[1]), SET_DURATION_MAX_S);
   if ((match = /^(\d+(?:[.,]\d)?)min$/.exec(token))) {
     return within(Math.round(Number(match[1]!.replace(',', '.')) * 60), SET_DURATION_MAX_S);
   }
@@ -285,7 +292,7 @@ export function parseCaptureLine(line: string): ParsedCaptureLine | undefined {
   const text = line.trim();
   if (text === '' || isDone(text)) return undefined;
   const start = /(?:^|\s)(?=[\d@])/.exec(text);
-  if (!start || start.index === 0 && /^[\d@]/.test(text)) return undefined;
+  if (!start || (start.index === 0 && /^[\d@]/.test(text))) return undefined;
   const name = text
     .slice(0, start.index)
     .trim()
@@ -504,7 +511,9 @@ export function mergeAiProposal(
   const durationS = reply.run?.durationS;
   const allowed = context.status === 'done';
   const usable =
-    durationS !== undefined && durationS >= WORKOUT_DURATION_MIN_S && durationS <= WORKOUT_DURATION_MAX_S;
+    durationS !== undefined &&
+    durationS >= WORKOUT_DURATION_MIN_S &&
+    durationS <= WORKOUT_DURATION_MAX_S;
   const training: ProposalTraining | undefined =
     usable || note
       ? {
@@ -534,7 +543,9 @@ export function runNote(run: WorkoutCaptureRun): string {
   }
   if (run.avgHeartRate !== undefined) parts.push(`Puls Ø ${run.avgHeartRate}`);
   if (run.maxHeartRate !== undefined) {
-    parts.push(run.avgHeartRate !== undefined ? `max ${run.maxHeartRate}` : `Puls max ${run.maxHeartRate}`);
+    parts.push(
+      run.avgHeartRate !== undefined ? `max ${run.maxHeartRate}` : `Puls max ${run.maxHeartRate}`,
+    );
   }
   if (run.cadence !== undefined) parts.push(`${run.cadence} Schritte/min`);
   if (run.elevationGainM !== undefined) parts.push(`${run.elevationGainM} Hm`);
@@ -602,7 +613,11 @@ export function proposalSetFields(logType: string, values: SetValues): ProposalF
 }
 
 /** AC-014: one step up or down (1 Wdh., 2,5 kg, 5 s, 100 m), within 0 and the limit. */
-export function stepProposalSet(values: SetValues, field: ProposalField, direction: 1 | -1): SetValues {
+export function stepProposalSet(
+  values: SetValues,
+  field: ProposalField,
+  direction: 1 | -1,
+): SetValues {
   const info = FIELDS[field];
   const next = Math.round(((values[field] ?? 0) + info.step * direction) * 100) / 100;
   return { ...values, [field]: Math.min(info.max, Math.max(0, next)) };
@@ -615,12 +630,18 @@ function mapProposalExercise(
 ): CaptureProposal {
   return {
     ...proposal,
-    exercises: proposal.exercises.map((exercise) => (exercise.key === key ? change(exercise) : exercise)),
+    exercises: proposal.exercises.map((exercise) =>
+      exercise.key === key ? change(exercise) : exercise,
+    ),
   };
 }
 
 /** AC-015: ✓ on a set. */
-export function toggleProposalSet(proposal: CaptureProposal, exerciseKey: string, setKey: string): CaptureProposal {
+export function toggleProposalSet(
+  proposal: CaptureProposal,
+  exerciseKey: string,
+  setKey: string,
+): CaptureProposal {
   return mapProposalExercise(proposal, exerciseKey, (exercise) => ({
     ...exercise,
     sets: exercise.sets.map((set) => (set.key === setKey ? { ...set, chosen: !set.chosen } : set)),
@@ -687,7 +708,8 @@ export function aliasesToLearn(
 ): { exerciseId: string; alias: string }[] {
   const learned: { exerciseId: string; alias: string }[] = [];
   for (const exercise of proposal.exercises) {
-    if (exercise.kind !== 'guess' || exercise.choice.create || !exercise.choice.exerciseId) continue;
+    if (exercise.kind !== 'guess' || exercise.choice.create || !exercise.choice.exerciseId)
+      continue;
     if (chosenSets(exercise).length === 0) continue;
     const word = exercise.typed.trim();
     const key = normalizeText(word);
@@ -698,7 +720,8 @@ export function aliasesToLearn(
     );
     const target = catalog.find((entry) => entry.id === exercise.choice.exerciseId);
     const already = learned.some((item) => normalizeText(item.alias) === key);
-    if (taken || already || !target || target.aliases.length >= 20 || [...word].length > 40) continue;
+    if (taken || already || !target || target.aliases.length >= 20 || [...word].length > 40)
+      continue;
     learned.push({ exerciseId: target.id, alias: word });
   }
   return learned;

@@ -1853,7 +1853,7 @@ Netz), den Rest und die Bilder liest die KI (nur online). Das Blatt „Aus der M
 Übung die Zuordnung zum Katalog („„rudern“ → Rudern am Kabel“, „Meintest du …?“, „anlegen“) und die
 Sätze mit `−`/`+` und ✓; „Eintragen“ schreibt die gewählten Sätze abgehakt ins Training (Spec 0135).
 
-- **Im Code:** `parseCaptureLine`, `captureProposal`, `applyCaptureProposal`
+- **Im Code:** `parseCaptureLine`, `localCaptureProposal`, `mergeAiProposal`, `applyCaptureProposal`
   (`packages/core/src/sport/capture.ts`), Edge Function `ai-workout-capture`, `CaptureSheet`
 - **Nicht verwenden:** Übernehmen (das heißt „Für mich kopieren“ beim Training eines anderen),
   Importieren, Parsen (in der Oberfläche)

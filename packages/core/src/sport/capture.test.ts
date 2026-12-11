@@ -249,9 +249,9 @@ describe('matchCaptureExercise', () => {
       name: 'Hampelmann',
       logType: 'reps',
     });
-    expect(matchCaptureExercise('wandsitzen', catalog, [], [{ durationS: 60 }]).choice).toMatchObject(
-      { logType: 'time' },
-    );
+    expect(
+      matchCaptureExercise('wandsitzen', catalog, [], [{ durationS: 60 }]).choice,
+    ).toMatchObject({ logType: 'time' });
   });
 
   it('an exercise of the training without a catalogue entry is known by its name', () => {
@@ -303,16 +303,19 @@ describe('the proposal', () => {
       'weightKg',
     ]);
     expect(proposalSetFields('time', {}).map((field) => field.key)).toEqual(['durationS']);
-    expect(proposalSetFields('reps', { reps: 5, weightKg: 10 }).map((field) => field.key)).toEqual(
-      ['reps', 'weightKg'],
-    );
+    expect(proposalSetFields('reps', { reps: 5, weightKg: 10 }).map((field) => field.key)).toEqual([
+      'reps',
+      'weightKg',
+    ]);
   });
 
   it('AC-015: an unchosen set is neither counted nor entered', () => {
     const { proposal: start } = proposal(['rudern 3x12 50', 'bank 2x8 75']);
     const first = start.exercises[0]!;
     const less = toggleProposalSet(start, first.key, first.sets[2]!.key);
-    expect(captureProposalSummary(less)).toBe('2 Zeilen → 2 Übungen, 4 Sätze. Antippen zum Ändern.');
+    expect(captureProposalSummary(less)).toBe(
+      '2 Zeilen → 2 Übungen, 4 Sätze. Antippen zum Ändern.',
+    );
     const applied = applyCaptureProposal(workout(), less, { newId: ids, now: NOW });
     expect(applied.exercises[0]!.sets).toHaveLength(2);
   });
@@ -402,7 +405,12 @@ describe('the AI part', () => {
   it('drops sets of the AI without a value', () => {
     const merged = mergeAiProposal(
       { lines: [], photos: 0, exercises: [] },
-      { exercises: [{ name: 'Plank', sets: [{}, { durationS: 60 }] }, { name: 'Leer', sets: [] }] },
+      {
+        exercises: [
+          { name: 'Plank', sets: [{}, { durationS: 60 }] },
+          { name: 'Leer', sets: [] },
+        ],
+      },
       { lines: [], photos: 1, catalog, training: [], status: 'running' },
       ids,
     );

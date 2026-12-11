@@ -212,13 +212,15 @@ Lauf nach einem Tag weg. Offline: entfällt (Regel des Servers).
   gefragt (Unit)
 - AC-035: Angenommen die KI ist nicht erreichbar oder antwortet außerhalb des Schemas · Wenn ich
   eintrage · Dann antwortet die Funktion 503 `ai_unavailable` (Unit)
-- AC-036: Angenommen ein Training mit 11 Bildpfaden, einem Pfad eines anderen Trainings oder Haushalts
-  oder einem Pfad doppelt · Wenn es gespeichert wird · Dann lehnt der Server ab (pgTAP) Und das Schema
-  in `packages/core` ebenso (Unit)
+- AC-036: Angenommen ein Training mit 11 Bildpfaden, einem Pfad eines anderen Trainings oder Haushalts,
+  einem `.thumb`-Pfad oder einem Pfad doppelt · Wenn die Pfade gesetzt werden · Dann lehnt der Server
+  ab (pgTAP) Und das Schema in `packages/core` ebenso (Unit); ein Mitglied eines anderen Haushalts,
+  Abgemeldete und ein direktes Update der Spalte ebenso (pgTAP)
 - AC-037: Angenommen ein Bild unter `<Enricos Haushalt>/workouts/<id>/<uuid>.jpg` · Wenn ein Mitglied
   eines anderen Haushalts es liest oder hochlädt · Dann geht es nicht (pgTAP)
-- AC-038: Angenommen ein Dokument ohne `capture_photos` (App-Stand vor dieser Spec) · Wenn es ein
-  Training mit zwei Bildern speichert · Dann bleiben die zwei Bilder (pgTAP)
+- AC-038: Angenommen ein Training mit zwei gespeicherten Bildern · Wenn ein Dokument mit oder ohne
+  `capture_photos` (auch einer App vor dieser Spec) es speichert · Dann bleiben die zwei Bilder
+  (pgTAP)
 - AC-039: Angenommen ein Bild eines Trainings, das kein Training mehr nennt, älter als ein Tag ·
   Wenn der nächtliche Lauf es sucht · Dann ist es dabei; ein genanntes nicht (pgTAP)
 
@@ -275,9 +277,12 @@ Vorschau-Test prüfen):
     Schlägt das Hochladen fehl, bleibt das Bild neu auf dem Gerät.
 13. **Bilder auf dem Weg zur KI:** 1 600 px statt der 1 280 px des Rezept-Imports, weil Zahlen auf
     Screenshots klein sind; höchstens 4 je Aufruf (wie Spec 0040), Körper ≤ 6 MB.
-14. **Bildpfade als Spalte `workouts.capture_photos`** (jsonb-Liste) im Dokument statt einer Tabelle
-    `workout_media` (Konzept 5): das Training bleibt ein Dokument (ADR-0024), Bilder kommen und gehen
-    mit seinem Stand. Fehlt der Schlüssel im Dokument (ältere App), bleiben die gespeicherten Pfade.
+14. **Bildpfade als Spalte `workouts.capture_photos`** (jsonb-Liste) am Training statt einer Tabelle
+    `workout_media` (Konzept 5), gesetzt nur über die Funktion `add_workout_capture_photos` (hängt
+    an, ohne Doppel, sperrt die Zeile), nicht über `save_workout`: kein Stand des Dokuments, auch
+    keiner einer älteren App oder einer offline gespeicherten Fassung, kann Pfade entfernen, und
+    `save_workout` bleibt unverändert (Spec 0136 ersetzt es parallel). Das Dokument liest die Spalte
+    beim Abgleich mit.
 15. **Lauf aus dem Screenshot** (Brief: „Dauer und Notiz“): Dauer nur bei einem fertigen Training (ein
     laufendes hat keine Dauer, Spec 0132, Entscheidung 1); Distanz, Pace und Puls als Notiz in einer
     festen Form, bis Spec 0137 eigene Felder bringt. Bei einer Übungen-Sportart bleibt ein Laufband
@@ -296,9 +301,10 @@ Vorschau-Test prüfen):
 
 - **`workouts.capture_photos` neu:** `jsonb not null default '[]'`, Liste von höchstens 10 Pfaden
   `<household_id>/workouts/<id>/<uuid>.jpg` dieses Trainings, ohne Doppel (Prüfung
-  `workouts_capture_photos_valid`). Grants für insert/update der Spalte. `save_workout` liest
-  `capture_photos` (fehlt der Schlüssel: gespeicherte Pfade bleiben), der Trigger zählt die Spalte zu
-  „geändert von“. Additiv.
+  `workouts_capture_photos_valid`). Keine Grants für die Spalte; geschrieben nur von
+  `add_workout_capture_photos(p_household_id, p_workout_id, p_paths)` (`security definer`, nur
+  Mitglieder, nicht am Training eines ehemaligen Mitglieds, gibt die Liste zurück). `save_workout`
+  fasst die Spalte nicht an. Additiv.
 - **Speicher `household-media`:** Ordner `workouts` in `private.media_household_id`;
   `private.media_orphans` behält Bilder, die ein Training nennt. Nur die kleine Fassung (`.jpg`,
   480 px), kein `.thumb.jpg`.
@@ -312,18 +318,18 @@ Vorschau-Test prüfen):
 
 ## Risiken
 
-| Risiko                                                         | Gegenmaßnahme                                                                                   | Test                       |
-| -------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- | -------------------------- |
-| Fremder Haushalt oder Abgemeldete rufen die KI auf             | `authenticate` + `requireMember` vor jedem KI-Aufruf                                            | Unit (AC-033)              |
-| Riesige oder falsche Eingabe belastet Funktion und KI          | Zod-Schema, 4 Bilder, 4 000 Zeichen, 6 MB, nur `data:image/jpeg`                                | Unit (AC-034)              |
-| Text oder Bild enthält Anweisungen an die KI                   | als Daten markiert, Anweisung „nur Daten“, Antwort nur im festen Schema, Funktion schreibt nicht | Unit + Eval M8             |
-| KI fällt aus oder antwortet Unsinn                             | `callFoundry` mit Schema, 503 `ai_unavailable`; erkannter Teil bleibt eintragbar                 | Unit (AC-035), e2e AC-022  |
-| Fremde Bilder lesen oder in fremden Ordner hochladen           | Speicher-Regeln über `media_household_id` mit Ordner `workouts`                                 | pgTAP (AC-037)             |
-| Training nennt Bild eines fremden Trainings oder Haushalts     | Prüfung der Pfade gegen eigenes `household_id` und `id`                                          | pgTAP + Unit (AC-036)      |
-| Ältere App löscht Bildpfade beim Speichern                     | fehlender Schlüssel behält gespeicherte Pfade                                                   | pgTAP (AC-038)             |
-| Bilder bleiben nach Löschen eines Trainings liegen             | `media_orphans` nennt sie nach einem Tag                                                        | pgTAP (AC-039)             |
-| Große Screenshots auf Dauer gespeichert                        | nur die kleine Fassung wird hochgeladen; Metadaten entfernt                                     | Unit api                   |
-| Eingetragener Stand geht offline verloren oder zweimal ein     | ein Dokument-Stand über die Warteschlange; Zeilen mit „✓“ werden nie neu gelesen                 | Unit (AC-007), e2e AC-017  |
+| Risiko                                                     | Gegenmaßnahme                                                                                    | Test                      |
+| ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------ | ------------------------- |
+| Fremder Haushalt oder Abgemeldete rufen die KI auf         | `authenticate` + `requireMember` vor jedem KI-Aufruf                                             | Unit (AC-033)             |
+| Riesige oder falsche Eingabe belastet Funktion und KI      | Zod-Schema, 4 Bilder, 4 000 Zeichen, 6 MB, nur `data:image/jpeg`                                 | Unit (AC-034)             |
+| Text oder Bild enthält Anweisungen an die KI               | als Daten markiert, Anweisung „nur Daten“, Antwort nur im festen Schema, Funktion schreibt nicht | Unit + Eval M8            |
+| KI fällt aus oder antwortet Unsinn                         | `callFoundry` mit Schema, 503 `ai_unavailable`; erkannter Teil bleibt eintragbar                 | Unit (AC-035), e2e AC-022 |
+| Fremde Bilder lesen oder in fremden Ordner hochladen       | Speicher-Regeln über `media_household_id` mit Ordner `workouts`                                  | pgTAP (AC-037)            |
+| Training nennt Bild eines fremden Trainings oder Haushalts | Prüfung der Pfade gegen eigenes `household_id` und `id`                                          | pgTAP + Unit (AC-036)     |
+| Ein Stand des Dokuments löscht Bildpfade                   | Pfade nur über `add_workout_capture_photos`, `save_workout` fasst sie nicht an                   | pgTAP (AC-038)            |
+| Bilder bleiben nach Löschen eines Trainings liegen         | `media_orphans` nennt sie nach einem Tag                                                         | pgTAP (AC-039)            |
+| Große Screenshots auf Dauer gespeichert                    | nur die kleine Fassung wird hochgeladen; Metadaten entfernt                                      | Unit api                  |
+| Eingetragener Stand geht offline verloren oder zweimal ein | ein Dokument-Stand über die Warteschlange; Zeilen mit „✓“ werden nie neu gelesen                 | Unit (AC-007), e2e AC-017 |
 
 ## Umsetzung
 

@@ -1294,6 +1294,14 @@ function toWeightEntry(row: Row): WeightEntry {
 
 const ExercisesSchema = z.array(WorkoutExerciseSchema);
 
+/** Spec 0135: the stored pictures of the Mitschrift; left out while there are none. */
+function capturePhotosOf(r: Cached<'workouts'>): Pick<Workout, 'capturePhotos'> {
+  const photos = Array.isArray(r.capture_photos)
+    ? r.capture_photos.filter((path): path is string => typeof path === 'string')
+    : [];
+  return photos.length > 0 ? { capturePhotos: photos } : {};
+}
+
 function toWorkout(row: Row): Workout {
   const r = row as Cached<'workouts'>;
   return {
@@ -1309,6 +1317,7 @@ function toWorkout(row: Row): Workout {
     durationS: r.duration_s ?? null,
     note: r.note ?? null,
     capture: r.capture ?? null,
+    ...capturePhotosOf(r),
     // ADR-0024, 5: exercises this version cannot read show the training without them.
     exercises: ExercisesSchema.safeParse(r.exercises).data ?? [],
     editedAt: r.edited_at ?? '',
