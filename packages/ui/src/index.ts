@@ -52,7 +52,7 @@ export { ariaRef, useSoftDisabled } from './hint';
 export { WithBadge } from './count-badge';
 export { PersonDot, personColor } from './person-color';
 export { TrendLine } from './trend-line';
-export { GoalBar, LineChart, WeekBars, type GoalBarSegment, type GoalLine } from './charts';
+export { GoalBar, LineChart, WeekBars } from './charts';
 export { useWakeLock } from './use-wake-lock';
 export { BigDigits } from './big-digits';
 export { needsPortraitHint } from './portrait-hint';

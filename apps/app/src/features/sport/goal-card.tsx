@@ -15,10 +15,10 @@ import { GoalBar, Icon, PersonDot, Row, Stack, Surface, Text } from '@housekeepi
 import { Pressable, View } from 'react-native';
 
 /** Said under a km goal while no training of the household has a distance (AC-026). */
-export const NO_DISTANCE_TEXT = 'Noch keine Strecke erfasst';
+const NO_DISTANCE_TEXT = 'Noch keine Strecke erfasst';
 
 /** Whose goal: the person, „Gemeinsam“, or „Ehemaliges Mitglied“ (REQ-004, REQ-014). */
-export function goalOwnerText(shown: ShownGoal, names: Record<string, string>): string {
+function goalOwnerText(shown: ShownGoal, names: Record<string, string>): string {
   if (shown.goal.shared) return 'Gemeinsam';
   if (isFormerGoal(shown.goal)) return FORMER_MEMBER;
   return names[shown.goal.memberId ?? ''] ?? '';
