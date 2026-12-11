@@ -29,7 +29,6 @@ import {
   Button,
   Chip,
   ChoiceChips,
-  ComposerBar,
   EmptyState,
   IconButton,
   Menu,
@@ -45,21 +44,20 @@ import {
   ThemeProvider,
   toast,
   useBreakpoint,
-  useKeyboardGlide,
   useTheme,
   useWakeLock,
   type MenuOption,
 } from '@housekeeping/ui';
 import { useIsFocused, useRouter, type Href } from 'expo-router';
 import { Fragment, useEffect, useRef, useState } from 'react';
-import { ScrollView, View, type HostInstance } from 'react-native';
+import { ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { confirmFirst } from '@/features/shell/confirm-dialog';
 import { useOnlineOnly } from '@/features/shell/offline';
 import { forgetCurrentPlace, useOpenerBack, usePageParams } from '@/lib/url-state';
 
-import { CaptureBar, CapturePhotos, useCaptureDock } from './capture-bar';
+import { CaptureButton, CapturePhotos } from './capture-sheet';
 import { CaptureGlowProvider } from './capture-glow';
 import { CircuitSheet } from './circuit-sheet';
 import { GroupExercises } from './group-training';
@@ -86,8 +84,8 @@ const STUDIO_MAX_WIDTH = 760;
 
 /**
  * The page of one training (spec 0148, REQ-004): today's, planned and past ones alike, in the
- * normal app. Head: name, day, Sportart, Dauer and Notiz (each a tap away), ⛶ „Im Studio“ and ⋯.
- * Below the Mitschrift and the exercises as set tables, the Routen or the Strecke. Nothing runs.
+ * normal app. Head: name, day, Sportart, Dauer and Notiz (each a tap away), ✨ „Mit KI ausfüllen“
+ * (spec 0157), ⛶ „Im Studio“ and ⋯. Below the exercises as set tables, the Routen or the Strecke.
  * A former member's training stays read-only (spec 0132, AC-047).
  */
 export function WorkoutScreen() {
@@ -135,13 +133,10 @@ export function WorkoutScreen() {
     <CaptureGlowProvider>
       <Screen
         testID="workout-page"
-        // Spec 0154, AC-012: on wide screens head, content and Mitschrift in one centred column.
+        // Spec 0154, AC-012: on wide screens head and content in one centred column.
         maxWidth={BOOK_PAGE_MAX_WIDTH}
-        // Spec 0149, REQ-001: the Mitschrift at the bottom like a chat line, riding with the keyboard.
-        footerFloats
-        footer={
-          workout.memberId === null ? undefined : <CaptureFooter workout={workout} group={group} />
-        }
+        // Spec 0157, REQ-004: no Mitschrift at the bottom any more; only a running timer's bar.
+        footer={<TimerFooter />}
         header={
           <ScreenHeader
             title={workoutTitle(workout, sportTypes)}
@@ -191,9 +186,6 @@ function StudioView() {
   const insets = useSafeAreaInsets();
   const sportTypes = useSportTypes();
   const { isPhone } = useBreakpoint();
-  const glide = useKeyboardGlide();
-  const bar = useRef<HostInstance>(null);
-  const dock = useCaptureDock(bar);
   useDarkBrowserChrome(theme.colors.bg);
   // The Sport tabs keep the Studio mounted after „Schließen“; keep the screen on only while it is in front.
   useWakeLock(useIsFocused());
@@ -202,12 +194,6 @@ function StudioView() {
     else router.replace(params.id ? workoutHref(params.id) : ('/sport/trainings' as Href));
   };
   const gutter = isPhone ? theme.shape.gutter : 36;
-  const column = {
-    paddingHorizontal: gutter,
-    width: '100%',
-    maxWidth: STUDIO_MAX_WIDTH + 2 * gutter,
-    alignSelf: 'center',
-  } as const;
   return (
     <CaptureGlowProvider>
       <View testID="studio" style={{ flex: 1, backgroundColor: theme.colors.bg }}>
@@ -238,7 +224,7 @@ function StudioView() {
           keyboardShouldPersistTaps="handled"
           contentContainerStyle={{
             paddingHorizontal: gutter,
-            paddingBottom: workout && workout.memberId !== null ? 32 : insets.bottom + 32,
+            paddingBottom: insets.bottom + 32,
             width: '100%',
             maxWidth: STUDIO_MAX_WIDTH + 2 * gutter,
             alignSelf: 'center',
@@ -250,60 +236,31 @@ function StudioView() {
             <NotFound onBack={() => router.replace('/sport/trainings')} />
           )}
         </ScrollView>
-        {/* Spec 0149, REQ-001: the Mitschrift stays at the bottom „Im Studio“ too. */}
-        {workout && group && workout.memberId !== null ? (
-          <View ref={bar} {...dock}>
-            <View
-              ref={glide}
-              style={{
-                borderTopWidth: 1,
-                borderTopColor: theme.colors.border,
-                backgroundColor: theme.colors.bg,
-                paddingTop: 10,
-                paddingBottom: insets.bottom + 10,
-              }}
-            >
-              <View style={column}>
-                <GroupCaptureBar group={group} testID="studio-capture" />
-              </View>
-            </View>
-          </View>
-        ) : null}
       </View>
     </CaptureGlowProvider>
   );
 }
 
-/** Spec 0149, REQ-001: the Mitschrift at the bottom of the page, the timer bar above it. */
-function CaptureFooter(props: { workout: WorkoutListItem; group: TrainingGroup }) {
-  const own = useRef<HostInstance>(null);
-  // Spec 0154, REQ-005: the page of a training has no tab bar on the phone.
-  const dock = useCaptureDock(own);
+/** Spec 0157, AC-013: a running timer's bar at the bottom; the page has no tab bar on phones. */
+function TimerFooter() {
   return (
-    <View ref={own} {...dock}>
-      <ComposerBar testID="workout-page-composer">
-        <View style={BOOK_WIDTH}>
-          <HostedTimerBar />
-          <GroupCaptureBar group={props.group} testID="workout-page-capture" />
-        </View>
-      </ComposerBar>
+    <View style={BOOK_WIDTH}>
+      <HostedTimerBar />
     </View>
   );
 }
 
 /**
- * Spec 0151, REQ-005: the Mitschrift writes into the training of the person in the filter, else
- * mine; „Nadja: …“ goes to Nadja. A bar per training: its draft and pictures stay with it.
+ * Spec 0157, REQ-004; spec 0151, REQ-005: „Mit KI ausfüllen“ writes into the training of the person
+ * in the filter, else mine; „Nadja: …“ goes to Nadja.
  */
-function GroupCaptureBar(props: { group: TrainingGroup; testID: string }) {
+function GroupCaptureButton(props: { group: TrainingGroup; iconSize: number }) {
   const { group } = props;
   const me = useCurrentMemberId();
   const target = group.target;
   const forOther =
     target.memberId !== me ? group.people.find((p) => p.workout.id === target.id) : undefined;
-  return (
-    <CaptureBar key={target.id} workout={target} forPerson={forOther?.name} testID={props.testID} />
-  );
+  return <CaptureButton workout={target} forPerson={forOther?.name} iconSize={props.iconSize} />;
 }
 
 /** „Nadja“, „Nadja und Klaus“. */
@@ -462,6 +419,7 @@ function TrainingActions(props: {
 
   return (
     <Row gap={4}>
+      {readOnly ? null : <GroupCaptureButton group={props.group} iconSize={props.iconSize} />}
       {readOnly ? null : (
         <IconButton
           icon="maximize"
@@ -516,7 +474,7 @@ function TrainingActions(props: {
 }
 
 /**
- * What the page and „Im Studio“ share: the head's fields, the Notiz, the Mitschrift and the
+ * What the page and „Im Studio“ share: the head's fields, the Notiz and the
  * exercises, Routen or Strecke. `studio`: bigger rows, without the Termin and the group's links.
  */
 function TrainingBook(props: { workout: WorkoutListItem; group: TrainingGroup; studio: boolean }) {

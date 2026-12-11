@@ -1,20 +1,14 @@
 import { describe, expect, it } from 'vitest';
 
-import type { Exercise, Equipment } from '../sport-catalog';
 import type { ActivitySeries } from '../types';
 import { WorkoutSchema, type Workout, type WorkoutExercise, type WorkoutSet } from '../workouts';
 import { weekNumbers } from './progress';
 import {
   entryPrimaryAction,
   preferredPlanEntry,
-  defaultProgressionStep,
-  defaultStepLabel,
   nextPlanDay,
   nextSeriesEntry,
-  parseProgressionStep,
   planExercises,
-  progressionSettings,
-  progressionStepProblem,
   startableWorkouts,
   startPlannedWorkout,
   upcomingWorkouts,
@@ -78,15 +72,6 @@ const planned = (values: Partial<Workout> = {}): Workout =>
     exercises: [exercise(1, [open(1, 8, 75), open(2, 8, 75), open(3, 8, 75)])],
     ...values,
   });
-
-const catalog = (values: Partial<Exercise>): Exercise => ({
-  id: BENCH,
-  name: 'Bankdrücken',
-  aliases: [],
-  bodyParts: ['chest'],
-  logType: 'weight_reps',
-  ...values,
-});
 
 describe('planning by hand (REQ-002)', () => {
   it('AC-005: a new training is planned without a duration, valid for the schema', () => {
@@ -170,63 +155,6 @@ describe('starting a planned training (REQ-003)', () => {
   });
 });
 
-describe('the standard step and the settings (spec 0140, REQ-006, REQ-007)', () => {
-  it('AC-019: the standard step by body part, device and log type', () => {
-    expect(
-      defaultProgressionStep('weight_reps', { name: 'Bankdrücken', bodyParts: ['chest'] }),
-    ).toBe(2.5);
-    expect(defaultProgressionStep('weight_reps', { name: 'Kniebeuge', bodyParts: ['legs'] })).toBe(
-      5,
-    );
-    expect(defaultProgressionStep('weight_reps', { name: 'Kreuzheben', bodyParts: ['back'] })).toBe(
-      5,
-    );
-    expect(
-      defaultProgressionStep('weight_reps', { name: 'Kurzhantel-Curls', bodyParts: ['arms'] }),
-    ).toBe(1);
-    expect(
-      defaultProgressionStep('weight_reps', {
-        name: 'Ausfallschritte',
-        bodyParts: ['legs'],
-        equipmentName: 'Kurzhanteln',
-      }),
-    ).toBe(1);
-    expect(defaultProgressionStep('reps', { name: 'Sit-ups', bodyParts: ['core'] })).toBe(1);
-    expect(defaultProgressionStep('time', { name: 'Plank', bodyParts: ['core'] })).toBe(5);
-    expect(
-      defaultProgressionStep('distance_time', { name: 'Rudern', bodyParts: [] }),
-    ).toBeUndefined();
-    expect(defaultProgressionStep('attempts', { name: 'Boulder', bodyParts: [] })).toBeUndefined();
-  });
-
-  it('progressionSettings: the catalogue entry with its device, else the standard by name', () => {
-    const equipment: Equipment[] = [
-      { id: uuid(700), name: 'Kurzhanteln', aliases: [], bodyParts: [] },
-    ];
-    const own = [
-      catalog({
-        id: uuid(520),
-        name: 'Ausfallschritte',
-        bodyParts: ['legs'],
-        equipmentId: uuid(700),
-      }),
-    ];
-    expect(
-      progressionSettings(
-        exercise(1, [], { exerciseId: uuid(520), name: 'Ausfallschritte' }),
-        own,
-        equipment,
-      ),
-    ).toEqual({ rule: 'increase', step: 1 });
-    expect(
-      progressionSettings(exercise(1, [], { exerciseId: null, name: 'Kniebeuge' }), own, equipment),
-    ).toEqual({ rule: 'increase', step: 2.5 });
-    expect(
-      progressionSettings(exercise(1, [], { exerciseId: null, name: 'Sumo-Kreuzheben' }), [], []),
-    ).toEqual({ rule: 'increase', step: 5 });
-  });
-});
-
 describe('Einplanen (REQ-009)', () => {
   const series: ActivitySeries = {
     id: SERIES,
@@ -301,34 +229,5 @@ describe('the Termin of the next training and my training at a Termin (spec 0140
     expect(entryPrimaryAction('plan', { status: 'planned' })).toBe('open');
     expect(entryPrimaryAction('plan', undefined)).toBe('plan');
     expect(entryPrimaryAction('none', { status: 'planned' })).toBe('none');
-  });
-});
-
-describe('„Steigern um“ in „Übung bearbeiten“ (spec 0140, REQ-007)', () => {
-  it('AC-025: 0, −1, 1001 and text are refused with „Zwischen 0,25 und 1000“', () => {
-    for (const text of ['0', '-1', '1001', 'viel', '0,1']) {
-      expect(progressionStepProblem(text)).toBe('Zwischen 0,25 und 1000');
-    }
-    expect(progressionStepProblem('')).toBeUndefined();
-    expect(progressionStepProblem(' 1,25 ')).toBeUndefined();
-  });
-
-  it('AC-023: „1,25“ is 1.25; empty is the standard', () => {
-    expect(parseProgressionStep('1,25')).toBe(1.25);
-    expect(parseProgressionStep('2.5')).toBe(2.5);
-    expect(parseProgressionStep('')).toBeUndefined();
-    expect(parseProgressionStep('0')).toBeUndefined();
-  });
-
-  it('REQ-007: the placeholder names the standard of the exercise', () => {
-    expect(defaultStepLabel('weight_reps', { name: 'Bankdrücken', bodyParts: ['chest'] })).toBe(
-      'Standard: 2,5 kg',
-    );
-    expect(defaultStepLabel('weight_reps', { name: 'Kniebeuge', bodyParts: ['legs'] })).toBe(
-      'Standard: 5 kg',
-    );
-    expect(defaultStepLabel('reps', { name: 'Sit-ups' })).toBe('Standard: 1 Wdh.');
-    expect(defaultStepLabel('time', { name: 'Plank' })).toBe('Standard: 5 s');
-    expect(defaultStepLabel('distance_time', { name: 'Rudern' })).toBe('Standard: halten');
   });
 });

@@ -243,8 +243,11 @@ test('AC-005, AC-013, AC-036, AC-046, AC-048, AC-049: offline in the cellar, the
   // AC-049: quietly „wird gesendet“.
   await expect(tid(page, 'workout-page-sync')).toHaveText('Wird gesendet');
   await expect(tid(page, 'workout-page-rejected')).toHaveCount(0);
-  // AC-036: the Mitschrift offline waits quietly too (spec 0149: a draft without a status line).
-  await tid(page, 'workout-page-capture').fill('landmine 1x8 40');
+  // AC-036: the Mitschrift offline waits quietly too (spec 0149: a draft without a status line;
+  // spec 0157: the text is typed in the capture sheet, which is closed again without submitting).
+  await tid(page, 'workout-page-capture-open').click();
+  await tid(page, 'capture-sheet-text').fill('landmine 1x8 40');
+  await tid(page, 'capture-sheet-cancel').click();
   await tid(page, 'workout-page-duration').click();
   await tid(page, 'duration-minutes').fill('45');
   await tid(page, 'duration-save').click();
@@ -260,7 +263,9 @@ test('AC-005, AC-013, AC-036, AC-046, AC-048, AC-049: offline in the cellar, the
   await row(nadja.page, name).click();
   await expect(field(nadja.page, exercise, 0, 'reps')).toHaveValue('8');
   await expect(field(nadja.page, exercise, 0, 'weightKg')).toHaveValue('40');
-  await expect(tid(nadja.page, 'workout-page-capture')).toHaveValue('landmine 1x8 40');
+  await tid(nadja.page, 'workout-page-capture-open').click();
+  await expect(tid(nadja.page, 'capture-sheet-text')).toHaveValue('landmine 1x8 40');
+  await tid(nadja.page, 'capture-sheet-cancel').click();
 
   // AC-046: Nadja changes a set of Enrico's training; Enrico's page names her.
   await field(nadja.page, exercise, 0, 'reps').fill('10');
@@ -305,10 +310,10 @@ test('AC-009, AC-056: a simple sport, and an address with no training', async ({
     .click();
   await expect(tid(page, 'training-start-sheet')).toHaveCount(0);
 
-  // AC-009: a simple sport has no exercises to add, but the Mitschrift.
+  // AC-009: a simple sport has no exercises to add, but the Mitschrift (spec 0157: the header button).
   await start(page, 'tennis', `${PREFIX} Tennis`);
   await expect(tid(page, 'training-add-exercise')).toHaveCount(0);
-  await expect(tid(page, 'workout-page-capture')).toBeVisible();
+  await expect(tid(page, 'workout-page-capture-open')).toBeVisible();
 
   await removeLeftovers(page);
 });

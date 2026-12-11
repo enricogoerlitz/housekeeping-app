@@ -146,12 +146,13 @@ test('REQ-004 to REQ-006, REQ-008 to REQ-010, REQ-013: a training as a Trainings
   await field(bench, 0, 'weightKg').blur();
   await done(bench, 0);
 
-  // AC-012: the next set takes over 12 × 22 as its plan (spec 0154, REQ-017: the placeholder),
-  // open until a value is typed.
+  // AC-012: the next set is open until a value is typed (spec 0157: no grey placeholder with the
+  // plan any more).
   await bench.locator('[data-testid^="set-add-"]').click();
   await expect(field(bench, 1, 'reps')).toHaveValue('');
-  await expect(field(bench, 1, 'reps')).toHaveAttribute('placeholder', '12');
-  await expect(field(bench, 1, 'weightKg')).toHaveAttribute('placeholder', '22');
+  await expect(field(bench, 1, 'reps')).not.toHaveAttribute('placeholder', '12');
+  await expect(field(bench, 1, 'weightKg')).toHaveValue('');
+  await expect(field(bench, 1, 'weightKg')).not.toHaveAttribute('placeholder', '22');
   await open(bench, 1);
   // AC-032: leaving the field without typing keeps it open.
   await field(bench, 1, 'reps').blur();
@@ -185,11 +186,11 @@ test('REQ-004 to REQ-006, REQ-008 to REQ-010, REQ-013: a training as a Trainings
   await field(bench, 0, 'weightKg').blur();
   await done(bench, 0);
 
-  // AC-019: „+2,5 kg“ raises the plan of the open set only.
+  // AC-019 (spec 0157): the „+2,5 kg“ step button is gone; a new set stays empty.
   await bench.locator('[data-testid^="set-add-"]').click();
-  await expect(field(bench, 2, 'weightKg')).toHaveAttribute('placeholder', '55');
-  await bench.locator('[data-testid^="exercise-raise-"]').click();
-  await expect(field(bench, 2, 'weightKg')).toHaveAttribute('placeholder', '57,5');
+  await expect(field(bench, 2, 'weightKg')).toHaveValue('');
+  await expect(field(bench, 2, 'weightKg')).not.toHaveAttribute('placeholder', '55');
+  await expect(bench.locator('[data-testid^="exercise-raise-"]')).toHaveCount(0);
   await expect(field(bench, 1, 'weightKg')).toHaveValue('55');
 
   // AC-005: a Notiz at set 2 through ⋯.

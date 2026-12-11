@@ -40,9 +40,6 @@ import {
   isBodyPart,
   isEquipmentKind,
   isExerciseLogType,
-  isProgressionRule,
-  PROGRESSION_STEP_MAX,
-  PROGRESSION_STEP_MIN,
   SPORT_TYPES,
   isTikTokUrl,
   isWebUrl,
@@ -887,13 +884,7 @@ function catalogRowValid(table: 'equipment' | 'exercises', row: Row): boolean {
     bodyParts.every(isBodyPart);
   if (!bodyPartsValid) return false;
   if (table === 'equipment') return row.kind == null || isEquipmentKind(String(row.kind));
-  // Spec 0140: exercises_progression_step_valid, exercises_progression_rule_valid.
-  const step = row.progression_step;
-  const stepValid =
-    step == null ||
-    (typeof step === 'number' && step >= PROGRESSION_STEP_MIN && step <= PROGRESSION_STEP_MAX);
-  const ruleValid = row.progression_rule == null || isProgressionRule(String(row.progression_rule));
-  return isExerciseLogType(String(row.log_type)) && stepValid && ruleValid;
+  return isExerciseLogType(String(row.log_type));
 }
 
 function checkCollectionRecipe(row: Row, tables: TableRows): void {

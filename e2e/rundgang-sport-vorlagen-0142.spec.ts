@@ -237,7 +237,8 @@ test('AC-001 to AC-003, AC-005 to AC-007, AC-009 to AC-014, AC-017, AC-019 to AC
   await expect(tid(page, 'workout-page-header')).toContainText(renamed);
   await expect(rows(page, EXERCISE)).toHaveCount(4);
   await expect(states(page, EXERCISE).first()).toHaveAccessibleName(/, offen$/);
-  await expect(field(page, EXERCISE, 0, 'weightKg')).toHaveAttribute('placeholder', '75');
+  await expect(field(page, EXERCISE, 0, 'weightKg')).toHaveValue('');
+  await expect(field(page, EXERCISE, 0, 'weightKg')).not.toHaveAttribute('placeholder', '75');
   await finish(page);
 
   // AC-021: a Sportart without exercises has no Vorlagen.

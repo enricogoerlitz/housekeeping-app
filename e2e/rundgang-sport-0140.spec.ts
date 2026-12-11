@@ -146,18 +146,12 @@ test('AC-005, AC-006, AC-009, AC-012, AC-023, AC-025, AC-032, AC-034: plan, see,
   await expect(states(page, exercise).first()).toHaveAccessibleName(/, offen$/);
   await expect(tid(page, 'workout-page-header-subtitle')).not.toContainText('geplant');
 
-  // AC-025, AC-023: „Steigern um“ refuses 0 and takes 1,25.
+  // Spec 0157: the progression fields „Steigern um“ and the rule are gone from „Übung bearbeiten“.
   await page.goto(`${SPORT}/sport/uebungen`);
   await catalogRows(page).filter({ hasText: exercise }).first().click();
   await tid(page, 'exercise-page-edit').click();
-  await expect(tid(page, 'exercise-progression-step')).toHaveAttribute(
-    'placeholder',
-    'Standard: 2,5 kg',
-  );
-  await tid(page, 'exercise-progression-step').fill('0');
-  await expect(tid(page, 'exercise-sheet')).toContainText('Zwischen 0,25 und 1000');
-  await tid(page, 'exercise-progression-step').fill('1,25');
-  await expect(tid(page, 'exercise-sheet')).not.toContainText('Zwischen 0,25 und 1000');
+  await expect(tid(page, 'exercise-progression-step')).toHaveCount(0);
+  await expect(tid(page, 'exercise-progression-rule')).toHaveCount(0);
   await page.getByRole('button', { name: 'Speichern' }).last().click();
   await expect(tid(page, 'exercise-sheet')).toHaveCount(0);
 

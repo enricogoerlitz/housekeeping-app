@@ -174,9 +174,32 @@ function sourceText(lines: number, photos: number, join: string): string {
     .join(join);
 }
 
-/** AC-021, AC-023 (spec 0135): what waits for the network. */
-export function captureWaitingText(lines: number, photos: number): string {
-  return `${sourceText(lines, photos, ' und ')} liest die KI, sobald wieder Netz da ist.`;
+/**
+ * Spec 0157, REQ-004, REQ-005: whether „Ausfüllen“ can go: something to read (a line the app reads,
+ * or lines and pictures for the AI) and network. Offline nothing goes, not even what the app could
+ * read itself (Entscheidung 6): the AI is online-only and the button is greyed out as a whole.
+ */
+export function captureCanFill(state: {
+  readable: boolean;
+  forAi: boolean;
+  reading: boolean;
+  offline: boolean;
+}): boolean {
+  return !state.offline && !state.reading && (state.readable || state.forAi);
+}
+
+/**
+ * Spec 0154, AC-023 (R-11): „„Dips zehn“ nicht verstanden – schreib z. B. Bankdrücken 8x60“ for the
+ * first line nobody could read.
+ */
+export function captureNotUnderstood(
+  lines: readonly string[],
+  form: CaptureForm,
+): string | undefined {
+  const line = lines.find((one) => one.trim() !== '')?.trim();
+  if (!line) return undefined;
+  const shown = line.length > 40 ? `${line.slice(0, 39)}…` : line;
+  return `„${shown}“ nicht verstanden – schreib ${capturePlaceholder(form)}`;
 }
 
 /** REQ-005 (spec 0135): while the AI reads. */

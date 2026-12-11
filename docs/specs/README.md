@@ -163,6 +163,7 @@ Ablauf und Regeln: siehe `AGENTS.md`, Abschnitt „Workflow per feature“.
 | [0154](0154-sport-review-trainingsseite/spec.md)            | Sport: Review-Fixes Trainingsseite und Mitschrift                      | umgesetzt   |
 | [0155](0155-sport-review-starten/spec.md)                   | Sport: Review-Fixes Starten, Planen, Heute, gemeinsam                  | umgesetzt   |
 | [0156](0156-sport-review-navigation/spec.md)                | Sport: Review-Fixes Navigation, Katalog, Dialoge                       | umgesetzt   |
+| [0157](0157-sport-feinschliff/spec.md)                      | Sport: Feinschliff – ohne Steigern, leere Felder, Mit KI ausfüllen     | umgesetzt   |
 | [0158](0158-sport-ein-kalender/spec.md)                     | Ein Kalender für Zuhause und Sport                                     | umgesetzt   |
 
 ## Welle 2 (0019–0028): Bau-Reihenfolge und Regeln

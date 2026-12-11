@@ -26,7 +26,7 @@ import {
 
 /**
  * The exercises of a training of several people (spec 0151, REQ-002, REQ-003). „Alle“: one card per
- * exercise with a table per person of the group (colour dot, name, „+2,5 kg“, ⋯ for that person),
+ * exercise with a table per person of the group (colour dot, name, ⋯ for that person),
  * each writing into that person's own training through the offline queue; who does not have it
  * yet has „Mitmachen“. „Übung hinzufügen“ adds to my training (Entscheidung 5). One person chosen:
  * her training as a training of its own.

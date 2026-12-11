@@ -1,6 +1,6 @@
 // „Satz bearbeiten“ (spec 0132, REQ-004, REQ-005): which fields an Erfassungsart has, the texts of
 // a set in them, and reading them back with a reason for each refused value.
-import type { WorkoutExercise } from '../workouts';
+import type { WorkoutExercise, WorkoutSet } from '../workouts';
 import { exerciseLogType, type SetValues } from './training';
 import {
   formatKg,
@@ -102,6 +102,21 @@ export function tableFields(
 /** Spec 0148: what a table field shows for a value. */
 export function setFieldText(key: SetField, value: number | undefined): string {
   return text(key, value);
+}
+
+/**
+ * Spec 0157, REQ-003: what a field of the set table shows: the set's own value or nothing, never a
+ * grey hint („weil in den Inputfeldern grau Zahlen stehen, dachte ich die wären schon drin“). An
+ * open set in a training up to today stays empty, its plan stands in the column beside it; except
+ * a set „Zeit“, whose time is the Vorgabe for ▶ (spec 0154, Entscheidung 12), and „Plan ändern“.
+ */
+export function setFieldShown(
+  set: WorkoutSet,
+  key: SetField,
+  view: { ticks: boolean; timed: boolean; planning: boolean },
+): string {
+  const shows = set.doneAt !== undefined || !view.ticks || view.timed || view.planning;
+  return shows ? text(key, set[key]) : '';
 }
 
 /**

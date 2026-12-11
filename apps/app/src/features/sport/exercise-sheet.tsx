@@ -8,17 +8,12 @@ import {
 import {
   catalogNameProblem,
   CATALOG_NAME_MAX,
-  defaultStepLabel,
   equipmentGroups,
   EXERCISE_LOG_TYPES,
-  formatKg,
   parseAliases,
-  parseProgressionStep,
-  progressionStepProblem,
   type BodyPart,
   type ExerciseLogType,
   type Id,
-  type ProgressionRule,
 } from '@housekeeping/core';
 import { Button, ChoiceChips, Menu, Sheet, Stack, Text, TextField, toast } from '@housekeeping/ui';
 import { useState } from 'react';
@@ -37,7 +32,7 @@ const NO_DEVICE = 'ohne';
  * Gerät and „Andere Namen“; „Übung löschen“ asks first. Trainings keep the exercise's name as a
  * copy, so deleting never changes one (REQ-005). Offline everything is shown, nothing is saved.
  * Spec 0140, REQ-007: „Fortschreibung“ (Steigern or Halten) and „Steigern um“ for everyone in the
- * household; an empty step is the exercise's standard, named in the field.
+ * household. Spec 0157, REQ-002: both are gone with „+2,5 kg“.
  */
 export function ExerciseSheet(props: { editing: CatalogEditing; onClose: () => void }) {
   const exercises = useExercises();
@@ -53,10 +48,6 @@ export function ExerciseSheet(props: { editing: CatalogEditing; onClose: () => v
   const [bodyParts, setBodyParts] = useState<BodyPart[]>(existing?.bodyParts ?? []);
   const [equipmentId, setEquipmentId] = useState<Id | undefined>(existing?.equipmentId);
   const [aliases, setAliases] = useState((existing?.aliases ?? []).join(', '));
-  const [rule, setRule] = useState<ProgressionRule>(existing?.progressionRule ?? 'increase');
-  const [step, setStep] = useState(
-    existing?.progressionStep === undefined ? '' : formatKg(existing.progressionStep),
-  );
   const [error, setError] = useState<string | undefined>();
   const [dirty, setDirty] = useState(false);
   const touch = () => {
@@ -66,8 +57,7 @@ export function ExerciseSheet(props: { editing: CatalogEditing; onClose: () => v
 
   const device = equipment.find((entry) => entry.id === equipmentId);
   const nameProblem = catalogNameProblem(name);
-  const stepProblem = rule === 'increase' ? progressionStepProblem(step) : undefined;
-  const canSave = !online.disabled && !nameProblem && logType !== '' && !stepProblem;
+  const canSave = !online.disabled && !nameProblem && logType !== '';
 
   const save = () => {
     if (logType === '') return;
@@ -77,9 +67,6 @@ export function ExerciseSheet(props: { editing: CatalogEditing; onClose: () => v
       bodyParts,
       aliases: parseAliases(aliases),
       equipmentId,
-      progressionRule: rule,
-      // „Halten“ keeps no step of its own: switching back to „Steigern“ starts at the standard.
-      progressionStep: rule === 'increase' ? parseProgressionStep(step) : undefined,
     };
     try {
       if (existing) updateExercise(existing.id, draft);
@@ -191,41 +178,6 @@ export function ExerciseSheet(props: { editing: CatalogEditing; onClose: () => v
             testID="exercise-equipment"
           />
         </Stack>
-        <Stack gap={8}>
-          <Text variant="smallStrong">Fortschreibung</Text>
-          <ChoiceChips
-            label="Fortschreibung"
-            options={[
-              { value: 'increase', label: 'Steigern' },
-              { value: 'hold', label: 'Halten' },
-            ]}
-            value={rule}
-            onChange={(value: ProgressionRule) => {
-              setRule(value);
-              touch();
-            }}
-            testID="exercise-progression-rule"
-          />
-        </Stack>
-        {rule === 'increase' ? (
-          <TextField
-            label="Steigern um"
-            value={step}
-            placeholder={defaultStepLabel(logType || 'weight_reps', {
-              name,
-              bodyParts,
-              equipmentName: device?.name,
-            })}
-            onChangeText={(value) => {
-              setStep(value);
-              touch();
-            }}
-            keyboardType="decimal-pad"
-            maxLength={7}
-            error={stepProblem}
-            testID="exercise-progression-step"
-          />
-        ) : null}
         <AliasesField
           value={aliases}
           onChange={(value) => {

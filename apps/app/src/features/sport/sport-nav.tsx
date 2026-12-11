@@ -4,7 +4,6 @@ import { View } from 'react-native';
 
 import { SportNoticeBell } from '@/features/notices/notice-bell';
 import { ProfileEntry } from '@/features/shell/app-sidebar';
-import { ExperienceSwitch } from '@/features/shell/experience-switch';
 import type { ExperienceSidebarProps } from '@/features/shell/experience-tabs';
 
 import { TimerBar } from './timer-bar';
@@ -90,7 +89,6 @@ export function SportSidebar(props: ExperienceSidebarProps) {
       brandCaption="Sport"
       brandIcon="dumbbell"
       brandLabel="Kuschel-Nest Sport"
-      brandAccessory={<ExperienceSwitch />}
       footer={
         <>
           {/* Spec 0131, REQ-010: the way back to the timer, above the person. */}

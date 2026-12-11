@@ -28,7 +28,6 @@ import { HouseholdList } from '@/features/household/members-screen';
 import { manageGroups, SHOWROOM_ENTRY } from '@/features/manage/manage-entries';
 import { useOpenManageEntry } from '@/features/manage/navigation';
 import { NoticeBell } from '@/features/notices/notice-bell';
-import { ExperienceSwitch } from '@/features/shell/experience-switch';
 import { authConfig } from '@/lib/auth-config';
 import { useAssistant } from '@/lib/assistant';
 import { features } from '@/lib/features';
@@ -108,8 +107,6 @@ export function AppSidebar(props: AppSidebarProps) {
         brand={household.name}
         brandLabel={`${household.name}, Haushalt wechseln`}
         onBrandPress={() => setSwitching(true)}
-        // Spec 0152, REQ-007: „Zu Sport“ beside the household's name, one tap.
-        brandAccessory={<ExperienceSwitch />}
         belowItems={
           features.ai ? (
             <View style={{ marginTop: 16 }}>

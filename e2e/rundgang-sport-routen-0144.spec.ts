@@ -130,9 +130,11 @@ test('AC-013, AC-016, AC-029: Klettern with the Mitschrift, edit a route, delete
   await removeLeftovers(page);
   await start(page, 'climbing', `${PREFIX} Klettern`);
 
-  // AC-029: „gelb top“ from the Mitschrift becomes a route „Gelb · Top“ (spec 0149: straight in).
-  await tid(page, 'workout-page-capture').fill('gelb top');
-  await tid(page, 'workout-page-capture-enter').click();
+  // AC-029: „gelb top“ from the Mitschrift becomes a route „Gelb · Top“ (spec 0149: straight in;
+  // spec 0157: through the capture sheet).
+  await tid(page, 'workout-page-capture-open').click();
+  await tid(page, 'capture-sheet-text').fill('gelb top');
+  await tid(page, 'capture-sheet-submit').click();
   await expect(tid(page, 'toast-message')).toHaveText('1 Route eingetragen');
   await expect(routeCards(page)).toHaveCount(1);
   await expect(newest(page)).toContainText('Gelb');

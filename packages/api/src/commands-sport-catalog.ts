@@ -11,10 +11,7 @@ import {
   type Exercise,
   type ExerciseLogType,
   type Id,
-  type ProgressionRule,
   type SportColor,
-  PROGRESSION_STEP_MAX,
-  PROGRESSION_STEP_MIN,
 } from '@housekeeping/core';
 
 import { householdCall } from './backend';
@@ -26,10 +23,6 @@ export interface ExerciseDraft {
   bodyParts: BodyPart[];
   aliases: string[];
   equipmentId?: Id;
-  /** Spec 0140, REQ-007: „Steigern um“; undefined = the standard. */
-  progressionStep?: number;
-  /** Spec 0140, REQ-007: undefined = „Steigern“. */
-  progressionRule?: ProgressionRule;
 }
 
 export interface EquipmentDraft {
@@ -48,15 +41,6 @@ function checkName(name: string, entries: readonly { id: Id; name: string }[], o
   return name.trim();
 }
 
-/** AC-025: „Steigern um“ from 0,25 to 1000, or none (the standard). */
-function checkStep(step: number | undefined): number | undefined {
-  if (step === undefined) return undefined;
-  if (!Number.isFinite(step) || step < PROGRESSION_STEP_MIN || step > PROGRESSION_STEP_MAX) {
-    throw new Error('Zwischen 0,25 und 1000');
-  }
-  return step;
-}
-
 function checkAliases(aliases: readonly string[]): string[] {
   const problem = aliasesProblem(aliases);
   if (problem) throw new Error(problem);
@@ -69,7 +53,6 @@ function checkAliases(aliases: readonly string[]): string[] {
 export function createExercise(draft: ExerciseDraft): Id {
   const name = checkName(draft.name, getData().exercises);
   const aliases = checkAliases(draft.aliases);
-  const progressionStep = checkStep(draft.progressionStep);
   return commit({ path: 'diff' }, () => {
     const exercise: Exercise = {
       id: newId(),
@@ -78,8 +61,6 @@ export function createExercise(draft: ExerciseDraft): Id {
       bodyParts: [...draft.bodyParts],
       logType: draft.logType,
       equipmentId: draft.equipmentId,
-      progressionStep,
-      progressionRule: draft.progressionRule,
     };
     updateData((data) => ({ ...data, exercises: [...data.exercises, exercise] }));
     return exercise.id;
@@ -91,7 +72,6 @@ export function updateExercise(id: Id, patch: Partial<ExerciseDraft>): void {
   const clean: Partial<Exercise> = { ...patch };
   if (patch.name !== undefined) clean.name = checkName(patch.name, getData().exercises, id);
   if (patch.aliases !== undefined) clean.aliases = checkAliases(patch.aliases);
-  if ('progressionStep' in patch) clean.progressionStep = checkStep(patch.progressionStep);
   commit({ path: 'diff' }, () =>
     updateData((data) => ({
       ...data,

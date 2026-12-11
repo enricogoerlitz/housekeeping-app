@@ -116,8 +116,9 @@ test('REQ-001 to REQ-011: start, plan and enter from one sheet; calendar, Heute,
   const copied = page
     .locator('[data-testid^="exercise-"]:visible')
     .filter({ hasText: 'Bankdrücken' });
-  // Spec 0154, REQ-017: an open set of today shows its plan as the placeholder.
-  await expect(copied.locator('[data-testid$="-weightKg"]').first()).toHaveAttribute(
+  // Spec 0157: an open set of today is empty, with no grey placeholder.
+  await expect(copied.locator('[data-testid$="-weightKg"]').first()).toHaveValue('');
+  await expect(copied.locator('[data-testid$="-weightKg"]').first()).not.toHaveAttribute(
     'placeholder',
     '60',
   );

@@ -10,8 +10,6 @@ import {
   lastTimeSet,
   moveExercise,
   newWorkout,
-  raiseLabel,
-  raiseOpenSets,
   removeSetWithUndo,
   restoreSet,
   setDuration,
@@ -293,27 +291,6 @@ describe('REQ-006: ⋯ am Satz und an der Übung, Steigern', () => {
       uuid(2004),
     ]);
     expect(restoreSet(back, removed!)).toBe(back);
-  });
-
-  it('AC-019: „+2,5 kg“ erhöht nur offene Sätze mit Gewicht, höchstens 1000 kg', () => {
-    const raised = raiseOpenSets(three, uuid(1001), 2.5);
-    expect(raised.exercises[0]?.sets.map((item) => item.weightKg)).toEqual([
-      52.5,
-      57.5,
-      40,
-      undefined,
-    ]);
-    const heavy = workout({ exercises: [exercise(1, [set(1, { reps: 1, weightKg: 999 })])] });
-    expect(raiseOpenSets(heavy, uuid(1001), 2.5).exercises[0]?.sets[0]?.weightKg).toBe(999);
-  });
-
-  it('AC-019: „+1 Wdh.“ bei „Wdh.“ erhöht die Wiederholungen', () => {
-    const raised = raiseOpenSets(three, uuid(1002), 1);
-    expect(raised.exercises[1]?.sets[0]?.reps).toBe(11);
-    expect(raiseLabel('weight_reps', 2.5)).toBe('+2,5 kg');
-    expect(raiseLabel('reps', 1)).toBe('+1 Wdh.');
-    expect(raiseLabel('time', 5)).toBe('+5 s');
-    expect(raiseLabel('distance_time', 5)).toBeUndefined();
   });
 
   // Spec 0154, REQ-017: „Alle wie geplant“ replaces „Alle Sätze abhaken“.

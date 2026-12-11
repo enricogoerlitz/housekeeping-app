@@ -119,6 +119,8 @@ Handy Zuhause: der Kopf hat schon „Neu“, ⊞ und Avatar; „Zu Sport“ steh
 ⊞ Verwalten (Entscheidung 4). „Zu Zuhause“ in den Einstellungen bleibt. Offline: Wechsel öffnet die
 andere Adresse; ohne Netz lädt sie aus dem Cache der anderen App oder gar nicht (wie bisher).
 
+> Ersetzt durch 0157 (REQ-007: kein Wechsler im Kopf oder in der Seitenleiste; „Zu Sport“/„Zu Zuhause“ nur in den Einstellungen über der Version.)
+
 - AC-020: Angenommen Sport auf dem Handy, Seite „Heute“ · Wenn ich „Zu Zuhause“ im Kopf tippe ·
   Dann öffnet die Adresse von Zuhause
 - AC-021: Angenommen Zuhause auf dem Desktop · Wenn ich „Zu Sport“ neben dem Haushaltsnamen tippe ·
