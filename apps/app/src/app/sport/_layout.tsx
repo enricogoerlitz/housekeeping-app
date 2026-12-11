@@ -7,6 +7,7 @@ import {
   SPORT_SECTION_OF_KEY,
   SportSidebar,
 } from '@/features/sport/sport-nav';
+import { TogetherProvider } from '@/features/sport/together';
 import { TimerBar } from '@/features/sport/timer-bar';
 import { TimerProvider } from '@/features/sport/timer-context';
 import { TrainingBar } from '@/features/sport/training-bar';
@@ -22,7 +23,9 @@ export default function SportLayout() {
     <TimerProvider>
       <WorkoutSheetProvider>
         <TrainingStartProvider>
-          <SportTabs />
+          <TogetherProvider>
+            <SportTabs />
+          </TogetherProvider>
         </TrainingStartProvider>
       </WorkoutSheetProvider>
     </TimerProvider>

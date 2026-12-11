@@ -301,6 +301,9 @@ export function workoutDocument(workout: Workout): Record<string, unknown> {
     ...(workout.track !== undefined ? { track: workout.track } : {}),
     // Spec 0144, AC-004: unknown Routen (absent) are not sent, so the server keeps the stored ones.
     ...(workout.routes !== undefined ? { routes: workout.routes } : {}),
+    // Spec 0143: null keeps the stored group and origin (Entscheidung 2).
+    group_id: workout.groupId ?? null,
+    copied_from_id: workout.copiedFromId ?? null,
   };
 }
 

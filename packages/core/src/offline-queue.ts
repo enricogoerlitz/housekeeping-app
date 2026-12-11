@@ -582,6 +582,9 @@ function workoutRow(workout: Workout): Row {
     ...(workout.track !== undefined ? { track: workout.track } : {}),
     // Spec 0144: unknown Routen (absent) leave the cached ones, as the server does.
     ...(workout.routes !== undefined ? { routes: workout.routes } : {}),
+    // Spec 0143, Entscheidung 2: none leaves the cached group and origin, as the server does.
+    ...(workout.groupId ? { group_id: workout.groupId } : {}),
+    ...(workout.copiedFromId ? { copied_from_id: workout.copiedFromId } : {}),
   };
 }
 

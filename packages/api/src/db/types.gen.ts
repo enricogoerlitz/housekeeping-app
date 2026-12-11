@@ -2913,11 +2913,13 @@ export type Database = {
         Row: {
           capture: string | null;
           capture_photos: NonNullable<Json>;
+          copied_from_id: string | null;
           created_at: string;
           date: string;
           duration_s: number | null;
           edited_at: string;
           exercises: NonNullable<Json>;
+          group_id: string | null;
           household_id: string;
           id: string;
           member_id: string | null;
@@ -2938,11 +2940,13 @@ export type Database = {
         Insert: {
           capture?: string | null;
           capture_photos?: NonNullable<Json>;
+          copied_from_id?: string | null;
           created_at?: string;
           date: string;
           duration_s?: number | null;
           edited_at: string;
           exercises?: NonNullable<Json>;
+          group_id?: string | null;
           household_id: string;
           id?: string;
           member_id?: string | null;
@@ -2962,11 +2966,13 @@ export type Database = {
         Update: {
           capture?: string | null;
           capture_photos?: NonNullable<Json>;
+          copied_from_id?: string | null;
           created_at?: string;
           date?: string;
           duration_s?: number | null;
           edited_at?: string;
           exercises?: NonNullable<Json>;
+          group_id?: string | null;
           household_id?: string;
           id?: string;
           member_id?: string | null;

@@ -1823,6 +1823,32 @@ Zusammenfassung (Dauer, Sätze, Volumen, Bestwerte) und speichert das Training a
 - **Abgrenzung:** Der _Kochmodus_ gehört zum Rezept. Die Seite eines Trainings
   (`/sport/trainings/<id>`) ist die Ansicht zum Nachlesen und Ändern, nicht der Trainingsmodus.
 
+### Für mich kopieren
+
+Aus dem Training einer anderen Person ein eigenes machen: gleiche Sportart, gleicher Name, gleiche
+Übungen und Sätze als Soll, die Gewichte aus dem eigenen Verlauf (nie gemacht: leer); Routen ohne
+Versuche. Geplant am gewählten Tag oder heute gleich gestartet. Das Original bleibt unberührt; die
+Kopie merkt sich ihre Herkunft (Spec 0143).
+
+- **Im Code:** `copyWorkoutFor` (`packages/core`), `copyTraining` (`packages/api`),
+  `Workout.copiedFromId` / `workouts.copied_from_id`
+- **Nicht verwenden:** Für mich übernehmen, Training übernehmen, klonen
+- **Abgrenzung:** „Eintragen“ überträgt die Mitschrift in Sätze; „Auch für Nadja“ legt beim Planen
+  gleich die Kopie für die andere Person an, die dem Original folgt, solange beide geplant sind.
+
+### Gemeinsam trainieren
+
+Zwei oder mehr Personen gehen ihre **eigenen** Trainings zusammen durch: jedes bleibt ein eigenes
+Training mit eigenen Gewichten, eigener Fortschreibung und eigenem „Fertig“, verbunden über die
+**Gruppe**. Der [Trainingsmodus](#trainingsmodus) zeigt dann je Übung eine Zeile pro Person, „nur
+Nadja“ für Übungen einer Person und je Person eine Pause („Pause Nadja 0:48 – dann ist Enrico
+dran“). Die Gruppe eines Trainings ist seine `groupId`, sonst seine eigene ID: wer dazukommt,
+übernimmt sie in sein eigenes Training (Spec 0143).
+
+- **Im Code:** `groupPartners`, `workoutGroupKey`, `trainTogether`, `addTrainingPartner`,
+  `GroupExercises`; `Workout.groupId` / `workouts.group_id`
+- **Nicht verwenden:** Partnertraining, Session, Team
+
 ### Laufendes Training
 
 Ein gestartetes, noch nicht fertiges Training: Zustand „läuft“, mit Startzeit, ohne Dauer. Höchstens

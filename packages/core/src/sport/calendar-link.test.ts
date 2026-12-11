@@ -237,6 +237,18 @@ describe('the trainings in the entry window (spec 0136, REQ-005)', () => {
       ),
     ).toBe('Enrico · Oberkörper · geplant');
   });
+
+  it('AC-033 (spec 0143): a training gone through together says „gemeinsam“', () => {
+    const names = { [ENRICO]: 'Enrico', [NADJA]: 'Nadja' };
+    expect(
+      trainingAtEntryLabel(
+        atSeries(5, { name: 'Oberkörper', status: 'running', durationS: null }),
+        names,
+        [],
+        true,
+      ),
+    ).toBe('Enrico · Oberkörper · läuft · gemeinsam');
+  });
 });
 
 describe('trainings at an activity (spec 0136, REQ-009)', () => {

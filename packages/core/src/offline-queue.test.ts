@@ -815,6 +815,19 @@ describe('trainings in the offline queue (spec 0111)', () => {
     });
   });
 
+  it('spec 0143, AC-002: a group shows at once; a state without one keeps the cached group', () => {
+    const grouped = save(W1, { groupId: W2, copiedFromId: W3 });
+    expect(queueEffect(grouped, server(), H1).workouts?.[W1]).toMatchObject({
+      group_id: W2,
+      copied_from_id: W3,
+    });
+    const cached: TableRows = { workouts: { [W1]: row(W1, { group_id: W2, copied_from_id: W3 }) } };
+    expect(queueEffect(save(W1, { groupId: null }), cached, H1).workouts?.[W1]).toMatchObject({
+      group_id: W2,
+      copied_from_id: W3,
+    });
+  });
+
   it('AC-034: a stored entry with an invalid document or a mismatched household is dropped', () => {
     expect(
       parseStoredQueue([

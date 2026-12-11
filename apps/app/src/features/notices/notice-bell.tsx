@@ -73,6 +73,7 @@ const KIND_ICON: Record<NoticeKind, IconName> = {
   weight: 'weight',
   goalReached: 'trophy',
   goalEnding: 'target',
+  plannedForMe: 'calendar-plus',
 };
 
 /** Zuhause's bell (spec 0051): its notices, without Sport's (spec 0141, REQ-002). */

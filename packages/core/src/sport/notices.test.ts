@@ -334,3 +334,43 @@ describe('acknowledged is acknowledged (REQ-006)', () => {
     expect(notices.map((notice) => notice.kind)).toEqual(['weight', 'goalEnding']);
   });
 });
+
+describe('„Für dich geplant“ (spec 0143, REQ-011)', () => {
+  const names = { [enrico.id]: 'Enrico', [nadja.id]: 'Nadja' };
+  const plan = (values: Partial<Workout> = {}) =>
+    training('2027-01-08', {
+      id: uuid(900),
+      memberId: nadja.id,
+      name: 'Oberkörper',
+      status: 'planned',
+      durationS: null,
+      updatedBy: enrico.id,
+      editedAt: '2027-01-01T10:00:00.000Z',
+      ...values,
+    });
+  const forNadja = (workouts: Workout[], acknowledged: string[] = []) =>
+    sportNotices(
+      input({ me: nadja.id, weight: undefined, acknowledged, planned: { workouts, names } }),
+    );
+
+  it('AC-034: Enrico planned for Nadja: „Enrico hat für dich geplant“, a tap opens the training', () => {
+    const notices = forNadja([plan()]);
+    expect(notices.map((notice) => [notice.kind, notice.title, notice.detail])).toEqual([
+      ['plannedForMe', 'Enrico hat für dich geplant', 'Oberkörper · Fr 8.1.'],
+    ]);
+    expect(notificationTargetHref(notices[0]!.target)).toBe(`/sport/trainings/${uuid(900)}`);
+    expect(forNadja([plan()], [notices[0]!.key])).toEqual([]);
+  });
+
+  it('AC-035: no notice for my own plan, one of yesterday, one I changed last, or a started one', () => {
+    expect(forNadja([plan({ updatedBy: nadja.id })])).toEqual([]);
+    expect(forNadja([plan({ updatedBy: null })])).toEqual([]);
+    expect(forNadja([plan({ date: '2027-01-01' })])).toEqual([]);
+    expect(forNadja([plan({ memberId: enrico.id })])).toEqual([]);
+    expect(
+      forNadja([
+        plan({ status: 'running', startedAt: '2027-01-02T10:00:00.000Z', date: '2027-01-02' }),
+      ]),
+    ).toEqual([]);
+  });
+});

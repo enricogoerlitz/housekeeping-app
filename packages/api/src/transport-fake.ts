@@ -1970,6 +1970,14 @@ export function createFakeServer(): FakeServer {
       row.series_id = seriesKnown ? workout.seriesId : null;
       row.occurrence_date = seriesKnown ? workout.occurrenceDate : null;
       const stored = tables.workouts?.[workout.id];
+      // Spec 0143: null keeps the stored group and origin (Entscheidung 2); an origin that is no
+      // training of this household is none (Entscheidung 3).
+      const origin =
+        workout.copiedFromId && tables.workouts?.[workout.copiedFromId]
+          ? workout.copiedFromId
+          : null;
+      row.group_id = workout.groupId ?? stored?.group_id ?? null;
+      row.copied_from_id = origin ?? stored?.copied_from_id ?? null;
       if (stored) {
         if (stored.member_id == null) {
           throw new TransportError('permanent', 'workout_member_left', 400);

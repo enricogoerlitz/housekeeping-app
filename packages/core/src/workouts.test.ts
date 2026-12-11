@@ -364,3 +364,19 @@ describe('the list of trainings (spec 0111, REQ-002, REQ-004)', () => {
     expect(recentSportKeys(list)).toEqual(['strength', 'cardio', 'functional']);
   });
 });
+
+describe('WorkoutSchema with group and origin (spec 0143)', () => {
+  it('AC-001: a group and an origin are taken; absent or null is none', () => {
+    expect(valid({ groupId: uuid(50), copiedFromId: uuid(51) })).toBe(true);
+    expect(valid({ groupId: null, copiedFromId: null })).toBe(true);
+    expect(valid({})).toBe(true);
+    const parsed = WorkoutSchema.parse({ ...workout, groupId: uuid(50), copiedFromId: uuid(51) });
+    expect([parsed.groupId, parsed.copiedFromId]).toEqual([uuid(50), uuid(51)]);
+  });
+
+  it('AC-003: a group as number, an origin that is no uuid, or the own id as origin are refused', () => {
+    expect(valid({ groupId: 5 })).toBe(false);
+    expect(valid({ copiedFromId: 'abc' })).toBe(false);
+    expect(valid({ copiedFromId: workout.id })).toBe(false);
+  });
+});

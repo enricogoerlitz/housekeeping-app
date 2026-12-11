@@ -1,5 +1,8 @@
 import {
   discardWorkout,
+  startGroupTraining,
+  useCurrentMemberId,
+  useHousehold,
   useRunningWorkout,
   useSportTypes,
   useWorkout,
@@ -12,14 +15,18 @@ import {
   forgottenSuggestion,
   forgottenText,
   formatDuration,
+  genitive,
+  groupPartners,
   hasLink,
   restFor,
   setCountdownLabel,
+  startPartnerRest,
   timerClock,
   timerState,
   usesExercises,
   usesRoutes,
   workoutTitle,
+  type Workout,
   type WorkoutExercise,
 } from '@housekeeping/core';
 import {
@@ -45,10 +52,14 @@ import { useState } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { useSettings } from '@/lib/settings';
 import { usePageParams } from '@/lib/url-state';
 
 import { CaptureSection } from './capture-section';
-import { useTrainingChange } from './training-change';
+import { GroupExercises, GroupPeople, PartnerRestChip, useGroupRests } from './group-training';
+import { firstName, useMemberNames } from './sport-labels';
+import { useTogether } from './together';
+import { tellRefusal, useTrainingChange } from './training-change';
 import { TrainingFinish } from './training-finish';
 import { useTrainingStart, workoutAskHref, workoutHref } from './training-start';
 import { TIMER_PATH, useSportTimer, useTimerNow } from './timer-context';
@@ -181,6 +192,20 @@ function LiveTraining(props: {
   const routes = usesRoutes(workout, sportTypes);
   const forgotten = forgottenSuggestion(workout, now);
 
+  const settings = useSettings();
+  const me = useCurrentMemberId();
+  const together = useTogether();
+  const several = useHousehold().memberIds.length > 1;
+
+  // Spec 0143, REQ-007: the running trainings of the group, mine first, and its plans of today.
+  const partners = groupPartners(workout, workouts);
+  const group = groupOrder([workout, ...partners.filter((p) => p.status === 'running')], me);
+  const grouped = group.length > 1;
+  const plans = partners.filter(
+    (partner) => partner.status === 'planned' && partner.date === workout.date,
+  );
+  const groupRests = useGroupRests(grouped ? group : [], now);
+
   const run = timer.run;
   // The rest („Pause 1:12“) or, spec 0144 AC-033, a Satz-Countdown („Gleich: Plank 0:05“).
   const rest =
@@ -190,11 +215,28 @@ function LiveTraining(props: {
         ? setCountdownLabel(run, now)
         : undefined;
 
-  const tick = (exercise: WorkoutExercise) =>
-    timer.startRest(restFor(workouts, workout, exercise), {
-      open: false,
-      source: { workoutId: workout.id, exerciseId: exercise.id },
+  // REQ-008: a ticked set starts the rest of its person: mine (or alone) the timer of spec 0131,
+  // another person's beside it on this device (AC-029).
+  const tickFor = (owner: Workout, exercise: WorkoutExercise) => {
+    const restS = restFor(workouts, owner, exercise);
+    if (!grouped || owner.memberId === me || owner.memberId === null) {
+      timer.startRest(restS, {
+        open: false,
+        source: { workoutId: owner.id, exerciseId: exercise.id },
+      });
+      return;
+    }
+    settings.update({
+      timerRests: startPartnerRest(
+        settings.timerRests,
+        { memberId: owner.memberId, workoutId: owner.id },
+        restS,
+        Date.now(),
+      ),
     });
+  };
+  const tick = (exercise: WorkoutExercise) => tickFor(workout, exercise);
+  const timerLine = groupRests.find((line) => line.timer);
 
   if (finish) {
     return (
@@ -206,6 +248,7 @@ function LiveTraining(props: {
         <TrainingFinish
           workout={workout}
           minutes={finish.minutes}
+          partners={group.filter((other) => other.id !== workout.id)}
           onBack={() => setFinish(undefined)}
           // Spec 0136, REQ-008: without a Termin the page asks to enter it in the calendar.
           onSaved={() =>
@@ -230,7 +273,7 @@ function LiveTraining(props: {
         />
         <View style={{ flex: 1, alignItems: 'center' }}>
           <Text variant="bodyStrong" numberOfLines={1} testID="training-title">
-            {title}
+            {partners.length > 0 ? `${title} · gemeinsam` : title}
           </Text>
           <Row gap={6}>
             <Icon name="circle-dot" size={12} color="accent" />
@@ -261,9 +304,34 @@ function LiveTraining(props: {
       >
         {/* Always there and as high as the chip: the rest and „wird gesendet“ come and go with
             every tap, and the sets below must not move under the thumb. */}
+        {grouped ? <GroupPeople workouts={group} /> : null}
         <View style={{ minHeight: 44, justifyContent: 'center' }}>
           <Row gap={10} wrap>
-            {rest ? <RestChip label={rest} onPress={() => router.push(TIMER_PATH)} /> : null}
+            {grouped ? (
+              <>
+                {groupRests.map((line) =>
+                  line.timer ? (
+                    <RestChip
+                      key={line.memberId}
+                      label={line.text}
+                      onPress={() => router.push(TIMER_PATH)}
+                    />
+                  ) : (
+                    <PartnerRestChip
+                      key={line.memberId}
+                      text={line.text}
+                      testID={`training-rest-${line.memberId}`}
+                    />
+                  ),
+                )}
+                {/* A Satz-Countdown or a timer of no one in the group stays as it was. */}
+                {rest && !timerLine ? (
+                  <RestChip label={rest} onPress={() => router.push(TIMER_PATH)} />
+                ) : null}
+              </>
+            ) : rest ? (
+              <RestChip label={rest} onPress={() => router.push(TIMER_PATH)} />
+            ) : null}
             {workout.sync === 'pending' ? (
               <Text variant="small" color="muted" testID="training-sync">
                 wird gesendet
@@ -314,10 +382,16 @@ function LiveTraining(props: {
           />
         ) : null}
 
+        {plans.map((plan) => (
+          <PlannedPartner key={plan.id} plan={plan} />
+        ))}
+
         {routes ? (
           <WorkoutRoutes workout={workout} mode="live" readOnly={readOnly} onChange={change} />
         ) : null}
-        {exercises ? (
+        {exercises && grouped ? (
+          <GroupExercises workouts={group} onTicked={tickFor} />
+        ) : exercises ? (
           <WorkoutExercises
             workout={workout}
             mode="live"
@@ -333,9 +407,58 @@ function LiveTraining(props: {
           </View>
         )}
 
+        {/* REQ-006: from the Trainingsmodus too, while someone is not there yet. */}
+        {several && !readOnly && together.candidates(workout).length > 0 ? (
+          <Row>
+            <Button
+              label="Gemeinsam trainieren"
+              icon="users"
+              variant="secondary"
+              size="sm"
+              onPress={() => together.trainTogether(workout, { here: true })}
+              testID="training-together"
+            />
+          </Row>
+        ) : null}
+
         <CaptureSection workout={workout} readOnly={readOnly} testID="training-capture" />
       </ScrollView>
     </View>
+  );
+}
+
+/** Mine first, then the others in their order (Entscheidung 9). */
+function groupOrder<T extends Workout>(workouts: readonly T[], me: string): T[] {
+  const mine = workouts.filter((workout) => workout.memberId === me);
+  return [...mine, ...workouts.filter((workout) => workout.memberId !== me)];
+}
+
+/** REQ-007: „Nadjas Training ist geplant“ with „Starten“: it runs from now, in the group. */
+function PlannedPartner(props: { plan: WorkoutListItem }) {
+  const names = useMemberNames();
+  const name = props.plan.memberId ? (names[props.plan.memberId] ?? '') : '';
+  return (
+    <Notice
+      icon="calendar-days"
+      text={`${genitive(firstName(name))} Training ist geplant`}
+      action={
+        <Button
+          label="Starten"
+          icon="play"
+          variant="secondary"
+          size="sm"
+          onPress={() => {
+            try {
+              startGroupTraining(props.plan.id);
+            } catch (caught) {
+              tellRefusal(caught, 'Das Training ließ sich nicht starten.');
+            }
+          }}
+          testID={`training-plan-start-${props.plan.id}`}
+        />
+      }
+      testID={`training-plan-${props.plan.id}`}
+    />
   );
 }
 

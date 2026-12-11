@@ -3,8 +3,12 @@
 // alike. Each change builds on the training as this device shows it (with its waiting entries), so
 // no tap is lost; the queue keeps one entry per training.
 import {
+  copyWorkoutFor,
   finishWorkout,
+  followPlan,
+  workoutGroupKey,
   isSportKey,
+  partnerFinishDurationS,
   planDateProblem,
   planExercises,
   planNextWorkout,
@@ -83,6 +87,9 @@ export function startTraining(input: {
   return workout;
 }
 
+const queueWorkout = (workout: Workout) =>
+  queueStoreAction({ kind: 'saveWorkout', householdId: workout.householdId, workout });
+
 /**
  * Applies `change` to the training as shown and saves the result with a fresh editedAt; undefined
  * when the training is unknown or nothing changed. Throws for a former member's training (REQ-009 of
@@ -100,12 +107,22 @@ export function changeTraining(
   const changed = change(current);
   if (changed === current) return undefined;
   const workout = WorkoutSchema.parse({ ...changed, editedAt: nowISO() });
+  // Spec 0143, REQ-005: the plans planned along with mine follow my change (each checked before
+  // anything is queued, so a refused follower stops nothing halfway).
+  const followers = getData().workouts.flatMap((follower) => {
+    const followed = followPlan({
+      before: current,
+      after: workout,
+      follower,
+      workouts: getData().workouts,
+      newId,
+    });
+    return followed ? [WorkoutSchema.parse({ ...followed, editedAt: workout.editedAt })] : [];
+  });
   queueStoreAction({ kind: 'saveWorkout', householdId: workout.householdId, workout });
+  for (const follower of followers) queueWorkout(follower);
   return workout;
 }
-
-const queueWorkout = (workout: Workout) =>
-  queueStoreAction({ kind: 'saveWorkout', householdId: workout.householdId, workout });
 
 /**
  * Spec 0140, REQ-002: a planned training of a member, without exercises yet; its page adds them.
@@ -120,10 +137,17 @@ export function planTraining(input: {
   memberId: string;
   link?: WorkoutLinkFields;
   exercises?: readonly WorkoutExercise[];
+  /**
+   * Spec 0143, REQ-004 „Auch für Nadja“: these members get their own plan as a copy, all in one
+   * group; their plans follow this one (REQ-005).
+   */
+  alsoFor?: readonly string[];
 }): Workout {
   const state = getState();
+  const members = getData().household.memberIds;
   if (!isSportKey(input.sportKey)) throw new Error('Unbekannte Sportart.');
-  if (!getData().household.memberIds.includes(input.memberId)) {
+  const others = (input.alsoFor ?? []).filter((id) => id !== input.memberId);
+  if (![input.memberId, ...others].every((id) => members.includes(id))) {
     throw new Error('Diese Person gehört nicht zum Haushalt.');
   }
   const problem = planDateProblem(input.date, state.today);
@@ -142,7 +166,25 @@ export function planTraining(input: {
     ...(input.exercises ? { exercises: planExercises(input.exercises, newId) } : {}),
     updatedBy: null,
   });
+  // Entscheidung 16: the plan's id is the group; the plan itself carries none.
+  const copies = others.map((memberId) =>
+    WorkoutSchema.parse({
+      ...copyWorkoutFor({
+        source: workout,
+        memberId,
+        workouts: getData().workouts,
+        id: newId(),
+        status: 'planned',
+        date: workout.date,
+        now: workout.editedAt,
+        newId,
+        groupId: workout.id,
+      }),
+      updatedBy: null,
+    }),
+  );
   queueWorkout(workout);
+  for (const copy of copies) queueWorkout(copy);
   return workout;
 }
 
@@ -180,6 +222,11 @@ export function finishTrainingAndPlan(
     /** Spec 0139: the Strecke of „Fertig“; absent leaves the training's. */
     track?: Workout['track'];
     next?: { date: ISODate; link: WorkoutLinkFields; suggestions: readonly NextSuggestion[] };
+    /**
+     * Spec 0143, REQ-009: running trainings of the group that end too, each with its own duration
+     * up to its last set and its own note.
+     */
+    partners?: readonly string[];
   },
 ): { finished?: Workout; planned?: Workout } {
   const current = getData().workouts.find((workout) => workout.id === id);
@@ -209,6 +256,18 @@ export function finishTrainingAndPlan(
     }),
   );
   if (planned) queueWorkout(planned);
+  const now = Date.parse(nowISO());
+  for (const partnerId of values.partners ?? []) {
+    const partner = getData().workouts.find((workout) => workout.id === partnerId);
+    if (!partner || partner.status !== 'running' || partner.memberId === null) continue;
+    if (workoutGroupKey(partner) !== workoutGroupKey(current)) continue;
+    changeTraining(partnerId, (workout) =>
+      finishWorkout(workout, {
+        durationS: partnerFinishDurationS(workout, now),
+        note: workout.note,
+      }),
+    );
+  }
   return { finished, planned };
 }
 

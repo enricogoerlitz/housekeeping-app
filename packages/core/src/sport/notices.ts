@@ -1,8 +1,10 @@
 import { formatDecimal, weightHistory, type WeightEntry } from '../body';
+import { choreDayLabel } from '../chore-schedule';
 import { addDays, dayInMonth, daysBetween, formatShortDate } from '../dates';
 import { openNotices, START_OF_DAY, type Notice } from '../notices';
 import { isOnTrip } from '../trips';
 import type { Id, ISODate, Trip } from '../types';
+import { workoutTitle } from '../workout-labels';
 import type { Workout } from '../workouts';
 import {
   goalClosedText,
@@ -33,6 +35,11 @@ export interface SportNoticeInput {
   weight?: { entries: readonly WeightEntry[]; reminder: boolean };
   /** The household's goals and trainings; none = no goal notices. */
   goals?: { goals: readonly SportGoal[]; workouts: readonly Workout[] };
+  /**
+   * Spec 0143, REQ-011: the household's trainings and the members' names, for „Enrico hat für dich
+   * geplant“; none = no such notice.
+   */
+  planned?: { workouts: readonly Workout[]; names: Record<Id, string> };
 }
 
 /** „Gewicht nachtragen?“ not before this many days after the last entry (spec 0133, Entscheidung 8). */
@@ -49,7 +56,34 @@ export function sportNotices(input: SportNoticeInput): Notice[] {
   const weight = weightNotice(input);
   if (weight) notices.push(weight);
   notices.push(...goalNotices(input));
+  notices.push(...plannedForMeNotices(input));
   return openNotices(notices, input.acknowledged);
+}
+
+/**
+ * Spec 0143, REQ-011 (Entscheidung 12): my planned trainings from today on that someone else
+ * created or changed last: „Enrico hat für dich geplant“ with „Oberkörper · Fr 18.12.“. Changing the
+ * plan myself makes me its last editor, and the notice goes.
+ */
+function plannedForMeNotices(input: SportNoticeInput): Notice[] {
+  const { planned, today, me } = input;
+  if (!planned) return [];
+  const notices: Notice[] = [];
+  for (const workout of planned.workouts) {
+    if (workout.status !== 'planned' || workout.memberId !== me || workout.date < today) continue;
+    const by = workout.updatedBy;
+    if (!by || by === me) continue;
+    const edited = workout.editedAt.slice(0, 10);
+    notices.push({
+      key: `plannedforme:${workout.id}:${workout.date}`,
+      kind: 'plannedForMe',
+      title: `${planned.names[by] ?? 'Jemand'} hat für dich geplant`,
+      detail: `${workoutTitle(workout)} · ${choreDayLabel(workout.date, today)}`,
+      target: { screen: 'workout', workoutId: workout.id },
+      since: `${edited < today ? edited : today} ${START_OF_DAY}`,
+    });
+  }
+  return notices;
 }
 
 /**

@@ -47,7 +47,8 @@ export type NoticeKind =
   | 'packing'
   | 'weight'
   | 'goalReached'
-  | 'goalEnding';
+  | 'goalEnding'
+  | 'plannedForMe';
 
 export interface Notice {
   /** `<kind>:<id>[:<more>]:<day>` (Decision 5); what an acknowledgement stores. */
