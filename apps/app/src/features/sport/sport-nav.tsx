@@ -13,6 +13,8 @@ import { TimerBar } from './timer-bar';
 // „Übungen“ and „Geräte“ (spec 0130, REQ-009), and the person with „Einstellungen“ at the bottom
 // (design desk-heute.png); „Training eintragen“ is the button top right of the page, not a second
 // one in the sidebar. Nothing of Zuhause. On phones „Übungen“ and „Geräte“ sit in the settings.
+// Spec 0133, REQ-005: the group „Auswertung“ with „Körper“ above „Verwalten“; on phones „Körper“
+// sits in the settings too.
 
 /** The key of ⊕ in the tab bar; it has no section, ExperienceTabs hands it to `onAction`. */
 export const SPORT_ADD_KEY = 'eintragen';
@@ -34,6 +36,11 @@ export const SPORT_MANAGE_ENTRIES = [
   { key: 'geraete', label: 'Geräte', icon: 'dumbbell', href: '/sport/geraete' },
 ] as const;
 
+/** The pages under „Auswertung“ (spec 0133, REQ-005, Entscheidung 13). */
+export const SPORT_REVIEW_ENTRIES = [
+  { key: 'koerper', label: 'Körper', icon: 'weight', href: '/sport/koerper' },
+] as const;
+
 export const SPORT_SCREENS = [
   { name: 'index', title: 'Heute' },
   { name: 'trainings', title: 'Trainings' },
@@ -41,6 +48,7 @@ export const SPORT_SCREENS = [
   // addresses below /sport.
   { name: 'uebungen', title: 'Übungen' },
   { name: 'geraete', title: 'Geräte' },
+  { name: 'koerper', title: 'Körper' },
   { name: 'einstellungen', title: 'Einstellungen' },
   // Spec 0131: the timer on the whole screen, opened from „Heute“ and from its bar.
   { name: 'timer', title: 'Timer' },
@@ -53,6 +61,20 @@ export const SPORT_OFFLINE_TEXT = 'Offline – Trainings eintragen geht, sie wer
 export function SportSidebar(props: ExperienceSidebarProps) {
   const router = useRouter();
   const groups: SidebarGroup[] = [
+    {
+      key: 'review',
+      title: 'Auswertung',
+      blocks: [
+        SPORT_REVIEW_ENTRIES.map((entry) => ({
+          key: entry.key,
+          label: entry.label,
+          icon: entry.icon,
+          active: props.activeRoute === entry.key,
+          onPress: () => router.navigate(entry.href as Href),
+          testID: `sport-nav-${entry.key}`,
+        })),
+      ],
+    },
     {
       key: 'manage',
       title: 'Verwalten',

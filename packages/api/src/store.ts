@@ -36,6 +36,8 @@ import type {
   Equipment,
   Exercise,
   SportType,
+  BodyProfile,
+  WeightEntry,
 } from '@housekeeping/core';
 import { useSyncExternalStore } from 'react';
 
@@ -96,6 +98,9 @@ export interface HouseholdData {
   sportTypes: SportType[];
   equipment: Equipment[];
   exercises: Exercise[];
+  /** Spec 0133: the Körperprofile and Gewichtseinträge of the household (creation order). */
+  bodyProfiles: BodyProfile[];
+  weightEntries: WeightEntry[];
   /**
    * The signed-in member's own row of notification_settings in this household (created by the
    * server; undefined until the first pull brought it): her acknowledged notices (spec 0051).

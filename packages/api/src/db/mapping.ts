@@ -55,6 +55,8 @@
 //   does not know (Körperteil, Art, Erfassungsart, symbol, Grundform) read as none or the default;
 //   `name_key` is recomputed; an empty `sport_keys` of an activity is undefined; a missing device
 //   is undefined (null both ways).
+// - Spec 0133: Körperprofile and Gewichtseinträge keep creation order; a person who left is null
+//   both ways; a sex or experience the cache does not know reads as none, a missing switch as on.
 import {
   APP_VIEWS,
   compareTimestamps,
@@ -111,6 +113,10 @@ import {
   type Exercise,
   type SportIcon,
   type SportType,
+  isExperience,
+  isSex,
+  type BodyProfile,
+  type WeightEntry,
 } from '@housekeeping/core';
 import { z } from 'zod';
 
@@ -557,6 +563,33 @@ const exerciseRow = (householdId: string, exercise: Exercise) =>
     equipment_id: exercise.equipmentId ?? null,
   }));
 
+// Spec 0133: the person's Körperprofil and Gewichtseinträge.
+const bodyProfileRow = (householdId: string, profile: BodyProfile) =>
+  single('body_profiles', householdId, profile, () => ({
+    id: profile.id,
+    household_id: householdId,
+    member_id: profile.memberId,
+    height_cm: profile.heightCm ?? null,
+    birth_year: profile.birthYear ?? null,
+    sex: profile.sex ?? null,
+    resting_pulse: profile.restingPulse ?? null,
+    max_pulse: profile.maxPulse ?? null,
+    experience: profile.experience ?? null,
+    weight_reminder: profile.weightReminder,
+  }));
+
+const weightEntryRow = (householdId: string, entry: WeightEntry) =>
+  single('weight_entries', householdId, entry, () => ({
+    id: entry.id,
+    household_id: householdId,
+    member_id: entry.memberId,
+    measured_on: entry.date,
+    weight_kg: entry.weightKg,
+    body_fat_pct: entry.bodyFatPct ?? null,
+    waist_cm: entry.waistCm ?? null,
+    ...(entry.createdAt ? { created_at: entry.createdAt } : {}),
+  }));
+
 const activitySeriesRow = (householdId: string, series: ActivitySeries) =>
   single('activity_series', householdId, series, () => ({
     id: series.id,
@@ -867,6 +900,8 @@ export function householdToRows(data: HouseholdData): HouseholdRows {
     ...data.sportTypes.map((sport) => sportTypeRow(householdId, sport)),
     ...data.equipment.map((device) => equipmentRow(householdId, device)),
     ...data.exercises.map((exercise) => exerciseRow(householdId, exercise)),
+    ...data.bodyProfiles.map((profile) => bodyProfileRow(householdId, profile)),
+    ...data.weightEntries.map((entry) => weightEntryRow(householdId, entry)),
     ...(data.notificationSettings ? [settingsRow(householdId, data.notificationSettings)] : []),
   ];
   const result: HouseholdRows = {
@@ -923,6 +958,9 @@ export function householdToRows(data: HouseholdData): HouseholdRows {
     sport_types: [],
     equipment: [],
     exercises: [],
+    // Spec 0133: after household_members (foreign key).
+    body_profiles: [],
+    weight_entries: [],
     notification_settings: [],
   };
   for (const part of parts) {
@@ -1217,6 +1255,34 @@ function toExercise(row: Row): Exercise {
     // A newer Erfassungsart reads as the first; this version can only show the known ones.
     logType: r.log_type && isExerciseLogType(r.log_type) ? r.log_type : 'weight_reps',
     equipmentId: opt(r.equipment_id),
+  };
+}
+
+function toBodyProfile(row: Row): BodyProfile {
+  const r = row as Cached<'body_profiles'>;
+  return {
+    id: r.id,
+    memberId: r.member_id ?? null,
+    heightCm: opt(r.height_cm),
+    birthYear: opt(r.birth_year),
+    sex: r.sex && isSex(r.sex) ? r.sex : undefined,
+    restingPulse: opt(r.resting_pulse),
+    maxPulse: opt(r.max_pulse),
+    experience: r.experience && isExperience(r.experience) ? r.experience : undefined,
+    weightReminder: r.weight_reminder !== false,
+  };
+}
+
+function toWeightEntry(row: Row): WeightEntry {
+  const r = row as Cached<'weight_entries'>;
+  return {
+    id: r.id,
+    memberId: r.member_id ?? null,
+    date: r.measured_on ?? '',
+    weightKg: r.weight_kg ?? 0,
+    bodyFatPct: opt(r.body_fat_pct),
+    waistCm: opt(r.waist_cm),
+    createdAt: r.created_at ?? undefined,
   };
 }
 
@@ -1774,6 +1840,14 @@ export function rowsToHousehold(
     sportTypes: reuse(previous?.sportTypes, plain(tables, 'sport_types', 'created', toSportType)),
     equipment: reuse(previous?.equipment, plain(tables, 'equipment', 'created', toEquipment)),
     exercises: reuse(previous?.exercises, plain(tables, 'exercises', 'created', toExercise)),
+    bodyProfiles: reuse(
+      previous?.bodyProfiles,
+      plain(tables, 'body_profiles', 'created', toBodyProfile),
+    ),
+    weightEntries: reuse(
+      previous?.weightEntries,
+      plain(tables, 'weight_entries', 'created', toWeightEntry),
+    ),
     chores: reuse(previous?.chores, plain(tables, 'chores', 'created', toChore)),
     choreEvents: reuse(
       previous?.choreEvents,

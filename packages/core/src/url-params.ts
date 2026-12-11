@@ -84,6 +84,8 @@ export const ORIGINS = [
   'trainings',
   // Spec 0130, REQ-009: „Übungen“ and „Geräte“ in Sport, under „Verwalten“ (no tab).
   'katalog',
+  // Spec 0133, REQ-005: „Körper“ in Sport, under „Auswertung“ (no tab).
+  'koerper',
 ] as const;
 export type Origin = (typeof ORIGINS)[number];
 const Von = one(oneOf(ORIGINS));
@@ -336,7 +338,8 @@ export const PAGE_PARAMS = {
     aus: one(oneOf(['aktivitaeten'])),
   },
   einstellungen: {
-    abschnitt: one(oneOf(['profil', 'darstellung', 'ki'])),
+    // Spec 0133: „Körper“ only in Sport's settings.
+    abschnitt: one(oneOf(['profil', 'darstellung', 'ki', 'koerper'])),
     fenster: one(oneOf(['profil'])),
   },
   mitglieder: {
@@ -720,6 +723,7 @@ export const SECTION_START: Record<Origin, string> = {
   sport: '/sport',
   trainings: '/sport/trainings',
   katalog: '/sport/uebungen',
+  koerper: '/sport/koerper',
 };
 
 export function sectionOfStartPath(pathname: string): Origin | undefined {
@@ -743,6 +747,7 @@ const OWN_SECTION: readonly [prefix: string, section: Origin][] = [
   ['/sport/trainings/', 'trainings'],
   ['/sport/uebungen/', 'katalog'],
   ['/sport/geraete/', 'katalog'],
+  ['/sport/koerper/', 'koerper'],
   ['/sport/', 'sport'],
 ];
 

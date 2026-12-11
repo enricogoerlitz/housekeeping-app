@@ -135,3 +135,4 @@ export * from './workouts';
 export * from './workout-labels';
 export * from './sport/interval-timer';
 export * from './sport/timer-templates';
+export * from './body';

@@ -1155,9 +1155,10 @@ Was für die angemeldete Person gerade ansteht, an der Glocke oben gezählt (rot
 ab 10 „9+“) und im Fenster „Mitteilungen“ gelistet (Spec 0051): fällige Erinnerungen an Einträgen,
 Aufgaben mit Uhrzeit ab der Uhrzeit für wer dran ist, heutiger Vorlauf, „Du kochst“ heute,
 Aktivitäten ab 19 Uhr am Vortag, die [Vorwarnung](#vorwarnung) an Aufgaben und am Vorabend einer
-Reise ab 18 Uhr „Morgen geht's los · 12 von 30 gepackt“ (Spec 0059). Entsteht auf dem Gerät aus dem
-lokalen Speicher; während einer eigenen Reise gibt es keine. Ein Tipp öffnet den Eintrag, die
-Aufgabe oder die Reise.
+Reise ab 18 Uhr „Morgen geht's los · 12 von 30 gepackt“ (Spec 0059) und einmal im Monat „Gewicht
+nachtragen?“ (Spec 0133). Entsteht auf dem Gerät aus dem lokalen Speicher; während einer eigenen Reise
+gibt es keine. Ein Tipp öffnet den Eintrag, die Aufgabe, die Reise oder das Fenster „Gewicht
+eintragen“.
 
 - **Im Code:** `Notice`, `dueNotices` (core `notices.ts`), Arten `NoticeKind`; Glocke `NoticeBell`
   (`features/notices`), Zähler `WithBadge`
@@ -1684,6 +1685,44 @@ eine gewählte wird übersprungen. Jede Person wählt nur ihre eigene, in den Sp
 
 - **Im Code:** `household_members.sport_color`, `set_sport_color`, `sportColorsOf`, `PersonDot`
 - **Nicht verwenden:** Avatarfarbe (die gehört zum Profil in Zuhause), Benutzerfarbe
+
+### Körperprofil
+
+Die Körperdaten einer Person in Sport: Größe, Geburtsjahr, Geschlecht, optional Ruhepuls,
+Maximalpuls und Erfahrung; alles optional. Der Haushalt sieht es, ändern kann es nur die Person
+selbst. Verlässt sie den Haushalt, bleibt es mit „Ehemaliges Mitglied“ stehen und lässt sich nur
+noch löschen (Spec 0133).
+
+- **Im Code:** `BodyProfile`, `body_profiles`, `saveBodyProfile`; Schalter „Monatlich ans Gewicht
+  erinnern“ `weightReminder`
+- **Nicht verwenden:** Profil allein (das ist das Profil in Zuhause), Steckbrief, Körperwerte
+
+### Gewichtseintrag
+
+Ein gemessenes Gewicht einer Person an einem Tag, optional mit Körperfett in % und Bauchumfang in cm.
+Mehrere am selben Tag sind erlaubt. Auf der Seite „Körper“ als Liste und Verlaufslinie; eintragen,
+ändern und löschen (mit „Rückgängig“) nur die Person selbst und nur mit Netz (Spec 0133).
+
+- **Im Code:** `WeightEntry`, `weight_entries`, `addWeightEntry`, `weightHistory`, Linie `TrendLine`
+- **Nicht verwenden:** Wiegen, Messung, Gewichtslog; Gewicht im Satz (das ist das Trainingsgewicht)
+
+### Geschätzter Maximalpuls
+
+Der Maximalpuls aus dem Alter, wenn die Person keinen eigenen eingetragen hat: 208 − 0,7 × Alter
+(Tanaka), Alter = laufendes Jahr − Geburtsjahr. Angezeigt als „Maximalpuls ≈ 182 (geschätzt)“,
+im leeren Feld als „geschätzt 182“ (Spec 0133).
+
+- **Im Code:** `estimatedMaxPulse`, `maxPulseText`
+- **Nicht verwenden:** Pulsgrenze, HFmax (in der Oberfläche)
+
+### Körper (Seite)
+
+Die Seite in Sport mit [Gewichtseinträgen](#gewichtseintrag) und [Körperprofil](#körperprofil) einer
+Person, wählbar über Personen-Chips. Am Desktop in der Seitenleiste unter „Auswertung“, am Telefon
+über die Sport-Einstellungen („Körper und Gewicht“) (Spec 0133).
+
+- **Im Code:** `BodyScreen`, Route `/sport/koerper`, Herkunft `koerper`
+- **Nicht verwenden:** Körperdaten (als Seitenname), Fitness, Statistik
 
 ### Trainingseinheit
 

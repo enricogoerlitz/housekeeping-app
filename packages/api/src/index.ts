@@ -91,6 +91,7 @@ export {
   useSportColors,
 } from './households';
 export * from './commands-sport-catalog';
+export * from './commands-body';
 export { starterCatalogEntries } from './starter/entries';
 export * from './ai-recipes';
 export * from './web-search';

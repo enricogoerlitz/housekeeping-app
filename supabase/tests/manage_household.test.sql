@@ -328,6 +328,10 @@ insert into public.shopping_contributions (household_id, item_id) values (tests.
 -- Spec 0111.
 insert into public.workouts (household_id, member_id, sport_key, date, duration_s, edited_at)
 values (tests.fx('wg'), tests.fx('enrico'), 'running', '2026-12-01', 2700, now());
+-- Spec 0133: health data goes with the household.
+insert into public.body_profiles (household_id, member_id, height_cm) values (tests.fx('wg'), tests.fx('enrico'), 181.5);
+insert into public.weight_entries (household_id, member_id, measured_on, weight_kg)
+values (tests.fx('wg'), tests.fx('enrico'), '2026-12-01', 82.4);
 insert into public.packing_bags (id, household_id, name, member_id) values (tests.fx('bag'), tests.fx('wg'), 'Kulturbeutel', tests.fx('enrico'));
 insert into public.packing_bag_items (id, household_id, bag_id, name) values (tests.fx('bag_item'), tests.fx('wg'), tests.fx('bag'), 'Zahnbürste');
 insert into public.packing_list_bags (id, household_id, trip_id, bag_id, name, member_id)
