@@ -552,6 +552,18 @@ describe('Strecke (spec 0139)', () => {
     expect(visible(uuid(100))?.track).toBeNull();
   });
 
+  it('AC-004: a Strecke this version cannot read survives the sheet, which shows it empty', async () => {
+    const unreadable = { distanceM: 8200, avgHr: 999 };
+    await start([serverRow({ sport_key: 'running', track: unreadable })]);
+    expect(visible(uuid(100))).not.toHaveProperty('track');
+    saveWorkout(input({ id: uuid(100), sportKey: 'running', note: 'Blatt', track: null }));
+    await fx.settle();
+    expect(fx.server.row(SPORT, 'workouts', uuid(100))).toMatchObject({
+      note: 'Blatt',
+      track: unreadable,
+    });
+  });
+
   it('AC-002: an invalid Strecke is refused on the device', async () => {
     await start();
     expect(() => saveWorkout(input({ sportKey: 'running', track: { avgHr: 300 } }))).toThrow();

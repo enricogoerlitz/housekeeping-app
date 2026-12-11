@@ -309,7 +309,10 @@ export function finishWorkout(
     status: 'done',
     durationS: values.durationS,
     note: values.note,
-    ...(values.track !== undefined ? { track: values.track } : {}),
+    // A Strecke this version cannot read (absent) is not cleared by an empty form (AC-004).
+    ...(values.track !== undefined && !(values.track === null && workout.track === undefined)
+      ? { track: values.track }
+      : {}),
   };
 }
 

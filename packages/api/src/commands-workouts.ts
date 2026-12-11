@@ -116,6 +116,8 @@ export function saveWorkout(input: WorkoutInput): Workout {
 
 /** Spec 0139: the given Strecke, else the training's; a new one without any has none. */
 function trackFor(input: WorkoutInput, existing: Workout | undefined): Pick<Workout, 'track'> {
+  // A Strecke this version cannot read shows empty; „none“ from the sheet must not clear it.
+  if (input.track === null && existing && existing.track === undefined) return {};
   if (input.track !== undefined) return { track: input.track };
   if (!existing) return { track: null };
   return existing.track !== undefined ? { track: existing.track } : {};

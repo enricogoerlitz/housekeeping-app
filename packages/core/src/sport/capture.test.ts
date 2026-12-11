@@ -645,6 +645,7 @@ describe('Strecke aus der Mitschrift (spec 0139)', () => {
             { distanceM: 0, durationS: 300 },
             { distanceM: 1000.4, durationS: 352 },
             { distanceM: 1000, durationS: 0 },
+            { distanceM: 150_000, durationS: 600 },
           ],
         },
       },

@@ -306,7 +306,7 @@ describe('entering the proposal (REQ-004)', () => {
 });
 
 describe('Strecke aus dem Vorschlag (spec 0139)', () => {
-  it('AC-028: a chosen Strecke alone is entered and goes to the server; unchosen it changes nothing', async () => {
+  it('AC-029: a chosen Strecke alone is entered and goes to the server; unchosen it changes nothing', async () => {
     await startEnrico();
     const started = startTraining({ sportKey: 'running', name: null });
     await fx.settle();

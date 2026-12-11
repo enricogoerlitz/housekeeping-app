@@ -81,12 +81,13 @@ export const CaptureRunSchema = z.strictObject({
   kcal: z.int().min(0).max(20_000).optional(),
   /**
    * Spec 0139, Entscheidung 15: the Teilstrecken of a splits screen, in order (at most 100, as
-   * TRACK_SPLITS_MAX); the app leaves out unusable ones (0 m or 0 s).
+   * TRACK_SPLITS_MAX); the app leaves out unusable ones (0 m, 0 s, over 100 km), so one bad
+   * Teilstrecke does not cost the whole answer (AC-030).
    */
   splits: z
     .array(
       z.strictObject({
-        distanceM: z.number().min(0).max(100_000),
+        distanceM: z.number().min(0).max(1_000_000),
         durationS: z.int().min(0).max(86_400),
       }),
     )

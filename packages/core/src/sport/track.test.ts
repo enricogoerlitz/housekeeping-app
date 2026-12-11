@@ -7,12 +7,15 @@ import {
   emptyTrackForm,
   estimatedKcal,
   formatKm,
+  formRate,
+  intensityLabel,
   isTrackSport,
   kmError,
   newTrackBests,
   parseKm,
   parseTrackTime,
   rateKind,
+  splitText,
   recentAverageRate,
   recentTrackBests,
   strideLengthText,
@@ -25,6 +28,7 @@ import {
   trackTimeError,
   trainingDistanceM,
   usesTrack,
+  workoutRate,
   type TrackForm,
 } from './track';
 import { WorkoutTrackSchema } from './track-schema';
@@ -269,6 +273,24 @@ describe('Einheiten der Strecke (Entscheidung 5, 6)', () => {
   });
 });
 
+describe('Anzeige der Strecke (REQ-009, REQ-010)', () => {
+  it('AC-034: the row of Nadja’s run 5 200 m in 28:30', () => {
+    const run = training({ memberId: NADJA, track: { distanceM: 5200 }, durationS: 1710 });
+    expect(trackSummary(run)).toBe('5,2 km · 5:29 /km');
+  });
+
+  it('AC-032: the page shows Pace, Belastung and Teilstrecken', () => {
+    const run = training({
+      track: { distanceM: 8200, intensity: 'g2', splits: [{ distanceM: 1000, durationS: 352 }] },
+    });
+    expect(workoutRate(run)).toMatchObject({ value: '5:40', unit: '/km' });
+    expect(intensityLabel(run.track?.intensity)).toBe('G2');
+    expect(intensityLabel('tempo')).toBeUndefined();
+    expect(splitText({ distanceM: 1000, durationS: 352 }, 0)).toBe('1 · 1 km · 5:52');
+    expect(splitText({ distanceM: 400, durationS: 95 }, 2)).toBe('3 · 0,4 km · 1:35');
+  });
+});
+
 describe('Felder von „Fertig“ und Blatt (REQ-003, REQ-004)', () => {
   const form = (values: Partial<TrackForm>): TrackForm => ({
     ...emptyTrackForm('28:30'),
@@ -278,6 +300,14 @@ describe('Felder von „Fertig“ und Blatt (REQ-003, REQ-004)', () => {
   it('AC-014: prefilled with the time, distance empty, fine to save', () => {
     expect(emptyTrackForm('28:30').time).toBe('28:30');
     expect(trackFormErrors(form({}))).toEqual({});
+  });
+
+  it('AC-015: the rate shows while typing', () => {
+    expect(formRate(form({ distance: '5,2' }), 'running')).toMatchObject({
+      value: '5:29',
+      unit: '/km',
+    });
+    expect(formRate(form({ distance: '' }), 'running')).toBeUndefined();
   });
 
   it('AC-015: 5,2 km in 28:30', () => {
@@ -329,6 +359,11 @@ describe('Felder von „Fertig“ und Blatt (REQ-003, REQ-004)', () => {
     expect(done).toMatchObject({ status: 'done', durationS: 1710, track: { distanceM: 5200 } });
     expect(WorkoutSchema.safeParse(done).success).toBe(true);
     expect(finishWorkout(running, { durationS: 1710, note: null }).track).toBeNull();
+    // AC-004: a Strecke this version cannot read (absent) is not cleared by an empty form.
+    const { track: _unknown, ...unread } = running;
+    expect(finishWorkout(unread, { durationS: 1710, note: null, track: null })).not.toHaveProperty(
+      'track',
+    );
   });
 
   it('AC-017: without distance only the duration', () => {

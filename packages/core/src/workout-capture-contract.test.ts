@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
 import { COUNT_MAX, METERS_MAX, SET_DURATION_MAX_S, WEIGHT_MAX_KG } from './sport/units';
-import { SPLIT_DISTANCE_MAX_M, SPLIT_DURATION_MAX_S, TRACK_SPLITS_MAX } from './sport/track-schema';
+import {
+  SPLIT_DISTANCE_MAX_M,
+  SPLIT_DURATION_MAX_S,
+  TRACK_DISTANCE_MAX_M,
+  TRACK_SPLITS_MAX,
+} from './sport/track-schema';
 import {
   CaptureRunSchema,
   CaptureSetSchema,
@@ -40,12 +45,16 @@ describe('the contract of ai-workout-capture (spec 0135)', () => {
     expect(CaptureSetSchema.safeParse({ weightKg: WEIGHT_MAX_KG + 1 }).success).toBe(false);
   });
 
-  it('spec 0139: Teilstrecken within the limits of the Strecke', () => {
+  it('spec 0139, AC-030: a too long Teilstrecke passes the contract; the app drops only it', () => {
     expect(WORKOUT_CAPTURE_LIMITS.splits).toBe(TRACK_SPLITS_MAX);
     const split = { distanceM: SPLIT_DISTANCE_MAX_M, durationS: SPLIT_DURATION_MAX_S };
     expect(CaptureRunSchema.safeParse({ splits: [split] }).success).toBe(true);
     expect(
       CaptureRunSchema.safeParse({ splits: [{ ...split, distanceM: SPLIT_DISTANCE_MAX_M + 1 }] })
+        .success,
+    ).toBe(true);
+    expect(
+      CaptureRunSchema.safeParse({ splits: [{ ...split, distanceM: TRACK_DISTANCE_MAX_M + 1 }] })
         .success,
     ).toBe(false);
     expect(
