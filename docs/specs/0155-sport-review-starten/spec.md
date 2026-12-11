@@ -85,7 +85,7 @@ Training, sonst das der ersten gezeigten Person. Quelle: R-09 (2, 3). Offline: o
   öffne · Dann gibt es eine Zeile „Push“ mit „Enrico + Nadja“
 - AC-011: Angenommen dieselbe Gruppe · Wenn Nadja Heute mit „Nur ich“ öffnet · Dann steht bei ihrem
   „Push“ „mit Enrico“
-- AC-012: Angenommen dieselbe Gruppe · Wenn ich den Kalender öffne · Dann steht am Tag eine Zeile
+- AC-012: Angenommen dieselbe Gruppe · Wenn ich den Kalender öffne _(Ersetzt durch 0158, AC-007.)_ · Dann steht am Tag eine Zeile
   mit zwei Farbpunkten
 
 **REQ-005 — „Gemeinsam“ gibt jedem seine eigenen Werte.** „Für: Gemeinsam“ im Start-Blatt legt

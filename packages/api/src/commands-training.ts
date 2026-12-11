@@ -4,28 +4,29 @@
 // entries), so no tap is lost; the queue keeps one entry per training. The status follows the
 // content (`settleStatus`).
 import {
-  firstDoneAt,
   followPlan,
   isSportKey,
+  moveWorkoutTo,
   newWorkout,
   planDateProblem,
   planExercises,
   settleStatus,
   slotForStartTime,
   startPlannedWorkout,
-  startTimeOfDay,
   workoutsAtActivity,
   workoutsAtEntry,
   WorkoutSchema,
   type Id,
   type ISODate,
   type MealPlanEntry,
+  type TimeOfDay,
   type Workout,
   type WorkoutExercise,
   type WorkoutLinkFields,
 } from '@housekeeping/core';
 import { useMemo } from 'react';
 
+import { createActivity } from './commands-activities';
 import { addPlanEntry } from './commands-plan';
 import type { WorkoutListItem } from './commands-workouts';
 import {
@@ -111,6 +112,19 @@ export function changeTraining(
 }
 
 /**
+ * The checks of `planTraining`, before anything is written: spec 0158 runs them before a new
+ * Termin is entered, so no entry stays behind for a training that is refused.
+ */
+export function checkTrainingPlan(input: { sportKey: string; date: ISODate; memberId: string }) {
+  if (!isSportKey(input.sportKey)) throw new Error('Unbekannte Sportart.');
+  if (!getData().household.memberIds.includes(input.memberId)) {
+    throw new Error('Diese Person gehört nicht zum Haushalt.');
+  }
+  const problem = planDateProblem(input.date, getState().today);
+  if (problem) throw new Error(problem);
+}
+
+/**
  * Spec 0140, REQ-002: a planned training of a member, without exercises yet; its page adds them.
  * Works offline. Throws before anything is queued for an unknown sport, a person outside the
  * household or a day more than a year ahead (AC-002). Spec 0142, REQ-004: with the exercises of a
@@ -125,12 +139,7 @@ export function planTraining(input: {
   exercises?: readonly WorkoutExercise[];
 }): Workout {
   const state = getState();
-  if (!isSportKey(input.sportKey)) throw new Error('Unbekannte Sportart.');
-  if (!getData().household.memberIds.includes(input.memberId)) {
-    throw new Error('Diese Person gehört nicht zum Haushalt.');
-  }
-  const problem = planDateProblem(input.date, state.today);
-  if (problem) throw new Error(problem);
+  checkTrainingPlan(input);
   const workout = WorkoutSchema.parse({
     ...newWorkout({
       id: newId(),
@@ -199,34 +208,61 @@ export function linkTraining(id: string, link: WorkoutLinkFields): Workout | und
 }
 
 /**
- * Spec 0136, REQ-008 „Neu eintragen“: a new entry of the activity on the training's day, with the
- * Tageszeit and Uhrzeit of its start and its person as „dabei“ (Entscheidung 14), then the
- * training hangs at it. Online only (an entry is an online write); the training is linked only
- * once the server has the entry, so save_workout finds it (Entscheidung 13). Resolves with the
- * entry's id.
+ * Spec 0158, REQ-006 „Neuer Termin“: a new entry on `date` at an existing activity or a new one
+ * (name and Sportarten), its Tageszeit from the Uhrzeit (else as for 18:00, spec 0136 Entscheidung
+ * 14/23) and the training's people as „dabei“. Online only (entries and activities are online
+ * writes); resolves once the server has both, so a training planned with the returned link keeps
+ * it (save_workout drops a link to an entry it does not know, spec 0136 Entscheidung 13).
  */
-export async function planTrainingEntry(workoutId: string, activityId: Id): Promise<Id> {
+export async function addTrainingEntry(input: {
+  date: ISODate;
+  activityId?: Id;
+  newActivity?: { name: string; sportKeys: string[] };
+  startsAt?: TimeOfDay;
+  eaterIds: Id[];
+}): Promise<{ entryId: Id; link: WorkoutLinkFields }> {
   const data = getData();
-  const workout = data.workouts.find((candidate) => candidate.id === workoutId);
-  if (!workout) throw new Error('Dieses Training gibt es nicht mehr.');
-  if (workout.memberId === null) {
-    throw new Error('Ehemaliges Mitglied: Das Training kann nur gelöscht werden.');
-  }
-  const startsAt = startTimeOfDay(firstDoneAt(workout), data.household.timeZone);
-  const slot = slotForStartTime(data.household.mealSlots, startsAt ?? '18:00');
+  const slot = slotForStartTime(data.household.mealSlots, input.startsAt ?? '18:00');
   if (!slot) throw new Error('Der Haushalt hat keine Tageszeit.');
-  const entryId = await commitWatched(() =>
-    addPlanEntry({
-      date: workout.date,
+  const { newActivity } = input;
+  if (input.activityId === undefined && newActivity === undefined) {
+    throw new Error('Wähl eine Aktivität');
+  }
+  const entryId = await commitWatched(() => {
+    const activityId =
+      input.activityId ??
+      createActivity({ name: newActivity?.name ?? '', sportKeys: newActivity?.sportKeys });
+    return addPlanEntry({
+      date: input.date,
       slotId: slot.id,
       kind: 'activity',
       activityId,
-      ...(startsAt === undefined ? {} : { startsAt }),
-      eaterIds: [workout.memberId ?? ''],
-    }),
+      ...(input.startsAt === undefined ? {} : { startsAt: input.startsAt }),
+      eaterIds: input.eaterIds,
+    });
+  });
+  return { entryId, link: { planEntryId: entryId, seriesId: null, occurrenceDate: null } };
+}
+
+/**
+ * Spec 0158, REQ-009 „Termin ändern“: the training on `date` at the entry or Termin of `link`, as
+ * a change of its document (offline too, through the queue). Throws for a day out of range.
+ */
+export function moveTraining(
+  id: string,
+  date: ISODate,
+  link: WorkoutLinkFields,
+): Workout | undefined {
+  const problem = planDateProblem(date, getState().today);
+  if (problem) throw new Error(problem);
+  return changeTraining(id, (workout) =>
+    workout.date === date &&
+    workout.planEntryId === link.planEntryId &&
+    workout.seriesId === link.seriesId &&
+    workout.occurrenceDate === link.occurrenceDate
+      ? workout
+      : moveWorkoutTo(workout, date, link),
   );
-  linkTraining(workoutId, { planEntryId: entryId, seriesId: null, occurrenceDate: null });
-  return entryId;
 }
 
 /** Spec 0136, REQ-001: every training at an entry or Termin, with its queue mark, newest first. */

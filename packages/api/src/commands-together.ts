@@ -13,6 +13,7 @@ import {
   WorkoutSchema,
   type ISODate,
   type Workout,
+  type WorkoutLinkFields,
 } from '@housekeeping/core';
 
 import { changeTraining } from './commands-training';
@@ -42,7 +43,7 @@ function saveChanged(pairs: readonly [Workout, Workout][]): void {
 function copyOf(
   source: Workout,
   memberId: string,
-  options: { date: ISODate; groupId?: string },
+  options: { date: ISODate; groupId?: string; link?: WorkoutLinkFields },
 ): Workout {
   return WorkoutSchema.parse({
     ...copyWorkoutFor({
@@ -54,6 +55,7 @@ function copyOf(
       now: nowISO(),
       newId,
       groupId: options.groupId,
+      link: options.link,
     }),
     // As the device shows it until the server's answer sets it (spec 0132, Entscheidung 19).
     updatedBy: null,
@@ -73,6 +75,8 @@ export function copyTraining(
     together?: boolean;
     /** Spec 0148, REQ-004 „Für Nadja kopieren“: whose copy it is; without it mine. */
     memberId?: string;
+    /** Spec 0158, REQ-008: the Termin of the copy (on another day). */
+    link?: WorkoutLinkFields;
   },
 ): Workout {
   const state = getState();
@@ -95,6 +99,7 @@ export function copyTraining(
   const copy = copyOf(source, memberId, {
     date: options.date,
     groupId: options.together ? workoutGroupKey(source) : undefined,
+    link: options.link,
   });
   queue(copy);
   return copy;

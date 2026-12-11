@@ -15,7 +15,6 @@ import {
   missedPlans,
   nextTimeDay,
   nextTimeExercises,
-  sportCalendarDays,
   sportKeysFromText,
   startActionLabel,
   startDay,
@@ -297,29 +296,5 @@ describe('Kalender (REQ-006)', () => {
       false,
     );
     expect(isSportCalendarEntry({ kind: 'text', activityId: undefined }, byId, kinds)).toBe(false);
-  });
-
-  it('AC-014, AC-016: trainings and Termine on their day, done before planned, person filter', () => {
-    const dates = ['2026-12-18', '2026-12-19'];
-    const done = workout(1, { date: '2026-12-18' });
-    const planned = plan(2, { date: '2026-12-18' });
-    const hers = workout(3, { date: '2026-12-19', memberId: NADJA });
-    const outside = workout(4, { date: '2026-12-25' });
-    const former = workout(5, { date: '2026-12-18', memberId: null });
-    const entry = { id: 'e1', date: '2026-12-19' };
-    const undated = { id: 'e2', date: null };
-    const days = sportCalendarDays(
-      dates,
-      [planned, hers, outside, done, former],
-      [entry, undated],
-      [ENRICO, NADJA],
-    );
-    expect(days.map((day) => day.trainings.map((w) => w.id))).toEqual([
-      [done.id, planned.id],
-      [hers.id],
-    ]);
-    expect(days[1]?.entries).toEqual([entry]);
-    const mine = sportCalendarDays(dates, [hers, done], [], [ENRICO]);
-    expect(mine[1]?.trainings).toEqual([]);
   });
 });

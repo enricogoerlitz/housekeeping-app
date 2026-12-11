@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import type { Engine } from './backend';
 import { withBackend } from './backend-test-helpers';
-import { linkTraining, planTrainingEntry, startTraining } from './commands-training';
+import { linkTraining, startTraining } from './commands-training';
 import { saveWorkout } from './commands-workouts';
 import { removePlanEntry } from './commands-plan';
 import { getData, getState } from './store';
@@ -101,6 +101,7 @@ describe('starting and entering at a Termin (REQ-007)', () => {
   });
 });
 
+// „Neu eintragen“ (AC-027, AC-028) is replaced by spec 0158: commands-one-calendar.backend.test.ts.
 describe('„Im Kalender eintragen?“ (REQ-008)', () => {
   it('AC-026: linking to a Termin of the day works offline and reaches the server later', async () => {
     await start();
@@ -112,37 +113,6 @@ describe('„Im Kalender eintragen?“ (REQ-008)', () => {
     fx.environment.setOnline(true);
     await fx.settle();
     expect(fx.server.row(SPORT, 'workouts', started.id)).toMatchObject({ series_id: SERIES });
-  });
-
-  it('AC-027: „Neu eintragen“ adds the entry at the training’s day and links it once it is saved', async () => {
-    await start();
-    const started = startTraining({ sportKey: 'strength', name: null });
-    await fx.settle();
-    const entryId = await planTrainingEntry(started.id, MCFIT);
-    await fx.settle();
-    const entry = getData().planEntries.find((candidate) => candidate.id === entryId);
-    expect(entry).toMatchObject({
-      date: started.date,
-      kind: 'activity',
-      activityId: MCFIT,
-      slotId: EVENING,
-      eaterIds: [ENRICO],
-    });
-    expect(fx.server.row(SPORT, 'workouts', started.id)).toMatchObject({ plan_entry_id: entryId });
-    // The entry reached the server before the training that links to it.
-    const order = fx.calls.map((call) => call.fn);
-    expect(order.lastIndexOf('applyChanges')).toBeGreaterThanOrEqual(0);
-    expect(order.lastIndexOf('saveWorkout')).toBeGreaterThan(order.lastIndexOf('applyChanges'));
-  });
-
-  it('AC-028: „Neu eintragen“ needs network; nothing changes offline', async () => {
-    await start();
-    const started = startTraining({ sportKey: 'strength', name: null });
-    await fx.settle();
-    offline();
-    await expect(planTrainingEntry(started.id, MCFIT)).rejects.toThrow();
-    expect(getData().planEntries).toHaveLength(0);
-    expect(visible(started.id)?.planEntryId).toBeNull();
   });
 });
 

@@ -41,6 +41,7 @@ import { DateChips } from '@/features/chores/date-chips';
 import { firstName, useMemberNames } from './sport-labels';
 import { tellRefusal } from './training-change';
 import { workoutHref } from './training-start';
+import { EntryChoice, useEntryChoice } from './plan-choice';
 
 // Spec 0143: „Für mich kopieren“ (REQ-003) and „Gemeinsam trainieren“ (REQ-006) from the page of a
 // training and the Termin; spec 0148, REQ-004: „Für Nadja kopieren“ from my training. Every action
@@ -219,14 +220,28 @@ function CopySheet(props: {
   const target = forOther ? firstName(names[props.memberId ?? ''] ?? '') : '';
   // Together only with a training that happens on the chosen day, and only for me.
   const canJoin = !forOther && date === source.date;
+  // Spec 0158, REQ-008: the copy hangs at a Termin of its day; on the same day the original's.
+  const me = useCurrentMemberId();
+  const termin = useEntryChoice({
+    date,
+    seriesId: source.seriesId,
+    sportKey: source.sportKey,
+    preset: { date: source.date, link: source },
+    people: [props.memberId ?? me],
+  });
+  const [busy, setBusy] = useState(false);
 
-  const run = () => {
+  const run = async () => {
+    setError(undefined);
     try {
+      setBusy(true);
+      const link = await termin.resolve();
       const copy = copyTraining(source.id, {
         date,
         start: false,
         together: canJoin && together,
         memberId: props.memberId,
+        link,
       });
       props.onClose();
       router.push(workoutHref(copy.id));
@@ -236,6 +251,8 @@ function CopySheet(props: {
           ? caught.message
           : 'Das Kopieren ging nicht.',
       );
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -247,7 +264,14 @@ function CopySheet(props: {
       size="m"
       testID="copy-sheet"
       actions={{
-        primary: { label: 'Kopieren', icon: 'copy', onPress: run, testID: 'copy-plan' },
+        primary: {
+          label: 'Kopieren',
+          icon: 'copy',
+          onPress: () => void run(),
+          disabled: termin.problem !== undefined || busy,
+          hint: termin.problem,
+          testID: 'copy-plan',
+        },
       }}
     >
       <Stack gap={20}>
@@ -273,6 +297,7 @@ function CopySheet(props: {
             testIDPrefix="copy-date"
           />
         </Stack>
+        <EntryChoice choice={termin} testIDPrefix="copy" />
         {canJoin ? (
           <SwitchRow
             label="Gemeinsam trainieren"

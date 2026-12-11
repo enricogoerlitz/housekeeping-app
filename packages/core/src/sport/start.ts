@@ -267,39 +267,3 @@ export function isSportCalendarEntry(
     isSportCalendarActivity(activitiesById[entry.activityId], kindsById)
   );
 }
-
-export interface SportCalendarDay<W extends Workout, E> {
-  date: ISODate;
-  entries: E[];
-  /** Done ones first, then planned; within each by their order in `workouts`. */
-  trainings: W[];
-}
-
-/**
- * AC-014, AC-016: per day the sport Termine (in the order given) and the trainings of the people
- * shown. `entries` carry their day; anything outside `dates` is left out.
- */
-export function sportCalendarDays<W extends Workout, E extends { date: ISODate | null }>(
-  dates: readonly ISODate[],
-  workouts: readonly W[],
-  entries: readonly E[],
-  shown: readonly Id[],
-): SportCalendarDay<W, E>[] {
-  const days = new Map<ISODate, SportCalendarDay<W, E>>(
-    dates.map((date) => [date, { date, entries: [], trainings: [] }]),
-  );
-  for (const entry of entries) {
-    if (entry.date !== null) days.get(entry.date)?.entries.push(entry);
-  }
-  for (const workout of workouts) {
-    if (workout.memberId === null || !shown.includes(workout.memberId)) continue;
-    days.get(workout.date)?.trainings.push(workout);
-  }
-  for (const day of days.values()) {
-    day.trainings = [
-      ...day.trainings.filter((workout) => workout.status === 'done'),
-      ...day.trainings.filter((workout) => workout.status === 'planned'),
-    ];
-  }
-  return dates.map((date) => days.get(date) ?? { date, entries: [], trainings: [] });
-}

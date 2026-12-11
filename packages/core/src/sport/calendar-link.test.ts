@@ -4,8 +4,14 @@ import type { Activity, ActivitySeries, ActivitySeriesException, MealPlanEntry }
 import { WorkoutSchema, type Workout } from '../workouts';
 import {
   activityChoices,
+  calendarTrainingLine,
+  entryChoiceDefault,
+  entryChoiceProblem,
+  moveWorkoutTo,
+  NEW_ENTRY,
+  OFFLINE_NEW_ENTRY,
+  trainingIndex,
   entryLinkFields,
-  entryShownFor,
   entryTrainingAction,
   filterWorkoutsByPerson,
   isSportActivity,
@@ -19,6 +25,7 @@ import {
   workoutsAtActivity,
   workoutsAtEntry,
 } from './calendar-link';
+import { copyWorkoutFor } from './together';
 
 const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const HOUSEHOLD = uuid(1);
@@ -319,17 +326,6 @@ describe('„Alle · Nur ich · Nadja“ (spec 0136, REQ-010, with the filter of
     expect(filterWorkoutsByPerson([mine, hers], NADJA)).toEqual([hers]);
     expect(filterWorkoutsByPerson([mine, hers], 'all')).toEqual([mine, hers]);
   });
-
-  it('AC-034: one person shows an entry where she is there, everyone is, or her training hangs', () => {
-    const onlyNadja = entry({ eaterIds: [NADJA] });
-    expect(entryShownFor(onlyNadja, ENRICO, [])).toBe(false);
-    expect(entryShownFor(onlyNadja, ENRICO, [mine])).toBe(true);
-    expect(entryShownFor(onlyNadja, ENRICO, [hers])).toBe(false);
-    expect(entryShownFor(onlyNadja, NADJA, [])).toBe(true);
-    expect(entryShownFor(entry({ eaterIds: [] }), ENRICO, [])).toBe(true);
-    expect(entryShownFor(entry({ eaterIds: [ENRICO, NADJA] }), ENRICO, [])).toBe(true);
-    expect(entryShownFor(onlyNadja, 'all', [])).toBe(true);
-  });
 });
 
 describe('„Im Kalender eintragen?“ (spec 0136, REQ-008)', () => {
@@ -364,5 +360,135 @@ describe('„Im Kalender eintragen?“ (spec 0136, REQ-008)', () => {
     expect(startTimeOfDay('2026-12-08T17:59:59.000Z', 'Europe/Berlin')).toBe('18:55');
     expect(startTimeOfDay('2026-07-08T05:12:00.000Z', 'Europe/Berlin')).toBe('07:10');
     expect(startTimeOfDay(null, 'Europe/Berlin')).toBeUndefined();
+  });
+});
+
+describe('one calendar (spec 0158)', () => {
+  const context = { series: [series()], exceptions: [] as ActivitySeriesException[] };
+
+  it('AC-006, AC-010: the index finds the trainings of each entry like workoutsAtEntry', () => {
+    const trainings = [
+      workout(1, { planEntryId: ENTRY }),
+      workout(2, { memberId: NADJA, planEntryId: ENTRY, editedAt: '2026-12-08T20:00:00.000Z' }),
+      atSeries(3),
+      // A Termin that is gone: the same activity on its day takes it (0136, Entscheidung 9).
+      workout(4, { seriesId: SERIES, occurrenceDate: '2026-12-09' }),
+      workout(5),
+    ];
+    const at = trainingIndex(trainings, context);
+    const single = entry();
+    const termin = occurrence();
+    const sameDay = entry({ id: uuid(31), date: '2026-12-09' });
+    expect(at(single)).toEqual(workoutsAtEntry(single, trainings, context));
+    expect(
+      at(single)
+        .map((w) => w.id)
+        .sort(),
+    ).toEqual([uuid(101), uuid(102)]);
+    expect(at(termin).map((w) => w.id)).toEqual([uuid(103)]);
+    expect(at(sameDay).map((w) => w.id)).toEqual([uuid(104)]);
+    expect(at(sameDay)).toEqual(workoutsAtEntry(sameDay, trainings, context));
+  });
+
+  it('AC-009: an entry without trainings gets an empty list', () => {
+    expect(trainingIndex([workout(1)], context)(entry())).toEqual([]);
+  });
+
+  it('AC-006, AC-007: one line per group: „Enrico · Push“, „Enrico + Nadja · Push“', () => {
+    const names = { [ENRICO]: 'Enrico', [NADJA]: 'Nadja' };
+    const push = workout(1, { name: 'Push' });
+    const legs = workout(2, { memberId: NADJA, name: 'Beine' });
+    expect(calendarTrainingLine({ lead: push, members: [push], hidden: [] }, names)).toBe(
+      'Enrico · Push',
+    );
+    expect(calendarTrainingLine({ lead: legs, members: [legs], hidden: [] }, names)).toBe(
+      'Nadja · Beine',
+    );
+    const hers = workout(3, { memberId: NADJA, name: 'Push' });
+    expect(calendarTrainingLine({ lead: push, members: [push, hers], hidden: [] }, names)).toBe(
+      'Enrico + Nadja · Push',
+    );
+  });
+
+  describe('the Termin of a new training (REQ-005, REQ-007)', () => {
+    const lauftreff = activity(uuid(13), 'Lauftreff', ['running']);
+    const byId = { ...activitiesById, [lauftreff.id]: lauftreff };
+    const mcfit = entry();
+    const run = entry({ id: uuid(32), activityId: lauftreff.id });
+    const base = { seriesId: null, activitiesById: byId, online: true };
+
+    it('AC-014: the only Termin of the day is chosen', () => {
+      expect(entryChoiceDefault({ ...base, candidates: [mcfit] })).toBe(ENTRY);
+    });
+
+    it('AC-015: the only one with the Sportart, else none of several', () => {
+      expect(entryChoiceDefault({ ...base, candidates: [mcfit, run], sportKey: 'strength' })).toBe(
+        ENTRY,
+      );
+      expect(
+        entryChoiceDefault({ ...base, candidates: [mcfit, run], sportKey: 'swimming' }),
+      ).toBeUndefined();
+      expect(entryChoiceProblem(undefined, 2, true)).toBe('Wähl einen Termin');
+    });
+
+    it('the asked Termin and that of the series come first', () => {
+      expect(
+        entryChoiceDefault({
+          ...base,
+          candidates: [mcfit, run],
+          preset: entryLinkFields(run),
+          sportKey: 'strength',
+        }),
+      ).toBe(run.id);
+      const termin = occurrence();
+      expect(entryChoiceDefault({ ...base, seriesId: SERIES, candidates: [mcfit, termin] })).toBe(
+        termin.id,
+      );
+    });
+
+    it('AC-016: without Termine „Neuer Termin“', () => {
+      expect(entryChoiceDefault({ ...base, candidates: [] })).toBe(NEW_ENTRY);
+      expect(entryChoiceProblem(NEW_ENTRY, 0, true)).toBeUndefined();
+      expect(entryChoiceProblem(ENTRY, 1, true)).toBeUndefined();
+    });
+
+    it('AC-021, AC-022: offline only an existing Termin', () => {
+      expect(entryChoiceDefault({ ...base, online: false, candidates: [mcfit] })).toBe(ENTRY);
+      expect(entryChoiceDefault({ ...base, online: false, candidates: [] })).toBeUndefined();
+      expect(entryChoiceProblem(undefined, 0, false)).toBe(OFFLINE_NEW_ENTRY);
+      expect(entryChoiceProblem(NEW_ENTRY, 1, false)).toBe(OFFLINE_NEW_ENTRY);
+      expect(entryChoiceProblem(ENTRY, 1, false)).toBeUndefined();
+    });
+  });
+
+  it('AC-026, AC-027: a training moves to another day and Termin', () => {
+    const moved = moveWorkoutTo(workout(1, { planEntryId: ENTRY }), '2026-12-09', {
+      planEntryId: null,
+      seriesId: SERIES,
+      occurrenceDate: '2026-12-09',
+    });
+    expect(moved).toMatchObject({
+      date: '2026-12-09',
+      planEntryId: null,
+      seriesId: SERIES,
+      occurrenceDate: '2026-12-09',
+    });
+    expect(WorkoutSchema.safeParse(moved).success).toBe(true);
+  });
+
+  it('REQ-008: a copy onto another day takes the Termin given for it', () => {
+    const source = workout(1, { planEntryId: ENTRY });
+    const link = { planEntryId: uuid(33), seriesId: null, occurrenceDate: null };
+    const copy = copyWorkoutFor({
+      source,
+      memberId: ENRICO,
+      workouts: [source],
+      id: uuid(200),
+      date: '2026-12-10',
+      now: '2026-12-08T20:00:00.000Z',
+      newId: () => uuid(300),
+      link,
+    });
+    expect(copy.planEntryId).toBe(uuid(33));
   });
 });

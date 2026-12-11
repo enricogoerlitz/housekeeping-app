@@ -9,6 +9,9 @@ import { choreEventTakeBack, type ChoreEvent, type Id } from '@housekeeping/core
 import { Button, Notice, Sheet, Stack, Text, toast } from '@housekeeping/ui';
 import { useRouter } from 'expo-router';
 
+import { homePageUrl } from '@/features/sport/sport-links';
+import { IS_SPORT } from '@/lib/app-variant';
+import { openOtherApp } from '@/lib/open-link';
 import { undoAction, useOnlineOnly } from '@/features/shell/offline';
 
 import { dayWithDate } from './chore-labels';
@@ -84,10 +87,14 @@ export function DoneEntrySheet(props: {
             variant="secondary"
             onPress={() => {
               props.onClose();
-              router.navigate({
-                pathname: '/haushalt',
-                params: { ansicht: 'verlauf', verlauf: event.id },
-              });
+              // Spec 0158, REQ-002: „Haushalt“ is a page of Zuhause.
+              if (IS_SPORT)
+                openOtherApp(homePageUrl('/haushalt', { ansicht: 'verlauf', verlauf: event.id }));
+              else
+                router.navigate({
+                  pathname: '/haushalt',
+                  params: { ansicht: 'verlauf', verlauf: event.id },
+                });
             }}
             testID="done-entry-history"
           />

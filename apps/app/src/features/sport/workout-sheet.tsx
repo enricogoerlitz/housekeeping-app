@@ -4,12 +4,10 @@ import {
   useMembers,
   useSportColors,
   useSportTypes,
-  useToday,
   useWorkouts,
   type WorkoutListItem,
 } from '@housekeeping/api';
 import {
-  addDays,
   durationMinutesError,
   FORMER_MEMBER,
   isSportKey,
@@ -23,7 +21,6 @@ import {
   WORKOUT_NAME_MAX,
   WORKOUT_NOTE_MAX,
   workoutTitle,
-  type ISODate,
 } from '@housekeeping/core';
 import {
   Button,
@@ -38,7 +35,6 @@ import {
 } from '@housekeeping/ui';
 import { createContext, useContext, useMemo, useState, type ReactNode } from 'react';
 
-import { DayChoice } from './day-choice';
 import { sportIcon } from './sport-labels';
 import { TrackFields } from './track-fields';
 
@@ -124,13 +120,12 @@ function EditSheet(props: {
 }) {
   const { existing, workouts } = props;
   const members = useMembers();
-  const today = useToday();
   const sportTypes = useSportTypes();
   const colors = useSportColors();
   const readOnly = existing.memberId === null;
   const [sportKey, setSportKey] = useState(existing.sportKey);
   const [name, setName] = useState(existing.name ?? '');
-  const [date, setDate] = useState<ISODate>(existing.date);
+  const date = existing.date;
   const [minutes, setMinutes] = useState(
     existing.durationS ? String(Math.round(existing.durationS / 60)) : '',
   );
@@ -260,24 +255,7 @@ function EditSheet(props: {
           testID="workout-name"
         />
 
-        {readOnly ? null : (
-          <Stack gap={8}>
-            <GroupLabel>Tag</GroupLabel>
-            {/* Spec 0148, Entscheidung 2: any day up to a year ahead; the status follows the content. */}
-            <DayChoice
-              today={today}
-              value={date}
-              onChange={setDate}
-              quick={[
-                { date: today, label: 'Heute' },
-                { date: addDays(today, 1), label: 'Morgen' },
-                { date: addDays(today, -1), label: 'Gestern' },
-              ]}
-              past
-              testIDPrefix="workout-date"
-            />
-          </Stack>
-        )}
+        {/* Spec 0158, Entscheidung 11: the day changes with its Termin, in „Termin ändern“. */}
 
         {track ? (
           <TrackFields

@@ -198,7 +198,7 @@ nachdem `@housekeeping/core` seine Schemas schon angelegt hatte. Sie ist jetzt d
    oder ein Top hat oder – ohne Übungen – eine Dauer oder Strecke eingetragen ist. `status` bleibt
    als Spalte (Listen, Kalender, Abfragen), das Gerät setzt ihn bei jeder Änderung aus dem Inhalt
    (`settleStatus` in core). Grund: nichts muss beendet werden (Plan 1, 12).
-2. **Der Tag eines Trainings** darf jetzt bei jedem Status bis ein Jahr voraus liegen (bisher nur
+2. **Der Tag eines Trainings** _(„Tag“ im Blatt „Bearbeiten“: ersetzt durch 0158, Entscheidung 11.)_ darf jetzt bei jedem Status bis ein Jahr voraus liegen (bisher nur
    „geplant“): der Status folgt dem Inhalt, ein Haken an einem geplanten Training von morgen darf
    nicht abgelehnt werden. Ersetzt Spec 0140, Entscheidung 2 (Grenze nur für „geplant“).
 3. **Dauer** ist bei jedem Status optional (1–1440 min). Ersetzt Spec 0132, AC-038 (Dauer bei

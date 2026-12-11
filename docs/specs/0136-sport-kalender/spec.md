@@ -102,7 +102,7 @@ lokalen Speicher; Zuhause öffnen braucht Netz nicht, ist aber ein Wechsel der A
 - AC-015: Angenommen der Zuhause-Kalender · Wenn ich ihn wie bisher bediene · Dann verhält er sich wie
   vor dieser Spec (kein Schalter, keine Hantel; bestehende e2e und Unit-Tests grün)
 
-**REQ-005 — Eintrag in Sport.** _Teilweise ersetzt durch Spec 0150, REQ-007: „Aktivität“ nur mit Trainings dort, Starten über das Start-Blatt._ Ein Tipp auf einen Eintrag oder Termin öffnet in Sport ein eigenes
+**REQ-005 — Eintrag in Sport.** _Ersetzt durch 0158 (REQ-001, REQ-004): Sport öffnet das Fenster von Zuhause._ _Teilweise ersetzt durch Spec 0150, REQ-007: „Aktivität“ nur mit Trainings dort, Starten über das Start-Blatt._ Ein Tipp auf einen Eintrag oder Termin öffnet in Sport ein eigenes
 Blatt: Name, Tag, Uhrzeit und wer dabei ist; „Mein Training starten“, „Mein Training öffnen“ oder
 „Training eintragen“ (REQ-007); darunter **alle** Trainings an diesem Termin, jedes mit Farbe der
 Person, „Nadja · Beine · läuft“, ein Tipp öffnet es; dann „Aktivität“ (Sport-Seite der Aktivität,
@@ -150,7 +150,7 @@ vollständig.
 - AC-025: Angenommen „John Reed“ mit „Krafttraining“ und „Kardio“ · Wenn ich dort starte · Dann sind
   beide zuerst angeboten Und „Krafttraining“ ist gewählt
 
-**REQ-008 — „Im Kalender eintragen?“** Nach „Fertig“ eines Trainings ohne Verweis fragt die Seite
+**REQ-008 — „Im Kalender eintragen?“** _Ersetzt durch 0158, REQ-009 („Termin ändern“, „Termin wählen“)._ _Ersetzt durch 0158, REQ-009 („Termin ändern“/„Termin wählen“)._ Nach „Fertig“ eines Trainings ohne Verweis fragt die Seite
 des Trainings „Im Kalender eintragen?“: zuerst die Sport-Termine desselben Tags („An „McFit · 18:00“
 hängen“, offline möglich), dann „Neu eintragen“ mit den Aktivitäten mit dieser Sportart zuerst
 (legt einen Eintrag am Tag des Trainings mit Uhrzeit des Starts und mir als „dabei“ an und hängt das
@@ -219,7 +219,7 @@ Vorschau-Test prüfen):
    Ansichten, Wischen und Adressen bleiben eine Stelle. Alles, was in Zuhause führt oder Zuhause
    ändert (Hinzufügen, Ziehen, Haushaltszeile, Reisen, Einkaufsliste, Wochenkarte, Auswahl, Blätter
    von Eintrag, Aufgabe und Reise), ist in Sport aus.
-2. **Bearbeiten bleibt in Zuhause.** Sport zeigt ein eigenes, schlankes Eintrag-Blatt; Zeit, Leute,
+2. **Bearbeiten bleibt in Zuhause.** _(Ersetzt durch 0158, Entscheidung 1: Einträge werden in Sport wie in Zuhause bearbeitet.)_ Sport zeigt ein eigenes, schlankes Eintrag-Blatt; Zeit, Leute,
    Löschen, Bewerten macht „In Zuhause bearbeiten ↗“ (Adresse von Zuhause mit `eintrag` bzw.
    `serie`/`termin`). So gibt es in Sport keinen festen Zuhause-Pfad, der im Sport-Build auf `/sport`
    umgeleitet würde (PLAN Punkt 8).
@@ -259,14 +259,14 @@ Vorschau-Test prüfen):
 16. **Filter auf dem Gerät gemerkt** (`sportPersonFilters` in den lokalen Einstellungen, je
     angemeldeter Person eine Wahl für alle Sport-Seiten), nicht in der Adresse: Konzept „wird je Person gemerkt“; ein geteilter Link
     zeigt so immer, was der Empfänger gewählt hat. Ohne zweites Mitglied kein Filter.
-17. **Eine Person im Kalender** („Nur ich“ oder „Nadja“): sie ist dabei (leere Liste = alle) oder ein
+17. **Eine Person im Kalender** _(Ersetzt durch 0158, Entscheidung 4.)_ („Nur ich“ oder „Nadja“): sie ist dabei (leere Liste = alle) oder ein
     Training von ihr hängt dort.
 18. **Woche Mo–So nach `date`**, nicht nach `started_at`: der Tag ist der, an dem man trainiert hat
     (Start vor Mitternacht), und er ändert sich nicht mit der Zeitzone (PLAN Punkt 28).
 19. **Tab-Leiste „Heute · Trainings · ⊕ · Fortschritt · Kalender“** (Handy, fünf Tabs, ⊕ in der Mitte,
     Konzept 10; „Fortschritt“ kam mit Spec 0137). Seitenleiste: „Heute“, „Trainings“, „Kalender“;
     „Fortschritt“ steht dort unter „Auswertung“ (Spec 0137, Entscheidung 13).
-20. **Hantel nur im Sport-Kalender**; der Zuhause-Kalender bleibt unverändert (AC-015).
+20. **Hantel nur im Sport-Kalender** _(Ersetzt durch 0158: ein Kalender.)_; der Zuhause-Kalender bleibt unverändert (AC-015).
 21. **Cache-Version 36** (0134 nahm 34, 0135 nahm 35).
 22. **Datum wie in der App** („Di 8.12.“ über `choreDayLabel`), nicht „Di 08.12.“; AC-026 so
     angepasst.

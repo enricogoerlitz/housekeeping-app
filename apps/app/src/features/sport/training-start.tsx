@@ -1,6 +1,7 @@
 import {
   addEveryoneToTraining,
   planTraining,
+  checkTrainingPlan,
   startPlannedTraining,
   useCurrentMemberId,
   useMembers,
@@ -40,7 +41,7 @@ import { useRouter, type Href } from 'expo-router';
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react';
 
 import { DayChoice } from './day-choice';
-import { TerminChoice, useTerminChoice } from './plan-choice';
+import { EntryChoice, useEntryChoice } from './plan-choice';
 import { firstName, sportIcon, useMemberNames } from './sport-labels';
 import { useSportPeople } from './sport-person-filter';
 import { StartSourceList, useStartSources } from './template-choice';
@@ -197,12 +198,21 @@ function StartSheet(props: {
   });
   const { resolved } = sources;
   const plan = resolved.plan;
-  const termin = useTerminChoice({
+  // Spec 0158, REQ-005, REQ-006: always a Termin of the day, a new one written first.
+  const termin = useEntryChoice({
     date,
     seriesId: atEntry?.link.seriesId ?? resolved.seriesId,
     sportKey,
     preset: atEntry ? { date: atEntry.date, link: atEntry.link } : undefined,
+    people:
+      forWhom.kind === 'together'
+        ? members.map((member) => member.id)
+        : memberId === undefined
+          ? []
+          : [memberId],
+    startsNow: date === today,
   });
+  const [busy, setBusy] = useState(false);
   // Entscheidung 4: the name follows the choice until it is typed by hand.
   const [typedName, setTypedName] = useState<string>();
   const name = typedName ?? resolved.name ?? '';
@@ -222,7 +232,8 @@ function StartSheet(props: {
       !offeredGroups.has(workoutGroupKey(workout)),
   );
 
-  const run = () => {
+  const run = async () => {
+    setError(undefined);
     try {
       if (plan) {
         // Entscheidung 3: my plan moves to today; another day's or another person's opens.
@@ -234,21 +245,29 @@ function StartSheet(props: {
         return;
       }
       if (sportKey === undefined || memberId === undefined) return;
-      const created = planTraining({
+      const input = {
         sportKey,
         name: name.trim() === '' ? null : name.trim(),
         date,
         memberId,
-        link: termin.link,
         exercises: resolved.exercises,
-      });
+      };
+      // Checked before a new Termin is written, so no entry stays behind without its training.
+      checkTrainingPlan(input);
+      setBusy(true);
+      const link = await termin.resolve();
+      const created = planTraining({ ...input, link });
       // Spec 0155, REQ-005 (R-33): the others join with their own last values, as „dazunehmen“.
       if (forWhom.kind === 'together') addEveryoneToTraining(created.id);
       props.onOpen(created.id);
     } catch (caught) {
       setError(errorText(caught, 'Das Training ließ sich nicht anlegen.'));
+    } finally {
+      setBusy(false);
     }
   };
+  // Spec 0158, REQ-005: without a Sportart or a usable Termin the button is off and says why.
+  const blocked = plan ? undefined : sportKey === undefined ? 'Wähl eine Sportart' : termin.problem;
 
   const quickDays = [
     { date: today, label: 'Heute' },
@@ -267,9 +286,9 @@ function StartSheet(props: {
         primary: {
           label,
           icon: label === 'Starten' ? 'play' : label === 'Planen' ? 'calendar-plus' : undefined,
-          onPress: run,
-          disabled: !plan && sportKey === undefined,
-          hint: !plan && sportKey === undefined ? 'Wähl eine Sportart' : undefined,
+          onPress: () => void run(),
+          disabled: blocked !== undefined || busy,
+          hint: blocked,
           testID: 'training-start',
         },
       }}
@@ -361,7 +380,7 @@ function StartSheet(props: {
         <StartSourceList sources={sources} date={date} testIDPrefix="training-start" />
         {plan ? null : (
           <>
-            <TerminChoice choice={termin} testIDPrefix="training-start" />
+            <EntryChoice choice={termin} testIDPrefix="training-start" />
             <TextField
               label="Name (optional)"
               placeholder="z. B. Oberkörper"

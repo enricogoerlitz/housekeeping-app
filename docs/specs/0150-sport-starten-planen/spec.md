@@ -80,7 +80,7 @@ vollständig.
 - AC-010: Angenommen eine Person, die nicht (mehr) im Haushalt ist · Wenn ein Training für sie
   angelegt werden soll · Dann lehnt der Befehl ab, ohne etwas zu speichern
 
-**REQ-004 — Termin des Tages.** Hat der gewählte Tag Sporttermine, zeigt das Blatt „Termin“ mit
+**REQ-004 — Termin des Tages.** _Ersetzt durch 0158 (REQ-005 bis REQ-007): immer ein Termin, „Ohne Termin“ entfällt._ Hat der gewählte Tag Sporttermine, zeigt das Blatt „Termin“ mit
 ihnen und „Ohne Termin“, vorgewählt der Termin, von dem es geöffnet wurde, sonst der der Serie der
 Vorlage oder des früheren Trainings, sonst der erste mit der Sportart des Trainings, sonst „Ohne
 Termin“ (Entscheidung 12). Ohne Termine steht
@@ -100,7 +100,7 @@ Personen, die nicht unter „Womit“ stehen, listet das Blatt sie oben unter �
 
 ### Kalender
 
-**REQ-006 — Kalender zeigt Trainings und Sporttermine.** `/sport/kalender` hat „Woche“ (Liste je
+**REQ-006 — Kalender zeigt Trainings und Sporttermine.** _Ersetzt durch 0158 (REQ-001, REQ-003): Sport zeigt den Kalender von Zuhause._ `/sport/kalender` hat „Woche“ (Liste je
 Tag) und „Monat“ (Raster) mit ‹ › und „Heute“. Er zeigt gemachte Trainings (Punkt gefüllt) und
 geplante (Punkt als Ring) in der Personenfarbe sowie Sporttermine aus Zuhause: Aktivitäten mit
 Sportart **oder** mit Hantel-Symbol (eigenes oder das ihrer Art). Der Personenfilter (0137) wirkt;
@@ -112,7 +112,7 @@ Sportart **oder** mit Hantel-Symbol (eigenes oder das ihrer Art). Der Personenfi
   öffne · Dann steht Bouldern am So, Kino nirgends
 - AC-016: Angenommen Filter „Nur ich“ · Wenn ich den Kalender öffne · Dann fehlen Nadjas Trainings
 
-**REQ-007 — Tippen im Kalender.** Ein Tipp auf einen Tag (Kopf der Woche, Zelle im Monat, auch auf
+**REQ-007 — Tippen im Kalender.** _Ersetzt durch 0158 (REQ-001, REQ-004)._ Ein Tipp auf einen Tag (Kopf der Woche, Zelle im Monat, auch auf
 dem Handy) öffnet „Training starten“ mit diesem Tag; ein Tipp auf ein Training öffnet seine Seite;
 ein Tipp auf einen Termin sein Fenster (Größe s) mit „Training starten“ / „planen“ / „eintragen“
 auch ohne Sportart, „Aktivität“ nur, wenn es dort Trainings gibt, und „In Zuhause bearbeiten“
@@ -135,7 +135,7 @@ heute und dem Tag des Trainings) und dem Termin des Tages; „Planen“ legt ein
 - AC-020: Angenommen ein Training eines ehemaligen Mitglieds · Wenn ich ⋯ öffne · Dann fehlt
   „Nächstes Mal planen“
 
-**REQ-009 — Nicht gemacht.** Ein geplantes Training, dessen Tag vorbei ist, steht auf Heute
+**REQ-009 — Nicht gemacht.** _„Auf heute verschieben“: ersetzt durch 0158, REQ-009._ Ein geplantes Training, dessen Tag vorbei ist, steht auf Heute
 unter „Nicht gemacht“ als „Oberkörper (Di)“ mit „Auf heute verschieben“ und „Löschen“ (Dialog); unter „Als
 Nächstes“ und „Geplant“ steht es nicht mehr, in der Liste trägt es „nicht gemacht“. Quelle: Plan,
 Annahme 1. Offline: offline vollständig (Warteschlange).
@@ -189,7 +189,7 @@ anlegen“, dann der Verlauf nach Monaten (S-17). „Vorlage anlegen“ fragt Na
 7. **„Nicht gemacht“** zeigt die Pläne der gezeigten Personen; „Auf heute verschieben“ ist eine
    Änderung des Tags wie jede andere (jedes Mitglied darf jedes Training ändern, 0111,
    Entscheidung 8), der Termin fällt weg (0140, Entscheidung 3).
-8. **Kalender in Sport** ist eine eigene Seite statt der Zuhause-Seite im Lesemodus (0136, REQ-004):
+8. **Kalender in Sport** _(Ersetzt durch 0158, Entscheidung 1.)_ ist eine eigene Seite statt der Zuhause-Seite im Lesemodus (0136, REQ-004):
    Trainings sind dort Einträge erster Klasse, Ziehen, Tageszeiten und Jahr braucht Sport nicht.
    „Jahr“ in der Adresse zeigt den Monat. Ersetzt 0136, REQ-004 (Ansicht „Nur Sport“) und den
    Tages-Klick der Zuhause-Seite.

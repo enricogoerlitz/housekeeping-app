@@ -216,20 +216,6 @@ export function filterWorkoutsByPerson<T extends Pick<Workout, 'memberId'>>(
     : workouts.filter((workout) => workout.memberId === filter);
 }
 
-/**
- * AC-034, Entscheidung 17: with one person chosen an entry shows when she is there (an empty list
- * is everyone) or a training of hers hangs at it.
- */
-export function entryShownFor(
-  entry: Pick<MealPlanEntry, 'eaterIds'>,
-  filter: SportPersonFilter,
-  trainingsHere: readonly Pick<Workout, 'memberId'>[],
-): boolean {
-  if (filter === 'all') return true;
-  if (entry.eaterIds.length === 0 || entry.eaterIds.includes(filter)) return true;
-  return trainingsHere.some((workout) => workout.memberId === filter);
-}
-
 /** AC-026: the sport entries and Termine of the training's day. */
 export function linkCandidates(
   workout: Pick<Workout, 'date'>,
@@ -279,4 +265,127 @@ export function startTimeOfDay(startedAt: string | null, timeZone: string): Time
   const hour = parts.find((part) => part.type === 'hour')?.value ?? '00';
   const minute = Number(parts.find((part) => part.type === 'minute')?.value ?? '0');
   return `${hour}:${String(minute - (minute % 5)).padStart(2, '0')}`;
+}
+
+// --- One calendar (spec 0158) ------------------------------------------------------------------
+
+/**
+ * Spec 0158, Entscheidung 12: the trainings of every entry or Termin of a shown period, grouped by
+ * their link once; the same result as `workoutsAtEntry` for each entry.
+ */
+export function trainingIndex<T extends Workout>(
+  workouts: readonly T[],
+  context: SeriesContext,
+): (entry: MealPlanEntry) => T[] {
+  const seriesById = new Map(context.series.map((series) => [series.id, series]));
+  const byKey = new Map<string, T[]>();
+  // A training whose Termin is gone belongs to the same activity on that day (0136, Entscheidung 9).
+  const orphans: T[] = [];
+  const add = (key: string, workout: T) => {
+    const list = byKey.get(key);
+    if (list) list.push(workout);
+    else byKey.set(key, [workout]);
+  };
+  for (const workout of workouts) {
+    if (workout.planEntryId !== null) add(`e:${workout.planEntryId}`, workout);
+    else if (workout.seriesId !== null && workout.occurrenceDate !== null) {
+      add(`s:${workout.seriesId}|${workout.occurrenceDate}`, workout);
+      if (
+        !occurrenceExists(workout.seriesId, workout.occurrenceDate, seriesById, context.exceptions)
+      ) {
+        orphans.push(workout);
+      }
+    }
+  }
+  return (entry) => {
+    const direct =
+      byKey.get(entry.series ? `s:${entry.series.seriesId}|${entry.series.on}` : `e:${entry.id}`) ??
+      [];
+    const adopted =
+      entry.kind === 'activity'
+        ? orphans.filter(
+            (workout) =>
+              workout.occurrenceDate === entry.date &&
+              seriesById.get(workout.seriesId ?? '')?.activityId === entry.activityId &&
+              !direct.includes(workout),
+          )
+        : [];
+    return direct.length === 0 && adopted.length === 0 ? [] : sortWorkouts([...direct, ...adopted]);
+  };
+}
+
+/** REQ-003: „Enrico · Push“, a group „Enrico + Nadja · Push“ (one row per group, spec 0155). */
+export function calendarTrainingLine(
+  row: { lead: Workout; members: readonly Workout[]; hidden?: readonly Id[] },
+  namesById: Readonly<Record<string, string>>,
+  sportTypes: readonly SportType[] = [],
+): string {
+  const people = row.members.map((workout) => workoutPerson(workout, { ...namesById })).join(' + ');
+  return `${people} · ${workoutTitle(row.lead, sportTypes)}`;
+}
+
+/** REQ-005: „Neuer Termin“ among the Termine of the day. */
+export const NEW_ENTRY = 'new';
+
+/** REQ-007: offline only an existing Termin. */
+export const OFFLINE_NEW_ENTRY = 'Offline – einen neuen Termin legst du mit Netz an';
+
+/**
+ * REQ-005, Entscheidung 7: the Termin chosen at first: the asked one, that of the series, the only
+ * one with the Sportart, the only one of the day; without any „Neuer Termin“ (online only).
+ */
+export function entryChoiceDefault(input: {
+  candidates: readonly MealPlanEntry[];
+  preset?: WorkoutLinkFields;
+  seriesId: Id | null;
+  sportKey?: string;
+  activitiesById: Readonly<Record<Id, Activity | undefined>>;
+  online: boolean;
+}): string | undefined {
+  const { candidates, preset, seriesId, sportKey } = input;
+  const asked = preset
+    ? candidates.find((entry) => {
+        const link = entryLinkFields(entry);
+        return (
+          link.planEntryId === preset.planEntryId &&
+          link.seriesId === preset.seriesId &&
+          link.occurrenceDate === preset.occurrenceDate
+        );
+      })
+    : undefined;
+  if (asked) return asked.id;
+  const ofSeries = candidates.find(
+    (entry) => seriesId !== null && entry.series?.seriesId === seriesId,
+  );
+  if (ofSeries) return ofSeries.id;
+  const withSport = candidates.filter(
+    (entry) =>
+      sportKey !== undefined &&
+      entry.activityId !== undefined &&
+      (input.activitiesById[entry.activityId]?.sportKeys ?? []).includes(sportKey),
+  );
+  if (withSport.length === 1) return withSport[0]?.id;
+  if (candidates.length === 1) return candidates[0]?.id;
+  if (candidates.length === 0 && input.online) return NEW_ENTRY;
+  return undefined;
+}
+
+/** REQ-005, REQ-007: why the button is off; undefined when the chosen Termin can be used. */
+export function entryChoiceProblem(
+  chosen: string | undefined,
+  candidateCount: number,
+  online: boolean,
+): string | undefined {
+  if (chosen === NEW_ENTRY) return online ? undefined : OFFLINE_NEW_ENTRY;
+  if (chosen !== undefined) return undefined;
+  return candidateCount === 0 && !online ? OFFLINE_NEW_ENTRY : 'Wähl einen Termin';
+}
+
+/** REQ-009 „Termin ändern“: the training on another day at another entry or Termin. */
+export function moveWorkoutTo<T extends Workout>(
+  workout: T,
+  date: ISODate,
+  link: WorkoutLinkFields,
+): T {
+  return { ...workout, date, ...link };
 }

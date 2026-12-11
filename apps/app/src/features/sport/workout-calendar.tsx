@@ -1,6 +1,5 @@
 import {
-  linkTraining,
-  planTrainingEntry,
+  moveTraining,
   useActivitiesById,
   useActivitySeries,
   useActivitySeriesExceptions,
@@ -12,42 +11,25 @@ import {
   type WorkoutListItem,
 } from '@housekeeping/api';
 import {
-  activityChoices,
+  addDays,
   choreDayLabel,
   entriesForDay,
-  entryLinkFields,
   hasLink,
-  linkCandidates,
   linkedEntry,
   seriesPlanEntries,
-  withTime,
   type ISODate,
   type MealPlanEntry,
 } from '@housekeeping/core';
-import {
-  Button,
-  GroupLabel,
-  Icon,
-  List,
-  ListRow,
-  Row,
-  Sheet,
-  Stack,
-  Text,
-  toast,
-} from '@housekeeping/ui';
+import { Button, GroupLabel, Icon, ListRow, Row, Sheet, Stack, Text } from '@housekeeping/ui';
 import { useRouter } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 
 import { entryTitle } from '@/features/meal-plan/labels';
-import { errorMessage, FAILED_MESSAGE } from '@/features/shell/error-message';
-import { useOnlineOnly } from '@/features/shell/offline';
 import { usePageParams } from '@/lib/url-state';
 
+import { DayChoice } from './day-choice';
+import { EntryChoice, useEntryChoice } from './plan-choice';
 import { entryParams } from './sport-links';
-
-/** Spec 0136, AC-028: „Neu eintragen“ needs the network. */
-const OFFLINE_PLAN_HINT = 'Offline – zum Eintragen brauchst du Netz';
 
 /** The entries and Termine of a day, as the calendar orders them. */
 export function useDayEntries(date: ISODate): MealPlanEntry[] {
@@ -79,9 +61,10 @@ export function useEntryName(): (entry: MealPlanEntry) => string {
 }
 
 /**
- * The calendar on a training's page (spec 0136, REQ-008): „Kalender: McFit · Di 8.12. · 18:00 ›“
- * with a link, else „Im Kalender eintragen“ when there is something to choose; after „Fertig“
- * (`eintragen=1`) the question opens by itself, once.
+ * The calendar on a training's page (spec 0136, REQ-008; spec 0158, REQ-009): „Kalender: McFit ·
+ * Di 8.12. · 18:00 ›“ opens the calendar there, „Termin ändern“ moves the training to another day
+ * and Termin; a training without one (old data, or its entry was deleted) shows „Termin wählen“.
+ * After „Fertig“ (`eintragen=1`) that question opens by itself, once.
  */
 export function WorkoutCalendar(props: { workout: WorkoutListItem; readOnly: boolean }) {
   const { workout } = props;
@@ -90,97 +73,87 @@ export function WorkoutCalendar(props: { workout: WorkoutListItem; readOnly: boo
   const entries = usePlanEntries();
   const series = useActivitySeries();
   const exceptions = useActivitySeriesExceptions();
-  const activitiesById = useActivitiesById();
   const nameOf = useEntryName();
   const today = useToday();
-  const dayEntries = useDayEntries(workout.date);
   const linked = hasLink(workout)
     ? linkedEntry(workout, { entries, series, exceptions })
     : undefined;
-  const candidates = linkCandidates(workout, dayEntries, activitiesById);
-  const choices = activityChoices(Object.values(activitiesById), workout.sportKey);
-  // AC-029: nothing to hang it at and nothing to enter: no question.
-  const canAsk =
-    !props.readOnly && !hasLink(workout) && (candidates.length > 0 || choices.length > 0);
-
-  // After „Fertig“ the question stands at once; the parameter leaves, so it asks only once.
-  const [asking, setAsking] = useState(() => address.params.eintragen === '1' && canAsk);
+  const [asking, setAsking] = useState(
+    () => address.params.eintragen === '1' && !props.readOnly && !linked,
+  );
+  // The parameter leaves, so it asks only once.
   const { replace } = address;
   const asked = address.params.eintragen === '1';
   useEffect(() => {
     if (asked) replace({ eintragen: undefined });
   }, [asked, replace]);
 
-  if (linked) {
-    return (
-      <ListRow
-        title={`Kalender: ${[
-          nameOf(linked),
-          linked.date ? choreDayLabel(linked.date, today) : undefined,
-          linked.startsAt,
-        ]
-          .filter(Boolean)
-          .join(' · ')} ›`}
-        leading={<Icon name="calendar-days" size={20} color="muted" />}
-        onPress={() => router.push({ pathname: '/sport/kalender', params: entryParams(linked) })}
-        testID="workout-calendar"
-      />
-    );
-  }
-  if (!canAsk) return null;
   return (
-    <>
-      <Row>
-        <Button
-          label="Im Kalender eintragen"
-          icon="calendar-plus"
-          variant="secondary"
-          size="sm"
-          onPress={() => setAsking(true)}
-          testID="workout-calendar-add"
-        />
-      </Row>
-      {asking ? (
-        <LinkSheet
-          workout={workout}
-          candidates={candidates}
-          choices={choices.map((activity) => ({ id: activity.id, name: activity.name }))}
-          nameOf={nameOf}
-          onClose={() => setAsking(false)}
+    <Stack gap={8}>
+      {linked ? (
+        <ListRow
+          title={`Kalender: ${[
+            nameOf(linked),
+            linked.date ? choreDayLabel(linked.date, today) : undefined,
+            linked.startsAt,
+          ]
+            .filter(Boolean)
+            .join(' · ')} ›`}
+          leading={<Icon name="calendar-days" size={20} color="muted" />}
+          onPress={() => router.push({ pathname: '/sport/kalender', params: entryParams(linked) })}
+          testID="workout-calendar"
         />
       ) : null}
-    </>
+      {props.readOnly ? null : (
+        <Row>
+          <Button
+            label={linked ? 'Termin ändern' : 'Termin wählen'}
+            icon={linked ? 'calendar-days' : 'calendar-plus'}
+            variant="secondary"
+            size="sm"
+            onPress={() => setAsking(true)}
+            testID="workout-calendar-change"
+          />
+        </Row>
+      )}
+      {asking ? (
+        <TerminSheet workout={workout} date={workout.date} onClose={() => setAsking(false)} />
+      ) : null}
+    </Stack>
   );
 }
 
 /**
- * „Im Kalender eintragen?“ (REQ-008): hang it at a sport Termin of its day (offline too), enter a
- * new one with an activity (online), or „Nein danke“.
+ * „Termin ändern“ (spec 0158, REQ-009): the day and the Termin of that day, a new one if need be;
+ * „Übernehmen“ moves only this training (Entscheidung 10). Offline an existing Termin only.
+ * „Auf heute verschieben“ opens it with today.
  */
-function LinkSheet(props: {
+export function TerminSheet(props: {
   workout: WorkoutListItem;
-  candidates: MealPlanEntry[];
-  choices: { id: string; name: string }[];
-  nameOf: (entry: MealPlanEntry) => string;
+  date: ISODate;
   onClose: () => void;
 }) {
-  const online = useOnlineOnly();
+  const { workout } = props;
+  const today = useToday();
+  const [date, setDate] = useState<ISODate>(props.date);
+  const termin = useEntryChoice({
+    date,
+    seriesId: workout.seriesId,
+    sportKey: workout.sportKey,
+    preset: { date: workout.date, link: workout },
+    people: workout.memberId === null ? [] : [workout.memberId],
+  });
   const [busy, setBusy] = useState(false);
-  const attach = (entry: MealPlanEntry) => {
-    try {
-      linkTraining(props.workout.id, entryLinkFields(entry));
-      props.onClose();
-    } catch (caught) {
-      toast.show({ message: errorMessage(caught, FAILED_MESSAGE) });
-    }
-  };
-  const plan = async (activityId: string) => {
+  const [error, setError] = useState<string>();
+  const apply = async () => {
+    setError(undefined);
     setBusy(true);
     try {
-      await planTrainingEntry(props.workout.id, activityId);
+      const link = await termin.resolve();
+      moveTraining(workout.id, date, link);
       props.onClose();
     } catch (caught) {
-      toast.show({ message: errorMessage(caught, FAILED_MESSAGE) });
+      setError(caught instanceof Error ? caught.message : 'Das ging nicht.');
     } finally {
       setBusy(false);
     }
@@ -189,56 +162,42 @@ function LinkSheet(props: {
     <Sheet
       visible
       onClose={props.onClose}
-      title="Im Kalender eintragen?"
+      title={hasLink(workout) ? 'Termin ändern' : 'Termin wählen'}
       size="m"
       testID="workout-calendar-sheet"
+      actions={{
+        primary: {
+          label: 'Übernehmen',
+          icon: 'check',
+          onPress: () => void apply(),
+          disabled: termin.problem !== undefined || busy,
+          hint: termin.problem,
+          testID: 'workout-calendar-apply',
+        },
+      }}
     >
       <Stack gap={20}>
-        {props.candidates.length > 0 ? (
-          <List testID="workout-calendar-candidates">
-            {props.candidates.map((entry) => (
-              <ListRow
-                key={entry.id}
-                title={`An „${withTime(props.nameOf(entry), entry.startsAt)}“ hängen`}
-                onPress={() => attach(entry)}
-                testID={`workout-calendar-attach-${entry.id}`}
-              />
-            ))}
-          </List>
-        ) : null}
-        {props.choices.length > 0 ? (
-          <Stack gap={8}>
-            <GroupLabel>Neu eintragen</GroupLabel>
-            {online.disabled ? (
-              <Text variant="small" color="warn" testID="workout-calendar-offline">
-                {OFFLINE_PLAN_HINT}
-              </Text>
-            ) : null}
-            <Row wrap gap={8}>
-              {props.choices.map((activity) => (
-                <Button
-                  key={activity.id}
-                  label={activity.name}
-                  icon="calendar-plus"
-                  variant="secondary"
-                  size="sm"
-                  disabled={online.disabled || busy}
-                  hint={online.disabled ? OFFLINE_PLAN_HINT : undefined}
-                  onPress={() => void plan(activity.id)}
-                  testID={`workout-calendar-new-${activity.id}`}
-                />
-              ))}
-            </Row>
-          </Stack>
-        ) : null}
-        <Row>
-          <Button
-            label="Nein danke"
-            variant="ghost"
-            onPress={props.onClose}
-            testID="workout-calendar-no"
+        <Stack gap={8}>
+          <GroupLabel>Tag</GroupLabel>
+          <DayChoice
+            today={today}
+            value={date}
+            onChange={setDate}
+            quick={[
+              { date: today, label: 'Heute' },
+              { date: addDays(today, 1), label: 'Morgen' },
+              { date: addDays(today, -1), label: 'Gestern' },
+            ]}
+            past
+            testIDPrefix="workout-calendar-day"
           />
-        </Row>
+        </Stack>
+        <EntryChoice choice={termin} testIDPrefix="workout-calendar" />
+        {error ? (
+          <Text variant="small" color="warn" testID="workout-calendar-error">
+            {error}
+          </Text>
+        ) : null}
       </Stack>
     </Sheet>
   );

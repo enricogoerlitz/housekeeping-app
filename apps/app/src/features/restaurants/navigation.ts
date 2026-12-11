@@ -2,7 +2,10 @@ import type { Id } from '@housekeeping/core';
 import { useRouter } from 'expo-router';
 
 import { useListView } from '@/features/shell/list-view';
+import { homePageUrl } from '@/features/sport/sport-links';
+import { IS_SPORT } from '@/lib/app-variant';
 import { rememberBrowseOrder } from '@/lib/browse-order';
+import { openOtherApp } from '@/lib/open-link';
 import { originFor } from '@/lib/url-state';
 
 /**
@@ -15,6 +18,11 @@ export function useOpenRestaurant(): (restaurantId: Id) => void {
   const router = useRouter();
   const { quick } = useListView('restaurants');
   return (restaurantId: Id) => {
+    // Spec 0158, REQ-002: Sport has no restaurant page; Zuhause opens it.
+    if (IS_SPORT) {
+      openOtherApp(homePageUrl(`/restaurant/${restaurantId}`));
+      return;
+    }
     const von = originFor('essen');
     const origin = von ? { von } : {};
     // Not opened from the restaurant list: its page has nothing to swipe to (spec 0034, AC-019).

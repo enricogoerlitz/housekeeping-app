@@ -76,7 +76,7 @@ import { TrackView } from './track-view';
 import { useTrainingChange } from './training-change';
 import { useTrainingGroup, type TrainingGroup } from './training-group';
 import { studioHref, workoutHref } from './training-start';
-import { WorkoutCalendar } from './workout-calendar';
+import { TerminSheet, WorkoutCalendar } from './workout-calendar';
 import { BOOK_PAGE_MAX_WIDTH, BOOK_WIDTH, NoteLine, WorkoutExercises } from './workout-exercises';
 import { WorkoutRoutes } from './workout-routes';
 import { useWorkoutSheet } from './workout-sheet';
@@ -537,6 +537,8 @@ function TrainingBook(props: { workout: WorkoutListItem; group: TrainingGroup; s
       : undefined;
 
   const openSheet = () => sheet.open({ workoutId: workout.id });
+  // Spec 0158, REQ-009: the day changes with its Termin.
+  const [movingDay, setMovingDay] = useState(false);
   const editNote = () =>
     notes.open({
       title: 'Notiz zum Training',
@@ -585,7 +587,7 @@ function TrainingBook(props: { workout: WorkoutListItem; group: TrainingGroup; s
             label={workoutDayLabel(workout, today)}
             icon="calendar-days"
             accessibilityLabel={`Tag: ${workoutDayLabel(workout, today)}, ändern`}
-            onPress={openSheet}
+            onPress={() => setMovingDay(true)}
             testID="workout-page-day"
           />
           <Chip
@@ -632,6 +634,13 @@ function TrainingBook(props: { workout: WorkoutListItem; group: TrainingGroup; s
         <>
           {/* Spec 0136, REQ-008: the Termin it hangs at, or „Im Kalender eintragen“. */}
           <WorkoutCalendar workout={workout} readOnly={readOnly} />
+          {movingDay ? (
+            <TerminSheet
+              workout={workout}
+              date={workout.date}
+              onClose={() => setMovingDay(false)}
+            />
+          ) : null}
           {editor ? (
             <Text variant="small" color="muted" testID="workout-page-editor">
               {`Zuletzt geändert von ${editor}`}
