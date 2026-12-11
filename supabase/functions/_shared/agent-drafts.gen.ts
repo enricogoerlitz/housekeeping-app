@@ -1,6 +1,17 @@
 // Generated from packages/core/src/agent-drafts.ts by `pnpm gen:edge` — do not edit.
 import { z } from 'zod';
 
+import {
+  ArticleDraftSchema,
+  checkFormDraft,
+  ChoreDraftSchema,
+  choreWho,
+  FORM_DRAFT_FORMS,
+  RecurringDraftSchema,
+  TripDraftSchema,
+  type DraftProblem,
+  type FormDraftForm,
+} from './agent-form-drafts.gen.ts';
 import { matchMember, matchTarget, type TargetMatch, type TargetRow } from './agent-target.gen.ts';
 import { matchMealSlot } from './meal-slot-match.gen.ts';
 import { normalizeText } from './text.gen.ts';
@@ -13,10 +24,17 @@ import { normalizeText } from './text.gen.ts';
 // targets, people and Tageszeit with the app's rules (agent-target.ts, meal-slot-match.ts); the edge
 // function runs it before the model answers, the app again from its own cache. A new activity or
 // restaurant comes as its own draft and is named by `ref`. Nothing here writes. Copied into the edge
-// functions by `pnpm gen:edge`, so it imports nothing but zod, agent-target, meal-slot-match and text.
+// functions by `pnpm gen:edge`, so it imports nothing but zod, agent-form-drafts, agent-target,
+// meal-slot-match and text. Spec 0127: also the forms trip, chore, recurring and article
+// (agent-form-drafts.ts), and an activity or restaurant on its own; `resolveFormDrafts` resolves them.
 
 export const DRAFTS_TOOL = 'propose_drafts';
-export const DRAFT_FORMS = ['calendar_entry', 'activity', 'restaurant'] as const;
+export const DRAFT_FORMS = [
+  'calendar_entry',
+  'activity',
+  'restaurant',
+  ...FORM_DRAFT_FORMS,
+] as const;
 export type DraftForm = (typeof DRAFT_FORMS)[number];
 export const DRAFT_TARGET_KINDS = ['recipe', 'restaurant', 'activity', 'text'] as const;
 export type DraftTargetKind = (typeof DRAFT_TARGET_KINDS)[number];
@@ -168,9 +186,13 @@ export type RestaurantDraft = z.output<typeof RestaurantDraftSchema>;
 
 const DraftArgSchema = z.strictObject({
   ref: ref(
-    'kurzer Verweis wie „a1“, nur bei activity und restaurant: darauf zeigt target.ref eines calendar_entry; sonst null',
+    'kurzer Verweis wie „a1“, nur bei activity und restaurant, die ein calendar_entry einplant: darauf zeigt dessen target.ref; sonst null',
   ).optional(),
-  form: z.enum(DRAFT_FORMS).describe('welches Formular dieser Entwurf füllt'),
+  form: z
+    .enum(DRAFT_FORMS)
+    .describe(
+      'welches Formular dieser Entwurf füllt: calendar_entry Termin, activity/restaurant neu anlegen (allein oder als Ziel), trip Reise/Urlaub, chore Aufgabe, recurring Dauerposten, article Artikel',
+    ),
   calendar_entry: CalendarEntryDraftSchema.describe(
     'Kalendereintrag (bei form calendar_entry, sonst null)',
   ).optional(),
@@ -180,6 +202,12 @@ const DraftArgSchema = z.strictObject({
   restaurant: RestaurantDraftSchema.describe(
     'neues Restaurant (bei form restaurant, sonst null)',
   ).optional(),
+  trip: TripDraftSchema.describe('Reise oder Urlaub (bei form trip, sonst null)').optional(),
+  chore: ChoreDraftSchema.describe('neue Aufgabe (bei form chore, sonst null)').optional(),
+  recurring: RecurringDraftSchema.describe(
+    'neuer Dauerposten der Einkaufsliste (bei form recurring, sonst null)',
+  ).optional(),
+  article: ArticleDraftSchema.describe('neuer Artikel (bei form article, sonst null)').optional(),
 });
 
 const DraftsArgsSchema = z.strictObject({
@@ -188,7 +216,7 @@ const DraftsArgsSchema = z.strictObject({
     .array(DraftArgSchema)
     .max(DRAFT_LIMITS.drafts)
     .describe(
-      `höchstens ${DRAFT_LIMITS.drafts} Entwürfe; neue Aktivitäten und Restaurants zuerst, mit ref`,
+      `höchstens ${DRAFT_LIMITS.drafts} Entwürfe; neue Aktivitäten und Restaurants, die ein Termin einplant, zuerst, mit ref`,
     ),
 });
 
@@ -241,14 +269,8 @@ export function draftsParameters(): Record<string, unknown> {
 
 // ---------- The check (concept B1b) ----------
 
-export interface DraftProblem {
-  /** The model's draft (1-based) of a problem of the whole call. */
-  draft?: number;
-  field: string;
-  value?: string;
-  problem: string;
-  fix: string;
-}
+/** A field that does not fit: field, value, problem, fix (one type with agent-form-drafts.ts). */
+export type { DraftProblem };
 
 const DraftProblemSchema = z.strictObject({
   draft: z.int().min(1).max(100).optional(),
@@ -427,9 +449,25 @@ export const AgentDraftSchema = z.discriminatedUnion('form', [
     ...draftBase,
     restaurant: RestaurantDraftSchema,
   }),
+  // Spec 0127: what of the form fits (a draft with problems is shown all the same).
+  z.strictObject({ form: z.literal('trip'), ...draftBase, trip: TripDraftSchema.partial() }),
+  z.strictObject({ form: z.literal('chore'), ...draftBase, chore: ChoreDraftSchema.partial() }),
+  z.strictObject({
+    form: z.literal('recurring'),
+    ...draftBase,
+    recurring: RecurringDraftSchema.partial(),
+  }),
+  z.strictObject({
+    form: z.literal('article'),
+    ...draftBase,
+    article: ArticleDraftSchema.partial(),
+  }),
 ]);
 export type AgentDraft = z.output<typeof AgentDraftSchema>;
 export type CalendarAgentDraft = Extract<AgentDraft, { form: 'calendar_entry' }>;
+export type PlaceAgentDraft = Extract<AgentDraft, { form: 'activity' | 'restaurant' }>;
+/** Spec 0127: a draft the card shows as a row of its own (not a calendar entry, not its target). */
+export type FormAgentDraft = Exclude<AgentDraft, CalendarAgentDraft>;
 
 function json(raw: string): unknown {
   try {
@@ -441,6 +479,32 @@ function json(raw: string): unknown {
 
 const isCalendar = (draft: AgentDraft): draft is CalendarAgentDraft =>
   draft.form === 'calendar_entry';
+
+const isFormForm = (form: string): form is FormDraftForm =>
+  (FORM_DRAFT_FORMS as readonly string[]).includes(form);
+
+/** Spec 0127: a draft of trip, chore, recurring or article, field by field (agent-form-drafts.ts). */
+function formDraft(form: FormDraftForm, line: number, raw: unknown): FormAgentDraft {
+  const base = { line, problems: [] as DraftProblem[], assumed: [] as string[] };
+  switch (form) {
+    case 'trip': {
+      const { values, problems, assumed } = checkFormDraft('trip', raw);
+      return { ...base, form, trip: values, problems, assumed };
+    }
+    case 'chore': {
+      const { values, problems, assumed } = checkFormDraft('chore', raw);
+      return { ...base, form, chore: values, problems, assumed };
+    }
+    case 'recurring': {
+      const { values, problems, assumed } = checkFormDraft('recurring', raw);
+      return { ...base, form, recurring: values, problems, assumed };
+    }
+    case 'article': {
+      const { values, problems, assumed } = checkFormDraft('article', raw);
+      return { ...base, form, article: values, problems, assumed };
+    }
+  }
+}
 
 /**
  * The arguments of `propose_drafts`, each draft checked on its own. A draft without its form, an
@@ -491,6 +555,10 @@ export function parseDrafts(raw: string): {
       return;
     }
     const itemRef = typeof item.ref === 'string' && REF.test(item.ref) ? item.ref : undefined;
+    if (isFormForm(form)) {
+      drafts.push(formDraft(form, draft, item[form]));
+      return;
+    }
     if (form === 'calendar_entry') {
       const checked = checkCalendarDraft(item.calendar_entry);
       if (!checked.entry.target && !checked.problems.some((problem) => problem.field === 'target'))
@@ -507,12 +575,9 @@ export function parseDrafts(raw: string): {
     }
     const schema = form === 'activity' ? ActivityDraftSchema : RestaurantDraftSchema;
     const parsed = schema.safeParse(item[form]);
+    // Spec 0127: a place may stand on its own (no ref); a ref names one draft only.
     const reason = !itemRef
-      ? {
-          field: 'ref',
-          problem: 'fehlt',
-          fix: 'Gib dem Entwurf einen ref wie „a1“ und zeig mit target.ref darauf.',
-        }
+      ? undefined
       : refs.has(itemRef)
         ? {
             field: 'ref',
@@ -532,13 +597,14 @@ export function parseDrafts(raw: string): {
       problems.push({ draft, ...problem, field: `${form}.${key}` });
       return;
     }
-    refs.add(itemRef!);
+    if (itemRef) refs.add(itemRef);
+    const withRef = itemRef ? { ref: itemRef } : {};
     drafts.push(
       form === 'activity'
         ? {
             form,
             line: draft,
-            ref: itemRef,
+            ...withRef,
             activity: parsed.data as ActivityDraft,
             problems: [],
             assumed: [],
@@ -546,7 +612,7 @@ export function parseDrafts(raw: string): {
         : {
             form,
             line: draft,
-            ref: itemRef,
+            ...withRef,
             restaurant: parsed.data as RestaurantDraft,
             problems: [],
             assumed: [],
@@ -557,7 +623,6 @@ export function parseDrafts(raw: string): {
   const byRef = new Map(
     drafts.flatMap((draft) => (draft.ref && !isCalendar(draft) ? [[draft.ref, draft]] : [])),
   );
-  const used = new Set<string>();
   for (const draft of drafts.filter(isCalendar)) {
     const target = draft.entry.target;
     if (!target?.ref) continue;
@@ -578,21 +643,10 @@ export function parseDrafts(raw: string): {
       const { ref: _ref, ...rest } = target;
       draft.entry.target = rest;
       if (!rest.name) draft.entry.target = undefined;
-    } else used.add(target.ref);
+    }
   }
-  const kept = drafts.filter((draft) => {
-    if (isCalendar(draft) || used.has(draft.ref ?? '')) return true;
-    problems.push({
-      draft: draft.line,
-      field: 'ref',
-      ...(draft.ref ? { value: draft.ref } : {}),
-      problem: 'kein Kalender-Entwurf zeigt darauf',
-      fix: 'Allein anlegen geht mit propose_changes; zum Einplanen zeigt target.ref eines calendar_entry auf diesen ref.',
-    });
-    return false;
-  });
-  // Only the drafts the card shows: a call of nothing but places shows nothing.
-  const shown = kept.some(isCalendar) ? kept : [];
+  // Spec 0127, AC-007: a place nobody plans stands on its own ("Prüfen und anlegen").
+  const shown = drafts;
   const title =
     typeof args.title === 'string' ? oneLine(args.title).slice(0, DRAFT_LIMITS.title) : '';
   return {
@@ -675,10 +729,11 @@ const KIND_LABEL: Record<DraftRowKind, string> = {
  * it is checked against every name (AC-025).
  */
 export function draftTargetKinds(drafts: readonly AgentDraft[]): DraftRowKind[] {
-  const kinds = drafts.flatMap((draft) => {
-    if (!isCalendar(draft)) return [draft.form];
+  const kinds = drafts.flatMap((draft): DraftRowKind[] => {
+    if (draft.form === 'activity' || draft.form === 'restaurant') return [draft.form];
+    if (!isCalendar(draft)) return [];
     const target = draft.entry.target;
-    if (target?.kind === 'text') return target.name ? ROW_KINDS : [];
+    if (target?.kind === 'text') return target.name ? [...ROW_KINDS] : [];
     return target ? [target.kind] : [];
   });
   return [...new Set(kinds)];
@@ -872,13 +927,312 @@ export function heldDrafts(
   return fresh;
 }
 
+// ---------- Spec 0127: the forms and places on their own (REQ-003) ----------
+
+/** The household's rows the forms of spec 0127 name, read as the person (edge) or from the cache. */
+export interface FormRows {
+  chores: readonly TargetRow[];
+  articles: readonly { id: string; name: string; synonyms?: readonly string[] }[];
+  areas: readonly TargetRow[];
+  /** The articles that have a Dauerposten already (one per article, spec 0060). */
+  recurring: readonly string[];
+}
+export type FormHousehold = DraftHousehold & FormRows;
+export type FormRowKind = keyof FormRows;
+
+export type FormArticle =
+  | { status: 'linked'; id: string; name: string }
+  | { status: 'new'; name: string; similar: string[] };
+
+export interface ResolvedForm {
+  line: number;
+  draft: FormAgentDraft;
+  /** `exists`: the household has an entry of that name; it is not created twice. */
+  status: 'new' | 'exists';
+  existing?: TargetRow;
+  /** Names near a new one: the card is held once (heldForms). */
+  similar: string[];
+  /** Trip: the people found. */
+  people: TargetRow[];
+  /** Chore: who does it, the member found for "fest". */
+  who?: { type: 'fixed'; member: TargetRow } | { type: 'rotating' | 'anyone' | 'together' };
+  /** Recurring item: its article. */
+  article?: FormArticle;
+  /** Article: its Bereich. */
+  area?: TargetRow;
+  problems: DraftProblem[];
+  open: string[];
+  assumed: string[];
+  ready: boolean;
+}
+
+const isPlace = (draft: AgentDraft): draft is PlaceAgentDraft =>
+  draft.form === 'activity' || draft.form === 'restaurant';
+
+/** The drafts that are rows of their own: the forms, and places no calendar entry points at. */
+export function formDrafts(drafts: readonly AgentDraft[]): FormAgentDraft[] {
+  const targets = new Set(
+    drafts.flatMap((draft) =>
+      isCalendar(draft) && draft.entry.target?.ref ? [draft.entry.target.ref] : [],
+    ),
+  );
+  return drafts.filter(
+    (draft): draft is FormAgentDraft =>
+      !isCalendar(draft) && !(isPlace(draft) && draft.ref && targets.has(draft.ref)),
+  );
+}
+
+/** Which rows of the household the forms of a call need, each once (the edge function reads them). */
+export function formRowKinds(drafts: readonly AgentDraft[]): FormRowKind[] {
+  const kinds = formDrafts(drafts).flatMap((draft): FormRowKind[] => {
+    if (draft.form === 'chore') return ['chores'];
+    if (draft.form === 'recurring') return ['articles', 'recurring'];
+    if (draft.form === 'article') return draft.article.area ? ['articles', 'areas'] : ['articles'];
+    return [];
+  });
+  return [...new Set(kinds)];
+}
+
+const nameWords = (value: string) =>
+  normalizeText(value)
+    .split(/[^a-z0-9]+/)
+    .filter((word) => word.length >= 3);
+const nearName = (a: string, b: string) =>
+  nameWords(a).some((x) => nameWords(b).some((y) => x.includes(y) || y.includes(x)));
+
+/** An article by its name or another name (as the search of the app); else the near ones. */
+export function matchArticle(articles: FormRows['articles'], name: string): FormArticle {
+  const wanted = normalizeText(name);
+  const exact = articles.find(
+    (article) =>
+      normalizeText(article.name) === wanted ||
+      (article.synonyms ?? []).some((synonym) => normalizeText(synonym) === wanted),
+  );
+  if (exact) return { status: 'linked', id: exact.id, name: exact.name };
+  const similar = articles
+    .filter((article) => nearName(name, article.name))
+    .slice(0, 6)
+    .map((article) => article.name);
+  return { status: 'new', name, similar };
+}
+
+/** A name of the form's own kind: exact = it exists, near = similar (spec 0123, decision 10). */
+function existingRow(
+  rows: readonly TargetRow[],
+  name: string,
+): { existing?: TargetRow; similar: string[] } {
+  const exact = rows.find((row) => normalizeText(row.name) === normalizeText(name));
+  if (exact) return { existing: { id: exact.id, name: exact.name }, similar: [] };
+  const match = matchTarget(rows, { name });
+  return {
+    similar:
+      match.status === 'ambiguous' ? match.candidates : match.status === 'new' ? match.similar : [],
+  };
+}
+
+const EXISTS_FIX: Record<FormAgentDraft['form'], string> = {
+  trip: '',
+  chore: 'Nicht neu anlegen; ändern mit propose_changes (entity chore).',
+  recurring: 'Nicht neu anlegen; den Dauerposten ändern mit propose_changes (entity recurring).',
+  article: 'Nicht neu anlegen; ändern mit propose_changes (entity article).',
+  activity: 'Nicht neu anlegen; einplanen mit einem calendar_entry auf diesen Namen.',
+  restaurant: 'Nicht neu anlegen; einplanen mit einem calendar_entry auf diesen Namen.',
+};
+
+/** The name of a form draft as the card and the model say it. */
+export function formDraftName(draft: FormAgentDraft): string {
+  switch (draft.form) {
+    case 'trip':
+      return draft.trip.note ?? (draft.trip.kind === 'holiday' ? 'Urlaub' : 'Reise');
+    case 'chore':
+      return draft.chore.title ?? '';
+    case 'recurring':
+      return draft.recurring.article ?? '';
+    case 'article':
+      return draft.article.name ?? '';
+    case 'activity':
+      return draft.activity.name;
+    case 'restaurant':
+      return draft.restaurant.name;
+  }
+}
+
+const NAME_FIELD: Record<FormAgentDraft['form'], string> = {
+  trip: 'note',
+  chore: 'title',
+  recurring: 'article',
+  article: 'name',
+  activity: 'name',
+  restaurant: 'name',
+};
+
+/**
+ * Spec 0127, REQ-003: every form draft against the household – people, who does it, article,
+ * Bereich, and whether it exists – with the app's rules. Edge (rows read as the person) and app
+ * (its cache) give the same answer for the same data.
+ */
+export function resolveFormDrafts(
+  drafts: readonly AgentDraft[],
+  household: FormHousehold,
+): ResolvedForm[] {
+  const memberNames = household.members.map((member) => member.name).join(', ');
+  return formDrafts(drafts).map((draft) => {
+    const problems = [...draft.problems];
+    const open: string[] = [];
+    const member = (name: string, field: string): TargetRow | undefined => {
+      const match = matchMember(household.members, name);
+      if (match.status === 'linked') return { id: match.id, name: match.name };
+      problems.push({
+        field,
+        value: name,
+        problem: match.status === 'ambiguous' ? 'nicht eindeutig' : 'kein Mitglied heißt so',
+        fix:
+          match.status === 'ambiguous'
+            ? `einer von: ${match.candidates.join(', ')}`
+            : `Namen genau wie in household_values: ${memberNames}`,
+      });
+      return undefined;
+    };
+    const name = formDraftName(draft);
+    let found: { existing?: TargetRow; similar: string[] } = { similar: [] };
+    let people: TargetRow[] = [];
+    let who: ResolvedForm['who'];
+    let article: FormArticle | undefined;
+    let area: TargetRow | undefined;
+    switch (draft.form) {
+      case 'trip':
+        people = [
+          ...new Map(
+            (draft.trip.people ?? []).flatMap((person) => {
+              const row = member(person, 'people');
+              return row ? [[row.id, row] as const] : [];
+            }),
+          ).values(),
+        ];
+        if ((draft.trip.people ?? []).length === 0) open.push('people');
+        break;
+      case 'chore': {
+        if (name) found = existingRow(household.chores, name);
+        // Without a rhythm the window starts weekly without a day: the person chooses it.
+        if (!draft.chore.rhythm) open.push('rhythm');
+        const wanted = choreWho(draft.chore.who);
+        if (wanted.type === 'fixed') {
+          const row = member(wanted.name, 'who');
+          if (row) who = { type: 'fixed', member: row };
+        } else who = wanted;
+        break;
+      }
+      case 'recurring':
+        if (name) {
+          article = matchArticle(household.articles, name);
+          if (article.status === 'new') found = { similar: article.similar };
+          else if (household.recurring.includes(article.id))
+            found = { existing: { id: article.id, name: article.name }, similar: [] };
+        }
+        break;
+      case 'article': {
+        if (name) {
+          const match = matchArticle(household.articles, name);
+          found =
+            match.status === 'linked'
+              ? { existing: { id: match.id, name: match.name }, similar: [] }
+              : { similar: match.similar };
+        }
+        const wanted = draft.article.area;
+        if (wanted) {
+          const match = matchTarget(household.areas, { name: wanted });
+          if (match.status === 'linked') area = { id: match.id, name: match.name };
+          else
+            problems.push({
+              field: 'area',
+              value: wanted,
+              problem: 'diesen Bereich gibt es nicht',
+              fix: `einer von: ${household.areas.map((row) => row.name).join(', ')}; oder null`,
+            });
+        }
+        break;
+      }
+      case 'activity':
+      case 'restaurant':
+        found = existingRow(household.rows[draft.form], name);
+        break;
+    }
+    if (found.existing)
+      problems.unshift({
+        field: NAME_FIELD[draft.form],
+        value: found.existing.name,
+        problem: 'gibt es schon',
+        fix: EXISTS_FIX[draft.form],
+      });
+    return {
+      line: draft.line,
+      draft,
+      status: found.existing ? 'exists' : 'new',
+      ...(found.existing ? { existing: found.existing } : {}),
+      similar: found.similar,
+      people,
+      ...(who ? { who } : {}),
+      ...(article ? { article } : {}),
+      ...(area ? { area } : {}),
+      problems,
+      open,
+      assumed: [...draft.assumed],
+      ready: problems.length === 0 && open.length === 0,
+    };
+  });
+}
+
+/** Like heldDrafts: a new name near existing ones holds the card once (spec 0123, decision 3). */
+export function heldForms(
+  resolved: readonly ResolvedForm[],
+  accepted: ReadonlySet<string>,
+): string[] {
+  const keys = resolved.flatMap((row) => {
+    if (row.status !== 'new' || row.similar.length === 0) return [];
+    const kind = row.draft.form === 'recurring' ? 'article' : row.draft.form;
+    return [`${kind}:${normalizeText(formDraftName(row.draft))}`];
+  });
+  return [...new Set(keys)].filter((key) => !accepted.has(key));
+}
+
+function formFeedback(row: ResolvedForm): Record<string, unknown> {
+  return {
+    draft: row.line,
+    form: row.draft.form,
+    name: formDraftName(row.draft),
+    status: row.status,
+    ...(row.existing ? { existing: row.existing.name } : {}),
+    ...(row.status === 'new' ? { note: 'wird beim Übernehmen neu angelegt' } : {}),
+    ...(row.similar.length > 0 ? { similar: row.similar } : {}),
+    ...(row.people.length > 0 ? { people: row.people.map((member) => member.name) } : {}),
+    ...(row.who?.type === 'fixed' ? { who: row.who.member.name } : {}),
+    ...(row.article
+      ? {
+          article:
+            row.article.status === 'linked'
+              ? { status: 'linked', name: row.article.name }
+              : { status: 'new', name: row.article.name, note: 'wird als Artikel neu angelegt' },
+        }
+      : {}),
+    ...(row.area ? { area: row.area.name } : {}),
+    ...(row.problems.length > 0 ? { problems: row.problems } : {}),
+    ...(row.open.length > 0 ? { open: row.open } : {}),
+    ...(row.assumed.length > 0 ? { assumed: row.assumed } : {}),
+  };
+}
+
 /** What the model hears per draft (concept B3): status, the row, problems, open, assumed. */
 export function draftsFeedback(
   drafts: readonly AgentDraft[],
   resolved: readonly ResolvedDraft[],
+  /** Spec 0127: the forms and places on their own (resolveFormDrafts). */
+  forms: readonly ResolvedForm[] = [],
 ): Record<string, unknown>[] {
   const byLine = new Map(resolved.map((entry) => [entry.line, entry]));
+  const formOf = new Map(forms.map((row) => [row.line, row]));
   return drafts.map((draft) => {
+    const form = formOf.get(draft.line);
+    if (form) return formFeedback(form);
     if (!isCalendar(draft)) {
       const users = resolved.filter((entry) => entry.draft.entry.target?.ref === draft.ref);
       const linked = users.find((entry) => entry.target.status === 'linked');
@@ -1047,5 +1401,98 @@ export function legacyDraftActions(drafts: readonly AgentDraft[]): LegacyPlanAct
       ...(entry.note ? { note: entry.note } : {}),
     };
     return [action];
+  });
+}
+
+/** A line "Neu anlegen" of the collect card (agent-proposals AgentAction `create_entry`). */
+export interface LegacyCreateAction {
+  kind: 'create_entry';
+  entity: 'trip' | 'chore' | 'recurring' | 'article' | 'activity' | 'restaurant';
+  name: string;
+  fields: { field: string; value: string }[];
+}
+
+/** The months of a season "from–to", across the turn of the year (10–3: 10, 11, 12, 1, 2, 3). */
+function seasonList(from: number, to: number): number[] {
+  const months: number[] = [];
+  for (let month = from; months.length < 12; month = (month % 12) + 1) {
+    months.push(month);
+    if (month === to) break;
+  }
+  return months;
+}
+
+/**
+ * Spec 0127, REQ-006: the forms and places on their own as lines "Neu anlegen" for an app from
+ * before this spec, in the fields of propose_changes (agent-changes.ts CHANGE_FIELDS) and their
+ * limits.
+ */
+export function legacyFormActions(drafts: readonly AgentDraft[]): LegacyCreateAction[] {
+  const field = (name: string, value: unknown, max = 200) =>
+    value === undefined || value === null || value === ''
+      ? []
+      : [{ field: name, value: String(value).slice(0, max) }];
+  const yes = (value: boolean | undefined) =>
+    value === undefined ? undefined : value ? 'ja' : 'nein';
+  return formDrafts(drafts).flatMap((draft): LegacyCreateAction[] => {
+    const name = formDraftName(draft).slice(0, 200);
+    if (!name) return [];
+    const line = (fields: { field: string; value: string }[]): LegacyCreateAction[] => [
+      { kind: 'create_entry', entity: draft.form, name, fields },
+    ];
+    switch (draft.form) {
+      case 'trip': {
+        const trip = draft.trip;
+        return line([
+          ...field('kind', trip.kind === 'holiday' ? 'Urlaub' : trip.kind ? 'Reise' : undefined),
+          ...field('from_on', trip.from),
+          ...field('to_on', trip.to),
+          ...field('people', (trip.people ?? []).join(', ')),
+          ...field('note', trip.note),
+          ...field('draft', trip.planning ? 'ja' : undefined),
+        ]);
+      }
+      case 'chore': {
+        const chore = draft.chore;
+        return line([
+          ...field('room', chore.room, 60),
+          ...field('recurrence', chore.rhythm),
+          ...field('assignment', chore.who),
+          ...field('effort', chore.effort),
+          ...field('next_due_on', chore.next_due),
+          ...field('due_time', chore.due_time),
+          ...field(
+            'active_months',
+            chore.season ? seasonList(chore.season.from, chore.season.to).join(', ') : undefined,
+          ),
+        ]);
+      }
+      case 'recurring':
+        return line([
+          ...field('amount', draft.recurring.amount, 60),
+          ...field('rule', draft.recurring.rhythm),
+          ...field('note', draft.recurring.note),
+        ]);
+      case 'article': {
+        const article = draft.article;
+        return line([
+          ...field('area', article.area, 80),
+          ...field('diet', article.diet),
+          ...field('synonyms', (article.synonyms ?? []).join(', '), 4000),
+          ...field('is_pantry', yes(article.pantry)),
+          ...field('shopping_rule', article.shopping_rule),
+        ]);
+      }
+      case 'activity':
+        return line([
+          ...field('address', draft.activity.address, 300),
+          ...field('description', draft.activity.description, 2000),
+        ]);
+      case 'restaurant':
+        return line([
+          ...field('address', draft.restaurant.address, 300),
+          ...field('cuisine', draft.restaurant.cuisine, 80),
+        ]);
+    }
   });
 }

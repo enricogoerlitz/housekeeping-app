@@ -883,6 +883,8 @@ export function resolveLines<T extends LineAction>(
 export function parseChangeProposal(
   raw: string,
   id: string,
+  /** Spec 0127, REQ-002: a live call may no longer create; a stored chat still reads its lines. */
+  options: { allowCreate?: boolean } = {},
 ): {
   proposal: AgentProposal;
   refused: RefusedChange[];
@@ -891,7 +893,7 @@ export function parseChangeProposal(
   invalid?: 'not_creatable' | 'unknown_entity';
 } {
   const args = record(json(raw));
-  const { entries, refused, invalid } = parseChangeEntries(args);
+  const { entries, refused, invalid } = parseChangeEntries(args, options);
   const entity = CHANGE_ENTITIES.find((candidate) => candidate === args.entity);
   const title = typeof args.title === 'string' ? oneLine(args.title).slice(0, 60) : '';
   const more = args.more === true || refused.some((entry) => entry.reason === 'too_many');

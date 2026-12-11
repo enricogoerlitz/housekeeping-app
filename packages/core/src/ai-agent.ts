@@ -4,7 +4,9 @@ import {
   AgentDraftSchema,
   DRAFT_LIMITS,
   DRAFTS_TOOL,
+  formDrafts,
   legacyDraftActions,
+  legacyFormActions,
   linkedDrafts,
   linkedIdsOfFeedback,
   parseDrafts,
@@ -376,6 +378,11 @@ const EditsSchema = z.literal(true).optional();
  * sends the drafts as plan lines of a collect card, as an app from before spec 0123 knows them.
  */
 const DraftsSchema = z.literal(true).optional();
+/**
+ * Spec 0127, REQ-006: the app shows drafts of trip, chore, recurring and article and places on
+ * their own. Without it the function sends them as lines "Neu anlegen" of a collect card.
+ */
+const FormsSchema = z.literal(true).optional();
 
 export const AgentSendRequestSchema = z
   .strictObject({
@@ -421,6 +428,7 @@ export const AgentSendRequestSchema = z
     full: FullSchema,
     edits: EditsSchema,
     drafts: DraftsSchema,
+    forms: FormsSchema,
     /** Spec 0069, REQ-027: the app shows surveys; without it their questions come as text. */
     surveys: z.literal(true).optional(),
   })
@@ -458,6 +466,7 @@ export const AgentRequestSchema = z.discriminatedUnion('action', [
     full: FullSchema,
     edits: EditsSchema,
     drafts: DraftsSchema,
+    forms: FormsSchema,
   }),
   z.strictObject({ action: z.literal('delete'), householdId: Uuid, chatId: Uuid }),
   /** "Haushalt endgültig löschen" (REQ-010): every chat of the household. */
@@ -961,7 +970,8 @@ export function extraForApp(
   app: { full?: boolean; edits?: boolean; drafts?: boolean },
 ): AgentExtra | undefined {
   if (extra.kind === 'drafts' && !app.drafts) {
-    const actions = legacyDraftActions(extra.drafts);
+    // Spec 0127, AC-022: the forms as lines "Neu anlegen" beside the plan lines.
+    const actions = [...legacyDraftActions(extra.drafts), ...legacyFormActions(extra.drafts)];
     if (actions.length === 0) return undefined;
     const proposal = {
       id: extra.id,
@@ -974,6 +984,41 @@ export function extraForApp(
   if (app.edits || extra.kind !== 'proposal') return extra;
   const proposal = withoutFieldProblems(extra.proposal);
   return proposal && { ...extra, proposal };
+}
+
+/**
+ * Spec 0127, REQ-006: the extras an app reads for one extra. An app with `drafts` but without
+ * `forms` gets the calendar entries as drafts and the forms as lines "Neu anlegen" of a second card.
+ */
+export function extrasForApp(
+  extra: AgentExtra,
+  app: { full?: boolean; edits?: boolean; drafts?: boolean; forms?: boolean },
+): AgentExtra[] {
+  if (extra.kind === 'drafts' && app.drafts && !app.forms) {
+    const forms = new Set(formDrafts(extra.drafts).map((draft) => draft.line));
+    if (forms.size > 0) {
+      const rest = extra.drafts.filter((draft) => !forms.has(draft.line));
+      const actions = legacyFormActions(extra.drafts);
+      const calendar = rest.some((draft) => draft.form === 'calendar_entry');
+      const title = extra.title ? { title: extra.title } : {};
+      return [
+        ...(calendar ? [extraForApp({ ...extra, drafts: rest }, app)] : []),
+        ...(actions.length > 0
+          ? [
+              extraForApp(
+                {
+                  kind: 'proposal',
+                  proposal: { id: calendar ? `${extra.id}:neu` : extra.id, ...title, actions },
+                },
+                app,
+              ),
+            ]
+          : []),
+      ].filter((entry): entry is AgentExtra => entry !== undefined);
+    }
+  }
+  const one = extraForApp(extra, app);
+  return one ? [one] : [];
 }
 
 /** An extra as an app from before spec 0069, REQ-006 reads it; undefined when it knows none of it. */
@@ -1534,6 +1579,8 @@ export function messagesFromItems(
     edits?: boolean;
     /** Spec 0123: see DraftsSchema. */
     drafts?: boolean;
+    /** Spec 0127: see FormsSchema. */
+    forms?: boolean;
     /** Spec 0069, AC-012: calls with the same key are one step row (agent-tools agentStepKey). */
     stepKey?: (name: string, args: string) => string | undefined;
     /** Spec 0069, REQ-027: the app shows surveys; else their questions are text (AC-075). */
@@ -1715,9 +1762,9 @@ export function messagesFromItems(
           else proposal.message.steps.splice(web, 0, step);
         }
         const made = extraOfCall(proposal.name, callId, proposal.args, output, proposal.asked);
-        const extra = made && extraForApp(made, options);
         const limit = options.full ? MAX_EXTRAS : LEGACY_EXTRAS;
-        if (extra && proposal.message.extras.length < limit) {
+        for (const extra of made ? extrasForApp(made, options) : []) {
+          if (proposal.message.extras.length >= limit) break;
           addBlock(proposal.message, { type: 'extra', index: proposal.message.extras.length });
           proposal.message.extras.push(extra);
         }

@@ -182,7 +182,18 @@ describe('the calendar entry draft (spec 0123, REQ-001)', () => {
     };
     expect(parameters.required).toEqual(['title', 'drafts']);
     const item = parameters.properties.drafts.items;
-    expect(item.required).toEqual(['ref', 'form', 'calendar_entry', 'activity', 'restaurant']);
+    expect(item.required).toEqual([
+      'ref',
+      'form',
+      'calendar_entry',
+      'activity',
+      'restaurant',
+      // Spec 0127.
+      'trip',
+      'chore',
+      'recurring',
+      'article',
+    ]);
     const calendar = JSON.stringify(item.properties.calendar_entry);
     for (const field of ['target', 'date', 'slot', 'starts_at', 'ends_at', 'note', 'notes'])
       expect(calendar).toContain(`"${field}"`);
@@ -244,7 +255,8 @@ describe('propose_drafts (spec 0123, REQ-002)', () => {
     for (const draft of parsed.drafts) expect(AgentDraftSchema.safeParse(draft).success).toBe(true);
   });
 
-  it('AC-006: a ref into nothing, a draft without its form, an activity nobody plans', () => {
+  // Spec 0127, AC-007: an activity nobody plans now stands on its own (third case of AC-006 replaced).
+  it('AC-006: a ref into nothing, a draft without its form', () => {
     const parsed = parseDrafts(
       args(
         { ...activity, ref: 'a2' },
@@ -260,20 +272,14 @@ describe('propose_drafts (spec 0123, REQ-002)', () => {
     );
     expect(parsed.problems).toEqual([
       {
-        draft: 1,
-        field: 'ref',
-        value: 'a2',
-        problem: 'kein Kalender-Entwurf zeigt darauf',
-        fix: 'Allein anlegen geht mit propose_changes; zum Einplanen zeigt target.ref eines calendar_entry auf diesen ref.',
-      },
-      {
         draft: 2,
         field: 'calendar_entry',
         problem: 'fehlt',
         fix: 'Füll das Objekt calendar_entry (passend zu form), die anderen null.',
       },
     ]);
-    const [only] = parsed.drafts;
+    const [place, only] = parsed.drafts;
+    expect(place).toMatchObject({ form: 'activity', ref: 'a2' });
     expect(only?.form === 'calendar_entry' && only.problems).toEqual([
       {
         field: 'target.ref',

@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { DRAFT_LIMITS } from '@housekeeping/core';
+import { DRAFT_LIMITS, FORM_LIMITS } from '@housekeeping/core';
 import { describe, expect, it } from 'vitest';
 
 // Spec 0123, AC-004: the limits of a draft are the database's. Core has no file access, so the
@@ -46,6 +46,19 @@ describe('the limits of a draft (spec 0123, AC-004)', () => {
     ['restaurants_address_length', atMost, DRAFT_LIMITS.restaurantAddress],
     ['restaurants_cuisine_length', atMost, DRAFT_LIMITS.cuisine],
   ])('AC-004: %s is the limit of the draft', (name, pattern, limit) => {
+    expect(limitOf(name, pattern)).toBe(limit);
+  });
+
+  // Spec 0127, AC-004: the forms trip, chore, Dauerposten and article.
+  it.each([
+    ['trips_note_length', atMost, FORM_LIMITS.tripNote],
+    ['chores_title_valid', /char_length\(title\) <= (\d+)/, FORM_LIMITS.choreTitle],
+    ['chores_room_length', atMost, FORM_LIMITS.room],
+    ['recurring_items_note_length', atMost, FORM_LIMITS.recurringNote],
+    ['articles_name_valid', /char_length\(name\) <= (\d+)/, FORM_LIMITS.articleName],
+    ['articles_synonyms_size', /cardinality\(synonyms\) <= (\d+)/, FORM_LIMITS.synonyms],
+    ['areas_name_valid', /char_length\(name\) <= (\d+)/, FORM_LIMITS.area],
+  ])('AC-004: %s is the limit of the form draft (spec 0127)', (name, pattern, limit) => {
     expect(limitOf(name, pattern)).toBe(limit);
   });
 });

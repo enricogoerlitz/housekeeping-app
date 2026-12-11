@@ -2,15 +2,25 @@ import {
   addPlanEntry,
   createActivity,
   createActivitySeries,
+  createArticle,
+  createChore,
+  createRecurringItem,
   createRestaurant,
+  createTrip,
   defaultEaterIds,
   snapshot,
   useActivities,
+  useAreas,
+  useArticles,
   useArticlesById,
+  useChores,
+  useCurrentMember,
   useHousehold,
   useMembers,
   useRecipes,
+  useRecurringItems,
   useRestaurants,
+  useToday,
 } from '@housekeeping/api';
 import {
   applyLabel,
@@ -19,15 +29,35 @@ import {
   draftPlaceChoice,
   draftProblemLine,
   draftRow,
+  formProblemLine,
+  formRow,
+  formSeed,
+  formWrite,
   normalizeText,
   resolveCardDrafts,
+  resolveCardForms,
   type AddEntryChoice,
   type AgentExtra,
   type CalendarDraftSeed,
   type DraftSeedData,
+  type FormSeed,
+  type FormSeedData,
+  type FormWrite,
+  type Id,
   type ResolvedDraft,
+  type ResolvedForm,
 } from '@housekeeping/core';
-import { Button, Chip, Icon, SelectRow, Surface, Text, toast, useTheme } from '@housekeeping/ui';
+import {
+  Button,
+  Chip,
+  Icon,
+  SelectRow,
+  Surface,
+  Text,
+  toast,
+  useTheme,
+  type IconName,
+} from '@housekeeping/ui';
 import { useState } from 'react';
 import { View } from 'react-native';
 
@@ -38,6 +68,7 @@ import { createUnlessKnown } from '@/features/shell/known-entries';
 import { useOnlineOnly } from '@/features/shell/offline';
 
 import { useDecline } from './agent-decline';
+import { AgentFormWindow } from './agent-form-window';
 
 // Spec 0123, REQ-004/REQ-005 (concept B4): the drafts card. Each calendar entry draft is a row,
 // resolved against the cache with the edge function's rules. One row opens the real window
@@ -45,6 +76,9 @@ import { useDecline } from './agent-decline';
 // übernehmen" writes them exactly as "Einplanen" of that window would (agent-draft-seed.ts), a new
 // place once; every row has "Ändern" into the window. Several candidates show as chips. A card
 // of a chat from "Verlauf" only shows the drafts. Nothing is written without a tap.
+// Spec 0127: trips, chores, Dauerposten, articles and places on their own are rows too; each
+// opens its own real window (agent-form-window.tsx) and "n übernehmen" writes what its "Anlegen"
+// would (agent-form-seed.ts).
 
 type RowState =
   | { phase: 'open'; selected: boolean }
@@ -52,7 +86,23 @@ type RowState =
   | { phase: 'failed'; reason: string }
   | { phase: 'undone' };
 
-const RESULT = { done: 'Eingeplant', undone: 'Zurückgenommen' } as const;
+type Item =
+  | { kind: 'calendar'; line: number; row: ResolvedDraft }
+  | { kind: 'form'; line: number; row: ResolvedForm };
+
+const RESULT = {
+  calendar: { done: 'Eingeplant', undone: 'Zurückgenommen' },
+  form: { done: 'Angelegt', undone: 'Zurückgenommen' },
+} as const;
+
+const FORM_ICON: Record<ResolvedForm['draft']['form'], IconName> = {
+  trip: 'luggage',
+  chore: 'list-checks',
+  recurring: 'repeat',
+  article: 'package',
+  activity: 'map-pin',
+  restaurant: 'utensils',
+};
 
 type DraftsExtra = Extract<AgentExtra, { kind: 'drafts' }>;
 
@@ -69,33 +119,95 @@ const placeFor = (kind: 'activity' | 'restaurant', name: string) =>
     }),
   );
 
+/** One line of the card as it reads: title, details and status, with its problems. */
+function itemLine(item: Item) {
+  if (item.kind === 'calendar') {
+    const line = draftRow(item.row);
+    return {
+      ...line,
+      icon: 'calendar-days' as IconName,
+      problems: unique(item.row.problems.map(draftProblemLine)),
+    };
+  }
+  const line = formRow(item.row);
+  return {
+    ...line,
+    icon: FORM_ICON[item.row.draft.form],
+    problems: unique(
+      item.row.problems.map((problem) => formProblemLine(item.row.draft.form, problem)),
+    ),
+  };
+}
+
+/** The edge's check and the card's own one can name the same problem: show it once. */
+const unique = (lines: string[]): string[] => [...new Set(lines)];
+
+/** Spec 0127, AC-015: the order of "n übernehmen" – articles first, so a Dauerposten finds them. */
+const writeOrder = (item: Item) =>
+  item.kind === 'form' && item.row.draft.form === 'article' ? 0 : 1;
+
 export function AgentDraftCard(props: { extra: DraftsExtra; loaded: boolean; testID: string }) {
   const { extra, testID } = props;
   const theme = useTheme();
   const online = useOnlineOnly();
   const household = useHousehold();
   const members = useMembers();
+  const me = useCurrentMember();
+  const today = useToday();
+  const articles = useArticles();
   const articlesById = useArticlesById();
+  const recipes = useRecipes();
+  const restaurants = useRestaurants();
+  const activities = useActivities();
   const data: DraftSeedData = {
-    recipes: useRecipes(),
-    restaurants: useRestaurants(),
-    activities: useActivities(),
+    recipes,
+    restaurants,
+    activities,
     members,
     slots: household.mealSlots,
     context: { members, articlesById },
     atHome: defaultEaterIds(),
     servings: DEFAULT_SERVINGS,
   };
+  const formData: FormSeedData = {
+    members,
+    meId: me.id,
+    today,
+    chores: useChores(),
+    articles,
+    areas: useAreas(),
+    recurringItems: useRecurringItems(),
+    activities,
+    restaurants,
+  };
   // AC-017: the candidate tapped per draft line.
   const [picks, setPicks] = useState<Record<number, string>>({});
-  const rows = resolveCardDrafts(extra.drafts, data, picks);
+  const items: Item[] = [
+    ...resolveCardDrafts(extra.drafts, data, picks).map((row): Item => ({
+      kind: 'calendar',
+      line: row.line,
+      row,
+    })),
+    ...resolveCardForms(extra.drafts, formData).map((row): Item => ({
+      kind: 'form',
+      line: row.line,
+      row,
+    })),
+  ].sort((a, b) => a.line - b.line);
+  const ready = (item: Item) =>
+    item.kind === 'calendar' ? item.row.ready : formWrite(item.row, formData) !== undefined;
   const [states, setStates] = useState<RowState[]>(() =>
-    rows.map((row) => ({ phase: 'open', selected: row.ready })),
+    items.map((item) => ({ phase: 'open', selected: ready(item) })),
   );
-  const [editing, setEditing] = useState<{ index: number; seed: CalendarDraftSeed }>();
+  const [editing, setEditing] = useState<
+    | { kind: 'calendar'; index: number; seed: CalendarDraftSeed }
+    | { kind: 'form'; index: number; seed: FormSeed }
+  >();
   const [restore, setRestore] = useState<(() => void) | undefined>();
   const [busy, setBusy] = useState(false);
-  const decline = useDecline(extra.title ?? 'Termine', testID);
+  const calendarOnly = items.every((item) => item.kind === 'calendar');
+  const single = items.length === 1;
+  const decline = useDecline(extra.title ?? (calendarOnly ? 'Termine' : 'Vorschläge'), testID);
 
   const setState = (index: number, next: RowState) =>
     setStates((current) => current.map((state, at) => (at === index ? next : state)));
@@ -104,68 +216,144 @@ export function AgentDraftCard(props: { extra: DraftsExtra; loaded: boolean; tes
     setState(index, { phase: 'open', selected: true });
   };
   const edit = (index: number) => {
-    const row = rows[index];
-    if (!row || online.disabled) return;
-    setEditing({ index, seed: calendarDraftSeed(row, data) });
+    const item = items[index];
+    if (!item || online.disabled) return;
+    setEditing(
+      item.kind === 'calendar'
+        ? { kind: 'calendar', index, seed: calendarDraftSeed(item.row, data) }
+        : { kind: 'form', index, seed: formSeed(item.row, formData) },
+    );
   };
 
-  const chosen = states.flatMap((state, index) =>
-    state.phase === 'open' && state.selected && rows[index]?.ready ? [index] : [],
-  );
+  const chosen = states
+    .flatMap((state, index) => {
+      const item = items[index];
+      return state.phase === 'open' && state.selected && item && ready(item) ? [index] : [];
+    })
+    .sort((a, b) => writeOrder(items[a]!) - writeOrder(items[b]!));
 
-  /** AC-015: the ticked rows as "Einplanen" writes them; a new place once, then "Rückgängig". */
+  /** AC-015: a new place of a calendar entry once, then the entry as "Einplanen" writes it. */
+  const applyCalendar = async (
+    row: ResolvedDraft,
+    index: number,
+    places: Map<string, AddEntryChoice>,
+  ): Promise<boolean> => {
+    let created: AddEntryChoice | undefined;
+    if (row.target.status === 'new') {
+      const { kind, create } = row.target;
+      const key = `${kind}:${normalizeText(create.name)}`;
+      created = places.get(key);
+      if (!created) {
+        const place = await placeFor(kind, create.name);
+        if (!place) {
+          setState(index, { phase: 'open', selected: false });
+          return false;
+        }
+        const id =
+          'id' in place
+            ? place.id
+            : kind === 'activity'
+              ? createActivity({
+                  name: create.name,
+                  address: create.address,
+                  description: create.description,
+                })
+              : createRestaurant({
+                  name: create.name,
+                  address: create.address,
+                  cuisine: create.cuisine,
+                });
+        created = draftPlaceChoice(kind, id, create);
+        places.set(key, created);
+      }
+    }
+    const write = draftEntryWrite(calendarDraftSeed(row, data, created), data.atHome);
+    if (!write) {
+      setState(index, { phase: 'failed', reason: 'Geht so nicht – öffne „Ändern“' });
+      return false;
+    }
+    if (write.kind === 'series') createActivitySeries(write.input);
+    else addPlanEntry(write.input);
+    return true;
+  };
+
+  /**
+   * Spec 0127, AC-014/AC-015: a form as its window's "Anlegen" writes it; a new article of a
+   * Dauerposten once (also when an article row of the card made it).
+   */
+  const applyForm = async (
+    write: FormWrite,
+    index: number,
+    made: Map<string, Id>,
+  ): Promise<boolean> => {
+    switch (write.form) {
+      case 'trip':
+        createTrip(write.input);
+        return true;
+      case 'chore':
+        createChore(write.input);
+        return true;
+      case 'recurring': {
+        let articleId = 'id' in write.article ? write.article.id : undefined;
+        if (!articleId && 'create' in write.article) {
+          const key = normalizeText(write.article.create);
+          articleId = made.get(key) ?? createArticle({ name: write.article.create });
+          made.set(key, articleId);
+        }
+        if (!articleId) return false;
+        createRecurringItem({ articleId, ...write.input }, today);
+        return true;
+      }
+      case 'article':
+        made.set(normalizeText(write.input.name), createArticle(write.input));
+        return true;
+      case 'activity':
+      case 'restaurant': {
+        // As "Anlegen" of the window: a known one asks first (spec 0076, REQ-008).
+        const place = await placeFor(write.form, write.input.name);
+        if (!place || 'id' in place) {
+          setState(index, { phase: 'open', selected: false });
+          return false;
+        }
+        if (write.form === 'activity')
+          createActivity({
+            name: write.input.name,
+            address: write.input.address,
+            description: write.input.description,
+          });
+        else
+          createRestaurant({
+            name: write.input.name,
+            address: write.input.address,
+            cuisine: write.input.cuisine,
+          });
+        return true;
+      }
+    }
+  };
+
+  /** AC-015: the ticked rows as their windows write them, then "Rückgängig". */
   const apply = async () => {
     if (busy || chosen.length === 0 || online.disabled) return;
     setBusy(true);
     const undo = snapshot();
     const places = new Map<string, AddEntryChoice>();
+    const made = new Map<string, Id>();
     let applied = 0;
     for (const index of chosen) {
-      const row = rows[index]!;
-      let created: AddEntryChoice | undefined;
-      if (row.target.status === 'new') {
-        const { kind, create } = row.target;
-        const key = `${kind}:${normalizeText(create.name)}`;
-        created = places.get(key);
-        if (!created) {
-          const place = await placeFor(kind, create.name);
-          if (!place) {
-            setState(index, { phase: 'open', selected: false });
-            continue;
-          }
-          try {
-            const id =
-              'id' in place
-                ? place.id
-                : kind === 'activity'
-                  ? createActivity({
-                      name: create.name,
-                      address: create.address,
-                      description: create.description,
-                    })
-                  : createRestaurant({
-                      name: create.name,
-                      address: create.address,
-                      cuisine: create.cuisine,
-                    });
-            created = draftPlaceChoice(kind, id, create);
-            places.set(key, created);
-          } catch (error) {
-            setState(index, { phase: 'failed', reason: errorMessage(error) });
-            continue;
-          }
-        }
-      }
-      const write = draftEntryWrite(calendarDraftSeed(row, data, created), data.atHome);
-      if (!write) {
-        setState(index, { phase: 'failed', reason: 'Geht so nicht – öffne „Ändern“' });
-        continue;
-      }
+      const item = items[index]!;
       try {
-        if (write.kind === 'series') createActivitySeries(write.input);
-        else addPlanEntry(write.input);
-        setState(index, { phase: 'done' });
-        applied += 1;
+        const done =
+          item.kind === 'calendar'
+            ? await applyCalendar(item.row, index, places)
+            : await (async () => {
+                const write = formWrite(item.row, formData);
+                return write ? applyForm(write, index, made) : false;
+              })();
+        if (done) {
+          setState(index, { phase: 'done' });
+          applied += 1;
+        }
       } catch (error) {
         setState(index, { phase: 'failed', reason: errorMessage(error) });
       }
@@ -188,16 +376,21 @@ export function AgentDraftCard(props: { extra: DraftsExtra; loaded: boolean; tes
   };
 
   if (decline.line) return decline.line;
-  const single = rows.length === 1;
   const openRows = states.some((state) => state.phase === 'open');
-  const first = rows[0] ? draftRow(rows[0]) : undefined;
+  const first = items[0];
+  const firstLine = first ? itemLine(first) : undefined;
 
   return (
     <Surface testID={testID} style={{ gap: 6 }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-        <Icon name="calendar-days" size={18} color="accent" />
+        <Icon
+          name={calendarOnly ? 'calendar-days' : (firstLine?.icon ?? 'sparkles')}
+          size={18}
+          color="accent"
+        />
         <Text variant="bodyStrong" style={{ flex: 1 }}>
-          {extra.title ?? (single ? 'Termin' : 'Termine')}
+          {extra.title ??
+            (calendarOnly ? (single ? 'Termin' : 'Termine') : single ? 'Vorschlag' : 'Vorschläge')}
         </Text>
       </View>
       {props.loaded ? (
@@ -206,18 +399,17 @@ export function AgentDraftCard(props: { extra: DraftsExtra; loaded: boolean; tes
         </Text>
       ) : null}
       <View>
-        {rows.map((row, index) => {
-          const line = draftRow(row);
+        {items.map((item, index) => {
+          const line = itemLine(item);
           const state = states[index] ?? { phase: 'open', selected: false };
           const rowId = `${testID}-row-${index}`;
-          const problems = row.problems.map(draftProblemLine);
           const status =
             state.phase === 'open'
               ? line.status
               : state.phase === 'failed'
                 ? state.reason
-                : RESULT[state.phase];
-          const selectable = !props.loaded && !single && state.phase === 'open' && row.ready;
+                : RESULT[item.kind][state.phase];
+          const selectable = !props.loaded && !single && state.phase === 'open' && ready(item);
           const editable = !props.loaded && !single && state.phase !== 'done';
           const body = selectable ? (
             <SelectRow
@@ -245,11 +437,11 @@ export function AgentDraftCard(props: { extra: DraftsExtra; loaded: boolean; tes
                 name={
                   state.phase === 'done'
                     ? 'check'
-                    : state.phase === 'failed' || problems.length > 0
+                    : state.phase === 'failed' || line.problems.length > 0
                       ? 'circle-alert'
                       : state.phase === 'undone'
                         ? 'undo'
-                        : 'calendar-days'
+                        : line.icon
                 }
                 size={18}
                 color={state.phase === 'done' ? 'accent' : 'muted'}
@@ -269,7 +461,7 @@ export function AgentDraftCard(props: { extra: DraftsExtra; loaded: boolean; tes
           );
           return (
             <View
-              key={row.line}
+              key={item.line}
               style={{
                 borderTopWidth: index === 0 ? 0 : 1,
                 borderTopColor: theme.colors.border,
@@ -293,7 +485,7 @@ export function AgentDraftCard(props: { extra: DraftsExtra; loaded: boolean; tes
                 ) : null}
               </View>
               {state.phase === 'open'
-                ? problems.map((problem, at) => (
+                ? line.problems.map((problem, at) => (
                     <Text
                       key={problem}
                       variant="small"
@@ -305,16 +497,19 @@ export function AgentDraftCard(props: { extra: DraftsExtra; loaded: boolean; tes
                     </Text>
                   ))
                 : null}
-              {state.phase === 'open' && row.target.status === 'ambiguous' && !props.loaded ? (
+              {state.phase === 'open' &&
+              item.kind === 'calendar' &&
+              item.row.target.status === 'ambiguous' &&
+              !props.loaded ? (
                 <View
                   style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, paddingHorizontal: 4 }}
                 >
-                  {row.target.candidates.map((name) => (
+                  {item.row.target.candidates.map((name) => (
                     <Chip
                       key={name}
                       label={name}
                       disabled={busy}
-                      onPress={() => pick(row, index, name)}
+                      onPress={() => pick(item.row, index, name)}
                       testID={`${rowId}-pick-${name}`}
                     />
                   ))}
@@ -326,10 +521,14 @@ export function AgentDraftCard(props: { extra: DraftsExtra; loaded: boolean; tes
       </View>
       {!props.loaded && (openRows || restore) ? (
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 10 }}>
-          {single && openRows && first ? (
+          {single && openRows && first && firstLine ? (
             <Button
-              label={first.creates ? 'Prüfen und anlegen' : 'Prüfen und einplanen'}
-              icon="calendar-plus"
+              label={
+                first.kind === 'form' || firstLine.creates
+                  ? 'Prüfen und anlegen'
+                  : 'Prüfen und einplanen'
+              }
+              icon={first.kind === 'calendar' ? 'calendar-plus' : 'circle-plus'}
               size="sm"
               disabled={busy || online.disabled}
               hint={online.hint}
@@ -364,9 +563,16 @@ export function AgentDraftCard(props: { extra: DraftsExtra; loaded: boolean; tes
           )}
         </View>
       ) : null}
-      {editing ? (
+      {editing?.kind === 'calendar' ? (
         <AddEntrySheet
           target={editing.seed.state.target}
+          seed={editing.seed}
+          onSaved={() => setState(editing.index, { phase: 'done' })}
+          onClose={() => setEditing(undefined)}
+        />
+      ) : null}
+      {editing?.kind === 'form' ? (
+        <AgentFormWindow
           seed={editing.seed}
           onSaved={() => setState(editing.index, { phase: 'done' })}
           onClose={() => setEditing(undefined)}

@@ -2,6 +2,8 @@
 // is one message of the person: the stream of the edge function ai-agent (text and cards in their
 // order) plus the tool calls of that turn as Foundry keeps them (name, arguments, output).
 
+import { legacyFormActions, type AgentDraft } from '@housekeeping/core';
+
 export interface Extra {
   kind: string;
   [key: string]: unknown;
@@ -97,32 +99,49 @@ function draftLines(turn: TurnRecord | undefined): ProposalAction[] {
           : [],
       ),
     );
-    return drafts.flatMap((draft): ProposalAction[] => {
-      if (draft.form !== 'calendar_entry') return [];
-      const entry = objectOf(draft.entry);
-      const target = objectOf(entry.target);
-      const place = typeof target.ref === 'string' ? places.get(target.ref) : undefined;
-      const name = place?.name ?? target.name;
-      const fields = Object.entries({
-        target: target.kind,
-        id: target.id,
-        date: entry.date,
-        slot: entry.slot,
-        time: entry.starts_at,
-        ends_at: entry.ends_at,
-        note: entry.note,
-        notes: entry.notes,
-        people: entry.people,
-        guests: entry.guests,
-        cook: entry.cook,
-        repeat: entry.repeat,
-        address: place?.address,
-        problems: draft.problems,
-      }).filter(([, value]) => value !== undefined);
-      return [
-        { kind: 'plan', name: typeof name === 'string' ? name : '', ...Object.fromEntries(fields) },
-      ];
-    });
+    // Spec 0127: trips, chores, Dauerposten, articles and places on their own as lines "Neu
+    // anlegen", as an app without `forms` reads them.
+    const forms = drafts.flatMap((draft) =>
+      legacyFormActions([draft as unknown as AgentDraft]).map((action): ProposalAction => ({
+        ...action,
+        ...(Array.isArray(draft.problems) && draft.problems.length > 0
+          ? { problems: draft.problems }
+          : {}),
+      })),
+    );
+    return [
+      ...forms,
+      ...drafts.flatMap((draft): ProposalAction[] => {
+        if (draft.form !== 'calendar_entry') return [];
+        const entry = objectOf(draft.entry);
+        const target = objectOf(entry.target);
+        const place = typeof target.ref === 'string' ? places.get(target.ref) : undefined;
+        const name = place?.name ?? target.name;
+        const fields = Object.entries({
+          target: target.kind,
+          id: target.id,
+          date: entry.date,
+          slot: entry.slot,
+          time: entry.starts_at,
+          ends_at: entry.ends_at,
+          note: entry.note,
+          notes: entry.notes,
+          people: entry.people,
+          guests: entry.guests,
+          cook: entry.cook,
+          repeat: entry.repeat,
+          address: place?.address,
+          problems: draft.problems,
+        }).filter(([, value]) => value !== undefined);
+        return [
+          {
+            kind: 'plan',
+            name: typeof name === 'string' ? name : '',
+            ...Object.fromEntries(fields),
+          },
+        ];
+      }),
+    ];
   });
 }
 
