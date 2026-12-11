@@ -1,106 +1,227 @@
-import { useActivitiesById, useActivityKindsById } from '@housekeeping/api';
 import {
+  addTrainingEntry,
+  useActivitiesById,
+  useActivityKindsById,
+  useHousehold,
+} from '@housekeeping/api';
+import {
+  activityChoices,
+  entryChoiceDefault,
+  entryChoiceProblem,
   entryLinkFields,
   isSportCalendarEntry,
-  NO_LINK,
+  NEW_ENTRY,
+  OFFLINE_NEW_ENTRY,
+  startTimeOfDay,
+  TIME_FIELD_WORDS,
   withTime,
   type Id,
   type ISODate,
   type MealPlanEntry,
+  type TimeOfDay,
   type WorkoutLinkFields,
 } from '@housekeeping/core';
-import { ChoiceChips, GroupLabel, Stack } from '@housekeeping/ui';
+import { ChoiceChips, GroupLabel, Stack, Text, TextField, TimeField } from '@housekeeping/ui';
 import { useState } from 'react';
+
+import { ActivitySportField } from '@/features/activities/activity-sport-field';
+import { useOnlineOnly } from '@/features/shell/offline';
 
 import { useDayEntries, useEntryName } from './workout-calendar';
 
-/** „Ohne Termin“ among the Termine of the chosen day (spec 0140, Entscheidung 10). */
-const NO_ENTRY = 'none';
+/** „Neue Aktivität“ among the activities of „Neuer Termin“. */
+const NEW_ACTIVITY = 'new';
 
-export interface TerminChoiceState {
-  /** The sport Termine of the day as chips, „Ohne Termin“ last; empty without any (S-16). */
+export interface EntryChoiceState {
+  /** The sport Termine of the day as chips and „Neuer Termin“ last (spec 0158, REQ-005). */
   options: { value: string; label: string }[];
-  chosen: string;
+  chosen: string | undefined;
   choose: (value: string) => void;
-  link: WorkoutLinkFields;
+  /** „Neuer Termin“: the household's sport activities and „Neue Aktivität“ (REQ-006). */
+  activities: { value: string; label: string }[];
+  activity: string | undefined;
+  chooseActivity: (value: string) => void;
+  newName: string;
+  setNewName: (name: string) => void;
+  newSportKeys: string[];
+  setNewSportKeys: (keys: string[]) => void;
+  time: TimeOfDay | undefined;
+  setTime: (time: TimeOfDay | undefined) => void;
+  /** Why the button is off (REQ-005, REQ-007); undefined when it can go. */
+  problem: string | undefined;
+  /** The link of the chosen Termin; a new one is written first (online, REQ-006). */
+  resolve: () => Promise<WorkoutLinkFields>;
+  offline: boolean;
 }
 
-/** The entry `link` points to, among the Termine of its day. */
-const isLinked = (entry: MealPlanEntry, link: WorkoutLinkFields) =>
-  link.planEntryId !== null
-    ? entry.id === link.planEntryId
-    : link.seriesId !== null &&
-      entry.series?.seriesId === link.seriesId &&
-      entry.series.on === link.occurrenceDate;
-
 /**
- * The Termin of a new training on `date` (spec 0150, REQ-004; spec 0140, Entscheidung 10): the
- * Termin of `preset` on its day, else that of `seriesId`, else the first Termin of an activity with
- * the training's Sportart, else none (Entscheidung 12). The day's sport Termine (Sportart or
- * dumbbell, Entscheidung 9) are offered. A choice by hand stays while the day keeps that Termin.
+ * The Termin of a training on `date` (spec 0158, REQ-005 to REQ-007; replaces „Ohne Termin“ of spec
+ * 0140, Entscheidung 10): the day's sport Termine, the asked one or the only fitting one chosen
+ * (`entryChoiceDefault`), or „Neuer Termin“ with an activity, a new one included. A choice by hand
+ * stays while the day keeps that Termin. `people` are „dabei“ at a new entry.
  */
-export function useTerminChoice(input: {
+export function useEntryChoice(input: {
   date: ISODate;
   seriesId: Id | null;
   sportKey?: string;
   preset?: { date: ISODate; link: WorkoutLinkFields };
-}): TerminChoiceState {
+  people: Id[];
+  /** „Training starten“ today: a new entry gets the time of now. */
+  startsNow?: boolean;
+}): EntryChoiceState {
   const activitiesById = useActivitiesById();
   const kindsById = useActivityKindsById();
+  const household = useHousehold();
   const nameOf = useEntryName();
-  const [picked, setPicked] = useState<string | undefined>(undefined);
-  const { date, preset } = input;
+  const online = useOnlineOnly();
+  const { date, preset, sportKey } = input;
   const candidates = useDayEntries(date).filter(
     (entry) => entry.date === date && isSportCalendarEntry(entry, activitiesById, kindsById),
   );
-  const { seriesId, sportKey } = input;
-  const preferred =
-    (preset && preset.date === date
-      ? candidates.find((entry) => isLinked(entry, preset.link))
-      : undefined) ??
-    candidates.find((entry) => seriesId !== null && entry.series?.seriesId === seriesId) ??
-    candidates.find(
-      (entry) =>
-        sportKey !== undefined &&
-        entry.activityId !== undefined &&
-        (activitiesById[entry.activityId]?.sportKeys ?? []).includes(sportKey),
-    );
+  const [picked, setPicked] = useState<string>();
+  const fallback = entryChoiceDefault({
+    candidates,
+    preset: preset && preset.date === date ? preset.link : undefined,
+    seriesId: input.seriesId,
+    sportKey,
+    activitiesById,
+    online: !online.disabled,
+  });
   const chosen =
-    picked !== undefined && (picked === NO_ENTRY || candidates.some((entry) => entry.id === picked))
+    picked !== undefined &&
+    (picked === NEW_ENTRY || candidates.some((entry) => entry.id === picked))
       ? picked
-      : (preferred?.id ?? NO_ENTRY);
-  const entry = candidates.find((candidate) => candidate.id === chosen);
+      : fallback;
+
+  const choices = activityChoices(Object.values(activitiesById), sportKey ?? '');
+  const [pickedActivity, setActivity] = useState<string>();
+  const activity = pickedActivity ?? choices[0]?.id ?? NEW_ACTIVITY;
+  const [newName, setNewName] = useState('');
+  const [typedKeys, setNewSportKeys] = useState<string[]>();
+  const newSportKeys = typedKeys ?? (sportKey ? [sportKey] : []);
+  const [typedTime, setTime] = useState<TimeOfDay | undefined | null>(null);
+  const time =
+    typedTime === null
+      ? input.startsNow
+        ? startTimeOfDay(new Date().toISOString(), household.timeZone)
+        : undefined
+      : typedTime;
+
+  const problem =
+    entryChoiceProblem(chosen, candidates.length, !online.disabled) ??
+    (chosen === NEW_ENTRY && activity === NEW_ACTIVITY && newName.trim() === ''
+      ? 'Gib der Aktivität einen Namen'
+      : undefined);
+
+  const resolve = async (): Promise<WorkoutLinkFields> => {
+    if (chosen !== NEW_ENTRY) {
+      const entry = candidates.find((candidate) => candidate.id === chosen);
+      if (!entry) throw new Error('Wähl einen Termin');
+      return entryLinkFields(entry);
+    }
+    if (online.disabled) throw new Error(OFFLINE_NEW_ENTRY);
+    const { link } = await addTrainingEntry({
+      date,
+      ...(activity === NEW_ACTIVITY
+        ? { newActivity: { name: newName.trim(), sportKeys: newSportKeys } }
+        : { activityId: activity }),
+      ...(time === undefined ? {} : { startsAt: time }),
+      eaterIds: input.people,
+    });
+    return link;
+  };
+
   return {
-    options:
-      candidates.length === 0
-        ? []
-        : [
-            ...candidates.map((candidate) => ({
-              value: candidate.id,
-              label: withTime(nameOf(candidate), candidate.startsAt),
-            })),
-            { value: NO_ENTRY, label: 'Ohne Termin' },
-          ],
+    options: [
+      ...candidates.map((entry: MealPlanEntry) => ({
+        value: entry.id,
+        label: withTime(nameOf(entry), entry.startsAt),
+      })),
+      { value: NEW_ENTRY, label: 'Neuer Termin' },
+    ],
     chosen,
     choose: setPicked,
-    link: entry ? entryLinkFields(entry) : NO_LINK,
+    activities: [
+      ...choices.map((choice) => ({ value: choice.id, label: choice.name })),
+      { value: NEW_ACTIVITY, label: 'Neue Aktivität' },
+    ],
+    activity,
+    chooseActivity: setActivity,
+    newName,
+    setNewName,
+    newSportKeys,
+    setNewSportKeys,
+    time,
+    setTime,
+    problem,
+    resolve,
+    offline: online.disabled,
   };
 }
 
-/** AC-011, AC-012: „Termin“ with the day's sport Termine; nothing on a day without any. */
-export function TerminChoice(props: { choice: TerminChoiceState; testIDPrefix: string }) {
-  const { choice } = props;
-  if (choice.options.length === 0) return null;
+/**
+ * „Termin“ (spec 0158, REQ-005 to REQ-007): the day's sport Termine and „Neuer Termin“; that one
+ * asks for the activity (or a new one with its Sportarten) and an optional Uhrzeit. Offline only an
+ * existing Termin, with the hint.
+ */
+export function EntryChoice(props: { choice: EntryChoiceState; testIDPrefix: string }) {
+  const { choice, testIDPrefix } = props;
+  const creating = choice.chosen === NEW_ENTRY;
   return (
-    <Stack gap={8}>
-      <GroupLabel>Termin</GroupLabel>
-      <ChoiceChips
-        label="Termin"
-        value={choice.chosen}
-        onChange={choice.choose}
-        options={choice.options}
-        testID={`${props.testIDPrefix}-entry`}
-      />
+    <Stack gap={12}>
+      <Stack gap={8}>
+        <GroupLabel>Termin</GroupLabel>
+        <ChoiceChips
+          label="Termin"
+          value={choice.chosen ?? ''}
+          onChange={choice.choose}
+          options={choice.options}
+          testID={`${testIDPrefix}-entry`}
+        />
+        {choice.offline && (creating || choice.options.length === 1) ? (
+          <Text variant="small" color="muted" testID={`${testIDPrefix}-entry-offline`}>
+            {OFFLINE_NEW_ENTRY}
+          </Text>
+        ) : null}
+      </Stack>
+      {creating && !choice.offline ? (
+        <Stack gap={12}>
+          <Stack gap={8}>
+            <GroupLabel>Aktivität</GroupLabel>
+            <ChoiceChips
+              label="Aktivität"
+              value={choice.activity ?? ''}
+              onChange={choice.chooseActivity}
+              options={choice.activities}
+              testID={`${testIDPrefix}-activity`}
+            />
+          </Stack>
+          {choice.activity === NEW_ACTIVITY ? (
+            <>
+              <TextField
+                label="Name der Aktivität"
+                placeholder="z. B. John Reed"
+                value={choice.newName}
+                onChangeText={choice.setNewName}
+                maxLength={80}
+                testID={`${testIDPrefix}-activity-name`}
+              />
+              <ActivitySportField
+                sportKeys={choice.newSportKeys}
+                onChange={choice.setNewSportKeys}
+              />
+            </>
+          ) : null}
+          <TimeField
+            label="Uhrzeit"
+            {...TIME_FIELD_WORDS}
+            optional
+            value={choice.time}
+            onChange={(time) => choice.setTime(time as TimeOfDay | undefined)}
+            testID={`${testIDPrefix}-entry-time`}
+          />
+        </Stack>
+      ) : null}
     </Stack>
   );
 }

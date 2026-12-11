@@ -236,14 +236,6 @@ test('REQ-005 to REQ-007: marks, the switch, ⊕', async ({ page, context }) => 
     await expect(tid(page, 'tab-fortschritt')).toHaveAttribute('aria-selected', 'true');
   }
 
-  // AC-014: „Zuhause-Kalender“ beside the house.
-  await page.goto(`${SPORT}/sport/kalender`);
-  await expect(tid(page, 'sport-calendar')).toBeVisible({ timeout: 60_000 });
-  await expect(tid(page, 'sport-calendar-home')).toHaveText(
-    phone ? 'Zuhause-Kalender' : 'Im Zuhause-Kalender öffnen',
-  );
-  await shot(page, 'kalender-kopf');
-
   // AC-013: „Zu Zuhause“ in the same tab.
   await tid(page, 'experience-switch').click();
   await page.waitForURL((address) => !address.href.startsWith(SPORT), { timeout: 30_000 });

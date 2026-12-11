@@ -32,14 +32,23 @@ import {
   Text,
   useTheme,
 } from '@housekeeping/ui';
-import type { ReactNode } from 'react';
+import { useRouter } from 'expo-router';
+import { useEffect, useRef, type ReactNode } from 'react';
 import { View } from 'react-native';
 
+import { IS_SPORT } from '@/lib/app-variant';
 import { openOtherApp } from '@/lib/open-link';
+import { usePageParams } from '@/lib/url-state';
 
 import { sportIcon, useMemberNames } from './sport-labels';
 import { entryParams, sportCalendarUrl, sportUrl } from './sport-links';
-import { workoutHref, type StartAtEntry } from './training-start';
+import { TogetherActions } from './together';
+import {
+  useStartPlanned,
+  useTrainingStart,
+  workoutHref,
+  type StartAtEntry,
+} from './training-start';
 
 /**
  * What an entry or Termin offers for my training (spec 0136, REQ-007): start today, open mine,
@@ -215,6 +224,110 @@ export function HomeEntryTraining(props: { entry: MealPlanEntry | undefined; tit
         onOpen={openWorkout}
         testID="entry-trainings"
       />
+    </Stack>
+  );
+}
+
+/**
+ * Spec 0158, REQ-004: the trainings in the window of an entry or Termin. Zuhause reads them and
+ * opens Sport; Sport, which shows the same window, does everything its own window did (spec 0136,
+ * REQ-005; spec 0143): start, open, plan, enter, „Noch ein Training“ and „Mitmachen“ under the
+ * others' trainings. `onClose` closes the window before „Training starten“ opens.
+ */
+export function EntryTrainingSection(props: {
+  entry: MealPlanEntry | undefined;
+  title: string;
+  onClose: () => void;
+}) {
+  return IS_SPORT ? (
+    <SportEntryTraining entry={props.entry} title={props.title} onClose={props.onClose} />
+  ) : (
+    <HomeEntryTraining entry={props.entry} title={props.title} />
+  );
+}
+
+function SportEntryTraining(props: {
+  entry: MealPlanEntry | undefined;
+  title: string;
+  onClose: () => void;
+}) {
+  const training = useEntryTraining(props.entry, props.title);
+  const router = useRouter();
+  const me = useCurrentMemberId();
+  const start = useTrainingStart();
+  const startPlanned = useStartPlanned();
+  const address = usePageParams('kalender');
+  const { onClose } = props;
+
+  // A page opened from here stands above the window (it stays in the address, spec 0106); the
+  // sheet „Training starten“ takes its place, with the Termin's day and link.
+  const run = (current: EntryTraining, kind: EntryAction) => {
+    if (kind === 'open') {
+      if (current.mine) router.push(workoutHref(current.mine.id));
+      return;
+    }
+    if (kind === 'startPlanned') {
+      if (current.mine) startPlanned(current.mine.id);
+      return;
+    }
+    onClose();
+    start.open(current.sportKey, current.atEntry);
+  };
+
+  // Spec 0136, AC-019: „Mein Training starten“ from Zuhause (`starten=1`), once.
+  const started = useRef(false);
+  useEffect(() => {
+    if (started.current || address.params.starten !== '1' || !training) return;
+    started.current = true;
+    address.replace({ starten: undefined });
+    if (training.action !== 'none') run(training, training.action);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when the entry is known
+  }, [training === undefined, address.params.starten]);
+
+  if (!training) return null;
+  return (
+    <Stack gap={8}>
+      <Text variant="smallStrong">Trainings</Text>
+      {training.action === 'none' ? null : (
+        <Row>
+          <Button
+            label={ACTION_LABEL[training.action]}
+            icon={
+              training.action === 'start' || training.action === 'startPlanned'
+                ? 'play'
+                : training.action === 'plan'
+                  ? 'calendar-plus'
+                  : undefined
+            }
+            variant="secondary"
+            onPress={() => run(training, training.action as EntryAction)}
+            testID="sport-entry-action"
+          />
+        </Row>
+      )}
+      <EntryTrainingList
+        trainings={training.trainings}
+        onOpen={(workout) => router.push(workoutHref(workout.id))}
+        // Spec 0143, REQ-010: under every training of another person.
+        actions={(workout) =>
+          workout.memberId !== null && workout.memberId !== me ? (
+            <TogetherActions workout={workout} testID={`sport-entry-${workout.id}`} />
+          ) : undefined
+        }
+        testID="sport-entry-trainings"
+      />
+      {training.another !== 'none' ? (
+        <Row>
+          <Button
+            label="Noch ein Training"
+            icon="plus"
+            variant="link"
+            size="sm"
+            onPress={() => run(training, training.another as 'start' | 'log' | 'plan')}
+            testID="sport-entry-another"
+          />
+        </Row>
+      ) : null}
     </Stack>
   );
 }

@@ -12,7 +12,6 @@ import {
   OFFLINE_NEW_ENTRY,
   trainingIndex,
   entryLinkFields,
-  entryShownFor,
   entryTrainingAction,
   filterWorkoutsByPerson,
   isSportActivity,
@@ -327,17 +326,6 @@ describe('„Alle · Nur ich · Nadja“ (spec 0136, REQ-010, with the filter of
     expect(filterWorkoutsByPerson([mine, hers], NADJA)).toEqual([hers]);
     expect(filterWorkoutsByPerson([mine, hers], 'all')).toEqual([mine, hers]);
   });
-
-  it('AC-034: one person shows an entry where she is there, everyone is, or her training hangs', () => {
-    const onlyNadja = entry({ eaterIds: [NADJA] });
-    expect(entryShownFor(onlyNadja, ENRICO, [])).toBe(false);
-    expect(entryShownFor(onlyNadja, ENRICO, [mine])).toBe(true);
-    expect(entryShownFor(onlyNadja, ENRICO, [hers])).toBe(false);
-    expect(entryShownFor(onlyNadja, NADJA, [])).toBe(true);
-    expect(entryShownFor(entry({ eaterIds: [] }), ENRICO, [])).toBe(true);
-    expect(entryShownFor(entry({ eaterIds: [ENRICO, NADJA] }), ENRICO, [])).toBe(true);
-    expect(entryShownFor(onlyNadja, 'all', [])).toBe(true);
-  });
 });
 
 describe('„Im Kalender eintragen?“ (spec 0136, REQ-008)', () => {
@@ -392,7 +380,11 @@ describe('one calendar (spec 0158)', () => {
     const termin = occurrence();
     const sameDay = entry({ id: uuid(31), date: '2026-12-09' });
     expect(at(single)).toEqual(workoutsAtEntry(single, trainings, context));
-    expect(at(single).map((w) => w.id).sort()).toEqual([uuid(101), uuid(102)]);
+    expect(
+      at(single)
+        .map((w) => w.id)
+        .sort(),
+    ).toEqual([uuid(101), uuid(102)]);
     expect(at(termin).map((w) => w.id)).toEqual([uuid(103)]);
     expect(at(sameDay).map((w) => w.id)).toEqual([uuid(104)]);
     expect(at(sameDay)).toEqual(workoutsAtEntry(sameDay, trainings, context));

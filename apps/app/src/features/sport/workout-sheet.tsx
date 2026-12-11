@@ -130,7 +130,7 @@ function EditSheet(props: {
   const readOnly = existing.memberId === null;
   const [sportKey, setSportKey] = useState(existing.sportKey);
   const [name, setName] = useState(existing.name ?? '');
-  const [date, setDate] = useState<ISODate>(existing.date);
+  const date = existing.date;
   const [minutes, setMinutes] = useState(
     existing.durationS ? String(Math.round(existing.durationS / 60)) : '',
   );
@@ -260,24 +260,7 @@ function EditSheet(props: {
           testID="workout-name"
         />
 
-        {readOnly ? null : (
-          <Stack gap={8}>
-            <GroupLabel>Tag</GroupLabel>
-            {/* Spec 0148, Entscheidung 2: any day up to a year ahead; the status follows the content. */}
-            <DayChoice
-              today={today}
-              value={date}
-              onChange={setDate}
-              quick={[
-                { date: today, label: 'Heute' },
-                { date: addDays(today, 1), label: 'Morgen' },
-                { date: addDays(today, -1), label: 'Gestern' },
-              ]}
-              past
-              testIDPrefix="workout-date"
-            />
-          </Stack>
-        )}
+        {/* Spec 0158, Entscheidung 11: the day changes with its Termin, in „Termin ändern“. */}
 
         {track ? (
           <TrackFields

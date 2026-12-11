@@ -216,20 +216,6 @@ export function filterWorkoutsByPerson<T extends Pick<Workout, 'memberId'>>(
     : workouts.filter((workout) => workout.memberId === filter);
 }
 
-/**
- * AC-034, Entscheidung 17: with one person chosen an entry shows when she is there (an empty list
- * is everyone) or a training of hers hangs at it.
- */
-export function entryShownFor(
-  entry: Pick<MealPlanEntry, 'eaterIds'>,
-  filter: SportPersonFilter,
-  trainingsHere: readonly Pick<Workout, 'memberId'>[],
-): boolean {
-  if (filter === 'all') return true;
-  if (entry.eaterIds.length === 0 || entry.eaterIds.includes(filter)) return true;
-  return trainingsHere.some((workout) => workout.memberId === filter);
-}
-
 /** AC-026: the sport entries and Termine of the training's day. */
 export function linkCandidates(
   workout: Pick<Workout, 'date'>,
@@ -324,15 +310,13 @@ export function trainingIndex<T extends Workout>(
               !direct.includes(workout),
           )
         : [];
-    return direct.length === 0 && adopted.length === 0
-      ? []
-      : sortWorkouts([...direct, ...adopted]);
+    return direct.length === 0 && adopted.length === 0 ? [] : sortWorkouts([...direct, ...adopted]);
   };
 }
 
 /** REQ-003: „Enrico · Push“, a group „Enrico + Nadja · Push“ (one row per group, spec 0155). */
 export function calendarTrainingLine(
-  row: { lead: Workout; members: readonly Workout[] },
+  row: { lead: Workout; members: readonly Workout[]; hidden?: readonly Id[] },
   namesById: Readonly<Record<string, string>>,
   sportTypes: readonly SportType[] = [],
 ): string {

@@ -1,6 +1,5 @@
 import {
   deleteWorkout,
-  moveTrainingToToday,
   useSportGoals,
   useSportTypes,
   useToday,
@@ -35,7 +34,7 @@ import {
   useTheme,
 } from '@housekeeping/ui';
 
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { View } from 'react-native';
 import { useRouter } from 'expo-router';
 
@@ -55,6 +54,7 @@ import { useTogetherRows, WorkoutRow } from './workout-row';
 import { TrainingWeeksCard } from './training-weeks-card';
 import { useTrainingStart, workoutHref } from './training-start';
 import { SportHeaderActions } from './sport-header-actions';
+import { TerminSheet } from './workout-calendar';
 
 /** How many trainings „Zuletzt“ shows (spec 0111, REQ-004). */
 const RECENT_COUNT = 5;
@@ -293,7 +293,7 @@ function UpcomingSection(props: {
 
 /**
  * „Nicht gemacht“ (spec 0150, REQ-009): plans whose day passed without a tick, with „Auf heute
- * verschieben“ and „Löschen“ after a dialog.
+ * verschieben“ (spec 0158: through „Termin ändern“ with today) and „Löschen“ after a dialog.
  */
 function MissedSection(props: {
   workouts: readonly WorkoutListItem[];
@@ -305,6 +305,8 @@ function MissedSection(props: {
   const theme = useTheme();
   const inset = theme.shape.list === 'hairline' ? 0 : 14;
   const missed = missedPlans(props.workouts, props.people.shown, props.today);
+  // Spec 0158, REQ-009: today needs a Termin of today too.
+  const [moving, setMoving] = useState<WorkoutListItem>();
   if (missed.length === 0) return null;
   const remove = (workout: WorkoutListItem) => {
     const title = workoutTitle(workout, sportTypes);
@@ -340,7 +342,7 @@ function MissedSection(props: {
                 icon="calendar-days"
                 size="sm"
                 variant="secondary"
-                onPress={() => moveTrainingToToday(workout.id)}
+                onPress={() => setMoving(workout)}
                 testID={`sport-missed-move-${workout.id}`}
               />
               <Button
@@ -355,6 +357,9 @@ function MissedSection(props: {
           </View>,
         ])}
       </List>
+      {moving ? (
+        <TerminSheet workout={moving} date={props.today} onClose={() => setMoving(undefined)} />
+      ) : null}
     </Section>
   );
 }

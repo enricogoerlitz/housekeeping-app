@@ -3,7 +3,6 @@ import {
   deleteWorkoutTemplate,
   OfflineError,
   renameWorkoutTemplate,
-  startTraining,
   useActivitySeries,
   useActivitySeriesExceptions,
   useCurrentMemberId,
@@ -52,25 +51,15 @@ export function templateHref(id: string) {
 }
 
 /**
- * „Jetzt starten“ (REQ-005; spec 0148, REQ-011): a training of mine today with the Vorlage's name
- * and its sets open, through the offline queue; its page opens.
+ * „Jetzt starten“ (REQ-005; spec 0148, REQ-011): spec 0158, REQ-008: opens „Training starten“
+ * with the Vorlage under „Womit“, so the training gets a Termin of today like every other.
  */
 export function useStartTemplate(): (template: WorkoutTemplate) => void {
-  const router = useRouter();
+  const start = useTrainingStart();
   return useCallback(
-    (template: WorkoutTemplate) => {
-      try {
-        const started = startTraining({
-          sportKey: template.sportKey,
-          name: template.name,
-          exercises: template.exercises,
-        });
-        router.push(workoutHref(started.id));
-      } catch (caught) {
-        toast.show({ message: errorMessage(caught, 'Das Training ließ sich nicht starten.') });
-      }
-    },
-    [router],
+    (template: WorkoutTemplate) =>
+      start.open(template.sportKey, undefined, { template: template.id }),
+    [start],
   );
 }
 

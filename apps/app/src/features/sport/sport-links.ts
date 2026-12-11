@@ -24,14 +24,22 @@ export function entryParams(entry: Pick<MealPlanEntry, 'id' | 'date' | 'series'>
   } satisfies PageParams<'kalender'>;
 }
 
-/** Zuhause's calendar with the same view or window (REQ-004, REQ-005). */
-export function homeCalendarUrl(values: PageParams<'kalender'>): string {
-  return `${WEB_ORIGINS.home}${withQuery('/kalender', values)}`;
-}
-
 /** Sport's calendar (REQ-006): `starten` opens „Training starten“ for the entry at once. */
 export function sportCalendarUrl(values: PageParams<'kalender'>): string {
   return `${WEB_ORIGINS.sport}${withQuery('/sport/kalender', values)}`;
+}
+
+/**
+ * Spec 0158, REQ-002: a page only Zuhause has (a recipe, a restaurant, a chore's history), opened
+ * from Sport's calendar: the same path and parameters at Zuhause's address.
+ */
+export function homePageUrl(path: string, params: Record<string, string | undefined> = {}): string {
+  const search = new URLSearchParams();
+  for (const [name, value] of Object.entries(params)) {
+    if (value !== undefined) search.set(name, value);
+  }
+  const query = search.toString();
+  return `${WEB_ORIGINS.home}${path}${query === '' ? '' : `?${query}`}`;
 }
 
 /** A page of Sport from Zuhause, e.g. a training. */

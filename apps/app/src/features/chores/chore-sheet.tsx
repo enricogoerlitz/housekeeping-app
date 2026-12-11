@@ -51,6 +51,9 @@ import { useRouter } from 'expo-router';
 import { useMemo, useState, type ReactNode } from 'react';
 import { View } from 'react-native';
 
+import { homePageUrl } from '@/features/sport/sport-links';
+import { IS_SPORT } from '@/lib/app-variant';
+import { openOtherApp } from '@/lib/open-link';
 import { AddToCalendar, appLink } from '@/features/calendar/add-to-calendar';
 import {
   ChangeProposalNotice,
@@ -158,6 +161,11 @@ function useChoreDetail(props: ChoreDetailProps): {
   const openTrip = (tripId: Id) => {
     const von = originFor('verwalten');
     props.onClose();
+    // Spec 0158, REQ-002: „Reisen“ is a page of Zuhause.
+    if (IS_SPORT) {
+      openOtherApp(homePageUrl('/reisen', { reise: tripId }));
+      return;
+    }
     afterWindowClosed(() =>
       router.navigate({ pathname: '/reisen', params: { reise: tripId, ...(von ? { von } : {}) } }),
     );

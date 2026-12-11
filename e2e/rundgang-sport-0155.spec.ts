@@ -259,7 +259,7 @@ test('REQ-001 to REQ-008: entered, today, gemeinsam with her own values, one row
 
   // AC-018: the Termin „Bouldern“ without a Sportart preselects Bouldern.
   await page.goto(`${SPORT}/sport/kalender?tag=${day(1)}&eintrag=${ENTRY}`);
-  await expect(tid(page, 'sport-entry-sheet')).toContainText(`${PREFIX} Bouldern`, {
+  await expect(page.locator('[data-testid="entry-sheet"], [data-testid="occurrence-sheet"]')).toContainText(`${PREFIX} Bouldern`, {
     timeout: 30_000,
   });
   await tid(page, 'sport-entry-action').click();

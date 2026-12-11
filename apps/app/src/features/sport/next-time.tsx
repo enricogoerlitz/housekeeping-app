@@ -1,4 +1,5 @@
 import {
+  checkTrainingPlan,
   planTraining,
   useActivitySeries,
   useActivitySeriesExceptions,
@@ -20,7 +21,7 @@ import { useRouter } from 'expo-router';
 import { useState, type ReactNode } from 'react';
 
 import { DayChoice } from './day-choice';
-import { TerminChoice, useTerminChoice } from './plan-choice';
+import { EntryChoice, useEntryChoice } from './plan-choice';
 import { workoutHref } from './training-start';
 
 /**
@@ -87,12 +88,15 @@ function NextTimeSheet(props: { visible: boolean; workout: WorkoutListItem; onCl
     : undefined;
   const initial = nextTimeDay(workout, today, seriesDay);
   const [date, setDate] = useState<ISODate>(initial);
-  const termin = useTerminChoice({
+  // Spec 0158, REQ-008: the plan hangs at a Termin of its new day, a new one if need be.
+  const termin = useEntryChoice({
     date,
     seriesId: workout.seriesId,
     sportKey: workout.sportKey,
+    people: workout.memberId === null ? [] : [workout.memberId],
   });
   const [error, setError] = useState<string>();
+  const [busy, setBusy] = useState(false);
   const quick = [
     { date: addDays(today, 1), label: 'Morgen' },
     ...(initial !== addDays(today, 1)
@@ -100,22 +104,27 @@ function NextTimeSheet(props: { visible: boolean; workout: WorkoutListItem; onCl
       : []),
   ];
 
-  const plan = () => {
+  const plan = async () => {
     if (workout.memberId === null) return;
     try {
-      const copy = planTraining({
+      const input = {
         sportKey: workout.sportKey,
         name: workout.name,
         date,
         memberId: workout.memberId,
-        link: termin.link,
         // Spec 0155, AC-021: only what was done; an exercise without a tick with all its sets.
         exercises: nextTimeExercises(workout),
-      });
+      };
+      checkTrainingPlan(input);
+      setBusy(true);
+      const link = await termin.resolve();
+      const copy = planTraining({ ...input, link });
       props.onClose();
       router.push(workoutHref(copy.id));
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Das Planen ging nicht.');
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -130,7 +139,9 @@ function NextTimeSheet(props: { visible: boolean; workout: WorkoutListItem; onCl
         primary: {
           label: 'Planen',
           icon: 'calendar-plus',
-          onPress: plan,
+          onPress: () => void plan(),
+          disabled: termin.problem !== undefined || busy,
+          hint: termin.problem,
           testID: 'next-time-plan',
         },
       }}
@@ -155,7 +166,7 @@ function NextTimeSheet(props: { visible: boolean; workout: WorkoutListItem; onCl
             testIDPrefix="next-time-day"
           />
         </Stack>
-        <TerminChoice choice={termin} testIDPrefix="next-time" />
+        <EntryChoice choice={termin} testIDPrefix="next-time" />
         {error ? (
           <Text variant="small" color="warn" testID="next-time-error">
             {error}

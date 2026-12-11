@@ -112,6 +112,19 @@ export function changeTraining(
 }
 
 /**
+ * The checks of `planTraining`, before anything is written: spec 0158 runs them before a new
+ * Termin is entered, so no entry stays behind for a training that is refused.
+ */
+export function checkTrainingPlan(input: { sportKey: string; date: ISODate; memberId: string }) {
+  if (!isSportKey(input.sportKey)) throw new Error('Unbekannte Sportart.');
+  if (!getData().household.memberIds.includes(input.memberId)) {
+    throw new Error('Diese Person gehört nicht zum Haushalt.');
+  }
+  const problem = planDateProblem(input.date, getState().today);
+  if (problem) throw new Error(problem);
+}
+
+/**
  * Spec 0140, REQ-002: a planned training of a member, without exercises yet; its page adds them.
  * Works offline. Throws before anything is queued for an unknown sport, a person outside the
  * household or a day more than a year ahead (AC-002). Spec 0142, REQ-004: with the exercises of a
@@ -126,12 +139,7 @@ export function planTraining(input: {
   exercises?: readonly WorkoutExercise[];
 }): Workout {
   const state = getState();
-  if (!isSportKey(input.sportKey)) throw new Error('Unbekannte Sportart.');
-  if (!getData().household.memberIds.includes(input.memberId)) {
-    throw new Error('Diese Person gehört nicht zum Haushalt.');
-  }
-  const problem = planDateProblem(input.date, state.today);
-  if (problem) throw new Error(problem);
+  checkTrainingPlan(input);
   const workout = WorkoutSchema.parse({
     ...newWorkout({
       id: newId(),

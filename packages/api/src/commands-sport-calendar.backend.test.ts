@@ -114,7 +114,6 @@ describe('„Im Kalender eintragen?“ (REQ-008)', () => {
     await fx.settle();
     expect(fx.server.row(SPORT, 'workouts', started.id)).toMatchObject({ series_id: SERIES });
   });
-
 });
 
 describe('deleting leaves the training (REQ-002)', () => {

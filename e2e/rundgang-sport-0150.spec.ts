@@ -134,34 +134,8 @@ test('REQ-001 to REQ-011: start, plan and enter from one sheet; calendar, Heute,
   await tid(page, 'next-time-plan').click();
   await expect(page).not.toHaveURL(new RegExp(todayId));
   await expect(tid(page, 'workout-page')).toContainText('geplant');
-  const nextId = idOf(page);
 
-  // REQ-006, REQ-007, AC-014, AC-017: the calendar shows it ringed; a tap on a day plans there.
-  await page.goto(`${SPORT}/sport/kalender`);
-  await expect(tid(page, 'sport-calendar-week')).toBeVisible({ timeout: 30_000 });
-  await expect(tid(page, `sport-calendar-training-${nextId}`)).toBeVisible();
-  await expect(tid(page, `sport-calendar-training-${todayId}`)).toBeVisible();
-  await shot(page, 'calendar-week');
-  await tid(page, `sport-calendar-day-${day(2)}-start`).click();
-  await expect(sheet).toBeVisible();
-  await expect(tid(page, 'training-start')).toContainText('Planen');
-  await tid(page, 'training-start-sport-strength').click();
-  await tid(page, 'training-start-empty').click();
-  await tid(page, 'training-start-name').fill(`${PREFIX} Beine`);
-  await tid(page, 'training-start').click();
-  await expect(tid(page, 'workout-page-header')).toContainText(`${PREFIX} Beine`);
-  await expect(tid(page, 'workout-page')).toContainText('geplant');
-
-  // AC-013: in the month, a tap on tomorrow shows what the day has.
-  await page.goto(`${SPORT}/sport/kalender?ansicht=monat`);
-  await expect(tid(page, 'sport-calendar-month')).toBeVisible();
-  await shot(page, 'calendar-month');
-  await tid(page, `sport-calendar-cell-${day(1)}`).click();
-  await expect(tid(page, 'training-start-sheet')).toBeVisible();
-  await expect(tid(page, `training-start-plan-${nextId}`)).toBeVisible();
-  await expect(tid(page, 'training-start')).toContainText('Öffnen');
-  await tid(page, 'training-start').click();
-  await expect(page).toHaveURL(new RegExp(nextId));
+  // REQ-006, REQ-007 (calendar of Sport): replaced by spec 0158, see rundgang-sport-0158.spec.ts.
 
   // REQ-011, AC-026: „Geplant“ once, „Vorlagen“ with „Vorlage anlegen“.
   await page.goto(`${SPORT}/sport/trainings`);

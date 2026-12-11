@@ -21,6 +21,7 @@ import {
   Checkbox,
   hatchStyle,
   Icon,
+  PersonDot,
   KindLine,
   RowTransition,
   Text,
@@ -39,7 +40,7 @@ import { entryReminderLabels, ReminderBell } from '@/features/meal-plan/reminder
 import { AverageRating } from '@/features/shell/household-rating';
 import { OFFLINE_EDIT_HINT, useOnlineOnly } from '@/features/shell/offline';
 
-import { stripeWho, type CalendarData } from './calendar-data';
+import { stripeWho, type CalendarData, type CalendarTraining } from './calendar-data';
 import { LIFTED_OPACITY, useCalendarDrag } from './calendar-drag';
 
 /** Corners of a day's field in the week and of a day's tile in the month (spec 0021, REQ-002). */
@@ -217,6 +218,12 @@ export function EntryLine(props: {
     ? entryReminderLabels(entry, title, data.household.timeZone)
     : undefined;
   const spoken = reminder?.accessibilityLabel ?? title;
+  // Spec 0158, REQ-003: who trains here; the month shows only the dots behind the name.
+  const trainings = data.trainingsOf(entry);
+  const trainingLines =
+    trainings.length > 0 && !props.compact ? (
+      <TrainingLines trainings={trainings} testID={`entry-${entry.id}-trainings`} />
+    ) : undefined;
   const {
     ref,
     props: sourceProps,
@@ -242,8 +249,17 @@ export function EntryLine(props: {
         title={title}
         size={size}
         leading={leading}
+        trailing={
+          props.compact && trainings.length > 0 ? (
+            <TrainingDots trainings={trainings} testID={`entry-${entry.id}-training-dots`} />
+          ) : undefined
+        }
         detail={
-          reminder || people || shownStars !== undefined || (series && !props.compact) ? (
+          reminder ||
+          people ||
+          shownStars !== undefined ||
+          (series && !props.compact) ||
+          trainingLines ? (
             <View>
               {people || series || shownStars !== undefined ? (
                 <View
@@ -261,6 +277,7 @@ export function EntryLine(props: {
               {reminder ? (
                 <ReminderBell label={reminder.label} testID={`reminder-bell-${entry.id}`} />
               ) : null}
+              {trainingLines}
             </View>
           ) : undefined
         }
@@ -271,6 +288,7 @@ export function EntryLine(props: {
           series,
           entry.notes,
           stars === undefined ? undefined : formatAverage(stars),
+          trainings.map((training) => training.label),
         )}
         accessibilityAction={{
           label: 'Verschieben',
@@ -305,16 +323,59 @@ function withPeople(
   series: boolean,
   notes?: string,
   stars?: string,
+  trainings: string[] = [],
 ): string {
   return [
     label,
     people ? `mit ${people}` : undefined,
     series ? 'Serie' : undefined,
     stars ? `${stars} Sterne` : undefined,
+    trainings.length > 0 ? `Training: ${trainings.join(', ')}` : undefined,
     notes ? `Notiz: ${notes}` : undefined,
   ]
     .filter(Boolean)
     .join(', ');
+}
+
+/** Spec 0158, REQ-003: the person dots of trainings, filled when done, a ring while planned. */
+function TrainingDots(props: { trainings: CalendarTraining[]; testID?: string }) {
+  return (
+    <View testID={props.testID} style={{ flexDirection: 'row', gap: 3, alignItems: 'center' }}>
+      {props.trainings.flatMap((training) =>
+        training.dots.map((dot) =>
+          dot.color ? (
+            <PersonDot
+              key={dot.id}
+              color={dot.color}
+              hollow={dot.planned}
+              size={8}
+              testID={`calendar-training-dot-${dot.id}`}
+            />
+          ) : null,
+        ),
+      )}
+    </View>
+  );
+}
+
+/** Spec 0158, REQ-003: „● Enrico · Push“, one line per group, under the entry. */
+function TrainingLines(props: { trainings: CalendarTraining[]; testID: string }) {
+  return (
+    <View testID={props.testID} style={{ gap: 1, marginTop: 2 }}>
+      {props.trainings.map((training) => (
+        <View
+          key={training.row.lead.id}
+          style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}
+          testID={`calendar-training-${training.row.lead.id}`}
+        >
+          <TrainingDots trainings={[training]} />
+          <Text variant="caption" color="muted" numberOfLines={1} style={{ flexShrink: 1 }}>
+            {training.label}
+          </Text>
+        </View>
+      ))}
+    </View>
+  );
 }
 
 function People(props: { ids: Id[]; data: CalendarData }) {

@@ -61,7 +61,7 @@ async function signIn(page: Page, who: 'enrico' | 'nadja'): Promise<void> {
     await page.goto(`${SPORT}/sport?haushalt=${HOUSEHOLD}`);
     await expect(tid(page, 'sport-today')).toBeVisible({ timeout: 30_000 });
     await page.goto(termin);
-    await expect(tid(page, 'sport-entry-sheet')).toContainText('Sport0143 McFit', {
+    await expect(page.locator('[data-testid="entry-sheet"], [data-testid="occurrence-sheet"]')).toContainText('Sport0143 McFit', {
       timeout: 5_000,
     });
   }).toPass({ timeout: 90_000 });
