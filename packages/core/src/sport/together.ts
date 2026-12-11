@@ -5,6 +5,7 @@
 // queue (ADR-0024).
 import type { Id, ISODate } from '../types';
 import type { Workout, WorkoutExercise, WorkoutSet } from '../workouts';
+import { WORKOUT_EXERCISES_MAX } from '../workouts';
 import {
   lastTimeOf,
   newWorkout,
@@ -144,15 +145,17 @@ export function joinGroup(mine: Workout, theirs: Workout): Workout {
 }
 
 /**
- * REQ-006: who „Gemeinsam trainieren“ offers at a running or planned training: the members without
- * a training in its group yet. None at a finished one or a former member's.
+ * REQ-006; spec 0151, AC-004 (Entscheidung 3): who „dazunehmen“ offers: the members without a
+ * training in its group yet, from today on at any status (a training with a tick goes on all
+ * day). None on a day gone by or at a former member's.
  */
 export function togetherCandidates(
   workout: Workout,
   workouts: readonly Workout[],
   memberIds: readonly Id[],
+  today: ISODate,
 ): Id[] {
-  if (workout.status === 'done' || workout.memberId === null) return [];
+  if (workout.date < today || workout.memberId === null) return [];
   const there = new Set([
     workout.memberId,
     ...groupPartners(workout, workouts).map((w) => w.memberId),
@@ -275,5 +278,73 @@ export function groupExerciseCards(workouts: readonly Workout[]): GroupExerciseC
     card.rows.length === 1 && card.rows[0]!.workout.memberId !== null
       ? { ...card, only: card.rows[0]!.workout.memberId }
       : card,
+  );
+}
+
+// --- Together, each with their own values (spec 0151) ----------------------------------------------
+
+/**
+ * Spec 0151, AC-012 to AC-014 „Mitmachen“: `exercise` (another person's) at the end of `target`,
+ * with the values of the target person's last time as open sets; never done: as many empty sets
+ * as the other has. Unchanged (the same object) when it is there already, the training is full or
+ * a former member's.
+ */
+export function joinExercise(
+  target: Workout,
+  exercise: WorkoutExercise,
+  workouts: readonly Workout[],
+  newId: () => string,
+): Workout {
+  if (target.memberId === null || target.exercises.length >= WORKOUT_EXERCISES_MAX) return target;
+  if (target.exercises.some((own) => sameExercise(own, exercise))) return target;
+  const lastTime = lastTimeOf(workouts, target, exercise);
+  const sets: WorkoutSet[] = lastTime
+    ? lastTime.sets.map((set) => ({ id: newId(), ...setValuesOf(set) }))
+    : exercise.sets.map(() => ({ id: newId() }));
+  const addedWeight = lastTime ? lastTime.exercise.addedWeight : exercise.addedWeight;
+  const joined: WorkoutExercise = {
+    id: newId(),
+    ...(exercise.exerciseId === undefined ? {} : { exerciseId: exercise.exerciseId }),
+    name: exercise.name,
+    ...(exercise.logType === undefined ? {} : { logType: exercise.logType }),
+    ...(addedWeight ? { addedWeight: true as const } : {}),
+    sets,
+  };
+  return { ...target, exercises: [...target.exercises, joined] };
+}
+
+/**
+ * Spec 0151, AC-001, AC-002 (Entscheidung 1, 2): the training of `memberId` who joins `source`: the
+ * same day, Sportart, name and Termin, in its group, without an origin (no plan follows another);
+ * its exercises each with her values of last time (`joinExercise`), or none for the Mitschrift
+ * (`withExercises: false`). Routen as in a copy, to try.
+ */
+export function togetherWorkoutFor(input: {
+  source: Workout;
+  memberId: Id;
+  workouts: readonly Workout[];
+  id: string;
+  now: string;
+  newId: () => string;
+  withExercises?: boolean;
+}): Workout {
+  const { source } = input;
+  const copy = copyWorkoutFor({
+    source,
+    memberId: input.memberId,
+    workouts: input.workouts,
+    id: input.id,
+    date: source.date,
+    now: input.now,
+    newId: input.newId,
+    groupId: workoutGroupKey(source),
+  });
+  const { copiedFromId: _origin, ...joined } = copy;
+  const empty: Workout = { ...joined, exercises: [] };
+  // For the Mitschrift only what it enters: no Routen to try either.
+  if (input.withExercises === false) return joined.routes ? { ...empty, routes: [] } : empty;
+  return source.exercises.reduce(
+    (current, exercise) => joinExercise(current, exercise, input.workouts, input.newId),
+    empty,
   );
 }

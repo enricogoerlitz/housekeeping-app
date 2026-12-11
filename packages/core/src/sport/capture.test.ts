@@ -7,6 +7,7 @@ import {
   captureEnteredText,
   captureForm,
   captureLines,
+  capturePartsRest,
   capturePlaceholder,
   captureReadingText,
   captureWaitingText,
@@ -18,6 +19,7 @@ import {
   parseTrackLine,
   readCaptureLocally,
   runNote,
+  splitCaptureByPerson,
   undoCapture,
   type CaptureForm,
   type CaptureReading,
@@ -870,5 +872,76 @@ describe('Routen aus der Mitschrift (spec 0144, REQ-009)', () => {
     const training = { ...boulder(), routes: undefined };
     const { reading } = read('6a flash', training, 'routes');
     expect(applyCaptureReading(training, reading, at).workout.routes).toBeUndefined();
+  });
+});
+
+describe('Mitschrift for a person (spec 0151, REQ-005)', () => {
+  const NADJA = uuid(3);
+  const people = [
+    { memberId: ENRICO, name: 'Enrico Görlitz' },
+    { memberId: NADJA, name: 'Nadja' },
+  ];
+
+  it('AC-017, AC-018: without a name everything goes to the target', () => {
+    expect(splitCaptureByPerson('Bankdrücken 8x50\nDips 10', people, ENRICO)).toEqual([
+      { memberId: ENRICO, lines: ['Bankdrücken 8x50', 'Dips 10'] },
+    ]);
+    expect(splitCaptureByPerson('Bankdrücken 8x30', people, NADJA)).toEqual([
+      { memberId: NADJA, lines: ['Bankdrücken 8x30'] },
+    ]);
+    expect(splitCaptureByPerson('  \n', people, ENRICO)).toEqual([]);
+    expect(splitCaptureByPerson(null, people, ENRICO)).toEqual([]);
+  });
+
+  it('AC-019: „Nadja: Bankdrücken 8x30“ goes to Nadja, the rest of the line too', () => {
+    expect(
+      splitCaptureByPerson(
+        'Bankdrücken 8x50\nnadja: Bankdrücken 8x30 / Klimmzüge 5',
+        people,
+        ENRICO,
+      ),
+    ).toEqual([
+      { memberId: ENRICO, lines: ['Bankdrücken 8x50'] },
+      { memberId: NADJA, lines: ['Bankdrücken 8x30', 'Klimmzüge 5'] },
+    ]);
+  });
+
+  it('AC-020: „Nadja:“ alone holds for the lines below until the next name; full or first name', () => {
+    expect(
+      splitCaptureByPerson(
+        'Nadja:\nBankdrücken 8x30\nKniebeuge 10x40\nEnrico Görlitz: Dips 10\nEnrico:\nPlank 60s',
+        people,
+        ENRICO,
+      ),
+    ).toEqual([
+      { memberId: NADJA, lines: ['Bankdrücken 8x30', 'Kniebeuge 10x40'] },
+      { memberId: ENRICO, lines: ['Dips 10', 'Plank 60s'] },
+    ]);
+    // Not a member: an ordinary line.
+    expect(splitCaptureByPerson('Klaus: Dips 10', people, ENRICO)).toEqual([
+      { memberId: ENRICO, lines: ['Klaus: Dips 10'] },
+    ]);
+  });
+
+  it('AC-022: what was not read stays in the field, a line of another person with her name', () => {
+    expect(
+      capturePartsRest(
+        [
+          { memberId: ENRICO, lines: ['schwer heute'] },
+          { memberId: NADJA, lines: ['rudern irgendwie 3 mal'] },
+        ],
+        people,
+        ENRICO,
+      ),
+    ).toBe('schwer heute\nNadja: rudern irgendwie 3 mal');
+    expect(capturePartsRest([{ memberId: ENRICO, lines: ['x'] }], people, NADJA)).toBe('Enrico: x');
+    expect(capturePartsRest([], people, ENRICO)).toBeNull();
+  });
+
+  it('AC-019: entering into another person’s training keeps her Mitschrift (rest undefined)', () => {
+    const hers = workout({ capture: 'ihr Entwurf' });
+    const reading = read('bank 8x30', hers).reading;
+    const { rest: _rest, ...keep } = at;
+    expect(applyCaptureReading(hers, reading, keep).workout.capture).toBe('ihr Entwurf');
   });
 });
