@@ -3,7 +3,6 @@ import { describe, expect, it } from 'vitest';
 import type { Exercise } from '../sport-catalog';
 import { WorkoutSchema, type Workout, type WorkoutExercise } from '../workouts';
 import {
-  addCapturePhotos,
   aliasesToLearn,
   applyCaptureProposal,
   captureButtonLabel,
@@ -471,16 +470,5 @@ describe('the AI part', () => {
     const off = { ...merged, training: { ...merged.training!, noteChosen: false } };
     expect(applyCaptureProposal(workout(), off, { newId: ids, now: NOW }).note).toBeNull();
     expect(applyCaptureProposal(workout(), merged, { newId: ids, now: NOW }).capture).toBeNull();
-  });
-});
-
-describe('addCapturePhotos', () => {
-  const path = (n: number) => `${HOUSEHOLD}/workouts/${uuid(10)}/${uuid(800 + n)}.jpg`;
-
-  it('AC-025: adds new paths once, at most 10', () => {
-    const base = workout({ capturePhotos: [path(1)] });
-    expect(addCapturePhotos(base, [path(1), path(2)]).capturePhotos).toEqual([path(1), path(2)]);
-    const many = Array.from({ length: 12 }, (_, index) => path(index));
-    expect(addCapturePhotos(workout(), many).capturePhotos).toHaveLength(10);
   });
 });

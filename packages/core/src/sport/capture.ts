@@ -12,7 +12,6 @@ import { normalizeText } from '../text';
 import type { WorkoutCaptureReply, WorkoutCaptureRun } from '../workout-capture-contract';
 import {
   WORKOUT_CAPTURE_MAX,
-  WORKOUT_CAPTURE_PHOTOS_MAX,
   WORKOUT_DURATION_MAX_S,
   WORKOUT_DURATION_MIN_S,
   WORKOUT_EXERCISES_MAX,
@@ -732,7 +731,8 @@ export function aliasesToLearn(
 /**
  * AC-012, AC-017, AC-019, AC-028: the chosen sets ticked off at `now`, at the exercise of the same
  * reference or name or as a new one at the end (at most 50 each); the read lines marked; duration
- * and note when chosen. Pictures are added after their upload (addCapturePhotos).
+ * and note when chosen. Pictures are added on the server after their upload
+ * (add_workout_capture_photos).
  */
 export function applyCaptureProposal(
   workout: Workout,
@@ -789,13 +789,4 @@ export function applyCaptureProposal(
     next.durationS = training.durationS;
   }
   return next;
-}
-
-/** AC-025: the stored pictures, each once, at most 10. */
-export function addCapturePhotos(workout: Workout, paths: readonly string[]): Workout {
-  const photos = [...(workout.capturePhotos ?? [])];
-  for (const path of paths) {
-    if (!photos.includes(path) && photos.length < WORKOUT_CAPTURE_PHOTOS_MAX) photos.push(path);
-  }
-  return { ...workout, capturePhotos: photos };
 }

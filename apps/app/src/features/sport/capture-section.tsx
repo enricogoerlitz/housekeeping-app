@@ -145,7 +145,7 @@ export function CaptureSection(props: {
     flush();
     setEditing(false);
     setSheet((before) => ({
-      request: { lines, imageIds: offline ? [] : images.map((image) => image.id) },
+      request: { lines, imageIds: images.map((image) => image.id) },
       opening: (before?.opening ?? 0) + 1,
     }));
     setSheetVisible(true);

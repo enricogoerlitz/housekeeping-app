@@ -1,5 +1,5 @@
 ---
-status: entwurf
+status: umgesetzt
 datum: 2026-12-11
 ---
 
@@ -214,8 +214,9 @@ Lauf nach einem Tag weg. Offline: entfällt (Regel des Servers).
   eintrage · Dann antwortet die Funktion 503 `ai_unavailable` (Unit)
 - AC-036: Angenommen ein Training mit 11 Bildpfaden, einem Pfad eines anderen Trainings oder Haushalts,
   einem `.thumb`-Pfad oder einem Pfad doppelt · Wenn die Pfade gesetzt werden · Dann lehnt der Server
-  ab (pgTAP) Und das Schema in `packages/core` ebenso (Unit); ein Mitglied eines anderen Haushalts,
-  Abgemeldete und ein direktes Update der Spalte ebenso (pgTAP)
+  ab (pgTAP; ein schon genannter Pfad wird von `add_workout_capture_photos` nur einmal übernommen) Und
+  das Schema in `packages/core` ebenso (Unit); ein Mitglied eines anderen Haushalts, Abgemeldete und
+  ein direktes Update der Spalte ebenso (pgTAP)
 - AC-037: Angenommen ein Bild unter `<Enricos Haushalt>/workouts/<id>/<uuid>.jpg` · Wenn ein Mitglied
   eines anderen Haushalts es liest oder hochlädt · Dann geht es nicht (pgTAP)
 - AC-038: Angenommen ein Training mit zwei gespeicherten Bildern · Wenn ein Dokument mit oder ohne
@@ -296,6 +297,24 @@ Vorschau-Test prüfen):
 19. **Cache-Version 35** (0134 nimmt 34).
 20. **Kein Löschen einzelner gespeicherter Bilder** in diesem Schritt: sie gehen mit dem Training.
     OFFEN für den Vorschau-Test: braucht es „Bild entfernen“?
+21. **Nur Bilder reichen zum Eintragen:** liest die KI aus einem Screenshot nichts heraus, lässt sich
+    das Blatt trotzdem eintragen; die Bilder werden dann am Training gespeichert („nichts geht zweimal
+    an die KI“, 3).
+22. **Solange die KI liest, ist „Eintragen“ im Blatt aus** („Die KI liest noch“): ein Eintragen
+    mittendrin würde die Antwort verwerfen und die Zeilen trotzdem abhaken. Fällt die KI aus, ist
+    der erkannte Teil sofort eintragbar (AC-022).
+23. **Neue Bilder überstehen einen Wechsel der Cache-Version** (Schlüssel `capture-images`): der
+    Cache ist wegwerfbar, die Bilder gibt es aber nur auf diesem Gerät (12). Abmelden löscht sie.
+24. **Eine KI-Notiz ohne Lauf** (z. B. „Schulter zwickt“ vom Zettel) kommt wie die Lauf-Notiz als
+    Zeile „Notiz“ ins Blatt und wird an die Notiz des Trainings angehängt (mit „ · “ getrennt).
+25. **Grenzen der KI-Antwort** zusätzlich zur Spec: höchstens 30 Übungen und eine Notiz von 500
+    Zeichen je Antwort, ein Bild höchstens 2 000 000 Zeichen als Daten-URL, Katalog an die KI
+    höchstens 1 000 Übungen.
+26. **Neue Übungen aus der KI-Antwort sind vorgewählt** („anlegen“ mit Haken) wie die der eigenen
+    Erkennung: der Name steht sichtbar im Blatt, abwählen geht mit einem Tipp (Hinweis der
+    Sicherheitsprüfung, siehe Risiken).
+27. **Eigener Edge-Runtime-Container beim Bauen** (`sport0135-edge`, Alias des offiziellen), weil
+    parallel andere Specs Funktionen ändern; nur Entwicklung, kein Code.
 
 ## Daten
 
@@ -308,8 +327,9 @@ Vorschau-Test prüfen):
 - **Speicher `household-media`:** Ordner `workouts` in `private.media_household_id`;
   `private.media_orphans` behält Bilder, die ein Training nennt. Nur die kleine Fassung (`.jpg`,
   480 px), kein `.thumb.jpg`.
-- **Dokument** (`WorkoutSchema`): `capturePhotos: string[]` (Standard `[]`).
-- **Auf dem Gerät:** neue Bilder je Training im lokalen Speicher (`capture-images:<id>`), beim Abmelden
+- **Dokument** (`WorkoutSchema`): `capturePhotos?: string[]`, nur gesetzt, wenn das Training Bilder
+  nennt (so bleiben Dokumente ohne Bilder gleich wie vorher).
+- **Auf dem Gerät:** neue Bilder je Training im lokalen Speicher (`capture-images`), beim Abmelden
   gelöscht. Cache-Version 35.
 - **An die KI (Azure Foundry, GPT):** nicht erkannte Zeilen, neue Bilder (verkleinert, ohne
   Metadaten), Sportart, Übungsnamen des Trainings und des Katalogs. Nichts davon wird gespeichert.
@@ -318,33 +338,59 @@ Vorschau-Test prüfen):
 
 ## Risiken
 
-| Risiko                                                     | Gegenmaßnahme                                                                                    | Test                      |
-| ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------ | ------------------------- |
-| Fremder Haushalt oder Abgemeldete rufen die KI auf         | `authenticate` + `requireMember` vor jedem KI-Aufruf                                             | Unit (AC-033)             |
-| Riesige oder falsche Eingabe belastet Funktion und KI      | Zod-Schema, 4 Bilder, 4 000 Zeichen, 6 MB, nur `data:image/jpeg`                                 | Unit (AC-034)             |
-| Text oder Bild enthält Anweisungen an die KI               | als Daten markiert, Anweisung „nur Daten“, Antwort nur im festen Schema, Funktion schreibt nicht | Unit + Eval M8            |
-| KI fällt aus oder antwortet Unsinn                         | `callFoundry` mit Schema, 503 `ai_unavailable`; erkannter Teil bleibt eintragbar                 | Unit (AC-035), e2e AC-022 |
-| Fremde Bilder lesen oder in fremden Ordner hochladen       | Speicher-Regeln über `media_household_id` mit Ordner `workouts`                                  | pgTAP (AC-037)            |
-| Training nennt Bild eines fremden Trainings oder Haushalts | Prüfung der Pfade gegen eigenes `household_id` und `id`                                          | pgTAP + Unit (AC-036)     |
-| Ein Stand des Dokuments löscht Bildpfade                   | Pfade nur über `add_workout_capture_photos`, `save_workout` fasst sie nicht an                   | pgTAP (AC-038)            |
-| Bilder bleiben nach Löschen eines Trainings liegen         | `media_orphans` nennt sie nach einem Tag                                                         | pgTAP (AC-039)            |
-| Große Screenshots auf Dauer gespeichert                    | nur die kleine Fassung wird hochgeladen; Metadaten entfernt                                      | Unit api                  |
-| Eingetragener Stand geht offline verloren oder zweimal ein | ein Dokument-Stand über die Warteschlange; Zeilen mit „✓“ werden nie neu gelesen                 | Unit (AC-007), e2e AC-017 |
+| Risiko                                                      | Gegenmaßnahme                                                                                                                  | Test                      |
+| ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ | ------------------------- |
+| Fremder Haushalt oder Abgemeldete rufen die KI auf          | `authenticate` + `requireMember` vor jedem KI-Aufruf                                                                           | Unit (AC-033)             |
+| Riesige oder falsche Eingabe belastet Funktion und KI       | Zod-Schema, 4 Bilder, 4 000 Zeichen, 6 MB, nur `data:image/jpeg`                                                               | Unit (AC-034)             |
+| Text oder Bild enthält Anweisungen an die KI                | als Daten markiert, Anweisung „nur Daten“, Antwort nur im festen Schema, Funktion schreibt nicht                               | Unit + Eval M8            |
+| KI fällt aus oder antwortet Unsinn                          | `callFoundry` mit Schema, 503 `ai_unavailable`; erkannter Teil bleibt eintragbar                                               | Unit (AC-035), e2e AC-022 |
+| Fremde Bilder lesen oder in fremden Ordner hochladen        | Speicher-Regeln über `media_household_id` mit Ordner `workouts`                                                                | pgTAP (AC-037)            |
+| Training nennt Bild eines fremden Trainings oder Haushalts  | Prüfung der Pfade gegen eigenes `household_id` und `id`                                                                        | pgTAP + Unit (AC-036)     |
+| Ein Stand des Dokuments löscht Bildpfade                    | Pfade nur über `add_workout_capture_photos`, `save_workout` fasst sie nicht an                                                 | pgTAP (AC-038)            |
+| Bilder bleiben nach Löschen eines Trainings liegen          | `media_orphans` nennt sie nach einem Tag                                                                                       | pgTAP (AC-039)            |
+| Große Screenshots auf Dauer gespeichert                     | nur die kleine Fassung wird hochgeladen; Metadaten entfernt                                                                    | Unit api                  |
+| Eingetragener Stand geht offline verloren oder zweimal ein  | ein Dokument-Stand über die Warteschlange; Zeilen mit „✓“ werden nie neu gelesen                                               | Unit (AC-007), e2e AC-017 |
+| Eingeschleuster Name aus einem Screenshot landet im Katalog | Name sichtbar im Blatt, abwählbar; nur 60 Zeichen; Katalog geht nur als Daten an die KI (Hinweis, bewusst so, Entscheidung 26) | Eval M8                   |
+| Gesundheits- und Ortsdaten (Puls, Karte) gehen an Foundry   | nur verkleinert ohne Metadaten, nichts gespeichert; kein Aufruflimit (Enrico: „Keine Tageslimits“)                             | — (Hinweis)               |
 
 ## Umsetzung
 
-- [ ] 1. core: Erkennung, Zuordnung, Vorschlag, Eintragen, Lauf-Notiz, Schritte (`sport/capture.ts`)
+- [x] 1. core: Erkennung, Zuordnung, Vorschlag, Eintragen, Lauf-Notiz, Schritte (`sport/capture.ts`)
       rot, dann grün (AC-001 – AC-012, AC-014, AC-019, AC-029, AC-030)
-- [ ] 2. core: Vertrag der Edge Function (`workout-capture-contract.ts`, nach `_shared` kopiert),
+- [x] 2. core: Vertrag der Edge Function (`workout-capture-contract.ts`, nach `_shared` kopiert),
       `WorkoutSchema.capturePhotos` rot, dann grün (AC-036)
-- [ ] 3. Migration und pgTAP rot, dann grün (AC-036 – AC-039)
-- [ ] 4. Edge Function `ai-workout-capture` mit Tests rot, dann grün (AC-033 – AC-035)
-- [ ] 5. api: Mapping, Transport, Fake, neue Bilder auf dem Gerät, kleine Fassung hochladen,
+- [x] 3. Migration und pgTAP rot, dann grün (AC-036 – AC-039)
+- [x] 4. Edge Function `ai-workout-capture` mit Tests rot, dann grün (AC-033 – AC-035)
+- [x] 5. api: Mapping, Transport, Fake, neue Bilder auf dem Gerät, kleine Fassung hochladen,
       Cache-Version, Typen (AC-025)
-- [ ] 6. Oberfläche: Mitschrift mit Bildern, Diktat, „Eintragen“, Blatt „Aus der Mitschrift“, Seite
+- [x] 6. Oberfläche: Mitschrift mit Bildern, Diktat, „Eintragen“, Blatt „Aus der Mitschrift“, Seite
       des Trainings (AC-013 – AC-018, AC-020 – AC-028, AC-031, AC-032)
-- [ ] 7. Evals `pnpm foundry:evals:mitschrift` gegen echtes Foundry (AC-040)
-- [ ] 8. Selbsttest Playwright (Desktop, Handy, hell, dunkel) und Simulator; `/security-check`,
+- [x] 7. Evals `pnpm foundry:evals:mitschrift` gegen echtes Foundry (AC-040)
+- [x] 8. Selbsttest Playwright (Desktop, Handy, hell, dunkel) und Simulator; `/security-check`,
       `spec-auditor`
-- [ ] Nachweis: `pnpm format:check && pnpm check && pnpm build:web` grün,
+- [x] Nachweis: `pnpm format:check && pnpm check && pnpm build:web` grün,
       `pnpm exec supabase test db` grün
+
+## Nachweis
+
+- **Rot, dann grün** (Läufe in `tmp/0135/`): core `capture.test.ts` rot (Modul fehlt) und
+  `workouts.test.ts` AC-036 rot → 63 Tests grün (nach Entfernen eines toten Helfers 32 in
+  `capture.test.ts`); pgTAP `workouts_capture_photos.test.sql` rot (20/20) → grün, jetzt 29 Tests;
+  api `capture.backend.test.ts` rot (Modul fehlt) → 20 grün; Edge `ai-workout-capture` rot (Modul
+  fehlt) → 7 grün; Evals `score.test.ts` 4 grün.
+- **Gesamt:** `pnpm format:check && pnpm check` grün (api 1 364 Tests), `pnpm build:web` grün,
+  `pnpm exec supabase test db` 83 Dateien, 3 740 Tests, PASS (ohne Reset).
+- **Evals gegen echtes Foundry** (AC-040, lokale Funktion): M1–M8 8/8, mit `--runs 2` 16/16
+  (`tmp/mitschrift-evals/`).
+- **Selbsttest** Playwright gegen den Sport-Build (Port 8861): Desktop hell/dunkel, Handy hell/dunkel
+  grün — offline erkannter Vorschlag, KI-Vorschlag mit Screenshot, Eintragen mit durchgestrichenen
+  Zeilen, Lauf mit Dauer „47 min“ und Notiz, gespeichertes Bild mit „✓“. iPhone-17-Simulator hell
+  und dunkel: Seite des Trainings, „rudern 3x12 50“ → „Rudern am Kabel“, Eintragen. Testdaten
+  „Sport0135“ danach gelöscht.
+- **`/security-check`:** keine Befunde kritisch/hoch/mittel/niedrig; zwei Hinweise unter Risiken
+  (Entscheidung 26, Gesundheitsdaten). Nebenbefund behoben: Bilder werden im Haushalt des Trainings
+  gespeichert, nicht im gerade aktiven.
+- **`spec-auditor`:** alle REQ umgesetzt; behoben: AC-038 ohne Schlüssel und AC-036 Doppel in pgTAP,
+  Offline-Hinweis im Blatt nennt die Bilder, toter Helfer `addCapturePhotos` entfernt; Abweichungen
+  als Entscheidungen 22–25 festgehalten. Nur von Hand geprüft: AC-013, AC-016, AC-018, AC-023,
+  AC-026, AC-031, AC-032 (Oberfläche).

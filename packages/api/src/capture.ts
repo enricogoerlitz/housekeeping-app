@@ -26,13 +26,13 @@ import { changeTraining } from './commands-training';
 import { createExercise, updateExercise } from './commands-sport-catalog';
 import { CAPTURE_IMAGES_KEY } from './media-cache';
 import { preparePhoto, removeQuietly, uploadPhoto } from './photos-remote';
-import { getData, getState, isOffline, newId, nowISO, OfflineError } from './store';
+import { getData, isOffline, newId, nowISO, OfflineError } from './store';
 
 export { CAPTURE_IMAGES_KEY };
 
 export const CAPTURE_IMAGES_FULL_MESSAGE = 'Höchstens 4 neue Bilder auf einmal';
-export const CAPTURE_PHOTOS_FULL_MESSAGE = 'Ein Training hat höchstens 10 Bilder';
-export const CAPTURE_IMAGES_NOT_STORED_MESSAGE =
+const CAPTURE_PHOTOS_FULL_MESSAGE = 'Ein Training hat höchstens 10 Bilder';
+const CAPTURE_IMAGES_NOT_STORED_MESSAGE =
   'Die Bilder ließen sich nicht speichern. Sie bleiben neu – bitte später noch einmal eintragen.';
 
 /** Entscheidung 13: what goes to the AI; Entscheidung 12: what is stored (like a preview). */
@@ -319,7 +319,8 @@ export async function storeCaptureImages(
   await loadCaptureImages();
   const images = captureImages(workoutId).filter((image) => imageIds.includes(image.id));
   if (images.length === 0) return;
-  const householdId = getState().activeHouseholdId;
+  const householdId = getData().workouts.find((workout) => workout.id === workoutId)?.householdId;
+  if (householdId === undefined) return;
   await pullQuietly();
   const paths: string[] = [];
   try {

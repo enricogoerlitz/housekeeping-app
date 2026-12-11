@@ -7,7 +7,7 @@
 -- a former member's training.
 begin;
 \ir _helpers.psql
-select plan(26);
+select plan(29);
 
 create temp table fx (key text primary key, id uuid not null default gen_random_uuid()) on commit drop;
 grant select on fx to anon, authenticated;
@@ -97,13 +97,21 @@ select throws_ok(tests.add_sql('home', 'left', array[null::text]),
   '22023', null, 'AC-036: an empty path is refused');
 select throws_ok(format('update public.workouts set capture_photos = ''[]''::jsonb where id = %L', tests.fx('run')),
   '42501', null, 'REQ-010: no direct write of the column');
+select tests.clear_authentication();
+select throws_ok(format('update public.workouts set capture_photos = %L::jsonb where id = %L',
+    jsonb_build_array(tests.pic('home', 'left', 'd'), tests.pic('home', 'left', 'd')), tests.fx('left')),
+  '23514', null, 'AC-036: the constraint refuses a picture listed twice');
 
 -- ===================== save_workout leaves the pictures alone (AC-038) =====================
 select tests.authenticate_as(tests.fx('enrico'));
 select is(public.save_workout(tests.fx('home'), tests.doc('run', jsonb_build_object(
     'note', 'Sport0135 locker', 'capture_photos', '[]'::jsonb, 'edited_at', now() - interval '30 minutes')), false),
-  'saved', 'AC-038: a newer document, with or without the key');
+  'saved', 'AC-038: a newer document with an empty list');
 select is(jsonb_array_length(tests.pics()), 10, 'AC-038: … keeps the pictures');
+select is(public.save_workout(tests.fx('home'), tests.doc('run', jsonb_build_object(
+    'note', 'Sport0135 ohne Schlüssel', 'edited_at', now() - interval '20 minutes')) - 'capture_photos', false),
+  'saved', 'AC-038: a newer document without the key (an older app version)');
+select is(jsonb_array_length(tests.pics()), 10, 'AC-038: … keeps the pictures, too');
 
 -- ===================== Who may (AC-033) =====================
 select tests.authenticate_as(tests.fx('ben'));
