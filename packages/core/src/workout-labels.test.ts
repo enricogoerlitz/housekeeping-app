@@ -7,6 +7,7 @@ import {
   workoutSubtitle,
   workoutTitle,
 } from './workout-labels';
+import type { SportType } from './sport-catalog';
 import type { Workout } from './workouts';
 
 const TODAY = '2026-12-09';
@@ -51,6 +52,21 @@ describe('workout labels (spec 0111)', () => {
 
   it('AC-011: an unknown sport key is shown as „Sonstiges“', () => {
     expect(workoutTitle(workout({ sportKey: 'padel' }))).toBe('Sonstiges');
+  });
+
+  it('spec 0130, AC-001: the sport is named as in the household’s Sportarten', () => {
+    const own: SportType[] = [
+      {
+        id: 'st',
+        key: 'tennis',
+        name: 'Tennis & Padel',
+        icon: 'circle-dot',
+        logForm: 'simple',
+        sort: 1,
+      },
+    ];
+    expect(workoutTitle(workout({ sportKey: 'tennis' }), own)).toBe('Tennis & Padel');
+    expect(workoutTitle(workout({ sportKey: 'padel' }), own)).toBe('Sonstiges');
   });
 
   it('AC-037: a training without person names „Ehemaliges Mitglied“', () => {

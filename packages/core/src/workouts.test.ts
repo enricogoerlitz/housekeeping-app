@@ -91,6 +91,18 @@ describe('WorkoutSchema (spec 0111, Entscheidung 1)', () => {
     ).toBe(false);
   });
 
+  it('spec 0130, AC-019: an exercise keeps its reference to the catalogue next to its name', () => {
+    const linked = { id: uuid(8), exerciseId: uuid(7), name: 'Bankdrücken', sets: [] };
+    expect(WorkoutSchema.parse({ ...workout, exercises: [linked] }).exercises).toEqual([linked]);
+    // A reference cleared or pointing to a deleted catalogue entry is still a valid document.
+    expect(valid({ exercises: [{ ...linked, exerciseId: null }] })).toBe(true);
+    expect(valid({ exercises: [{ ...linked, exerciseId: 'Bankdrücken' }] })).toBe(false);
+  });
+
+  it('spec 0130, AC-020: an exercise without a reference stays valid (trainings of spec 0111)', () => {
+    expect(valid({ exercises: [{ id: uuid(8), name: 'Bankdrücken', sets: [] }] })).toBe(true);
+  });
+
   it('AC-034: name, note and exercises together at most 64 KB, as the database counts them', () => {
     expect(valid({ exercises: exercises(50, 'x'.repeat(1400)) })).toBe(false);
     // As jsonb text an exercise is its name plus 143 bytes: 50 × 1,243 bytes is about 62 KB, but

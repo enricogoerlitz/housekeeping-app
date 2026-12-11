@@ -51,6 +51,10 @@
 //   unreadable: such a series is left out. `remembered` missing reads as its default, on.
 // - Spec 0111: a training (`workouts`) is the document of WorkoutSchema, with null for an empty
 //   name, note or person (former member) both ways; exercises the cache cannot read show as none.
+// - Spec 0130: Sportarten, Übungen and Geräte keep creation order (the app sorts). Keys the cache
+//   does not know (Körperteil, Art, Erfassungsart, symbol, Grundform) read as none or the default;
+//   `name_key` is recomputed; an empty `sport_keys` of an activity is undefined; a missing device
+//   is undefined (null both ways).
 import {
   APP_VIEWS,
   compareTimestamps,
@@ -97,6 +101,16 @@ import {
   type TableRows,
   type TimeOfDay,
   type Workout,
+  isBodyPart,
+  isEquipmentKind,
+  isExerciseLogType,
+  isSportLogForm,
+  SPORT_TYPES,
+  type BodyPart,
+  type Equipment,
+  type Exercise,
+  type SportIcon,
+  type SportType,
 } from '@housekeeping/core';
 import { z } from 'zod';
 
@@ -338,6 +352,7 @@ function activityRows(householdId: string, activity: Activity): HouseholdRows {
         kind_id: activity.kindId ?? null,
         icon: activity.icon ?? null,
         remembered: activity.remembered,
+        sport_keys: activity.sportKeys ?? [],
         ...(activity.createdAt ? { created_at: activity.createdAt } : {}),
       } satisfies Cached<'activities'>,
     ],
@@ -505,6 +520,41 @@ const activityKindRow = (householdId: string, kind: ActivityKind) =>
     name: kind.name,
     name_key: normalizeText(kind.name),
     icon: kind.icon,
+  }));
+
+// Spec 0130: the sport catalogue. Sportarten are read only; their rows keep the local view equal.
+const sportTypeRow = (householdId: string, sport: SportType) =>
+  single('sport_types', householdId, sport, () => ({
+    id: sport.id,
+    household_id: householdId,
+    key: sport.key,
+    name: sport.name,
+    icon: sport.icon,
+    log_form: sport.logForm,
+    sort: sport.sort,
+  }));
+
+const equipmentRow = (householdId: string, device: Equipment) =>
+  single('equipment', householdId, device, () => ({
+    id: device.id,
+    household_id: householdId,
+    name: device.name,
+    name_key: normalizeText(device.name),
+    aliases: [...device.aliases],
+    kind: device.kind ?? null,
+    body_parts: [...device.bodyParts],
+  }));
+
+const exerciseRow = (householdId: string, exercise: Exercise) =>
+  single('exercises', householdId, exercise, () => ({
+    id: exercise.id,
+    household_id: householdId,
+    name: exercise.name,
+    name_key: normalizeText(exercise.name),
+    aliases: [...exercise.aliases],
+    body_parts: [...exercise.bodyParts],
+    log_type: exercise.logType,
+    equipment_id: exercise.equipmentId ?? null,
   }));
 
 const activitySeriesRow = (householdId: string, series: ActivitySeries) =>
@@ -814,6 +864,9 @@ export function householdToRows(data: HouseholdData): HouseholdRows {
     ...data.packingListBags.map((bag) => packingListBagRow(householdId, bag)),
     ...data.packingItems.map((item) => packingItemRow(householdId, item)),
     ...data.workouts.map((workout) => workoutRow(householdId, workout)),
+    ...data.sportTypes.map((sport) => sportTypeRow(householdId, sport)),
+    ...data.equipment.map((device) => equipmentRow(householdId, device)),
+    ...data.exercises.map((exercise) => exerciseRow(householdId, exercise)),
     ...(data.notificationSettings ? [settingsRow(householdId, data.notificationSettings)] : []),
   ];
   const result: HouseholdRows = {
@@ -866,6 +919,10 @@ export function householdToRows(data: HouseholdData): HouseholdRows {
     feedback_votes: [],
     // Spec 0111: after household_members (foreign key).
     workouts: [],
+    // Spec 0130: devices before the exercises that point to them.
+    sport_types: [],
+    equipment: [],
+    exercises: [],
     notification_settings: [],
   };
   for (const part of parts) {
@@ -1061,6 +1118,7 @@ function toActivity(row: Row, favorites: Row[], ratings: Row[]): Activity {
     kindId: opt(r.kind_id),
     icon: iconOf(r.icon),
     remembered: r.remembered !== false,
+    sportKeys: r.sport_keys && r.sport_keys.length > 0 ? r.sport_keys : undefined,
   };
 }
 
@@ -1117,6 +1175,49 @@ function toAiChat(row: Row): AiChat | undefined {
 function toShoppingRun(row: Row): ShoppingRun {
   const r = row as Cached<'shopping_runs'>;
   return { id: r.id, startedAt: r.created_at ?? '' };
+}
+
+const bodyPartsOf = (values: readonly string[] | null | undefined): BodyPart[] =>
+  (values ?? []).filter(isBodyPart);
+
+/** Spec 0130: a symbol outside the list reads as the one of "Sonstiges". */
+const SPORT_ICONS: ReadonlySet<string> = new Set(SPORT_TYPES.map((sport) => sport.icon));
+const OTHER_ICON: SportIcon = 'sparkles';
+
+function toSportType(row: Row): SportType {
+  const r = row as Cached<'sport_types'>;
+  return {
+    id: r.id,
+    key: r.key ?? '',
+    name: r.name ?? '',
+    icon: r.icon && SPORT_ICONS.has(r.icon) ? (r.icon as SportIcon) : OTHER_ICON,
+    logForm: r.log_form && isSportLogForm(r.log_form) ? r.log_form : 'simple',
+    sort: r.sort ?? 0,
+  };
+}
+
+function toEquipment(row: Row): Equipment {
+  const r = row as Cached<'equipment'>;
+  return {
+    id: r.id,
+    name: r.name ?? '',
+    aliases: r.aliases ?? [],
+    kind: r.kind && isEquipmentKind(r.kind) ? r.kind : undefined,
+    bodyParts: bodyPartsOf(r.body_parts),
+  };
+}
+
+function toExercise(row: Row): Exercise {
+  const r = row as Cached<'exercises'>;
+  return {
+    id: r.id,
+    name: r.name ?? '',
+    aliases: r.aliases ?? [],
+    bodyParts: bodyPartsOf(r.body_parts),
+    // A newer Erfassungsart reads as the first; this version can only show the known ones.
+    logType: r.log_type && isExerciseLogType(r.log_type) ? r.log_type : 'weight_reps',
+    equipmentId: opt(r.equipment_id),
+  };
 }
 
 const ExercisesSchema = z.array(WorkoutExerciseSchema);
@@ -1670,6 +1771,9 @@ export function rowsToHousehold(
     ),
     workouts: reuse(previous?.workouts, plain(tables, 'workouts', 'created', toWorkout)),
     workoutSync,
+    sportTypes: reuse(previous?.sportTypes, plain(tables, 'sport_types', 'created', toSportType)),
+    equipment: reuse(previous?.equipment, plain(tables, 'equipment', 'created', toEquipment)),
+    exercises: reuse(previous?.exercises, plain(tables, 'exercises', 'created', toExercise)),
     chores: reuse(previous?.chores, plain(tables, 'chores', 'created', toChore)),
     choreEvents: reuse(
       previous?.choreEvents,

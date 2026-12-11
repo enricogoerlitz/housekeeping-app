@@ -3,15 +3,18 @@
 import { monthTitle } from './calendar';
 import { choreDayLabel } from './chore-schedule';
 import type { ISODate } from './types';
-import { sportType } from './sport-types';
+import { sportTypeOf, type SportType } from './sport-catalog';
 import { sortWorkouts, type Workout } from './workouts';
 
 /** The person of a training whose member left the household (spec 0111, REQ-009). */
 export const FORMER_MEMBER = 'Ehemaliges Mitglied';
 
-/** The training's name, otherwise its sport („Sonstiges“ for a key of a newer app). */
-export function workoutTitle(workout: Workout): string {
-  return workout.name ?? sportType(workout.sportKey).name;
+/**
+ * The training's name, otherwise its sport („Sonstiges“ for a key of a newer app); named as in the
+ * household's Sportarten when they are given (spec 0130, Entscheidung 13).
+ */
+export function workoutTitle(workout: Workout, sportTypes: readonly SportType[] = []): string {
+  return workout.name ?? sportTypeOf(workout.sportKey, sportTypes).name;
 }
 
 /** The member's name, „Ehemaliges Mitglied“ without one. */

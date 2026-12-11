@@ -30,6 +30,7 @@ import { useState } from 'react';
 import { View } from 'react-native';
 
 import { SearchIndexSettings } from '@/features/ai-agent/search-index';
+import { SportColorChoice, SportManageSection } from '@/features/sport/sport-settings';
 import { useSignedInEmail } from '@/features/household/household-forms';
 import { useOnlineOnly } from '@/features/shell/offline';
 import { ScrollColumn } from '@/features/shell/scroll-column';
@@ -93,6 +94,7 @@ export function SettingsScreen(props: { experience?: 'home' | 'sport' }) {
       <Screen testID="settings" clearFab={false} header={header}>
         <ProfileSection withSignOut />
         <AppearanceSection sport={sport} />
+        {sport ? <SportManageSection /> : null}
         {hasAiSection ? <AiSection /> : null}
         <ExperienceLink />
         <VersionLine />
@@ -371,7 +373,7 @@ function AppearanceSection(props: { sport?: boolean }) {
     <Section title="Darstellung" testID="settings-appearance">
       <Stack gap={14}>
         {features.aiAgent && !props.sport ? <ViewChoice /> : null}
-        {props.sport ? null : <ThemePicker />}
+        {props.sport ? <SportColorChoice /> : <ThemePicker />}
         <Stack gap={8}>
           <Text variant="smallStrong">Erscheinungsbild</Text>
           <ChoiceChips<AppearancePreference>

@@ -129,6 +129,8 @@ export * from './filter-words';
 export * from './shown-chips';
 export * from './saved-prompts';
 export * from './sport-types';
+export * from './sport-catalog';
+export * from './sport-colors';
 export * from './workouts';
 export * from './workout-labels';
 export * from './sport/interval-timer';

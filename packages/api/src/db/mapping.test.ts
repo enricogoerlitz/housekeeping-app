@@ -233,6 +233,7 @@ describe('mapping between domain and rows', () => {
       kind_id: 'kind-sport',
       icon: null,
       remembered: true,
+      sport_keys: [],
     });
     expect(rows.activity_ratings).toContainEqual({
       id: `act-eislaufen:${NADJA}`,

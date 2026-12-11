@@ -33,6 +33,9 @@ import type {
   OfflineQueueEntry,
   Trip,
   Workout,
+  Equipment,
+  Exercise,
+  SportType,
 } from '@housekeeping/core';
 import { useSyncExternalStore } from 'react';
 
@@ -89,6 +92,10 @@ export interface HouseholdData {
    * (pending) or "Nicht gespeichert" (rejected, AC-026). A training not named here is saved.
    */
   workoutSync: Readonly<Record<Id, 'pending' | 'rejected'>>;
+  /** Spec 0130: the Sportarten (read only), Geräte and Übungen of the household (creation order). */
+  sportTypes: SportType[];
+  equipment: Equipment[];
+  exercises: Exercise[];
   /**
    * The signed-in member's own row of notification_settings in this household (created by the
    * server; undefined until the first pull brought it): her acknowledged notices (spec 0051).

@@ -91,6 +91,10 @@ export const useActivityKinds = () => useDataSelector((data) => data.activityKin
 export const useActivitySeries = () => useDataSelector((data) => data.activitySeries);
 export const useActivitySeriesExceptions = () =>
   useDataSelector((data) => data.activitySeriesExceptions);
+/** Spec 0130: the household's Sportarten, Übungen and Geräte (REQ-001 to REQ-004). */
+export const useSportTypes = () => useDataSelector((data) => data.sportTypes);
+export const useExercises = () => useDataSelector((data) => data.exercises);
+export const useEquipment = () => useDataSelector((data) => data.equipment);
 export const useShoppingItems = () => useDataSelector((data) => data.items);
 /** Spec 0108: the household's running Einkaufsgang, or undefined. */
 export const useShoppingRun = () =>

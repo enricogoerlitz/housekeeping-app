@@ -5,6 +5,8 @@ import {
   saveWorkout,
   useCurrentMemberId,
   useMembers,
+  useSportColors,
+  useSportTypes,
   useToday,
   useWorkouts,
   type WorkoutListItem,
@@ -15,7 +17,7 @@ import {
   isSportKey,
   recentSportKeys,
   SPORT_TYPES,
-  sportType,
+  sportTypeOf,
   WORKOUT_NAME_MAX,
   WORKOUT_NOTE_MAX,
   workoutTitle,
@@ -100,6 +102,8 @@ function WorkoutSheet(props: {
   const members = useMembers();
   const me = useCurrentMemberId();
   const today = useToday();
+  const sportTypes = useSportTypes();
+  const colors = useSportColors();
   const existing: WorkoutListItem | undefined = workouts.find(
     (workout) => workout.id === props.request.workoutId,
   );
@@ -154,14 +158,14 @@ function WorkoutSheet(props: {
     props.onClose();
     if (!removed) return;
     toast.show({
-      message: `„${workoutTitle(removed)}“ gelöscht`,
+      message: `„${workoutTitle(removed, sportTypes)}“ gelöscht`,
       actionLabel: 'Rückgängig',
       onAction: () => restoreWorkout(removed),
     });
   };
 
   const title = readOnly
-    ? workoutTitle(existing)
+    ? workoutTitle(existing, sportTypes)
     : existing
       ? 'Training bearbeiten'
       : 'Training eintragen';
@@ -217,7 +221,7 @@ function WorkoutSheet(props: {
           <GroupLabel>Sportart</GroupLabel>
           <Row wrap gap={8}>
             {sportKeys.map((key) => {
-              const sport = sportType(key);
+              const sport = sportTypeOf(key, sportTypes);
               return (
                 <Chip
                   key={key}
@@ -291,7 +295,7 @@ function WorkoutSheet(props: {
                 <Chip
                   key={member.id}
                   label={member.name}
-                  icon="user"
+                  dot={colors[member.id]}
                   selected={memberId === member.id}
                   onPress={() => setMemberId(member.id)}
                   testID={`workout-member-${member.id}`}

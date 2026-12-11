@@ -83,7 +83,14 @@ export {
   useAuth,
 } from './auth';
 export { TEST_ACCOUNTS, type TestAccountKey } from './dev-accounts';
-export { useHouseholdInvitations, useHouseholdOwnerId, useMyInvitations } from './households';
+export {
+  useHouseholdInvitations,
+  useHouseholdOwnerId,
+  useMyInvitations,
+  useOwnSportColor,
+  useSportColors,
+} from './households';
+export * from './commands-sport-catalog';
 export { starterCatalogEntries } from './starter/entries';
 export * from './ai-recipes';
 export * from './web-search';

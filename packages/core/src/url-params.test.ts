@@ -453,6 +453,13 @@ describe('sectionOfPath', () => {
     expect(sectionOfPath('/sport/trainings')).toBe('trainings');
     expect(sectionOfPath('/sport/trainingsplan')).toBe('sport');
   });
+  it('0130 AC-034: „Übungen“ and „Geräte“ are the section "katalog", no tab of the bar', () => {
+    expect(SECTION_START.katalog).toBe('/sport/uebungen');
+    expect(sectionOfPath('/sport/uebungen')).toBe('katalog');
+    expect(sectionOfPath('/sport/geraete')).toBe('katalog');
+    expect(sectionOfPath('/sport/uebungenplan')).toBe('sport');
+    expect(sectionOfPath('/sport/geraetekammer')).toBe('sport');
+  });
   it('0110 AC-006: an address that only starts with "sport" is not the section "sport"', () => {
     expect(sectionOfPath('/sportverein')).not.toBe('sport');
     expect(sectionOfPath('/sport-x/einstellungen')).not.toBe('sport');

@@ -558,6 +558,8 @@ export function createSupabaseTransport(
         diet_preference: profile.dietPreference,
         dislikes: [...profile.dislikes],
       }),
+    setSportColor: (householdId, color) =>
+      nothing('set_sport_color', { p_household_id: householdId, p_color: color }),
     beginHouseholdDeletion: (householdId) =>
       parsed(z.array(z.string()), 'begin_household_deletion', { household_id: householdId }),
     deleteHousehold: (householdId) => nothing('delete_household', { household_id: householdId }),

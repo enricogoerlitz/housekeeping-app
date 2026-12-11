@@ -345,6 +345,11 @@ export interface Activity {
   icon?: ActivityIcon;
   /** "Merken" (REQ-004): shown under "Gemerkt" in the list; on unless switched off. */
   remembered: boolean;
+  /**
+   * Spec 0130, REQ-006: the Sportarten (stable keys); undefined = none. An activity with at least
+   * one counts as sport (Entscheidung 3).
+   */
+  sportKeys?: string[];
 }
 
 /** "Aktivitätsart" (spec 0041, REQ-001): name and symbol, shared by the household. */

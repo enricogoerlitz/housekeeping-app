@@ -1,6 +1,13 @@
 // Invitations (spec 0003, REQ-003) read from the small tables of the local cache. The household,
 // invitation and membership commands live in commands-household.ts.
-import { householdOwnerId, type Id, type SmallRow } from '@housekeeping/core';
+import {
+  householdOwnerId,
+  isSportColor,
+  sportColorsOf,
+  type Id,
+  type SmallRow,
+  type SportColor,
+} from '@housekeeping/core';
 import { useSyncExternalStore } from 'react';
 
 import { readSmallTables, subscribeSmall } from './backend';
@@ -124,4 +131,63 @@ export function useHouseholdOwnerId(): Id | undefined {
   const small = useSmall();
   const householdId = useAppSelector((state) => state.activeHouseholdId);
   return ownerOfHousehold(small, householdId);
+}
+
+/** The memberships of a household in the order they joined (as for the owner, spec 0042). */
+function membersInJoinOrder(small: Small, householdId: Id): SmallRow[] {
+  return (small.household_members ?? [])
+    .filter((row) => row.household_id === householdId)
+    .sort(
+      (a, b) =>
+        String(a.created_at ?? '').localeCompare(String(b.created_at ?? '')) ||
+        String(a.profile_id).localeCompare(String(b.profile_id)),
+    );
+}
+
+/**
+ * Every member's Personenfarbe in Sport (spec 0130, REQ-007): the own choice from
+ * household_members.sport_color, otherwise the next free colour in join order.
+ */
+export function sportColorsOfHousehold(small: Small, householdId: Id): Record<Id, SportColor> {
+  return sportColorsOf(
+    membersInJoinOrder(small, householdId).map((row) => ({
+      id: String(row.profile_id),
+      sportColor: isSportColor(row.sport_color) ? row.sport_color : undefined,
+    })),
+  );
+}
+
+/** The colour a member chose herself in a household; undefined = "Standard" (AC-027). */
+function ownSportColor(small: Small, householdId: Id, userId: Id): SportColor | undefined {
+  const row = (small.household_members ?? []).find(
+    (member) => member.household_id === householdId && member.profile_id === userId,
+  );
+  return isSportColor(row?.sport_color) ? row.sport_color : undefined;
+}
+
+const sportColorsCache = new WeakMap<Small, Map<Id, Record<Id, SportColor>>>();
+
+/** The Personenfarben of the active household, stable per small-tables object. */
+export function useSportColors(): Record<Id, SportColor> {
+  const small = useSmall();
+  const householdId = useAppSelector((state) => state.activeHouseholdId);
+  let perHousehold = sportColorsCache.get(small);
+  if (!perHousehold) {
+    perHousehold = new Map();
+    sportColorsCache.set(small, perHousehold);
+  }
+  let colors = perHousehold.get(householdId);
+  if (!colors) {
+    colors = sportColorsOfHousehold(small, householdId);
+    perHousehold.set(householdId, colors);
+  }
+  return colors;
+}
+
+/** The signed-in member's own choice in the active household; undefined = "Standard". */
+export function useOwnSportColor(): SportColor | undefined {
+  const small = useSmall();
+  const householdId = useAppSelector((state) => state.activeHouseholdId);
+  const userId = useAppSelector((state) => state.currentMemberId);
+  return ownSportColor(small, householdId, userId);
 }
