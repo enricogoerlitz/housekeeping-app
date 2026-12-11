@@ -116,6 +116,8 @@ je anderem Mitglied „Auch für Nadja“ (aus). Angehakt bekommt Nadja beim Pla
 Training am selben Tag und Termin, als Kopie (REQ-002) und gemeinsam mit meinem. In einem Haushalt
 mit einer Person fehlt die Option. Offline: offline vollständig.
 
+> Ersetzt durch 0155 (REQ-005): im Start-Blatt kein „Auch für Nadja“ mehr; „Gemeinsam“ nimmt alle über „Mitmachen“ mit ihren eigenen Werten dazu.
+
 - AC-014: Angenommen Enrico plant „Oberkörper“ für Fr 18.12. mit „Auch für Nadja“ · Wenn er „Planen“
   tippt · Dann gibt es zwei geplante Trainings am 18.12., Enricos und Nadjas, mit derselben Gruppe
 - AC-015: Angenommen ein Haushalt mit nur Enrico · Wenn er „Training planen“ öffnet · Dann steht dort

@@ -460,12 +460,9 @@ describe('sectionOfPath', () => {
     expect(sectionOfPath('/sport/kalender/aktivitaet/x')).toBe('sportkalender');
     expect(sectionOfPath('/kalender')).toBe('kalender');
   });
-  it('0136 REQ-004, REQ-005, AC-019: „Nur Sport“ off, the start at a Termin, eintragen', () => {
-    expect(readPageParams('kalender', { alle: '1', starten: '1' }).values).toMatchObject({
-      alle: '1',
-      starten: '1',
-    });
-    expect(readPageParams('kalender', { alle: 'ja' }).invalid).toEqual(['alle']);
+  it('0136 REQ-005, AC-019: the start at a Termin, eintragen; 0155 REQ-011: no „alle“', () => {
+    expect(readPageParams('kalender', { starten: '1' }).values).toMatchObject({ starten: '1' });
+    expect(readPageParams('kalender', { alle: '1' }).values).not.toHaveProperty('alle');
     expect(readPageParams('trainingseinheit', { eintragen: '1' }).values).toMatchObject({
       eintragen: '1',
     });

@@ -286,7 +286,7 @@ export function groupExerciseCards(workouts: readonly Workout[]): GroupExerciseC
 /**
  * Spec 0151, AC-012 to AC-014 „Mitmachen“: `exercise` (another person's) at the end of `target`,
  * with the values of the target person's last time as open sets; never done: as many empty sets
- * as the other has. Unchanged (the same object) when it is there already, the training is full or
+ * as the other ticked (spec 0155), all of them without a tick. Unchanged (the same object) when it is there already, the training is full or
  * a former member's.
  */
 export function joinExercise(
@@ -300,7 +300,11 @@ export function joinExercise(
   const lastTime = lastTimeOf(workouts, target, exercise);
   const sets: WorkoutSet[] = lastTime
     ? lastTime.sets.map((set) => ({ id: newId(), ...setValuesOf(set) }))
-    : exercise.sets.map(() => ({ id: newId() }));
+    : // Spec 0155, Entscheidung 5: as many empty sets as the other ticked, all without a tick.
+      (exercise.sets.some((set) => set.doneAt !== undefined)
+        ? exercise.sets.filter((set) => set.doneAt !== undefined)
+        : exercise.sets
+      ).map(() => ({ id: newId() }));
   const addedWeight = lastTime ? lastTime.exercise.addedWeight : exercise.addedWeight;
   const joined: WorkoutExercise = {
     id: newId(),
@@ -347,4 +351,70 @@ export function togetherWorkoutFor(input: {
     (current, exercise) => joinExercise(current, exercise, input.workouts, input.newId),
     empty,
   );
+}
+
+// --- One row per group (spec 0155, REQ-004) -----------------------------------------------------------------
+
+export interface TogetherRow<T extends Workout> {
+  /** The training a tap opens and whose state the row shows: mine, else the first shown. */
+  lead: T;
+  /** The shown trainings of the group, the lead first. */
+  members: T[];
+  /** The members of the group's other trainings that are not shown (person filter). */
+  hidden: Id[];
+}
+
+/**
+ * AC-010 to AC-012 (Entscheidung 6): `shown` (in its order) with the trainings of one group in one
+ * row at the place of the first; `all` knows the partners the filter hides. A former member's
+ * training stands alone.
+ */
+export function togetherRows<T extends Workout>(
+  shown: readonly T[],
+  all: readonly T[],
+  me: Id | undefined,
+  shownIds: readonly Id[],
+): TogetherRow<T>[] {
+  const rows: TogetherRow<T>[] = [];
+  const byKey = new Map<string, TogetherRow<T>>();
+  for (const workout of shown) {
+    const partners = workout.memberId === null ? [] : groupPartners(workout, all);
+    if (partners.length === 0) {
+      rows.push({ lead: workout, members: [workout], hidden: [] });
+      continue;
+    }
+    const key = workoutGroupKey(workout);
+    const row = byKey.get(key);
+    if (row) row.members.push(workout);
+    else {
+      const created = { lead: workout, members: [workout], hidden: [] };
+      byKey.set(key, created);
+      rows.push(created);
+    }
+  }
+  for (const row of byKey.values()) {
+    const mine = row.members.find((workout) => workout.memberId === me);
+    if (mine) {
+      row.lead = mine;
+      row.members = [mine, ...row.members.filter((workout) => workout !== mine)];
+    }
+    row.hidden = groupPartners(row.lead, all)
+      .filter((partner) => !row.members.includes(partner))
+      .flatMap((partner) =>
+        partner.memberId !== null && !shownIds.includes(partner.memberId) ? [partner.memberId] : [],
+      );
+  }
+  return rows;
+}
+
+/** „Enrico + Nadja“; with people filtered out „Nadja · mit Enrico“. */
+export function togetherPeopleLabel(
+  row: TogetherRow<Workout>,
+  namesById: Readonly<Record<string, string>>,
+): string {
+  const name = (id: Id | null) => (id === null ? '' : (namesById[id] ?? ''));
+  const shown = row.members.map((workout) => name(workout.memberId)).join(' + ');
+  return row.hidden.length === 0
+    ? shown
+    : `${shown} · mit ${row.hidden.map((id) => name(id)).join(' + ')}`;
 }

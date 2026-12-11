@@ -55,6 +55,7 @@ Training Ehemaliger. Offline: offline vollständig.
   mit Bankdrücken 10 × 30, 10 × 35 als offene Sätze
 - AC-002: Angenommen Nadja hat Latzug nie gemacht, ich habe 3 Sätze · Wenn ich sie dazunehme · Dann
   hat sie Latzug mit 3 leeren offenen Sätzen
+  _Ersetzt durch 0155 (AC-014): so viele leere Sätze, wie der andere abgehakt hat; ohne Haken alle._
 - AC-003: Angenommen Nadja hat heute schon ein Krafttraining · Wenn ich sie dazunehme · Dann sind
   beide verbunden und keins ist neu; hat sie heute nur einen Lauf, bekommt sie ein neues Training
 - AC-004: Angenommen mein Training von heute mit abgehakten Sätzen · Dann steht im ⋯ „Nadja
@@ -91,6 +92,7 @@ die Übung nie gemacht hat. Offline: offline vollständig.
   „Mitmachen“ tippe · Dann habe ich Beinpresse mit 10 × 80, 8 × 90 offen
 - AC-013: Angenommen ich habe Beinpresse nie gemacht, Nadja hat 3 Sätze · Wenn ich „Mitmachen“
   tippe · Dann habe ich Beinpresse mit 3 leeren Sätzen
+  _Ersetzt durch 0155 (AC-014): so viele leere Sätze, wie der andere abgehakt hat; ohne Haken alle._
 - AC-014: Angenommen ich habe die Übung schon (ein zweites Gerät war schneller) · Wenn „Mitmachen“
   ankommt · Dann steht sie nur einmal da
 

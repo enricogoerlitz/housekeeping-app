@@ -12,8 +12,10 @@ import {
   missedLabel,
   missedPlans,
   recentSportKeys,
+  recentWorkouts,
   sportTypeOf,
   todayGoals,
+  todayWorkouts,
   upcomingWorkouts,
   workoutTitle,
   type ISODate,
@@ -35,6 +37,7 @@ import {
 
 import { useMemo } from 'react';
 import { View } from 'react-native';
+import { useRouter } from 'expo-router';
 
 import { confirmFirst } from '@/features/shell/confirm-dialog';
 
@@ -45,13 +48,12 @@ import { sportIcon, useMemberNames } from './sport-labels';
 import {
   PersonEmpty,
   SportPersonFilterControl,
-  useShownWorkouts,
   useSportPeople,
   type SportPeople,
 } from './sport-person-filter';
-import { WorkoutRow } from './workout-row';
+import { useTogetherRows, WorkoutRow } from './workout-row';
 import { TrainingWeeksCard } from './training-weeks-card';
-import { useStartPlanned, useTrainingStart } from './training-start';
+import { useTrainingStart, workoutHref } from './training-start';
 import { SportHeaderActions } from './sport-header-actions';
 
 /** How many trainings „Zuletzt“ shows (spec 0111, REQ-004). */
@@ -60,11 +62,13 @@ const RECENT_COUNT = 5;
 const TODAY_WEEKS = 8;
 
 /**
- * Sport's „Heute“ as a tool (spec 0150, REQ-010, S-07 „Werkzeug zuerst“): „Nicht gemacht“, „Als
- * Nächstes“ with „Los“, „Training starten“ with the Sportarten used last, then the Duell (and on
- * wider screens the training time of 8 weeks) compact, and „Zuletzt“. „Neue Bestwerte“ and „Ziele“
- * only when there are some; no timer. Phones: the avatar in the header, ⊕ in the tab bar; wider
- * screens: „Training starten“ top right. Everything follows the person filter (spec 0137).
+ * Sport's „Heute“ as a tool (spec 0150, REQ-010, S-07 „Werkzeug zuerst“; spec 0155, REQ-002):
+ * „Training heute“ first, then „Nicht gemacht“, „Als Nächstes“ (from tomorrow), „Training starten“
+ * with the Sportarten used last, then the Duell (and on wider screens the training time of 8
+ * weeks) compact, and „Zuletzt“ (before today). „Neue Bestwerte“ and „Ziele“ only when there are
+ * some; no timer. Phones: the avatar in the header, ⊕ in the tab bar; wider screens: „Training
+ * starten“ top right. Everything follows the person filter (spec 0137); a training group is one
+ * row (spec 0155, REQ-004).
  */
 export function SportTodayScreen() {
   const { isPhone } = useBreakpoint();
@@ -76,12 +80,13 @@ export function SportTodayScreen() {
   const people = useSportPeople();
   const goals = useSportGoals();
   const quickStarts = recentSportKeys(workouts);
-  // Spec 0140, AC-032: planned trainings stand under „Als Nächstes“, not under „Zuletzt“.
-  const held = useMemo(
-    () => workouts.filter((workout) => workout.status !== 'planned'),
-    [workouts],
+  // Spec 0155, REQ-002: „Zuletzt“ is before today, without missed plans; a group counts once.
+  const before = useMemo(
+    () => recentWorkouts(workouts, people.shown, today, Number.POSITIVE_INFINITY),
+    [workouts, people.shown, today],
   );
-  const recent = useShownWorkouts(held, people).slice(0, RECENT_COUNT);
+  const recent = useTogetherRows(before, people.shown).slice(0, RECENT_COUNT);
+  const anyBefore = workouts.some((workout) => workout.date < today);
   const hasGoals = useMemo(
     () => todayGoals(goals, workouts, people.shown, today).length > 0,
     [goals, workouts, people.shown, today],
@@ -117,7 +122,7 @@ export function SportTodayScreen() {
     </Section>
   );
   const recentPart =
-    recent.length === 0 && people.filter !== 'all' && held.length > 0 ? (
+    recent.length === 0 && people.filter !== 'all' && anyBefore ? (
       <PersonEmpty people={people} testID="sport-today-mine-empty" />
     ) : recent.length === 0 ? (
       <EmptyState
@@ -129,14 +134,15 @@ export function SportTodayScreen() {
     ) : (
       <Section title="Zuletzt" testID="sport-recent">
         <List>
-          {recent.map((workout) => (
-            <WorkoutRow key={workout.id} workout={workout} names={names} />
+          {recent.map((row) => (
+            <WorkoutRow key={row.lead.id} workout={row.lead} together={row} names={names} />
           ))}
         </List>
       </Section>
     );
   const plans = (
     <>
+      <TodaySection workouts={workouts} people={people} names={names} today={today} />
       <MissedSection workouts={workouts} people={people} today={today} names={names} />
       <UpcomingSection workouts={workouts} people={people} names={names} today={today} />
     </>
@@ -208,8 +214,59 @@ export function SportTodayScreen() {
 }
 
 /**
- * „Als Nächstes“ (spec 0140, REQ-010; spec 0150, REQ-010): the planned trainings of the people
- * shown from today on, earliest first, at most five; my own of today with „Los“.
+ * „Training heute“ (spec 0155, REQ-002): today's trainings of the people shown at the top, done or
+ * not; mine with „Los“ while nothing is ticked, else „Weiter“. Both open the page.
+ */
+function TodaySection(props: {
+  workouts: readonly WorkoutListItem[];
+  people: SportPeople;
+  names: Record<string, string>;
+  today: ISODate;
+}) {
+  const router = useRouter();
+  const ofToday = useMemo(
+    () => todayWorkouts(props.workouts, props.people.shown, props.people.me, props.today),
+    [props.workouts, props.people.shown, props.people.me, props.today],
+  );
+  const rows = useTogetherRows(ofToday, props.people.shown);
+  if (rows.length === 0) return null;
+  return (
+    <Section
+      title={rows.length === 1 ? 'Training heute' : 'Trainings heute'}
+      testID="sport-today-now"
+    >
+      <List>
+        {rows.map((row) => {
+          const workout = row.lead;
+          const started = workout.status === 'done';
+          return (
+            <WorkoutRow
+              key={workout.id}
+              workout={workout}
+              together={row}
+              names={props.names}
+              controls={
+                workout.memberId === props.people.me ? (
+                  <Button
+                    label={started ? 'Weiter' : 'Los'}
+                    icon={started ? 'arrow-right' : 'play'}
+                    size="sm"
+                    onPress={() => router.push(workoutHref(workout.id))}
+                    testID={`sport-today-open-${workout.id}`}
+                  />
+                ) : undefined
+              }
+            />
+          );
+        })}
+      </List>
+    </Section>
+  );
+}
+
+/**
+ * „Als Nächstes“ (spec 0140, REQ-010; spec 0150, REQ-010; spec 0155, REQ-002): the planned
+ * trainings of the people shown from tomorrow on, earliest first, at most five.
  */
 function UpcomingSection(props: {
   workouts: readonly WorkoutListItem[];
@@ -217,29 +274,17 @@ function UpcomingSection(props: {
   names: Record<string, string>;
   today: ISODate;
 }) {
-  const startPlanned = useStartPlanned();
-  const upcoming = upcomingWorkouts(props.workouts, props.people.shown, props.today);
-  if (upcoming.length === 0) return null;
+  const upcoming = useMemo(
+    () => upcomingWorkouts(props.workouts, props.people.shown, props.today),
+    [props.workouts, props.people.shown, props.today],
+  );
+  const rows = useTogetherRows(upcoming, props.people.shown);
+  if (rows.length === 0) return null;
   return (
     <Section title="Als Nächstes" testID="sport-upcoming">
       <List>
-        {upcoming.map((workout) => (
-          <WorkoutRow
-            key={workout.id}
-            workout={workout}
-            names={props.names}
-            controls={
-              workout.memberId === props.people.me && workout.date === props.today ? (
-                <Button
-                  label="Los"
-                  icon="play"
-                  size="sm"
-                  onPress={() => startPlanned(workout.id)}
-                  testID={`sport-upcoming-start-${workout.id}`}
-                />
-              ) : undefined
-            }
-          />
+        {rows.map((row) => (
+          <WorkoutRow key={row.lead.id} workout={row.lead} together={row} names={props.names} />
         ))}
       </List>
     </Section>

@@ -443,10 +443,12 @@ describe('joinExercise (0151 REQ-003)', () => {
     ]);
   });
 
-  it('AC-013: never done: as many empty sets as hers', () => {
+  it('AC-013, 0155 AC-014: never done: as many empty sets as she ticked, all without a tick', () => {
     const joined = joinExercise(today, legPress, [today], newId);
-    expect(joined.exercises[0]!.sets).toHaveLength(3);
+    expect(joined.exercises[0]!.sets).toHaveLength(1);
     expect(joined.exercises[0]!.sets.every((s) => Object.keys(s).join() === 'id')).toBe(true);
+    const open = { ...legPress, sets: legPress.sets.map(({ doneAt: _done, ...rest }) => rest) };
+    expect(joinExercise(today, open, [today], newId).exercises[0]!.sets).toHaveLength(3);
   });
 
   it('AC-014: already there (another device was quicker): unchanged, the same object', () => {

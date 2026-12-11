@@ -218,8 +218,9 @@ export function entryPrimaryAction(
 export const UPCOMING_COUNT = 5;
 
 /**
- * AC-032, AC-033: the planned trainings of the people shown from today on, earliest first; spec
- * 0150, REQ-009: one whose day passed stands under „Nicht gemacht“ instead.
+ * AC-032, AC-033: the planned trainings of the people shown after today, earliest first; spec
+ * 0150, REQ-009: one whose day passed stands under „Nicht gemacht“ instead; spec 0155, REQ-002:
+ * today's stand under „Training heute“.
  */
 export function upcomingWorkouts<T extends Workout>(
   workouts: readonly T[],
@@ -231,7 +232,7 @@ export function upcomingWorkouts<T extends Workout>(
     workouts.filter(
       (workout) =>
         workout.status === 'planned' &&
-        workout.date >= today &&
+        workout.date > today &&
         workout.memberId !== null &&
         shown.includes(workout.memberId),
     ),

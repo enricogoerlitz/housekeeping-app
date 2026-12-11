@@ -3,9 +3,12 @@
 import type { Activity, ActivityKind, Id, ISODate, MealPlanEntry } from '../types';
 import { activityIconOf } from '../activity-kinds';
 import { addDays, weekdayShort } from '../dates';
+import { SPORT_TYPES } from '../sport-types';
+import type { SportType } from '../sport-catalog';
 import { normalizeText } from '../text';
-import { PLAN_DAYS_AHEAD, type Workout } from '../workouts';
+import { PLAN_DAYS_AHEAD, type Workout, type WorkoutExercise } from '../workouts';
 import { isSportActivity } from './calendar-link';
+import { isMissedPlan } from './phase';
 import { isEarlier } from './training';
 
 // --- The day and the button (REQ-001) ------------------------------------------------------------
@@ -63,7 +66,10 @@ export function compactSportKeys(
 const byDay = <T extends Workout>(a: T, b: T) =>
   a.date.localeCompare(b.date) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 
-/** AC-007: the person's plans of the day; today also those whose day passed, earliest first. */
+/**
+ * AC-007: the person's plans of the day; today also those whose day passed without being done
+ * (spec 0155: not a training entered afterwards), earliest first.
+ */
 export function dayPlans<T extends Workout>(
   workouts: readonly T[],
   memberId: Id | undefined,
@@ -76,7 +82,8 @@ export function dayPlans<T extends Workout>(
         workout.status === 'planned' &&
         workout.memberId !== null &&
         workout.memberId === memberId &&
-        (workout.date === date || (date === today && workout.date < today)),
+        (workout.date === date ||
+          (date === today && workout.date < today && isMissedPlan(workout, today))),
     )
     .sort(byDay);
 }
@@ -108,9 +115,85 @@ export function earlierTrainings<T extends Workout>(
   return [...newest.values()].sort((a, b) => (isEarlier(a, b) ? 1 : isEarlier(b, a) ? -1 : 0));
 }
 
+/** What „Womit“ chooses (REQ-002). */
+export type StartChoice =
+  { kind: 'plan'; id: Id } | { kind: 'earlier'; id: Id } | { kind: 'empty' };
+
+/**
+ * Spec 0155, AC-016, AC-017: preselected is the day's plan, else the last earlier training of the
+ * Sportart (`earlier` newest first), else „Leer“.
+ */
+export function defaultStartChoice(
+  plans: readonly { id: Id }[],
+  earlier: readonly { id: Id }[],
+): StartChoice {
+  if (plans[0]) return { kind: 'plan', id: plans[0].id };
+  if (earlier[0]) return { kind: 'earlier', id: earlier[0].id };
+  return { kind: 'empty' };
+}
+
+/**
+ * Spec 0155, Entscheidung 7: word starts that name a Sportart, beyond its own name. „McFit“, „Gym“
+ * and „Fitness“ stand for Krafttraining.
+ */
+const SPORT_WORDS: Readonly<Record<string, readonly string[]>> = {
+  strength: ['kraft', 'gym', 'fitness', 'mcfit', 'hantel'],
+  cardio: ['kardio', 'cardio', 'crosstrainer', 'ergometer'],
+  functional: ['functional', 'crossfit', 'hiit'],
+  mat: ['matte', 'core', 'pilates'],
+  mobility: ['mobility', 'dehnen', 'stretching', 'gymnastik'],
+  running: ['lauf', 'jogg', 'running'],
+  cycling: ['radfahr', 'fahrrad', 'radtour', 'rennrad', 'bike', 'mtb'],
+  swimming: ['schwimm', 'swim'],
+  hiking: ['wander'],
+  walking: ['spazier'],
+  bouldering: ['boulder'],
+  climbing: ['kletter'],
+  tennis: ['tennis'],
+  table_tennis: ['tischtennis'],
+  badminton: ['badminton'],
+  yoga: ['yoga'],
+  class: ['kurs'],
+};
+
+/**
+ * Spec 0155, AC-018: the Sportarten a Termin's name points to, in the order they appear: a word
+ * starting with a sport word above or with the name of one of the household's Sportarten (word
+ * starts only, so „Tischtennis“ is not „Tennis“; the longest stem wins). None for „Kino“.
+ */
+export function sportKeysFromText(text: string, sportTypes: readonly SportType[] = []): string[] {
+  const words = normalizeText(text)
+    .split(/[^a-z0-9]+/)
+    .filter((word) => word.length > 0);
+  const stems: [string, string][] = [
+    ...Object.entries(SPORT_WORDS).flatMap(([key, list]) =>
+      list.map((stem): [string, string] => [key, stem]),
+    ),
+    ...[...SPORT_TYPES, ...sportTypes].flatMap((sport): [string, string][] => {
+      const first = normalizeText(sport.name).split(/[^a-z0-9]+/)[0] ?? '';
+      return first.length >= 4 ? [[sport.key, first.replace(/(en|n)$/, '')]] : [];
+    }),
+  ];
+  const keys: string[] = [];
+  for (const word of words) {
+    // The longest stem wins: „Gymnastik“ is not „Gym“.
+    let best: [string, string] | undefined;
+    for (const candidate of stems) {
+      if (word.startsWith(candidate[1]) && candidate[1].length > (best?.[1].length ?? 0)) {
+        best = candidate;
+      }
+    }
+    if (best && !keys.includes(best[0])) keys.push(best[0]);
+  }
+  return keys;
+}
+
 // --- Nicht gemacht (REQ-009) ----------------------------------------------------------------------
 
-/** AC-021, AC-023: planned trainings of the people shown whose day is over, newest first. */
+/**
+ * AC-021, AC-023: plans of the people shown whose day is over without a tick, newest first; spec
+ * 0155, Entscheidung 1: one entered after its day is no missed plan.
+ */
 export function missedPlans<T extends Workout>(
   workouts: readonly T[],
   shown: readonly Id[],
@@ -119,8 +202,7 @@ export function missedPlans<T extends Workout>(
   return workouts
     .filter(
       (workout) =>
-        workout.status === 'planned' &&
-        workout.date < today &&
+        isMissedPlan(workout, today) &&
         workout.memberId !== null &&
         shown.includes(workout.memberId),
     )
@@ -149,6 +231,17 @@ export function nextTimeDay(
 ): ISODate {
   if (seriesDay !== undefined && seriesDay > today) return seriesDay;
   return addDays(workout.date > today ? workout.date : today, 7);
+}
+
+/**
+ * Spec 0155, AC-021: what „Nächstes Mal planen“ copies: per exercise only its ticked sets; an
+ * exercise without a tick with all its sets (it was planned and stays so).
+ */
+export function nextTimeExercises(workout: Pick<Workout, 'exercises'>): WorkoutExercise[] {
+  return workout.exercises.map((exercise) => {
+    const ticked = exercise.sets.filter((set) => set.doneAt !== undefined);
+    return ticked.length > 0 ? { ...exercise, sets: ticked } : exercise;
+  });
 }
 
 // --- Kalender (REQ-006) ---------------------------------------------------------------------------

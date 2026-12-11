@@ -106,6 +106,8 @@ letzte 8 Wochen“ (Balken je Person und Woche, umschaltbar „Minuten · Traini
 Handy (Entwurf `phone-heute.png`): Duell, Schnellstart, Timer, Neue Bestwerte, Zuletzt; ohne
 Balken. Offline: offline vollständig.
 
+> Ersetzt durch 0155 (REQ-009): Umschalter „Trainings · Minuten“, „Trainings“ zuerst; Minuten auch aus den Haken-Zeiten abgeleitet.
+
 - AC-018: Angenommen Desktop 1440 px · Wenn Enrico „Heute“ öffnet · Dann stehen „Duell“ und „Neue
   Bestwerte“ in einer Reihe Und „Trainingszeit · letzte 8 Wochen“ steht neben „Zuletzt“ (e2e)
 - AC-019: Angenommen Desktop · Wenn Enrico bei „Trainingszeit“ „Trainings“ wählt · Dann zeigen die

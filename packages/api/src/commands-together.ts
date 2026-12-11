@@ -181,6 +181,18 @@ export function addTrainingPartner(
 }
 
 /**
+ * Spec 0155, REQ-005 („Für: Gemeinsam“ in the start sheet): every other member of the household
+ * joins `workoutId` as with „Nadja dazunehmen“ (her own values, no plan follows); never the
+ * training's own person, also when it is someone else's plan (R-40). Returns their trainings.
+ */
+export function addEveryoneToTraining(workoutId: string): Workout[] {
+  const training = find(workoutId);
+  return getData()
+    .household.memberIds.filter((memberId) => memberId !== training.memberId)
+    .map((memberId) => addTrainingPartner(workoutId, memberId));
+}
+
+/**
  * REQ-007 „Nadjas Training ist geplant · Starten“: takes up a planned training of the group today,
  * also another person's (Entscheidung 8); outside a group only my own (spec 0140, Entscheidung 13).
  */

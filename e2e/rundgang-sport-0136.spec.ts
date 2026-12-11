@@ -183,10 +183,11 @@ test("AC-011 to AC-014, AC-016, AC-018, AC-021, AC-022, AC-026: Sport's calendar
 
   // AC-016: the training stands at the Termin; AC-014: the dumbbell.
   await page.goto(termin(TODAY));
+  // Spec 0155, REQ-001: today without a tick it is „heute“, not „geplant“.
   await expect(tid(page, 'sport-entry-trainings')).toContainText(
-    `Enrico (Test) · ${PREFIX} Termin · geplant`,
+    `Enrico (Test) · ${PREFIX} Termin · heute`,
   );
-  // Still „geplant“ (nothing ticked): the action is labelled as starting my planned one.
+  // Nothing ticked yet: the action is labelled as starting my training.
   await expect(tid(page, 'sport-entry-action')).toHaveText(/Mein Training starten/);
   await page.goto(`${SPORT}/sport/kalender`);
   // Spec 0150: the calendar lists trainings by their own id, beside the Termin.
@@ -240,10 +241,11 @@ test("AC-023, AC-024: „Training eintragen“ at yesterday's Termin, nothing ah
   // Spec 0150: the action opens the start sheet on that day (head button „Eintragen“), then the
   // training page; there is no create form with Dauer any more.
   await expect(tid(page, 'training-start-sheet')).toBeVisible();
-  await expect(tid(page, 'training-start')).toContainText('Eintragen');
-  // Spec 0150: „Leer“ stands under „Womit“ only when there is something else to choose.
+  // Spec 0150: „Leer“ stands under „Womit“ only when there is something else to choose (a training
+  // of yesterday from another walk-through on a shared database would be opened).
   if (await tid(page, 'training-start-empty').isVisible())
     await tid(page, 'training-start-empty').click();
+  await expect(tid(page, 'training-start')).toContainText('Eintragen');
   await tid(page, 'training-start-name').fill(`${PREFIX} Gestern`);
   await tid(page, 'training-start').click();
   await expect(tid(page, 'workout-page')).toBeVisible();
@@ -356,7 +358,8 @@ test('AC-032: „Nur ich“ (the filter of spec 0137) stays after reloading', as
   await page.goto(`${SPORT}/sport/trainings`);
   await choosePeople(page, me);
   await expectPeople(page, me, 'Nur ich');
-  await expect(tid(page, 'sport-trainings')).not.toContainText('Nadja (Test) ·');
+  // Spec 0155, AC-011: my half of a shared training says „mit Nadja (Test)“; no row is hers.
+  await expect(tid(page, 'sport-trainings')).not.toContainText(/(?<!mit )Nadja \(Test\) ·/);
   await page.reload();
   await expectPeople(page, me, 'Nur ich');
   await page.goto(`${SPORT}/sport/kalender`);

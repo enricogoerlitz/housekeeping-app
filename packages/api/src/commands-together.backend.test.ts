@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest';
 import type { Engine } from './backend';
 import { withBackend } from './backend-test-helpers';
 import {
+  addEveryoneToTraining,
   addTrainingPartner,
   copyTraining,
   startGroupTraining,
@@ -150,54 +151,87 @@ describe('Für mich kopieren (REQ-003)', () => {
   });
 });
 
-describe('Auch für Nadja (REQ-004, REQ-005)', () => {
-  it('AC-014: planning with „Auch für Nadja“ gives two plans in one group', async () => {
-    await start();
-    const day = addDays(getState().today, 4);
-    const mine = planTraining({
+describe('„Für: Gemeinsam“ (spec 0155, REQ-005)', () => {
+  /** Nadja's done Bankdrücken 10 × 30 of yesterday: her last values. */
+  function nadjasHistory() {
+    const done = planTraining({
       sportKey: 'strength',
       name: 'Oberkörper',
-      date: day,
-      memberId: ENRICO,
-      alsoFor: [NADJA],
+      date: addDays(getState().today, -1),
+      memberId: NADJA,
+      exercises: [
+        {
+          id: uuid(1101),
+          exerciseId: null,
+          name: 'Bankdrücken',
+          logType: 'weight_reps',
+          sets: [{ id: uuid(2101), reps: 10, weightKg: 30 }],
+        },
+      ],
     });
-    const hers = getData().workouts.find((workout) => workout.memberId === NADJA)!;
-    expect(hers).toMatchObject({
-      status: 'planned',
-      date: day,
-      name: 'Oberkörper',
-      groupId: mine.id,
-      copiedFromId: mine.id,
-    });
-    expect(groupPartners(mine, getData().workouts).map((w) => w.id)).toEqual([hers.id]);
-    await fx.settle();
-    expect(fx.server.rows(SPORT, 'workouts')).toHaveLength(2);
-  });
+    const exercise = done.exercises[0]!;
+    changeTraining(done.id, (workout) =>
+      toggleSet(workout, exercise.id, exercise.sets[0]!.id, '2026-12-10T18:00:00.000Z'),
+    );
+  }
 
-  it('AC-017: an exercise added to my plan comes into Nadja’s, also offline', async () => {
+  it('AC-013: Nadja joins my new training with her own last values, no plan follows mine', async () => {
     await start();
+    nadjasHistory();
     const mine = planTraining({
       sportKey: 'strength',
-      name: null,
-      date: addDays(getState().today, 1),
+      name: 'Push',
+      date: addDays(getState().today, 4),
       memberId: ENRICO,
-      alsoFor: [NADJA],
+      exercises: [
+        {
+          id: uuid(1201),
+          exerciseId: null,
+          name: 'Bankdrücken',
+          logType: 'weight_reps',
+          sets: [
+            { id: uuid(2201), reps: 8, weightKg: 60 },
+            { id: uuid(2202), reps: 8, weightKg: 60 },
+          ],
+        },
+      ],
     });
     offline();
-    changeTraining(mine.id, (workout) =>
-      addExercise(workout, { name: 'Bankdrücken', logType: 'weight_reps' }, uuid(3001)),
-    );
-    changeTraining(mine.id, (workout) =>
-      addSet(workout, uuid(3001), uuid(3002), { reps: 8, weightKg: 75 }),
-    );
-    const hers = getData().workouts.find((workout) => workout.memberId === NADJA)!;
-    expect(hers.exercises.map((exercise) => exercise.name)).toEqual(['Bankdrücken']);
-    expect(hers.exercises[0]!.sets.map((set) => [set.reps, set.weightKg])).toEqual([
-      [8, undefined],
+    const [hers] = addEveryoneToTraining(mine.id);
+    expect(hers).toMatchObject({
+      memberId: NADJA,
+      status: 'planned',
+      date: mine.date,
+      name: 'Push',
+      groupId: mine.id,
+    });
+    expect(hers!.copiedFromId ?? null).toBeNull();
+    expect(hers!.exercises[0]!.sets.map((set) => [set.reps, set.weightKg, set.doneAt])).toEqual([
+      [10, 30, undefined],
     ]);
-    expect(mark(hers.id)).toBe('pending');
+    expect(mark(hers!.id)).toBe('pending');
+    // My later change does not reach hers.
+    changeTraining(mine.id, (workout) =>
+      addExercise(workout, { name: 'Dips', logType: 'reps' }, uuid(3001)),
+    );
+    expect(visible(hers!.id)!.exercises.map((exercise) => exercise.name)).toEqual(['Bankdrücken']);
     await online();
-    expect((fx.server.row(SPORT, 'workouts', hers.id)!.exercises as unknown[]).length).toBe(1);
+    expect(fx.server.rows(SPORT, 'workouts')).toHaveLength(3);
+  });
+
+  it('AC-015: at Nadja’s plan only the others join, never Nadja herself', async () => {
+    await start();
+    const hers = nadjasPlan(getState().today);
+    const joined = addEveryoneToTraining(hers.id);
+    expect(joined.map((workout) => workout.memberId)).toEqual([ENRICO]);
+    expect(getData().workouts.filter((workout) => workout.memberId === NADJA)).toHaveLength(1);
+  });
+
+  it('an unknown training is refused before anything is queued', async () => {
+    await start();
+    const count = getData().workouts.length;
+    expect(() => addEveryoneToTraining(uuid(98))).toThrow('Dieses Training gibt es nicht mehr.');
+    expect(getData().workouts).toHaveLength(count);
   });
 });
 

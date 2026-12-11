@@ -1907,11 +1907,15 @@ Ein Training, in dem noch kein Satz abgehakt ist, z. B. im Blatt [„Training st
 für einen anderen Tag angelegt oder mit [„Nächstes Mal planen“](#nächstes-mal-planen): an einem Tag
 bis ein Jahr im Voraus, optional an einem Termin. Seine Sätze sind offene Sätze mit Werten. Es steht
 unter „Als Nächstes“ auf „Heute“ und unter „Geplant“ in „Trainings“ und zählt nicht in Duell, Serien
-und Fortschritt (Spec 0140). Wird gemacht, sobald ein Satz abgehakt ist (Spec 0148). Ist sein Tag
-vorbei, ist es [nicht gemacht](#nicht-gemacht) (Spec 0150).
+und Fortschritt (Spec 0140). Wird gemacht, sobald ein Satz abgehakt ist (Spec 0148). Seit Spec 0155
+heißt es nur „geplant“, solange sein Tag nach heute liegt: am Tag selbst steht es oben auf „Heute“
+unter „Training heute“ und heißt „heute“; ist sein Tag vorbei, ist es
+[nicht gemacht](#nicht-gemacht), oder „eingetragen“, wenn es nach seinem Tag angelegt oder geändert
+wurde (ein Nachtrag, dessen Sätze noch keinen Haken haben).
 
 - **Im Code:** `Workout` mit `status: 'planned'`; `startableWorkouts`, `upcomingWorkouts`
-  (`packages/core/src/sport/plan.ts`); `dayPlans` (`start.ts`); `planTraining`
+  (`packages/core/src/sport/plan.ts`); `dayPlans` (`start.ts`); `planTraining`; Anzeige-Zustand
+  `workoutPhase` (`done · today · planned · missed · entered`, `phase.ts`)
 - **Nicht verwenden:** Trainingsplan (kommt als Vorlage), Entwurf, Vorlage (eine Vorlage ist kein
   Training mit Tag)
 
@@ -1977,11 +1981,12 @@ vorgeschlagen ist der nächste Termin der Serie, sonst eine Woche später (Spec 
 
 ### Nicht gemacht
 
-Ein [geplantes Training](#geplantes-training), dessen Tag vorbei ist, ohne abgehakten Satz. Es steht
-auf „Heute“ unter „Nicht gemacht“ mit „Auf heute verschieben“ und „Löschen“, in der Liste mit
-„nicht gemacht“ (Spec 0150).
+Ein [geplantes Training](#geplantes-training), dessen Tag vorbei ist, ohne abgehakten Satz und
+seit seinem Tag nicht mehr geändert (Spec 0155). Es steht auf „Heute“ unter „Nicht gemacht“ mit
+„Auf heute verschieben“ und „Löschen“, in der Liste mit „nicht gemacht“ (Spec 0150).
 
-- **Im Code:** `missedPlans`, `missedLabel` (`start.ts`); `moveTrainingToToday`
+- **Im Code:** `missedPlans`, `missedLabel` (`start.ts`); `isMissedPlan` (`phase.ts`);
+  `moveTrainingToToday`
 - **Nicht verwenden:** Überfällig, verpasst (in der Oberfläche)
 
 ### Mitschrift

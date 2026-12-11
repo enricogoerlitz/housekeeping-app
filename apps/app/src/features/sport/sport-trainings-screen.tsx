@@ -51,15 +51,16 @@ import {
   useSportPeople,
 } from './sport-person-filter';
 import { templateHref, useStartTemplate } from './template-screen';
-import { WorkoutRow } from './workout-row';
+import { useTogetherRows, WorkoutRow } from './workout-row';
 import { useTrainingStart } from './training-start';
 import { SportHeaderActions } from './sport-header-actions';
 
 /**
- * „Trainings“ (spec 0111, REQ-004; spec 0150, REQ-011, S-17): „Geplant“ from today on, „Vorlagen“
- * always with „Vorlage anlegen“, then every training of the household under month headings (a plan
- * whose day passed stands there as „nicht gemacht“). Read from the local cache, so it works
- * offline. The person filter of spec 0137 (spec 0136, REQ-010).
+ * „Trainings“ (spec 0111, REQ-004; spec 0150, REQ-011, S-17): „Geplant“ after today (spec 0155,
+ * REQ-003), „Vorlagen“ always with „Vorlage anlegen“, then every other training of the household
+ * under month headings (a missed plan stands there as „nicht gemacht“), a training group as one
+ * row (spec 0155, REQ-004). Read from the local cache, so it works offline. The person filter of
+ * spec 0137 (spec 0136, REQ-010).
  */
 export function SportTrainingsScreen() {
   const { isPhone } = useBreakpoint();
@@ -71,10 +72,16 @@ export function SportTrainingsScreen() {
   const today = useToday();
   const online = useOnlineOnly();
   const [creating, setCreating] = useState<{ visible: boolean; opening: number }>();
-  const planned = upcomingWorkouts(workouts, people.shown, today, Number.POSITIVE_INFINITY);
-  const groups = workoutMonthGroups(
-    workouts.filter((workout) => workout.status !== 'planned' || workout.date < today),
+  const planned = useTogetherRows(
+    upcomingWorkouts(workouts, people.shown, today, Number.POSITIVE_INFINITY),
+    people.shown,
   );
+  const rows = useTogetherRows(
+    workouts.filter((workout) => workout.status !== 'planned' || workout.date <= today),
+    people.shown,
+  );
+  const groups = workoutMonthGroups(rows.map((row) => row.lead));
+  const rowOf = new Map(rows.map((row) => [row.lead.id, row]));
   // Spec 0142, REQ-002: the household's Vorlagen, whatever the person filter (AC-007).
   const templates = sortTemplates(useWorkoutTemplates(), all);
   return (
@@ -111,8 +118,8 @@ export function SportTrainingsScreen() {
         {planned.length > 0 ? (
           <Section title="Geplant" testID="sport-planned">
             <List>
-              {planned.map((workout) => (
-                <WorkoutRow key={workout.id} workout={workout} names={names} />
+              {planned.map((row) => (
+                <WorkoutRow key={row.lead.id} workout={row.lead} together={row} names={names} />
               ))}
             </List>
           </Section>
@@ -161,7 +168,12 @@ export function SportTrainingsScreen() {
             <Section key={group.title} title={group.title} testID={`sport-month-${group.title}`}>
               <List>
                 {group.workouts.map((workout) => (
-                  <WorkoutRow key={workout.id} workout={workout} names={names} />
+                  <WorkoutRow
+                    key={workout.id}
+                    workout={workout}
+                    together={rowOf.get(workout.id)}
+                    names={names}
+                  />
                 ))}
               </List>
             </Section>

@@ -1,5 +1,5 @@
 import {
-  addTrainingPartner,
+  addEveryoneToTraining,
   planTraining,
   startPlannedTraining,
   useCurrentMemberId,
@@ -20,6 +20,7 @@ import {
   startActionLabel,
   startSportKeys,
   WORKOUT_NAME_MAX,
+  workoutGroupKey,
   type Id,
   type ISODate,
   type WorkoutLinkFields,
@@ -34,7 +35,6 @@ import {
   Text,
   TextField,
   toast,
-  useBreakpoint,
 } from '@housekeeping/ui';
 import { useRouter, type Href } from 'expo-router';
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react';
@@ -144,6 +144,14 @@ export function TrainingStartProvider(props: { children: ReactNode }) {
   );
 }
 
+/** Spec 0155, REQ-007: the sheet is named as its button. */
+const SHEET_TITLE: Record<ReturnType<typeof startActionLabel>, string> = {
+  Starten: 'Training starten',
+  Planen: 'Training planen',
+  Eintragen: 'Training eintragen',
+  Öffnen: 'Training öffnen',
+};
+
 /** „Für“ (REQ-003): me, another member, or me with everyone else. */
 type ForWhom = { kind: 'me' } | { kind: 'member'; id: Id } | { kind: 'together' };
 
@@ -162,7 +170,6 @@ function StartSheet(props: {
   const people = useSportPeople();
   const me = useCurrentMemberId();
   const today = useToday();
-  const { isPhone } = useBreakpoint();
   const others = members.filter((member) => member.id !== me);
 
   const [forWhom, setForWhom] = useState<ForWhom>({ kind: 'me' });
@@ -201,15 +208,18 @@ function StartSheet(props: {
   const name = typedName ?? resolved.name ?? '';
   const [error, setError] = useState<string>();
 
-  const shownKeys = isPhone && !allSports ? compactSportKeys(sportKeys, sportKey) : sportKeys;
+  // Spec 0155, AC-019: six and „Mehr …“ on every screen, so „Womit“ stays in view on a desktop.
+  const shownKeys = allSports ? sportKeys : compactSportKeys(sportKeys, sportKey);
   const label = startActionLabel(date, today, plan !== undefined);
-  // REQ-005: what the day already has, apart from the plans offered under „Womit“.
+  // REQ-005: what the day already has, apart from the plans offered under „Womit“ and (spec 0155,
+  // REQ-004) the others' half of a shared one offered there.
+  const offeredGroups = new Set(sources.plans.map(workoutGroupKey));
   const onDay = workouts.filter(
     (workout) =>
       workout.date === date &&
       workout.memberId !== null &&
       people.shown.includes(workout.memberId) &&
-      !sources.plans.some((offered) => offered.id === workout.id),
+      !offeredGroups.has(workoutGroupKey(workout)),
   );
 
   const run = () => {
@@ -218,9 +228,8 @@ function StartSheet(props: {
         // Entscheidung 3: my plan moves to today; another day's or another person's opens.
         const opened =
           date === today && plan.memberId === me ? (startPlannedTraining(plan.id) ?? plan) : plan;
-        if (forWhom.kind === 'together') {
-          for (const other of others) addTrainingPartner(opened.id, other.id);
-        }
+        // Spec 0155, AC-015: everyone else joins, never the plan's own person.
+        if (forWhom.kind === 'together') addEveryoneToTraining(opened.id);
         props.onOpen(opened.id);
         return;
       }
@@ -232,8 +241,9 @@ function StartSheet(props: {
         memberId,
         link: termin.link,
         exercises: resolved.exercises,
-        alsoFor: forWhom.kind === 'together' ? others.map((member) => member.id) : [],
       });
+      // Spec 0155, REQ-005 (R-33): the others join with their own last values, as „dazunehmen“.
+      if (forWhom.kind === 'together') addEveryoneToTraining(created.id);
       props.onOpen(created.id);
     } catch (caught) {
       setError(errorText(caught, 'Das Training ließ sich nicht anlegen.'));
@@ -250,7 +260,7 @@ function StartSheet(props: {
     <Sheet
       visible={props.visible}
       onClose={props.onClose}
-      title="Training starten"
+      title={SHEET_TITLE[label]}
       size="l"
       testID="training-start-sheet"
       actions={{

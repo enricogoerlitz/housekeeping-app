@@ -42,6 +42,8 @@ späteren Tag „Planen“, an einem früheren „Eintragen“; jeder öffnet so
 (S-03, S-04). „Nachträglich eintragen“ und „Für später planen“ entfallen. Offline: offline
 vollständig (Warteschlange, ADR-0024).
 
+> Ersetzt durch 0155 (REQ-006): sechs Sportarten und „Mehr …“ auch am Desktop; vorgewählt ist der Plan von heute, sonst das letzte frühere Training, sonst „Leer“.
+
 - AC-001: Angenommen das Blatt ist offen · Wenn ich „Morgen“ wähle · Dann heißt der Knopf „Planen“;
   bei „Gestern“ „Eintragen“, bei „Heute“ „Starten“
 - AC-002: Angenommen „Laufen“ und „Morgen“ · Wenn ich „Planen“ tippe · Dann gibt es ein geplantes
@@ -70,6 +72,8 @@ ein Plan wird geöffnet (heute auf heute verschoben). Offline: offline vollstän
 Training an, mit ihren Plänen und früheren Trainings; „Gemeinsam“ legt meins an und für jede andere
 Person eine Kopie mit ihren eigenen letzten Werten in einer Gruppe (0143). Offline: offline
 vollständig.
+
+> Ersetzt durch 0155 (REQ-005): „Gemeinsam“ gibt den anderen ihre eigenen letzten Werte über „Mitmachen“, keine Kopie, kein „Plan folgt“.
 
 - AC-009: Angenommen „Gemeinsam“ und „Push“ · Wenn ich „Starten“ tippe · Dann haben Enrico und Nadja
   je ein Training von heute in einer Gruppe, Nadjas Werte aus ihrem Verlauf; meins ist offen
@@ -136,6 +140,8 @@ unter „Nicht gemacht“ als „Oberkörper (Di)“ mit „Auf heute verschiebe
 Nächstes“ und „Geplant“ steht es nicht mehr, in der Liste trägt es „nicht gemacht“. Quelle: Plan,
 Annahme 1. Offline: offline vollständig (Warteschlange).
 
+> Ersetzt durch 0155 (REQ-001): „Nicht gemacht“ ist nur ein Plan, der vor oder an seinem Tag zuletzt geändert wurde; ein Nachtrag ohne Haken heißt „eingetragen“.
+
 - AC-021: Angenommen ein Plan von Di ohne Haken, heute Do · Wenn ich Heute öffne · Dann steht
   unter „Nicht gemacht“ „Oberkörper (Di)“; „Auf heute verschieben“ legt ihn auf heute ohne Termin
 - AC-022: Angenommen derselbe Plan · Wenn ich „Löschen“ tippe · Dann fragt ein Dialog; erst
@@ -150,6 +156,8 @@ mit „Los“), „Training starten“ (beschriftet, Sportarten als Abkürzung),
 Zuletzt. „Neue Bestwerte“ und „Ziele“ nur, wenn es welche gibt; keine Timer-Chips (S-07). Offline:
 offline vollständig.
 
+> Ersetzt durch 0155 (REQ-002): oben „Training heute“ mit „Los“/„Weiter“, dann Nicht gemacht, „Als Nächstes“ ab morgen.
+
 - AC-024: Angenommen keine Bestwerte und keine Ziele · Wenn ich Heute öffne · Dann gibt es keine
   Karte „Neue Bestwerte“, keine „Ziele“ und keinen Timer
 - AC-025: Angenommen mein Plan von heute · Wenn ich „Los“ tippe · Dann ist seine Seite offen
@@ -158,6 +166,8 @@ offline vollständig.
 anlegen“, dann der Verlauf nach Monaten (S-17). „Vorlage anlegen“ fragt Name und Sportart (mit
 Übungen) und öffnet die neue Vorlage. Offline: offline lesend; „Vorlage anlegen“ nur online
 (Vorlagen sind online, 0142).
+
+> Ersetzt durch 0155 (REQ-003): „Geplant“ ab morgen; ein Training von heute steht unter seinem Monat.
 
 - AC-026: Angenommen keine Vorlage · Wenn ich Trainings öffne · Dann steht „Vorlagen“ mit „Vorlage
   anlegen“; ohne Pläne fehlt „Geplant“, „Pläne“ gibt es nicht

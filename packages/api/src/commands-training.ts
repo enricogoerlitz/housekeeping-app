@@ -4,7 +4,6 @@
 // entries), so no tap is lost; the queue keeps one entry per training. The status follows the
 // content (`settleStatus`).
 import {
-  copyWorkoutFor,
   firstDoneAt,
   followPlan,
   isSportKey,
@@ -124,17 +123,10 @@ export function planTraining(input: {
   memberId: string;
   link?: WorkoutLinkFields;
   exercises?: readonly WorkoutExercise[];
-  /**
-   * Spec 0143, REQ-004 „Auch für Nadja“: these members get their own plan as a copy, all in one
-   * group; their plans follow this one (REQ-005).
-   */
-  alsoFor?: readonly string[];
 }): Workout {
   const state = getState();
-  const members = getData().household.memberIds;
   if (!isSportKey(input.sportKey)) throw new Error('Unbekannte Sportart.');
-  const others = (input.alsoFor ?? []).filter((id) => id !== input.memberId);
-  if (![input.memberId, ...others].every((id) => members.includes(id))) {
+  if (!getData().household.memberIds.includes(input.memberId)) {
     throw new Error('Diese Person gehört nicht zum Haushalt.');
   }
   const problem = planDateProblem(input.date, state.today);
@@ -153,24 +145,7 @@ export function planTraining(input: {
     ...(input.exercises ? { exercises: planExercises(input.exercises, newId) } : {}),
     updatedBy: null,
   });
-  // Entscheidung 16: the plan's id is the group; the plan itself carries none.
-  const copies = others.map((memberId) =>
-    WorkoutSchema.parse({
-      ...copyWorkoutFor({
-        source: workout,
-        memberId,
-        workouts: getData().workouts,
-        id: newId(),
-        date: workout.date,
-        now: workout.editedAt,
-        newId,
-        groupId: workout.id,
-      }),
-      updatedBy: null,
-    }),
-  );
   queueWorkout(workout);
-  for (const copy of copies) queueWorkout(copy);
   return workout;
 }
 

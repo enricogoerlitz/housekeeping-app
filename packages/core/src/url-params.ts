@@ -186,8 +186,6 @@ export const PAGE_PARAMS = {
     /** The chore window of a chore in the calendar (spec 0021, REQ-016). */
     aufgabe: one(Uuid),
     haushalt: Haushalt,
-    /** Spec 0136, REQ-004: Sport's calendar with every entry, not only sport („Nur Sport“ off). */
-    alle: one(Flag),
     /** Spec 0136, AC-019: Sport's calendar opens „Training starten“ for the entry or Termin. */
     starten: one(Flag),
   },

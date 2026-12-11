@@ -32,6 +32,7 @@ import {
   weekLabel,
   weekNumbers,
   weekMeasures,
+  trainingSeconds,
   weekStreak,
   weeklyExerciseVolume,
 } from './progress';
@@ -548,8 +549,8 @@ describe('Kilometer je Woche (spec 0139, REQ-012)', () => {
       { trainings: 3, minutes: 180, km: 17.2 },
     ]);
     expect(weekMeasures(workouts, [ENRICO], ['2026-11-30', '2026-12-07'])).toEqual([
-      'minutes',
       'trainings',
+      'minutes',
       'km',
     ]);
   });
@@ -561,9 +562,38 @@ describe('Kilometer je Woche (spec 0139, REQ-012)', () => {
       training('2026-12-08', { sportKey: 'running', track: { distanceM: 5000 }, memberId: NADJA }),
     ];
     expect(weekMeasures(workouts, [ENRICO], ['2026-11-30', '2026-12-07'])).toEqual([
-      'minutes',
       'trainings',
+      'minutes',
     ]);
+  });
+});
+
+describe('Trainingszeit ohne Dauer (0155 REQ-009)', () => {
+  const at = (time: string): WorkoutSet => ({ id: id(), reps: 8, weightKg: 60, doneAt: time });
+
+  it('AC-023: from the first to the last tick when no duration is set', () => {
+    const ticked = training('2026-12-08', {
+      durationS: null,
+      exercises: [bench([at('2026-12-08T18:47:00.000Z'), at('2026-12-08T18:02:00.000Z')])],
+    });
+    expect(trainingSeconds(ticked)).toBe(45 * 60);
+    expect(weekNumbers([ticked], ENRICO, '2026-12-07').minutes).toBe(45);
+    // A set duration wins.
+    expect(trainingSeconds({ ...ticked, durationS: 3600 })).toBe(3600);
+  });
+
+  it('AC-024: ticks at one moment, under a minute or over four hours count nothing', () => {
+    const sameMoment = training('2026-12-08', {
+      durationS: null,
+      exercises: [bench([at('2026-12-08T18:00:00.000Z'), at('2026-12-08T18:00:00.000Z')])],
+    });
+    expect(trainingSeconds(sameMoment)).toBe(0);
+    const spread = training('2026-12-08', {
+      durationS: null,
+      exercises: [bench([at('2026-12-08T08:00:00.000Z'), at('2026-12-08T13:00:00.000Z')])],
+    });
+    expect(trainingSeconds(spread)).toBe(0);
+    expect(trainingSeconds(training('2026-12-08', { durationS: null }))).toBe(0);
   });
 });
 
