@@ -15,9 +15,10 @@ import {
   Chip,
   ChipBar,
   columnsFor,
+  List,
+  ListRow,
   MediaCard,
   pickImageFile,
-  Text,
   toast,
   useBreakpoint,
   ViewTabs,
@@ -27,13 +28,7 @@ import { useMemo, useState, type ReactNode } from 'react';
 import { View } from 'react-native';
 
 import { errorMessage, FAILED_MESSAGE } from '@/features/shell/error-message';
-import {
-  ListEntry,
-  ListViewSwitch,
-  useListView,
-  useRowPhoto,
-  useRowTitleLines,
-} from '@/features/shell/list-view';
+import { ListViewSwitch, useListView } from '@/features/shell/list-view';
 import { OwnPhoto } from '@/features/shell/own-photo';
 import { usePageParams } from '@/lib/url-state';
 
@@ -74,6 +69,7 @@ export function CatalogPage() {
  */
 function ExercisesScreen(props: { tabs: ReactNode }) {
   const router = useRouter();
+  const { isPhone } = useBreakpoint();
   const exercises = useExercises();
   const equipment = useEquipment();
   const equipmentById = useMemo(
@@ -86,10 +82,14 @@ function ExercisesScreen(props: { tabs: ReactNode }) {
       title="Übungen"
       singular="Übung"
       plural="Übungen"
-      newLabel="Neue Übung"
+      newLabel="Übung anlegen"
       searchPlaceholder="Übung suchen oder anlegen …"
       emptyIcon="person-standing"
-      emptyText="Mit „Neue Übung“ legst du die erste an."
+      emptyText={
+        isPhone
+          ? 'Mit „+“ oben legst du die erste an.'
+          : 'Mit „Übung anlegen“ legst du die erste an.'
+      }
       entries={exercises}
       groups={groups}
       subtitle={(exercise) => exerciseSubtitle(exercise, equipmentById)}
@@ -104,12 +104,13 @@ function ExercisesScreen(props: { tabs: ReactNode }) {
 /**
  * „Geräte“ (spec 0130, REQ-004; spec 0134, REQ-004): by Art with the preview of the Gerätebild
  * (else the symbol), the Körperteile and how many exercises use it; above them the Körperteil
- * filter. „Per Foto erkennen“ in „Neues Gerät“ recognises a device from a photo („Gerät erkannt“;
+ * filter. „Per Foto erkennen“ in „Gerät anlegen“ recognises a device from a photo („Gerät erkannt“;
  * spec 0152, REQ-008: no second create button in the head). A list until a device has a photo;
  * only then „Kacheln“ or „Liste“ with the switch of Zuhause, remembered on this device (spec 0145;
  * spec 0152, AC-022).
  */
 function EquipmentScreen(props: { tabs: ReactNode }) {
+  const { isPhone } = useBreakpoint();
   const equipment = useEquipment();
   const exercises = useExercises();
   const [bodyPart, setBodyPart] = useState<BodyPart | undefined>();
@@ -153,10 +154,14 @@ function EquipmentScreen(props: { tabs: ReactNode }) {
       title="Übungen"
       singular="Gerät"
       plural="Geräte"
-      newLabel="Neues Gerät"
+      newLabel="Gerät anlegen"
       searchPlaceholder="Gerät suchen oder anlegen …"
       emptyIcon="dumbbell"
-      emptyText="Mit „Neues Gerät“ legst du das erste an."
+      emptyText={
+        isPhone
+          ? 'Mit „+“ oben legst du das erste an.'
+          : 'Mit „Gerät anlegen“ legst du das erste an.'
+      }
       entries={equipment}
       groups={groups}
       subtitle={subtitle}
@@ -228,12 +233,12 @@ function EquipmentScreen(props: { tabs: ReactNode }) {
 
 const GAP = 12;
 const TILE_MIN = 150;
-/** As the rows of Zuhause's lists on the desktop (activities, restaurants). */
-const ROW_MIN = 320;
+/** The preview at the start of a row, once a device has a photo. */
+const ROW_PHOTO = 40;
 
 /**
- * The devices of one Art: tiles, as many columns as the width allows (two on phones), or rows as in
- * Zuhause's lists (spec 0145): one column on phones, two on tablets, desktop by width.
+ * The devices of one Art: tiles, as many columns as the width allows (two on phones), or one list
+ * as „Übungen“ (spec 0156, REQ-002, R-17: rows under each other, no cards in columns).
  */
 function EquipmentItems(props: {
   view: ListView;
@@ -243,55 +248,41 @@ function EquipmentItems(props: {
   /** Without any photo the rows carry no placeholder picture (spec 0152, REQ-008). */
   withPhotos: boolean;
 }) {
-  const { isPhone, bp } = useBreakpoint();
   const [width, setWidth] = useState(0);
-  const tiles = props.view === 'tiles';
-  const columns = tiles
-    ? width > 0
-      ? columnsFor(width, { minColumnWidth: TILE_MIN, minColumns: 2, gap: GAP })
-      : 2
-    : isPhone
-      ? 1
-      : bp !== 'desktop' || width === 0
-        ? 2
-        : columnsFor(width, { minColumnWidth: ROW_MIN, minColumns: 2, gap: GAP });
-  const cellWidth =
-    columns === 1
-      ? '100%'
-      : width > 0
-        ? (width - GAP * (columns - 1)) / columns
-        : tiles
-          ? '47%'
-          : '48.5%';
+  if (props.view !== 'tiles') {
+    return (
+      <List testID="sport-equipment-list">
+        {props.items.map((device) => (
+          <EquipmentRow
+            key={device.id}
+            device={device}
+            subtitle={props.subtitle(device)}
+            onOpen={props.onOpen}
+            withPhoto={props.withPhotos}
+          />
+        ))}
+      </List>
+    );
+  }
+  const columns =
+    width > 0 ? columnsFor(width, { minColumnWidth: TILE_MIN, minColumns: 2, gap: GAP }) : 2;
+  const cellWidth = width > 0 ? (width - GAP * (columns - 1)) / columns : '47%';
   return (
     <View
-      testID={tiles ? 'sport-equipment-tiles' : 'sport-equipment-list'}
+      testID="sport-equipment-tiles"
       onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
       style={{ flexDirection: 'row', flexWrap: 'wrap', gap: GAP }}
     >
       {props.items.map((device) => (
         <View key={device.id} style={{ width: cellWidth }}>
-          {tiles ? (
-            <EquipmentTile
-              device={device}
-              subtitle={props.subtitle(device)}
-              onOpen={props.onOpen}
-            />
-          ) : (
-            <EquipmentRow
-              device={device}
-              subtitle={props.subtitle(device)}
-              onOpen={props.onOpen}
-              withPhoto={props.withPhotos}
-            />
-          )}
+          <EquipmentTile device={device} subtitle={props.subtitle(device)} onOpen={props.onOpen} />
         </View>
       ))}
     </View>
   );
 }
 
-/** „Liste“ (spec 0145, REQ-001): a row as in Zuhause, the preview small, else the symbol. */
+/** „Liste“: a row as in „Übungen“, the preview small at its start once a device has a photo. */
 function EquipmentRow(props: {
   device: Equipment;
   subtitle: string;
@@ -299,40 +290,29 @@ function EquipmentRow(props: {
   withPhoto: boolean;
 }) {
   const { device } = props;
-  const photo = useRowPhoto(56);
-  const titleLines = useRowTitleLines();
   const pending = useEquipmentImagePending(device.id);
   const meta = pending ? EQUIPMENT_GENERATING : props.subtitle;
   const id = `sport-equipment-row-${device.id}`;
   return (
-    <ListEntry
-      testID={id}
-      label={device.name}
-      selected={false}
+    <ListRow
+      title={device.name}
+      subtitle={meta || undefined}
+      leading={
+        props.withPhoto ? (
+          <OwnPhoto
+            photoPath={device.imagePath}
+            name={device.name}
+            placeholderIcon="dumbbell"
+            size="thumb"
+            width={ROW_PHOTO}
+            height={ROW_PHOTO}
+            testID={id}
+          />
+        ) : undefined
+      }
       onPress={() => props.onOpen(device.id)}
-    >
-      {props.withPhoto ? (
-        <OwnPhoto
-          photoPath={device.imagePath}
-          name={device.name}
-          placeholderIcon="dumbbell"
-          size="thumb"
-          width={photo}
-          height={photo}
-          testID={id}
-        />
-      ) : null}
-      <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-        <Text variant="rowTitle" numberOfLines={titleLines}>
-          {device.name}
-        </Text>
-        {meta ? (
-          <Text variant="small" color="muted" numberOfLines={1}>
-            {meta}
-          </Text>
-        ) : null}
-      </View>
-    </ListEntry>
+      testID={id}
+    />
   );
 }
 

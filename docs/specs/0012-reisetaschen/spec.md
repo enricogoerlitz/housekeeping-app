@@ -455,6 +455,8 @@ ausgegraut mit „Offline – zum Bearbeiten brauchst du Netz“, Packen geht we
 
 **AC-031 — Packstück ergänzen**
 
+> Ergänzt durch 0156 (REQ-009): Das Fenster bleibt nach „Anlegen“ für das nächste Packstück offen.
+
 ```gherkin
 Angenommen  die Packliste „Urlaub Mallorca“ hat den Abschnitt „Strand“ mit 4 von 9 gepackt
 Wenn        ich bei „Strand“ „+ Packstück“ wähle und „Schnorchel“ eingebe

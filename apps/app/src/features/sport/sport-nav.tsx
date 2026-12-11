@@ -26,7 +26,8 @@ const SPORT_EXERCISES_KEY = 'uebungen';
 export const SPORT_NAV: NavItem[] = [
   { key: 'index', label: 'Heute', icon: 'house' },
   { key: 'trainings', label: 'Trainings', icon: 'list-checks' },
-  { key: SPORT_ADD_KEY, label: 'Training starten', icon: 'play', action: true },
+  // Spec 0156, REQ-007 (R-26): a plus, ▶ read as „läuft schon“.
+  { key: SPORT_ADD_KEY, label: 'Training starten', icon: 'plus', action: true },
   { key: 'kalender', label: 'Kalender', icon: 'calendar-days' },
   { key: 'fortschritt', label: 'Fortschritt', icon: 'chart-line' },
 ];
@@ -45,6 +46,12 @@ export const SPORT_SECTION_OF_KEY: Record<string, Origin> = {
   // A tap in the sidebar opens „Übungen“ as last left (Entscheidung 2).
   [SPORT_EXERCISES_KEY]: 'katalog',
 };
+
+/**
+ * Phones: „Übungen“ and an exercise's page keep the tab they were opened from, else „Fortschritt“,
+ * where „Alle Übungen“ leads there (spec 0156, REQ-005, R-35).
+ */
+export const SPORT_KEEP_TAB: Partial<Record<Origin, string>> = { katalog: 'fortschritt' };
 
 export const SPORT_SCREENS = [
   { name: 'index', title: 'Heute' },

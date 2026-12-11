@@ -56,7 +56,7 @@ import { useMemo } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { useAddressedId, useHandedHousehold } from '@/lib/addressed';
-import { openLink } from '@/lib/open-link';
+import { openOtherApp } from '@/lib/open-link';
 import { usePageParams } from '@/lib/url-state';
 
 import { useMemberNames } from './sport-labels';
@@ -125,13 +125,16 @@ export function SportCalendarScreen() {
   const title = view === 'week' ? weekRangeLabel(first) : monthTitle(first);
   const home = (
     <Button
-      label={isPhone ? 'Zuhause' : 'In Zuhause öffnen'}
+      // Spec 0156, REQ-006 (R-25): named for what it opens, beside the switch (the house).
+      label={isPhone ? 'Zuhause-Kalender' : 'Im Zuhause-Kalender öffnen'}
       icon="external-link"
       variant="secondary"
       size="sm"
-      accessibilityLabel="In Zuhause öffnen"
+      accessibilityLabel="Im Zuhause-Kalender öffnen"
       onPress={() =>
-        openLink(homeCalendarUrl({ ansicht: view === 'week' ? 'woche' : 'monat', tag: params.tag }))
+        openOtherApp(
+          homeCalendarUrl({ ansicht: view === 'week' ? 'woche' : 'monat', tag: params.tag }),
+        )
       }
       testID="sport-calendar-home"
     />

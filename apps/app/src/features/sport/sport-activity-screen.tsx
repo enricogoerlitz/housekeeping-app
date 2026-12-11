@@ -13,7 +13,7 @@ import {
   Text,
 } from '@housekeeping/ui';
 
-import { openLink } from '@/lib/open-link';
+import { openOtherApp } from '@/lib/open-link';
 import { useOpenerBack, usePageParams } from '@/lib/url-state';
 
 import { sportIcon, useMemberNames } from './sport-labels';
@@ -71,7 +71,7 @@ export function SportActivityScreen() {
               icon="external-link"
               variant="secondary"
               size="sm"
-              onPress={() => openLink(homeActivityUrl(activity.id))}
+              onPress={() => openOtherApp(homeActivityUrl(activity.id))}
               testID="sport-activity-home"
             />
           }

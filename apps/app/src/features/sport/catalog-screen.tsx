@@ -38,7 +38,7 @@ export type CatalogEditing = { id: Id } | { newName: string };
  */
 export function CatalogScreen<T extends CatalogEntry>(props: {
   title: string;
-  /** „Übung“: for „Neue Übung“, „Übung suchen“, „1 Übung“. */
+  /** „Übung“: for „Übung suchen“, „1 Übung“. */
   singular: string;
   plural: string;
   newLabel: string;
@@ -49,7 +49,7 @@ export function CatalogScreen<T extends CatalogEntry>(props: {
   groups: CatalogGroup<T>[];
   subtitle: (entry: T) => string;
   renderEditor: (editing: CatalogEditing, close: () => void, open: (id: Id) => void) => ReactNode;
-  /** Spec 0134: „Foto“ beside „Neues Gerät“. */
+  /** Spec 0134: „Foto“ beside „Gerät anlegen“. */
   headerAction?: ReactNode;
   /** Spec 0134: the Körperteil filter above the groups; `groups` are filtered by the caller. */
   filter?: ReactNode;

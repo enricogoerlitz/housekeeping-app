@@ -1,6 +1,7 @@
 import { ExperienceTabs } from '@/features/shell/experience-tabs';
 import {
   SPORT_ADD_KEY,
+  SPORT_KEEP_TAB,
   SPORT_NAV,
   SPORT_OFFLINE_TEXT,
   SPORT_SCREENS,
@@ -36,6 +37,7 @@ function SportTabs() {
   return (
     <ExperienceTabs
       sectionOfKey={SPORT_SECTION_OF_KEY}
+      keepTab={SPORT_KEEP_TAB}
       nav={SPORT_NAV}
       screens={SPORT_SCREENS}
       renderSidebar={(props) => <SportSidebar {...props} />}

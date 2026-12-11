@@ -169,7 +169,9 @@ test('AC-018, AC-036, AC-031: templates and the timer without network', async ({
   await expect(tid(page, 'circuit-sound-muted')).toHaveCount(0);
   await expect(tid(page, 'circuit-sheet')).toContainText('Bei gesperrtem Bildschirm gibt es');
 
-  await tid(page, 'circuit-template-remove-bauch').click();
+  // Spec 0156, REQ-003: ⋯ › „Löschen“ instead of a trash in the row.
+  await tid(page, 'circuit-template-bauch-more').click();
+  await tid(page, 'circuit-template-bauch-more-delete').click();
   await tid(page, 'circuit-template-delete-confirm').click();
   await expect(tid(page, 'circuit-template-bauch')).toHaveCount(0);
   await tid(page, 'circuit-template-tabata').click();

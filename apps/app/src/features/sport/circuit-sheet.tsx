@@ -14,9 +14,11 @@ import {
   Button,
   Disclosure,
   GroupLabel,
+  Icon,
   IconButton,
   List,
   ListRow,
+  Menu,
   Row,
   Sheet,
   Stack,
@@ -25,7 +27,7 @@ import {
   TextField,
 } from '@housekeeping/ui';
 import { useState } from 'react';
-import { ScrollView } from 'react-native';
+import { ScrollView, View } from 'react-native';
 
 import { confirmFirst } from '@/features/shell/confirm-dialog';
 
@@ -99,8 +101,13 @@ function useCircuitSetup() {
   const first = timer.templates[0];
   const [config, setConfig] = useState<CircuitConfig>(first?.config ?? DEFAULT_CIRCUIT);
   const [name, setName] = useState(first?.name ?? '');
+  // Spec 0156, REQ-003 (R-22): the template whose values the form shows; a change leaves it.
+  const [chosen, setChosen] = useState<string | undefined>(first?.id);
   const valid = CircuitConfigSchema.safeParse(config).success;
-  const set = (patch: Partial<CircuitConfig>) => setConfig((current) => ({ ...current, ...patch }));
+  const set = (patch: Partial<CircuitConfig>) => {
+    setChosen(undefined);
+    setConfig((current) => ({ ...current, ...patch }));
+  };
 
   const time = (key: TimeKey, label: string) => (
     <StepperRow
@@ -146,35 +153,56 @@ function useCircuitSetup() {
         <Stack gap={8}>
           <GroupLabel>Vorlagen</GroupLabel>
           <List>
-            {timer.templates.map((template) => (
-              <ListRow
-                key={template.id}
-                title={template.name || templateSummary(template.config)}
-                subtitle={template.name ? templateSummary(template.config) : undefined}
-                onPress={() => {
-                  setConfig(template.config);
-                  setName(template.name);
-                }}
-                controls={
-                  <IconButton
-                    icon="trash"
-                    label="Vorlage löschen"
-                    // Spec 0152, REQ-009 (AC-026): asks first; stored on the device, so offline too.
-                    onPress={() =>
-                      confirmFirst({
-                        title: `Zirkel-Vorlage „${template.name || templateSummary(template.config)}“ löschen?`,
-                        confirmLabel: 'Löschen',
-                        needsNetwork: false,
-                        onConfirm: () => timer.removeTemplate(template.id),
-                        testID: 'circuit-template-delete',
-                      })
-                    }
-                    testID={`circuit-template-remove-${template.id}`}
-                  />
-                }
-                testID={`circuit-template-${template.id}`}
-              />
-            ))}
+            {timer.templates.map((template) => {
+              const title = template.name || templateSummary(template.config);
+              const isChosen = template.id === chosen;
+              return (
+                <ListRow
+                  key={template.id}
+                  title={title}
+                  subtitle={template.name ? templateSummary(template.config) : undefined}
+                  accessibilityLabel={isChosen ? `${title}, gewählt` : title}
+                  selected={isChosen}
+                  trailing={
+                    isChosen ? (
+                      <View testID={`circuit-template-${template.id}-chosen`}>
+                        <Icon name="check" size={18} />
+                      </View>
+                    ) : undefined
+                  }
+                  onPress={() => {
+                    setConfig(template.config);
+                    setName(template.name);
+                    setChosen(template.id);
+                  }}
+                  // No trash in the row (DESIGN.md, „Löschen“; spec 0156, R-22): ⋯ › „Löschen“,
+                  // which asks first (spec 0152, AC-026); on the device, so offline too.
+                  controls={
+                    <Menu<'delete'>
+                      trigger="icon"
+                      icon="ellipsis"
+                      label="Mehr"
+                      accessibilityLabel={`Mehr zu ${title}`}
+                      options={[{ value: 'delete', label: 'Löschen' }]}
+                      onChange={() =>
+                        confirmFirst({
+                          title: `Zirkel-Vorlage „${title}“ löschen?`,
+                          confirmLabel: 'Löschen',
+                          needsNetwork: false,
+                          onConfirm: () => {
+                            if (chosen === template.id) setChosen(undefined);
+                            timer.removeTemplate(template.id);
+                          },
+                          testID: 'circuit-template-delete',
+                        })
+                      }
+                      testID={`circuit-template-${template.id}-more`}
+                    />
+                  }
+                  testID={`circuit-template-${template.id}`}
+                />
+              );
+            })}
           </List>
         </Stack>
       ) : null}
@@ -183,7 +211,10 @@ function useCircuitSetup() {
         label="Name (optional)"
         placeholder="z. B. Bauch"
         value={name}
-        onChangeText={setName}
+        onChangeText={(text) => {
+          setChosen(undefined);
+          setName(text);
+        }}
         maxLength={CIRCUIT_NAME_MAX}
         testID="circuit-name"
       />

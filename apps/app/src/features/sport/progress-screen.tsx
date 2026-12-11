@@ -48,6 +48,7 @@ import {
   LineChart,
   PersonDot,
   Row,
+  ScrollRow,
   Section,
   Stack,
   Surface,
@@ -112,16 +113,19 @@ export function ProgressScreen() {
   return (
     <ProgressFrame testID="sport-progress" filter={filter}>
       <Stack gap={24}>
-        <ChoiceChips
-          options={PROGRESS_RANGES.map((range) => ({
-            value: String(range.weeks),
-            label: range.label,
-          }))}
-          value={String(weeks)}
-          onChange={(value) => setWeeks(Number(value))}
-          label="Zeitraum"
-          testID="progress-range"
-        />
+        {/* Spec 0156, REQ-004 (R-23): one line that scrolls sideways, „1 Jahr“ never alone below. */}
+        <ScrollRow>
+          <ChoiceChips
+            options={PROGRESS_RANGES.map((range) => ({
+              value: String(range.weeks),
+              label: range.label,
+            }))}
+            value={String(weeks)}
+            onChange={(value) => setWeeks(Number(value))}
+            label="Zeitraum"
+            testID="progress-range"
+          />
+        </ScrollRow>
         <Section
           title="Übungen"
           action={
@@ -510,9 +514,10 @@ function SessionsTable(props: {
         <Text variant="sectionLabel" color="muted" heading>
           {`Trainings mit ${props.exercise.name}`}
         </Text>
+        {/* Spec 0156, REQ-004 (R-23): „Wdh. je Satz“ gets the room and wraps instead of „…“. */}
         <Row gap={8}>
           {head('Datum', 3)}
-          {head(sessionSetsLabel(props.exercise.logType), 3)}
+          {head(sessionSetsLabel(props.exercise.logType), 4)}
           {head('Bestes', 2)}
           {props.withPerson ? head('Person', 2) : null}
         </Row>
@@ -535,7 +540,10 @@ function SessionsTable(props: {
             <Text style={{ flex: 3 }}>
               {`${weekdayShort(session.date)} ${formatShortDate(session.date)}`}
             </Text>
-            <Text style={{ flex: 3, fontVariant: ['tabular-nums'] }} numberOfLines={1}>
+            <Text
+              style={{ flex: 4, fontVariant: ['tabular-nums'] }}
+              testID={`progress-session-${session.workout.id}-sets`}
+            >
               {sessionSetsText(session)}
             </Text>
             <Row gap={4} style={{ flex: 2 }}>

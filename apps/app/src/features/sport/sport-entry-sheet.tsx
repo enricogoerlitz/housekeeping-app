@@ -24,7 +24,7 @@ import { useRouter, type Href } from 'expo-router';
 import { useEffect, useRef } from 'react';
 
 import { entryEndTime, entryTime, entryTitle } from '@/features/meal-plan/labels';
-import { openLink } from '@/lib/open-link';
+import { openOtherApp } from '@/lib/open-link';
 import { usePageParams } from '@/lib/url-state';
 
 import {
@@ -219,7 +219,7 @@ export function SportEntrySheet(props: {
             icon="external-link"
             variant="secondary"
             size="sm"
-            onPress={() => openLink(homeCalendarUrl(entryParams(entry)))}
+            onPress={() => openOtherApp(homeCalendarUrl(entryParams(entry)))}
             testID="sport-entry-home"
           />
         </Row>

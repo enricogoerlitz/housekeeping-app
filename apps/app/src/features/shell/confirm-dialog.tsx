@@ -17,6 +17,8 @@ export function ConfirmDialog(props: {
   cancelLabel?: string;
   /** Default true. */
   needsNetwork?: boolean;
+  /** Default: the confirm button deletes or removes (`isDestructiveLabel`). */
+  destructive?: boolean;
   onConfirm: () => string | undefined | void;
   onCancel: () => void;
   /** Escape or a tap outside, when it means something else than the cancel button (spec 0056). */
@@ -44,6 +46,9 @@ export function ConfirmDialog(props: {
         },
         primary: {
           label: props.confirmLabel,
+          // Spec 0156, REQ-001 (R-16): deleting is never in the accent, and no ✕ beside
+          // „Abbrechen“ (DESIGN.md, „Akzent“, „Fensterkopf“).
+          destructive: props.destructive ?? isDestructiveLabel(props.confirmLabel),
           disabled: blocked,
           hint: blocked ? online.hint : undefined,
           onPress: () => setError(props.onConfirm() ?? undefined),
@@ -65,6 +70,13 @@ export function ConfirmDialog(props: {
   );
 }
 
+/** The buttons that delete, remove or take back: never in the accent (DESIGN.md, „Akzent“). */
+const DESTRUCTIVE_LABELS = new Set(['Löschen', 'Entfernen', 'Zurückziehen']);
+
+function isDestructiveLabel(label: string): boolean {
+  return DESTRUCTIVE_LABELS.has(label);
+}
+
 /** What "Löschen" asks before it deletes (spec 0036, REQ-012). */
 export interface ConfirmRequest {
   /** "„Bless“ löschen?", "Foto entfernen?" */
@@ -76,6 +88,8 @@ export interface ConfirmRequest {
   cancelLabel?: string;
   /** Default true: offline the confirm button is greyed out with the hint. */
   needsNetwork?: boolean;
+  /** Default: „Löschen“, „Entfernen“ and „Zurückziehen“ are (spec 0156, REQ-001). */
+  destructive?: boolean;
   /** Runs on the confirm button; a returned hint keeps the window open. */
   onConfirm: () => string | undefined | void;
   /** Default "confirm-delete"; the buttons are `<testID>-confirm` and `<testID>-cancel`. */
@@ -141,6 +155,7 @@ export function ConfirmHost() {
       confirmLabel={request.confirmLabel}
       cancelLabel={request.cancelLabel}
       needsNetwork={request.needsNetwork}
+      destructive={request.destructive}
       onConfirm={() => {
         const hint = request.onConfirm();
         if (!hint) confirmSlot.close(request);

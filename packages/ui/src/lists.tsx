@@ -27,7 +27,9 @@ export function Section(props: SectionProps) {
       <View
         style={{
           flexDirection: 'row',
-          alignItems: 'baseline',
+          // A text beside the title shares its baseline; a button (taller for the finger) sits on
+          // the title's middle, else it hangs below the line (spec 0156, REQ-004, R-23).
+          alignItems: props.action ? 'center' : 'baseline',
           justifyContent: 'space-between',
           gap: 12,
           marginBottom: section === 'grouped' ? 7 : 10,

@@ -58,20 +58,20 @@ function equipmentDeleteMessage(count: number): string {
 }
 
 /**
- * „Neues Gerät“ and „Gerät bearbeiten“ (spec 0130, REQ-004): Name, Art, Körperteile, „Andere
+ * „Gerät anlegen“ and „Gerät bearbeiten“ (spec 0130, REQ-004): Name, Art, Körperteile, „Andere
  * Namen“ and the exercises on it; „Gerät löschen“ asks first and names how many exercises lose
  * their device (they stay). Offline everything is shown, nothing is saved.
  */
 export function EquipmentSheet(props: {
   editing: CatalogEditing;
   onClose: () => void;
-  /** Spec 0134, AC-006: „Neues Gerät“ from the AI's suggestion. */
+  /** Spec 0134, AC-006: „Gerät anlegen“ from the AI's suggestion. */
   prefill?: NewEquipmentSuggestion;
-  /** Spec 0134: the photo that goes to the new device after „Speichern“. */
+  /** Spec 0134: the photo that goes to the new device after „Anlegen“. */
   photo?: EquipmentPhoto;
   /** The new device is on the server (only with `photo`). */
   onSaved?: (equipmentId: Id) => void;
-  /** Spec 0152, REQ-008: „Per Foto erkennen“ in „Neues Gerät“, instead of a second head button. */
+  /** Spec 0152, REQ-008: „Per Foto erkennen“ in „Gerät anlegen“, instead of a second head button. */
   onPhoto?: () => void;
 }) {
   const equipment = useEquipment();
@@ -150,9 +150,17 @@ export function EquipmentSheet(props: {
     <Sheet
       visible
       size="m"
-      title={isNew ? 'Neues Gerät' : 'Gerät bearbeiten'}
+      // Spec 0156, REQ-008 (R-27).
+      title={isNew ? 'Gerät anlegen' : 'Gerät bearbeiten'}
       onClose={() => discardFirst(dirty, props.onClose, 'equipment-discard')}
-      actions={{ primary: { label: 'Speichern', onPress: save, disabled: !canSave } }}
+      actions={{
+        primary: {
+          label: isNew ? 'Anlegen' : 'Speichern',
+          onPress: save,
+          disabled: !canSave,
+          testID: 'equipment-save',
+        },
+      }}
       testID="equipment-sheet"
     >
       <Stack gap={18}>
@@ -190,7 +198,7 @@ export function EquipmentSheet(props: {
         {existing ? <EquipmentImageActions device={existing} /> : null}
         {!existing && props.photo ? (
           <Text variant="small" color="muted">
-            Aus dem Foto entsteht nach dem Speichern das Gerätebild.
+            Aus dem Foto entsteht nach dem Anlegen das Gerätebild.
           </Text>
         ) : null}
         {!existing && !props.photo && props.onPhoto ? (

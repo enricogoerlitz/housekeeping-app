@@ -37,7 +37,7 @@ import { ScrollColumn } from '@/features/shell/scroll-column';
 import { OTHER_EXPERIENCE } from '@/lib/app-variant';
 import { ownAppVersion } from '@/lib/app-version';
 import { features } from '@/lib/features';
-import { openLink } from '@/lib/open-link';
+import { openOtherApp } from '@/lib/open-link';
 import { useOpenerBack, usePageParams } from '@/lib/url-state';
 import { useSettings, type AppearancePreference } from '@/lib/settings';
 
@@ -261,7 +261,7 @@ function ExperienceLink() {
         icon={OTHER_EXPERIENCE.icon}
         variant="secondary"
         size="sm"
-        onPress={() => openLink(OTHER_EXPERIENCE.url)}
+        onPress={() => openOtherApp(OTHER_EXPERIENCE.url)}
         testID="settings-other-experience"
       />
     </View>

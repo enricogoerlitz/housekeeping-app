@@ -1,5 +1,5 @@
 import { useSyncState } from '@housekeeping/api';
-import type { Origin } from '@housekeeping/core';
+import { highlightedTab, type Origin } from '@housekeeping/core';
 import {
   OfflineBanner,
   TAB_BAR_HEIGHT,
@@ -12,7 +12,14 @@ import {
 } from '@housekeeping/ui';
 import { Tabs, useIsFocused, usePathname, useSegments } from 'expo-router';
 import type { BottomTabBarProps } from 'expo-router/tabs';
-import { createContext, useContext, useLayoutEffect, useRef, type ReactNode } from 'react';
+import {
+  createContext,
+  useContext,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 import { Platform, View } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
 import { SafeAreaInsetsContext, useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -59,6 +66,11 @@ export interface ExperienceTabsProps {
   onAction?: (key: string) => void;
   /** The offline note of this experience; Zuhause's by default. */
   offlineText?: string;
+  /**
+   * Phones: a section without a tab of its own that keeps the tab marked before, else the one
+   * named here (spec 0156, REQ-005: Sport's „Übungen“ under „Fortschritt“).
+   */
+  keepTab?: Partial<Record<Origin, string>>;
 }
 
 export function ExperienceTabs(props: ExperienceTabsProps) {
@@ -216,12 +228,18 @@ function Navigation(props: BottomTabBarProps & { config: ExperienceTabsProps }) 
   // 0057, REQ-003). A page under "Verwalten" opened from there highlights no tab (spec 0005,
   // AC-054).
   const section = useActiveSection();
-  const sectionKey =
-    (section &&
-      Object.keys(config.sectionOfKey).find((key) => config.sectionOfKey[key] === section)) ??
-    '';
-  // A section outside this view's bar (the agent in "Normal") highlights no tab.
-  const activeKey = nav.some((item) => item.key === sectionKey) ? sectionKey : '';
+  // A section outside this view's bar (the agent in "Normal") highlights no tab; on phones one
+  // in `keepTab` keeps the tab marked before (spec 0156, REQ-005).
+  const [lastKey, setLastKey] = useState('');
+  const activeKey = highlightedTab({
+    section,
+    keyOf: config.sectionOfKey,
+    tabs: nav.map((item) => item.key),
+    keep: isPhone ? config.keepTab : undefined,
+    last: lastKey,
+  });
+  // The tab marked last, kept from render to render (React: state from the previous render).
+  if (activeKey !== lastKey) setLastKey(activeKey);
   const pressSection = usePressSection();
   // A section always shows its start page as last left, without detail or window (REQ-005); on
   // that start page a second tap scrolls it to the top (spec 0057, REQ-002).
