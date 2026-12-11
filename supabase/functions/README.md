@@ -4,23 +4,24 @@ Server side of the AI features, the map-link resolver (spec 0003, ADR-0009), pho
 and the nightly media sweep. Deno in the Supabase Edge Runtime; unit-tested with vitest
 under Node.
 
-| Function            | Input (contract)           | Calls                                                |
-| ------------------- | -------------------------- | ---------------------------------------------------- |
-| `ai-assistant`      | `AssistantRequestSchema`   | Foundry LLM (structured output)                      |
-| `ai-search`         | `AiSearchRequestSchema`    | Foundry LLM (structured output)                      |
-| `resolve-maps-link` | `ResolveMapsLinkRequest…`  | Google short links only, manual hops                 |
-| `fetch-image`       | `FetchImageRequestSchema`  | any public https address (SSRF-safe)                 |
-| `ai-recipe-draft`   | `RecipeDraftRequestSchema` | recipe pages, TikTok, Foundry LLM                    |
-| `ai-image`          | `AiImageRequestSchema`     | Foundry LLM (1 call), FLUX.2-pro (3 in parallel)     |
-| `ai-equipment`      | `EquipmentRecognition…`    | Foundry LLM (photo + catalogue, structured output)   |
-| `fetch-video`       | `FetchVideoRequestSchema`  | TikTok and its CDNs only, then Storage as the caller |
-| `web-search`        | `WebSearchRequestSchema`   | Serper.dev, else Brave; recipe pages; Foundry LLM    |
-| `search-embeddings` | `SearchIndexRequestSchema` | Foundry embeddings (only for changed entries)        |
-| `media-sweep`       | `{ names, videos? }`       | Storage API (deletes orphan photos and videos)       |
-| `ai-agent`          | `AgentRequestSchema`       | Foundry places agent (SSE), Serper maps              |
+| Function             | Input (contract)           | Calls                                                |
+| -------------------- | -------------------------- | ---------------------------------------------------- |
+| `ai-assistant`       | `AssistantRequestSchema`   | Foundry LLM (structured output)                      |
+| `ai-search`          | `AiSearchRequestSchema`    | Foundry LLM (structured output)                      |
+| `resolve-maps-link`  | `ResolveMapsLinkRequest…`  | Google short links only, manual hops                 |
+| `fetch-image`        | `FetchImageRequestSchema`  | any public https address (SSRF-safe)                 |
+| `ai-recipe-draft`    | `RecipeDraftRequestSchema` | recipe pages, TikTok, Foundry LLM                    |
+| `ai-image`           | `AiImageRequestSchema`     | Foundry LLM (1 call), FLUX.2-pro (3 in parallel)     |
+| `ai-equipment`       | `EquipmentRecognition…`    | Foundry LLM (photo + catalogue, structured output)   |
+| `ai-workout-capture` | `WorkoutCaptureRequest…`   | Foundry LLM (Mitschrift, pictures, catalogue)        |
+| `fetch-video`        | `FetchVideoRequestSchema`  | TikTok and its CDNs only, then Storage as the caller |
+| `web-search`         | `WebSearchRequestSchema`   | Serper.dev, else Brave; recipe pages; Foundry LLM    |
+| `search-embeddings`  | `SearchIndexRequestSchema` | Foundry embeddings (only for changed entries)        |
+| `media-sweep`        | `{ names, videos? }`       | Storage API (deletes orphan photos and videos)       |
+| `ai-agent`           | `AgentRequestSchema`       | Foundry places agent (SSE), Serper maps              |
 
 Every function: CORS allowlist → POST only → JWT verified with `auth.getClaims()` and
-`role = authenticated` (the anon key gets 401) → body ≤ 64 KB (6 MB for `ai-recipe-draft` and
+`role = authenticated` (the anon key gets 401) → body ≤ 64 KB (6 MB for `ai-recipe-draft`, `ai-workout-capture` and
 `ai-image`; more is 413 `payload_too_large`) and zod contract → work. There
 is no daily limit (spec 0075, REQ-019); every function that names a household asks for membership
 first (403; a visible household row is not enough, an invited person sees it too).
@@ -80,6 +81,15 @@ the photo goes as `input_image`. Strict output: `recognized`, up to three `match
 likelihood), exercise refs, and a `suggestion` (name, kind, body parts from the catalogue's keys) or
 null. The refs are mapped back to ids; unknown ones and doubles are dropped. `reasoning.effort = low`,
 30 s and one more try on 429/5xx. Answer `EquipmentRecognitionReplySchema`; nothing is written.
+**`ai-workout-capture`** (spec 0135, „Eintragen“ aus der Mitschrift): the common path with a 6 MB
+body (`WORKOUT_CAPTURE_MAX_BODY_BYTES`): the Mitschrift lines the app could not read (≤ 4 000
+characters), up to four pictures as JPEG data URLs (1 600 px, shrunk by the app), the Sportart and
+the names of the training's exercises; text or a picture is required. Membership of `householdId`
+(403). The household's exercises (name, aliases, log type) are read under the caller's RLS and go
+to the model as names (`katalog_nur_daten`), never ids; text and names are labelled `…_nur_daten`.
+Strict output `WorkoutCaptureReplySchema`: exercises with sets, a `run` (distance, duration, pulse,
+cadence, elevation, kcal) and a short `note`; the app matches the names itself. `reasoning.effort =
+low`, 45 s and one more try on 429/5xx. Nothing is written or stored.
 **`ai-image` with `context.kind = 'equipment'`** (the Gerätebild) skips the language model: one fixed
 prompt (cut out, light neutral grey background, three-quarter view, studio light, no people or text)
 with the device's name, and the own photo is required (the contract refuses it without).
