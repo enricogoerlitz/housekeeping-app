@@ -167,6 +167,8 @@ test('AC-007, AC-008: the head of a running training shows â€žWeiter trainierenâ
   await tid(page, 'workout-sheet-close').click();
   await expect(tid(page, 'workout-sheet')).toHaveCount(0);
 
+  // Cleaning up: the deleted training leaves the list.
   await tid(page, 'workout-page-delete').click();
-  await removeLeftovers(page);
+  await expect(tid(page, 'sport-trainings')).toBeVisible();
+  await expect(trainingRow(page, name)).toHaveCount(0, { timeout: 30_000 });
 });
