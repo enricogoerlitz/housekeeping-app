@@ -63,9 +63,14 @@ export const WorkoutSetSchema = z.object({
   distanceM: amount.optional(),
 });
 
-/** An exercise (Übung) with its sets; the name is a copy, so a later catalog can change. */
+/**
+ * An exercise (Übung) with its sets; the name is a copy, so the catalogue can change. `exerciseId`
+ * points to the Übung of the catalogue (spec 0130, Entscheidung 15); deleting that entry leaves it
+ * pointing nowhere and the training shows the copied name (REQ-005).
+ */
 export const WorkoutExerciseSchema = z.object({
   id: z.uuid(),
+  exerciseId: z.uuid().nullable().optional(),
   name: z.string().min(1),
   sets: z.array(WorkoutSetSchema).max(WORKOUT_SETS_MAX),
 });
