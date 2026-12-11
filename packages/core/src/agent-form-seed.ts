@@ -13,6 +13,7 @@ import {
   type ChoreDraft,
   type ChoreFields,
 } from './chore-form';
+import { monthShortName } from './calendar';
 import { formatShortDate, weekdayShort } from './dates';
 import { dietLabel } from './diet';
 import { tripKindLabel } from './trips';
@@ -341,6 +342,28 @@ const KIND: Record<'activity' | 'restaurant', string> = {
   restaurant: 'Restaurant',
 };
 
+const VALUE_PREVIEW = 40;
+
+/** "Label: value", the value on one line and cut at 40 characters with "…"; undefined when empty. */
+function labelled(label: string, value: string | null | undefined): string | undefined {
+  const flat = value?.replace(/\s+/g, ' ').trim();
+  if (!flat) return undefined;
+  const short = flat.length > VALUE_PREVIEW ? `${flat.slice(0, VALUE_PREVIEW - 1)}…` : flat;
+  return `${label}: ${short}`;
+}
+
+const SHOPPING_RULE_LABEL: Record<ShoppingRule, string> = {
+  count: 'Anzahl',
+  recipeAmount: 'Menge des Rezepts',
+  skip: 'nie auf die Liste',
+};
+
+/** The fields a row would otherwise hide although "n übernehmen" writes them (spec 0127, Risiken). */
+const joinSaves = (parts: (string | undefined)[]): string | undefined => {
+  const kept = parts.filter((part): part is string => !!part);
+  return kept.length > 0 ? kept.join(' · ') : undefined;
+};
+
 function rowDetail(row: ResolvedForm): { title: string; detail: string[]; saves?: string } {
   const draft = row.draft;
   switch (draft.form) {
@@ -354,9 +377,11 @@ function rowDetail(row: ResolvedForm): { title: string; detail: string[]; saves?
           from ? (to && to !== from ? `${day(from)}–${day(to)}` : day(from)) : undefined,
           row.people.map((member) => member.name).join(', ') || undefined,
         ].filter((part): part is string => part !== undefined),
+        saves: joinSaves([draft.trip.planning ? 'Entwurf' : undefined]),
       };
     }
     case 'chore': {
+      const { chore } = draft;
       const who = row.who;
       return {
         title: draft.chore.title ?? '',
@@ -373,6 +398,15 @@ function rowDetail(row: ResolvedForm): { title: string; detail: string[]; saves?
                 ? 'egal wer'
                 : undefined,
         ].filter((part): part is string => part !== undefined),
+        saves: joinSaves([
+          labelled('Raum', chore.room),
+          chore.effort && chore.effort !== 1 ? `Aufwand ${chore.effort}` : undefined,
+          chore.season
+            ? `Saison: ${monthShortName(chore.season.from - 1)}–${monthShortName(chore.season.to - 1)}`
+            : undefined,
+          chore.next_due ? `fällig ab ${day(chore.next_due)}` : undefined,
+          chore.due_time ? `um ${chore.due_time}` : undefined,
+        ]),
       };
     }
     case 'recurring': {
@@ -400,6 +434,12 @@ function rowDetail(row: ResolvedForm): { title: string; detail: string[]; saves?
           draft.article.diet ? dietLabel(draft.article.diet) : undefined,
           draft.article.pantry ? 'Vorrat' : undefined,
         ].filter((part): part is string => part !== undefined),
+        saves: joinSaves([
+          labelled('Andere Namen', draft.article.synonyms?.join(', ')),
+          draft.article.shopping_rule
+            ? `Einkaufsregel: ${SHOPPING_RULE_LABEL[draft.article.shopping_rule]}`
+            : undefined,
+        ]),
       };
     case 'activity':
     case 'restaurant': {

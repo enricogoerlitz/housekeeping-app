@@ -285,3 +285,18 @@ describe('the model of the dialog (spec 0123, AC-004)', () => {
     ).toBeUndefined();
   });
 });
+
+describe('a row names people, guests and cook (spec 0127, Risiken)', () => {
+  it('AC-026: people and guests are in the saves line', () => {
+    expect(draftRow(one(entry({ people: ['Nadja'], guests: 6 }))).saves).toBe(
+      'Personen: Nadja · 6 Gäste',
+    );
+  });
+  it('AC-026: the cook of a recipe is in the saves line', () => {
+    const curry = entry({
+      target: { kind: 'recipe', name: 'Mango-Curry', id: null, ref: null },
+      cook: 'Nadja',
+    });
+    expect(draftRow(one(curry)).saves).toBe('Wer kocht: Nadja');
+  });
+});
