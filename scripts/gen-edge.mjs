@@ -124,6 +124,12 @@ const copies = [
     target: 'supabase/functions/_shared/web-results.gen.ts',
     allowedImports: [],
   },
+  {
+    // Spec 0135: the contract of ai-workout-capture.
+    source: 'packages/core/src/workout-capture-contract.ts',
+    target: 'supabase/functions/_shared/workout-capture.gen.ts',
+    allowedImports: ['zod'],
+  },
 ];
 const check = process.argv.includes('--check');
 let failed = false;
