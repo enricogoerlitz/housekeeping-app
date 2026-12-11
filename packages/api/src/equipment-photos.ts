@@ -16,7 +16,7 @@ import type { EquipmentPhotoPaths } from './transport';
 
 export const EQUIPMENT_IMAGE_FAILED_MESSAGE =
   'Das Gerätebild ließ sich nicht erzeugen. In „Gerät bearbeiten“ geht „Neu erzeugen“.';
-export const EQUIPMENT_SOURCE_MISSING_MESSAGE =
+const EQUIPMENT_SOURCE_MISSING_MESSAGE =
   'Das Ausgangsfoto ließ sich nicht laden. Nimm ein neues Foto auf.';
 /** AC-005: whatever kept the AI from answering, the sheet offers "Nochmal". */
 export const EQUIPMENT_AI_UNAVAILABLE_MESSAGE =

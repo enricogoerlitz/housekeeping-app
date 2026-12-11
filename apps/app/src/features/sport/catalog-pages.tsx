@@ -228,7 +228,7 @@ function EquipmentTile(props: {
       image={image}
       placeholderIcon="dumbbell"
       layout="photoTop"
-      photoAspectRatio={1}
+      photoAspectRatio={4 / 3}
       generating={pending ? EQUIPMENT_GENERATING : undefined}
       onPress={() => props.onOpen(device.id)}
       testID={`sport-equipment-row-${device.id}`}

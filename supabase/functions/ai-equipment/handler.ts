@@ -30,7 +30,7 @@ const MAX_EXERCISES = 1000;
 const REF = z.string().max(12);
 
 /** The model's answer: refs of the catalogue it was given, and a new device or null. */
-export const ModelAnswerSchema = z.strictObject({
+const ModelAnswerSchema = z.strictObject({
   recognized: z.boolean(),
   matches: z
     .array(z.strictObject({ ref: REF, likelihood: z.enum(EQUIPMENT_LIKELIHOODS) }))
@@ -87,18 +87,21 @@ async function rows(
   return data as { [column: string]: unknown }[];
 }
 
+/** A catalogue row with its id and name read as text. */
+type Named = { [column: string]: unknown; id: string; name: string };
+
 /** The household's devices and exercises with short refs, sorted by name (REQ-006). */
 async function loadCatalogue(client: UserClient, householdId: string): Promise<Catalogue> {
   const devices = (
     await rows(client, 'equipment', 'id,name,aliases,kind,body_parts', householdId, MAX_EQUIPMENT)
   )
-    .map((row) => ({ ...row, id: text(row.id), name: text(row.name) }))
+    .map((row): Named => ({ ...row, id: text(row.id), name: text(row.name) }))
     .filter((row) => row.id !== '' && row.name !== '')
     .sort(byName);
   const exercises = (
     await rows(client, 'exercises', 'id,name,aliases,equipment_id', householdId, MAX_EXERCISES)
   )
-    .map((row) => ({ ...row, id: text(row.id), name: text(row.name) }))
+    .map((row): Named => ({ ...row, id: text(row.id), name: text(row.name) }))
     .filter((row) => row.id !== '' && row.name !== '')
     .sort(byName);
   const deviceRef = new Map(devices.map((device, index) => [device.id, `g${index + 1}`]));

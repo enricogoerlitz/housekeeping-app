@@ -74,7 +74,9 @@ describe('contract (spec 0134)', () => {
 
   it('AC-008: a suggestion with an unknown Art, Körperteil or a long name is refused', () => {
     const suggestion = { name: 'Hip-Thrust-Maschine', kind: 'machine_legs', bodyParts: ['legs'] };
-    expect(EquipmentRecognitionReplySchema.safeParse(reply({ suggestion })).success).toBe(true);
+    expect(
+      EquipmentRecognitionReplySchema.safeParse(reply({ suggestion: suggestion as never })).success,
+    ).toBe(true);
     for (const wrong of [
       { ...suggestion, kind: 'robot' },
       { ...suggestion, bodyParts: ['toes'] },

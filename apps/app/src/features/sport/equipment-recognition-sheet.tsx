@@ -112,6 +112,7 @@ export function EquipmentRecognitionSheet(props: {
   );
   const selectedId = chosen ?? choices?.candidates[0]?.equipment.id;
   const selected = equipment.find((device) => device.id === selectedId);
+  const onlyCreate = choices !== undefined && choices.candidates.length === 0;
   const onIt = useMemo(
     () => (choices ? exercisesForChoice(selectedId, choices.exerciseIds, exercises) : []),
     [choices, selectedId, exercises],
@@ -151,13 +152,22 @@ export function EquipmentRecognitionSheet(props: {
       title="Gerät erkannt"
       onClose={props.onClose}
       actions={{
-        primary: {
-          label: props.primaryLabel,
-          onPress: take,
-          disabled: !selected || online.disabled,
-          hint: online.hint,
-          testID: 'equipment-recognition-take',
-        },
+        // Nothing of the catalogue fits: creating is the way on (AC-003, AC-006).
+        primary: onlyCreate
+          ? {
+              label: 'Neues Gerät anlegen',
+              onPress: () => setCreating(true),
+              disabled: online.disabled,
+              hint: online.hint,
+              testID: 'equipment-recognition-create',
+            }
+          : {
+              label: props.primaryLabel,
+              onPress: take,
+              disabled: !selected || online.disabled,
+              hint: online.hint,
+              testID: 'equipment-recognition-take',
+            },
       }}
       testID="equipment-recognition"
     >
@@ -243,20 +253,23 @@ export function EquipmentRecognitionSheet(props: {
             <Stack gap={6}>
               {choices?.suggestion ? (
                 <Text variant="small" color="muted" testID="equipment-recognition-suggestion">
-                  Nicht dabei? Vorschlag: „{choices.suggestion.name}“
+                  {onlyCreate ? 'Neues Gerät' : 'Nicht dabei? Vorschlag'}: „
+                  {choices.suggestion.name}“
                 </Text>
               ) : null}
-              <Row gap={8}>
-                <Button
-                  label="Neues Gerät anlegen"
-                  icon="plus"
-                  variant="secondary"
-                  disabled={online.disabled}
-                  hint={online.hint}
-                  onPress={() => setCreating(true)}
-                  testID="equipment-recognition-create"
-                />
-              </Row>
+              {onlyCreate ? null : (
+                <Row gap={8}>
+                  <Button
+                    label="Neues Gerät anlegen"
+                    icon="plus"
+                    variant="secondary"
+                    disabled={online.disabled}
+                    hint={online.hint}
+                    onPress={() => setCreating(true)}
+                    testID="equipment-recognition-create"
+                  />
+                </Row>
+              )}
             </Stack>
           </Stack>
         )}
