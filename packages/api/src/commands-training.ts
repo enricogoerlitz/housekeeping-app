@@ -6,6 +6,7 @@ import {
   copyWorkoutFor,
   finishWorkout,
   followPlan,
+  workoutGroupKey,
   isSportKey,
   partnerFinishDurationS,
   planDateProblem,
@@ -151,7 +152,6 @@ export function planTraining(input: {
   }
   const problem = planDateProblem(input.date, state.today);
   if (problem) throw new Error(problem);
-  const groupId = others.length > 0 ? newId() : undefined;
   const workout = WorkoutSchema.parse({
     ...planWorkout({
       id: newId(),
@@ -164,9 +164,9 @@ export function planTraining(input: {
       link: input.link,
     }),
     ...(input.exercises ? { exercises: planExercises(input.exercises, newId) } : {}),
-    ...(groupId ? { groupId } : {}),
     updatedBy: null,
   });
+  // Entscheidung 16: the plan's id is the group; the plan itself carries none.
   const copies = others.map((memberId) =>
     WorkoutSchema.parse({
       ...copyWorkoutFor({
@@ -178,7 +178,7 @@ export function planTraining(input: {
         date: workout.date,
         now: workout.editedAt,
         newId,
-        groupId,
+        groupId: workout.id,
       }),
       updatedBy: null,
     }),
@@ -259,8 +259,8 @@ export function finishTrainingAndPlan(
   const now = Date.parse(nowISO());
   for (const partnerId of values.partners ?? []) {
     const partner = getData().workouts.find((workout) => workout.id === partnerId);
-    if (!partner || partner.status !== 'running' || partner.groupId !== current.groupId) continue;
-    if (!current.groupId || partner.memberId === null) continue;
+    if (!partner || partner.status !== 'running' || partner.memberId === null) continue;
+    if (workoutGroupKey(partner) !== workoutGroupKey(current)) continue;
     changeTraining(partnerId, (workout) =>
       finishWorkout(workout, {
         durationS: partnerFinishDurationS(workout, now),

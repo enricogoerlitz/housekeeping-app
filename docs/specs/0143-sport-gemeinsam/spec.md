@@ -253,6 +253,15 @@ selbst ändere. Offline: offline lesend.
 15. **Routen beim Kopieren** (Spec 0144): Grad, Farbe und Name kommen mit, Versuche und Ergebnis nicht
     – sie sind das Ist der anderen Person, die Kopie ist ein Plan. Routen folgen beim Mitplanen
     (REQ-005) nicht; das Folgen betrifft Übungen und Sätze.
+16. **Die Gruppe eines Trainings ist seine `groupId`, sonst seine eigene ID** (`workoutGroupKey`):
+    Wer dazukommt (Kopie mit „Gemeinsam trainieren“, „Auch für Nadja“, Verbinden zweier laufender
+    Trainings), trägt sie in **sein eigenes** Training ein; das Training der anderen Person wird
+    dafür nie geschrieben. Grund: im Selbsttest überschrieb das Verbinden Nadjas Training mit dem
+    älteren Stand auf Enricos Handy, ihre gerade erfassten Übungen waren weg (ADR-0024, letzter Stand
+    gewinnt). Folge: bei drei Personen wechselt beim Verbinden nur das eigene Training die Gruppe.
+17. **Ein Satz-Countdown (Spec 0144) je Gerät:** tippt Enrico eine Zeit-Kachel von Nadja an, läuft er
+    als Timer des Geräts (wie bisher), danach ihre Pause dort. Die Pausen der anderen
+    (`timerRests`) sind still; Töne und Vollbild hat nur der Timer von Spec 0131.
 
 ## Daten
 
@@ -276,6 +285,7 @@ selbst ändere. Offline: offline lesend.
 | Ein alter Stand eines Handys löst die Gruppe                              | Gruppe klebt (Entscheidung 2)                                                                                                   | pgTAP AC-002                  |
 | Zwei Handys ändern dasselbe Training gleichzeitig, ein Satz geht verloren | Bewusst ADR-0024; im Normalfall erfasst jeder sein eigenes oder ein Handy beide; Nicht-Ziel                                     | –                             |
 | Für beide erfassen offline: ein Dokument kommt an, das andere nicht       | Zwei unabhängige Dokumente in der Warteschlange, jedes für sich gültig; ein abgelehntes bleibt mit „Nicht gespeichert“ sichtbar | Unit AC-026                   |
+| Verbinden überschreibt Nadjas noch nicht angekommene Sätze                | Verbinden schreibt nur das eigene Training (Entscheidung 16)                                                                    | Unit API AC-020–022           |
 | „Plan folgt“ überschreibt Nadjas eigene Änderung                          | Folgen nur bei gleichem Aufbau; ihre Gewichte bleiben; nie von der Kopie zum Original                                           | Unit AC-017–019               |
 
 ## Umsetzung

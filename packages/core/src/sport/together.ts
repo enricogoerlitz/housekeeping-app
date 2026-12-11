@@ -116,11 +116,13 @@ export function copyWorkoutFor(input: CopyWorkoutInput): Workout {
     ...(source.routes === undefined
       ? {}
       : {
-          routes: source.routes.map(({ id: _id, attempts: _attempts, result: _result, ...route }) => ({
-            ...route,
-            id: input.newId(),
-            attempts: 0,
-          })),
+          routes: source.routes.map(
+            ({ id: _id, attempts: _attempts, result: _result, ...route }) => ({
+              ...route,
+              id: input.newId(),
+              attempts: 0,
+            }),
+          ),
         }),
     copiedFromId: source.id,
     ...(input.groupId ? { groupId: input.groupId } : {}),
@@ -132,24 +134,30 @@ export function copyWorkoutFor(input: CopyWorkoutInput): Workout {
 
 // --- Groups (REQ-006) ---------------------------------------------------------------------------
 
+/**
+ * Entscheidung 16: the group a training stands for: its own group, else its id. Whoever joins
+ * takes the other's key into the own training, so no device writes another person's training
+ * just to go through it together (that could overwrite sets not yet synced).
+ */
+export function workoutGroupKey(workout: Workout): string {
+  return workout.groupId ?? workout.id;
+}
+
 /** The other trainings of the group, of members (not of a former one). */
 export function groupPartners<T extends Workout>(workout: Workout, workouts: readonly T[]): T[] {
-  if (!workout.groupId) return [];
+  const key = workoutGroupKey(workout);
   return workouts.filter(
-    (other) =>
-      other.id !== workout.id && other.groupId === workout.groupId && other.memberId !== null,
+    (other) => other.id !== workout.id && workoutGroupKey(other) === key && other.memberId !== null,
   );
 }
 
 /**
- * AC-022: both in one group: an existing group of either, else `groupId`. A document that already
- * has it is returned as it is (nothing to save).
+ * AC-022: my training joins hers: it takes her group, or her id when she has none. Already
+ * together: the same object (nothing to save).
  */
-export function joinGroup(a: Workout, b: Workout, groupId: string): [Workout, Workout] {
-  const group = a.groupId ?? b.groupId ?? groupId;
-  const join = (workout: Workout) =>
-    workout.groupId === group ? workout : { ...workout, groupId: group };
-  return [join(a), join(b)];
+export function joinGroup(mine: Workout, theirs: Workout): Workout {
+  const key = workoutGroupKey(theirs);
+  return workoutGroupKey(mine) === key ? mine : { ...mine, groupId: key };
 }
 
 /**
@@ -162,7 +170,10 @@ export function togetherCandidates(
   memberIds: readonly Id[],
 ): Id[] {
   if (workout.status === 'done' || workout.memberId === null) return [];
-  const there = new Set([workout.memberId, ...groupPartners(workout, workouts).map((w) => w.memberId)]);
+  const there = new Set([
+    workout.memberId,
+    ...groupPartners(workout, workouts).map((w) => w.memberId),
+  ]);
   return memberIds.filter((id) => !there.has(id));
 }
 
@@ -214,7 +225,7 @@ export function followPlan(input: {
   const { before, after, follower } = input;
   if (before.status !== 'planned' || after.status !== 'planned') return undefined;
   if (follower.status !== 'planned' || follower.memberId === null) return undefined;
-  if (follower.copiedFromId !== after.id || !after.groupId || follower.groupId !== after.groupId) {
+  if (follower.copiedFromId !== after.id || workoutGroupKey(follower) !== workoutGroupKey(after)) {
     return undefined;
   }
   if (!sameStructure(before, follower) || sameStructure(after, follower)) return undefined;

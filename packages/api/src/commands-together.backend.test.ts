@@ -4,6 +4,7 @@ import {
   addDays,
   addExercise,
   addTargetSet,
+  groupPartners,
   startPlannedWorkout,
   toggleSet,
 } from '@housekeeping/core';
@@ -123,15 +124,21 @@ describe('Für mich kopieren (REQ-003)', () => {
     );
   });
 
-  it('REQ-003 with „Gemeinsam trainieren“: both in one group', async () => {
+  it('REQ-003 with „Gemeinsam trainieren“: both in one group, hers is not written', async () => {
     await start();
     const day = addDays(getState().today, 2);
     const hers = nadjasPlan(day);
-    const copy = copyTraining(hers.id, { date: day, start: false, together: true });
-    expect(copy.groupId).toBeTruthy();
-    expect(visible(hers.id)!.groupId).toBe(copy.groupId);
     await fx.settle();
-    expect(fx.server.row(SPORT, 'workouts', hers.id)).toMatchObject({ group_id: copy.groupId });
+    const before = visible(hers.id);
+    const copy = copyTraining(hers.id, { date: day, start: false, together: true });
+    // Entscheidung 16: the group of hers is her id; her document stays as it is.
+    expect(copy.groupId).toBe(hers.id);
+    expect(visible(hers.id)).toBe(before);
+    expect(groupPartners(visible(hers.id)!, getData().workouts).map((w) => w.id)).toEqual([
+      copy.id,
+    ]);
+    await fx.settle();
+    expect(fx.server.row(SPORT, 'workouts', copy.id)).toMatchObject({ group_id: hers.id });
   });
 });
 
@@ -151,10 +158,10 @@ describe('Auch für Nadja (REQ-004, REQ-005)', () => {
       status: 'planned',
       date: day,
       name: 'Oberkörper',
-      groupId: mine.groupId,
+      groupId: mine.id,
       copiedFromId: mine.id,
     });
-    expect(mine.groupId).toBeTruthy();
+    expect(groupPartners(mine, getData().workouts).map((w) => w.id)).toEqual([hers.id]);
     await fx.settle();
     expect(fx.server.rows(SPORT, 'workouts')).toHaveLength(2);
   });
@@ -191,28 +198,43 @@ describe('Gemeinsam trainieren (REQ-006, REQ-007, REQ-009)', () => {
     await start();
     const hers = nadjaRunning();
     const mine = trainTogether(hers.id);
-    expect(mine).toMatchObject({ memberId: ENRICO, status: 'running', copiedFromId: hers.id });
-    expect(visible(hers.id)!.groupId).toBe(mine.groupId);
+    expect(mine).toMatchObject({
+      memberId: ENRICO,
+      status: 'running',
+      copiedFromId: hers.id,
+      groupId: hers.id,
+    });
+    expect(visible(hers.id)!.groupId).toBeUndefined();
   });
 
   it('AC-021: at my running training Nadja gets a running copy in my group', async () => {
     await start();
     const mine = startTraining({ sportKey: 'strength', name: 'Oberkörper' });
     const hers = addTrainingPartner(mine.id, NADJA);
-    expect(hers).toMatchObject({ memberId: NADJA, status: 'running', copiedFromId: mine.id });
-    expect(visible(mine.id)!.groupId).toBe(hers.groupId);
-    expect(hers.groupId).toBeTruthy();
+    expect(hers).toMatchObject({
+      memberId: NADJA,
+      status: 'running',
+      copiedFromId: mine.id,
+      groupId: mine.id,
+    });
+    expect(groupPartners(visible(mine.id)!, getData().workouts).map((w) => w.id)).toEqual([
+      hers.id,
+    ]);
   });
 
   it('AC-022: both running: linked, nothing new', async () => {
     await start();
     const mine = startTraining({ sportKey: 'strength', name: 'Oberkörper' });
     const hers = nadjaRunning();
+    await fx.settle();
+    const herState = visible(hers.id);
     const count = getData().workouts.length;
     expect(trainTogether(hers.id).id).toBe(mine.id);
     expect(getData().workouts).toHaveLength(count);
-    expect(visible(mine.id)!.groupId).toBe(visible(hers.id)!.groupId);
-    expect(visible(mine.id)!.groupId).toBeTruthy();
+    // Entscheidung 16: only mine changes; hers (maybe newer on her phone) is not written.
+    expect(visible(mine.id)!.groupId).toBe(hers.id);
+    expect(visible(hers.id)).toBe(herState);
+    expect(mark(hers.id)).toBeUndefined();
     // From my side the same.
     expect(addTrainingPartner(mine.id, NADJA).id).toBe(hers.id);
   });

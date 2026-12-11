@@ -8,6 +8,7 @@ import {
   finishTogetherByDefault,
   followPlan,
   groupExerciseCards,
+  workoutGroupKey,
   groupPartners,
   joinGroup,
   otherMembers,
@@ -235,15 +236,19 @@ describe('copyWorkoutFor (REQ-002)', () => {
 });
 
 describe('groups (REQ-006)', () => {
-  it('AC-022: joining keeps an existing group, else takes the new one', () => {
+  it('AC-022, Entscheidung 16: joining changes only my training: her group, else her id', () => {
     const mine = training(50, ENRICO, { status: 'running', startedAt: '2026-12-18T17:00:00.000Z' });
     const hers = training(51, NADJA, { status: 'running', startedAt: '2026-12-18T17:01:00.000Z' });
-    expect(joinGroup(mine, hers, uuid(71)).map((w) => w.groupId)).toEqual([uuid(71), uuid(71)]);
+    expect(joinGroup(mine, hers).groupId).toBe(hers.id);
+    expect(groupPartners(joinGroup(mine, hers), [hers]).map((w) => w.id)).toEqual([hers.id]);
+    expect(groupPartners(hers, [joinGroup(mine, hers)]).map((w) => w.id)).toEqual([mine.id]);
     const grouped = { ...hers, groupId: uuid(72) };
-    expect(joinGroup(mine, grouped, uuid(71)).map((w) => w.groupId)).toEqual([uuid(72), uuid(72)]);
-    // Unchanged documents stay the same object (nothing to save).
-    const [, same] = joinGroup({ ...mine, groupId: uuid(72) }, grouped, uuid(71));
-    expect(same).toBe(grouped);
+    expect(joinGroup(mine, grouped).groupId).toBe(uuid(72));
+    // Already together: the same object (nothing to save).
+    const together = { ...mine, groupId: uuid(72) };
+    expect(joinGroup(together, grouped)).toBe(together);
+    expect(workoutGroupKey(hers)).toBe(hers.id);
+    expect(workoutGroupKey(grouped)).toBe(uuid(72));
   });
 
   it('REQ-006: „Gemeinsam trainieren“ offers who is not yet there, never at a finished one', () => {
@@ -263,6 +268,9 @@ describe('groups (REQ-006)', () => {
     const alone = training(52, NADJA);
     expect(groupPartners(mine, [mine, hers, alone]).map((w) => w.id)).toEqual([hers.id]);
     expect(groupPartners(alone, [mine, hers, alone])).toEqual([]);
+    // A copy in the group of a training without one: its id is the group (Entscheidung 16).
+    const copy = training(55, ENRICO, { groupId: alone.id });
+    expect(groupPartners(alone, [mine, hers, alone, copy]).map((w) => w.id)).toEqual([copy.id]);
   });
 
   it('AC-016: „Auch für“ offers every other member of the household', () => {
@@ -362,6 +370,11 @@ describe('followPlan (REQ-005)', () => {
       ),
     ).toBeUndefined();
     expect(follow(empty, withBench, { ...hersEmpty, groupId: uuid(79) })).toBeUndefined();
+    // Entscheidung 16: my plan without a group of its own, hers in the group of its id.
+    const plain = { ...empty, groupId: undefined };
+    const hersOfPlain = { ...hersEmpty, groupId: plain.id };
+    const plainWithBench = { ...withBench, groupId: undefined };
+    expect(follow(plain, plainWithBench, hersOfPlain)?.exercises).toHaveLength(1);
   });
 
   it('sameStructure: same exercises, set counts and Soll but the weight', () => {

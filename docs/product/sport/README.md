@@ -299,11 +299,14 @@ Kalendereintrag:
 | Fall                     | Wie                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | **Jeder sein eigenes**   | Enrico hängt „Oberkörper“ an, Nadja „Beine“. Beide stehen am Eintrag, jeder trainiert für sich.                                                                                                                                                                                                                                                                                                                                                                                                                                      |
-| **Für mich übernehmen**  | Nadja sieht Enricos (geplantes oder fertiges) Training und tippt „Für mich übernehmen“: Sie bekommt eine **eigene Kopie** mit denselben Übungen und Sätzen. Gewichte kommen aus **ihrem** Verlauf je Übung („Letztes Mal Nadja: 35 kg“); hat sie die Übung noch nie gemacht, bleibt das Gewicht leer. Danach ändert sie frei – Enricos Training bleibt unberührt.                                                                                                                                                                    |
+| **Für mich kopieren**    | Nadja sieht Enricos (geplantes oder fertiges) Training und tippt „Für mich kopieren“: Sie bekommt eine **eigene Kopie** mit denselben Übungen und Sätzen. Gewichte kommen aus **ihrem** Verlauf je Übung („Letztes Mal Nadja: 35 kg“); hat sie die Übung noch nie gemacht, bleibt das Gewicht leer. Danach ändert sie frei – Enricos Training bleibt unberührt.                                                                                                                                                                      |
 | **Gemeinsam trainieren** | Aus einem Training (oder beim Übernehmen) „Gemeinsam trainieren“: Beide haben weiter **ihr eigenes** Training mit eigenen Gewichten, sie werden aber zusammen durchgegangen (`group_id`). Der Trainingsmodus zeigt je Übung eine Zeile pro Person; jeder kann auf seinem Handy erfassen (live über den Sync) oder einer erfasst auf einem Handy für beide (Tipp auf die Zeile der Person). Übungen, die nur einer macht, stehen mit „nur Nadja“ dabei. Der Pausen-Timer läuft je Person („Pause Nadja 0:48 – dann ist Enrico dran“). |
 
 - Bei „Fertig“ bekommt jeder **sein eigenes** geplant ↔ gemacht und seine eigene Fortschreibung; beim Einplanen
   fürs nächste Mal kann man „wieder gemeinsam“ anhaken.
+- Gebaut in [Spec 0143](../../specs/0143-sport-gemeinsam/spec.md): „Für mich kopieren“, „Auch für Nadja“ beim
+  Planen (der mitgeplante Plan folgt), „Gemeinsam trainieren“ mit Pause je Person und „Nadjas Training auch beenden“;
+  „wieder gemeinsam“ beim Einplanen ist dort ein Nicht-Ziel.
 - Jeder kann alles sehen und – weil alle im Haushalt alles dürfen – auch für den anderen erfassen; die App merkt
   sich, wer zuletzt geändert hat.
 
@@ -348,7 +351,7 @@ Später möglich: mehrwöchige Pläne („10 km in 8 Wochen“) und „KI, bau m
 - **Aktivität bekommt Sportarten** (n : m). Daran erkennt die App, dass „McFit“ Sport ist, und schlägt beim Start die
   Sportart vor; mehrere → Auswahl (John Reed: Kraft oder Kardio).
 - **Kalendereintrag** (Zuhause _und_ Sport): Abschnitt „Öffnen“ mit „Aktivität“, „Mein Training starten / öffnen /
-  planen“ und **allen** Trainings daran („Nadjas Training · Beine · läuft“) mit „Für mich übernehmen“ und „Gemeinsam trainieren“; bei Serien eine kleine Liste, wer wann war.
+  planen“ und **allen** Trainings daran („Nadjas Training · Beine · läuft“) mit „Für mich kopieren“ und „Gemeinsam trainieren“; bei Serien eine kleine Liste, wer wann war.
   Geplante Trainings sieht man am Eintrag.
 - **Training entsteht beim Start** (entschieden), automatisch nichts auf Vorrat; Zuhause zeigt am Tag „Training
   starten“ („Heute geplant“, Kalender) und springt nach Sport.
@@ -564,20 +567,20 @@ der Reihe nach; nur Phase 0 hat schon welche.
 
 ### Entschieden (09.12.)
 
-| Thema                       | Entscheidung                                                                                                                                     |
-| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Begriffe                    | Sportart + Trainingseinheit                                                                                                                      |
-| Domain                      | `/sport` reicht; `sport.kuschel-nest.de` als Weiterleitung bei wint.global, wenn möglich                                                         |
-| Wechsel Zuhause/Sport       | kein präsenter Umschalter, nur Link-Knopf in den Einstellungen                                                                                   |
-| Training entsteht           | beim Start; bewusstes Planen legt vorher an                                                                                                      |
-| Offline im Training         | gleich vollständig (ADR vor Phase 1)                                                                                                             |
-| Sichtbarkeit                | alle im Haushalt sehen alles, auch Körperdaten; Filter „Nur ich“ überall, startet auf „Alle“                                                     |
-| Wettbewerb                  | Duell, Bestwerte, Serien; keine Punkte, keine Wochensieger                                                                                       |
-| Geräte                      | großer Startkatalog; Foto-Erkennung, anlegen, KI-Gerätebild; **ein Bild je Gerät, kein Studio**                                                  |
-| Mehrere Trainings je Termin | ja: jeder sein eigenes, „Für mich übernehmen“ (eigene Kopie, eigene Gewichte), „Gemeinsam trainieren“ (eigene Trainings, zusammen durchgegangen) |
-| Für beide planen            | ja: Option „auch für Nadja“ beim Planen – Nadja bekommt automatisch eine übernommene Kopie mit ihren Gewichten                                   |
-| Screenshots nach Übernahme  | behalten, nur als kleine Fassung                                                                                                                 |
-| Ideen                       | Diktat, Pausen-Timer, „Wie letztes Mal“, Jahresrückblick: ja; AI Agent: nein                                                                     |
+| Thema                       | Entscheidung                                                                                                                                   |
+| --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| Begriffe                    | Sportart + Trainingseinheit                                                                                                                    |
+| Domain                      | `/sport` reicht; `sport.kuschel-nest.de` als Weiterleitung bei wint.global, wenn möglich                                                       |
+| Wechsel Zuhause/Sport       | kein präsenter Umschalter, nur Link-Knopf in den Einstellungen                                                                                 |
+| Training entsteht           | beim Start; bewusstes Planen legt vorher an                                                                                                    |
+| Offline im Training         | gleich vollständig (ADR vor Phase 1)                                                                                                           |
+| Sichtbarkeit                | alle im Haushalt sehen alles, auch Körperdaten; Filter „Nur ich“ überall, startet auf „Alle“                                                   |
+| Wettbewerb                  | Duell, Bestwerte, Serien; keine Punkte, keine Wochensieger                                                                                     |
+| Geräte                      | großer Startkatalog; Foto-Erkennung, anlegen, KI-Gerätebild; **ein Bild je Gerät, kein Studio**                                                |
+| Mehrere Trainings je Termin | ja: jeder sein eigenes, „Für mich kopieren“ (eigene Kopie, eigene Gewichte), „Gemeinsam trainieren“ (eigene Trainings, zusammen durchgegangen) |
+| Für beide planen            | ja: Option „auch für Nadja“ beim Planen – Nadja bekommt automatisch eine übernommene Kopie mit ihren Gewichten                                 |
+| Screenshots nach Übernahme  | behalten, nur als kleine Fassung                                                                                                               |
+| Ideen                       | Diktat, Pausen-Timer, „Wie letztes Mal“, Jahresrückblick: ja; AI Agent: nein                                                                   |
 
 ### Entschieden (10.12.)
 
@@ -606,7 +609,7 @@ Die Zeile „Domain“ vom 09.12. (Weiterleitung beim Anbieter) ist damit überh
 | 3   | Fortschreibungs-Regeln (2,5 / 5 / 1 kg, halten, −10 % nach zweimal verfehlt) so als Standard?          | entschieden 11.12. (Spec 0140): ja, je Übung „Steigern um“ und „Halten“ im Katalog |
 | 4   | Kurzbefehl-Brücke: erst Zwischenablage (ohne Schlüssel), dann Edge Function mit Import-Schlüssel?      | ja, in dieser Reihenfolge                                                          |
 | 5   | Stil der KI-Gerätebilder: freigestellt auf neutralem Grund, einheitlich hell/dunkel passend zum Theme? | ja                                                                                 |
-| 6   | „Übernehmen“ doppelt belegt: Training kopieren heißt „Für mich kopieren“, Mitschrift „Eintragen“?      | ja                                                                                 |
+| 6   | „Übernehmen“ doppelt belegt: Training kopieren heißt „Für mich kopieren“, Mitschrift „Eintragen“?      | entschieden 11.12. (Spec 0143): ja                                                 |
 | 7   | Wann zählt eine Aktivität als Sport: hat Sportart **oder** Aktivitätsart „Sport“?                      | hat Sportart                                                                       |
 | 8   | Körperdaten (Phase 9) beim Austritt: bleiben wie die Trainings oder gehen mit?                         | wie Trainings: bleiben                                                             |
 | 9   | Vergessenes laufendes Training (ab Trainingsmodus): nach 6 h „fertig“ vorschlagen, je Person eins?     | ja                                                                                 |

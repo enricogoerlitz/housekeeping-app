@@ -4,6 +4,8 @@
 // document before it queues one, so nothing stops halfway.
 import {
   copyWorkoutFor,
+  workoutGroupKey,
+  groupPartners,
   joinGroup,
   planDateProblem,
   runningWorkoutOf,
@@ -80,13 +82,12 @@ export function copyTraining(
     const problem = planDateProblem(options.date, state.today);
     if (problem) throw new Error(problem);
   }
-  const groupId = options.together ? (source.groupId ?? newId()) : undefined;
+  // Entscheidung 16: the copy joins her group (her id when she has none); hers is not written.
   const copy = copyOf(source, state.currentMemberId, {
     status: options.start ? 'running' : 'planned',
     date: options.date,
-    groupId,
+    groupId: options.together ? workoutGroupKey(source) : undefined,
   });
-  if (groupId) saveChanged([[source, joinGroup(source, copy, groupId)[0]]]);
   queue(copy);
   return copy;
 }
@@ -100,12 +101,9 @@ export function trainTogether(id: string): Workout {
   const theirs = find(id);
   const mine = runningWorkoutOf(getData().workouts, state.currentMemberId);
   if (mine) {
-    const [linkedMine, linkedTheirs] = joinGroup(mine, theirs, newId());
-    saveChanged([
-      [mine, linkedMine],
-      [theirs, linkedTheirs],
-    ]);
-    return linkedMine;
+    const linked = joinGroup(mine, theirs);
+    saveChanged([[mine, linked]]);
+    return linked;
   }
   return copyTraining(id, { date: state.today, start: true, together: true });
 }
@@ -125,20 +123,14 @@ export function addTrainingPartner(workoutId: string, memberId: string): Workout
   if (mine.status === 'done') throw new Error('Das Training ist schon fertig.');
   const theirs = mine.status === 'running' ? runningWorkoutOf(data.workouts, memberId) : undefined;
   if (theirs) {
-    const [linkedMine, linkedTheirs] = joinGroup(mine, theirs, newId());
-    saveChanged([
-      [mine, linkedMine],
-      [theirs, linkedTheirs],
-    ]);
-    return linkedTheirs;
+    saveChanged([[mine, joinGroup(mine, theirs)]]);
+    return theirs;
   }
-  const groupId = mine.groupId ?? newId();
   const copy = copyOf(mine, memberId, {
     status: mine.status === 'running' ? 'running' : 'planned',
     date: mine.status === 'running' ? state.today : mine.date,
-    groupId,
+    groupId: workoutGroupKey(mine),
   });
-  saveChanged([[mine, joinGroup(mine, copy, groupId)[0]]]);
   queue(copy);
   return copy;
 }
@@ -150,7 +142,10 @@ export function addTrainingPartner(workoutId: string, memberId: string): Workout
 export function startGroupTraining(id: string): Workout | undefined {
   const state = getState();
   const plan = find(id);
-  if (plan.memberId !== state.currentMemberId && !plan.groupId) {
+  if (
+    plan.memberId !== state.currentMemberId &&
+    groupPartners(plan, getData().workouts).length === 0
+  ) {
     throw new Error('Nur eigene Trainings lassen sich starten.');
   }
   if (plan.status !== 'planned') return plan;

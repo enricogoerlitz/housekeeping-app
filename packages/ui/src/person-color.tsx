@@ -58,7 +58,12 @@ const BADGE = 28;
  * people in the Trainingsmodus („E“, „N“). The page colour is the ink, so it reads on light and dark
  * person colours alike. Decoration: the row's label names the person.
  */
-export function PersonBadge(props: { color: string; name: string; size?: number; testID?: string }) {
+export function PersonBadge(props: {
+  color: string;
+  name: string;
+  size?: number;
+  testID?: string;
+}) {
   const theme = useTheme();
   const value = personColor(props.color, theme.mode) ?? theme.colors.textMuted;
   const size = props.size ?? BADGE;
