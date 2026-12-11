@@ -5,7 +5,7 @@
 -- signed-out caller change nothing (AC-018); existing whole values keep working (AC-019).
 begin;
 \ir _helpers.psql
-select plan(28);
+select plan(30);
 
 create temp table fx (key text primary key, id uuid not null default gen_random_uuid()) on commit drop;
 grant select on fx to anon, authenticated;
@@ -98,6 +98,12 @@ select throws_ok(
 select throws_ok(
   format('update public.packing_items set per_day_quantity = 99.25 where id = %L', tests.fx('pullover')),
   '23514', null, 'AC-015 packing_items: 99,25 je Tag is refused');
+select throws_ok(
+  format($$ update public.packing_items set per_day_quantity = 'NaN' where id = %L $$, tests.fx('pullover')),
+  '23514', null, 'Security check 0153 packing_items: NaN je Tag is refused');
+select throws_ok(
+  format($$ update public.packing_items set quantity = 'NaN', per_day_quantity = null where id = %L $$, tests.fx('pullover')),
+  '23514', null, 'Security check 0153 packing_items: a NaN quantity is refused');
 select throws_ok(
   format($$ insert into public.packing_bag_items (id, household_id, bag_id, name, quantity, per_day, sort)
             values (%L, %L, %L, 'Badehose', 1.5, false, 0) $$, tests.fx('bi_badehose'), tests.fx('home'), tests.fx('strand')),

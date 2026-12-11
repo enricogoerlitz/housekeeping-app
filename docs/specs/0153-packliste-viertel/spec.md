@@ -136,6 +136,13 @@ Grants, RLS unverändert. Keine personenbezogenen Daten. Entfällt: nichts.
 | Fremder Haushalt ändert „je Tag“                               | RLS unverändert                                                                            | pgTAP AC-018                               |
 | Abgemeldet ändert „je Tag“                                     | kein Grant für `anon`                                                                      | pgTAP „anon kann per_day_quantity nicht …“ |
 | Rundung auf Gerät und Server weicht ab                         | Beide `ceil`, Fake-Transport rechnet mit `packQuantity`                                    | Vitest AC-006–AC-008, pgTAP AC-006, AC-009 |
+| `'NaN'` als Text über `apply_changes` (numeric kennt NaN)      | Prüfungen `between` schlagen für NaN fehl → 23514                                          | pgTAP „Security check 0153 … NaN“          |
+| Feste Anzahl 2,5 von einem fremden Client wird still zu 3      | Hinnehmen: nur ein eigener Haushalt, kein Rechtegewinn; die App schickt nur ganze Zahlen   | – (Security-Check: hinweis)                |
+
+`/security-check` über den Diff (11.12.): keine Befunde kritisch/hoch/mittel. Geprüft: RLS und
+Grants unverändert, `recalc_packing_quantities` bleibt `security definer` mit `search_path = ''`,
+keine Überläufe (Rechnung in `numeric`, `least(…, 9999)`), NaN/Infinity abgewiesen. Hinweis: siehe
+letzte Zeile der Tabelle.
 
 ## Umsetzung
 
