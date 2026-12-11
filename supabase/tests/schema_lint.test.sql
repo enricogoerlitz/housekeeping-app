@@ -130,6 +130,7 @@ insert into lint_private_functions_for_authenticated values
   ('private.workout_capture_photos_valid(uuid,uuid,jsonb)'), -- spec 0135: used by a check constraint, no data access
   ('private.workout_track_valid(jsonb)'), -- spec 0139: used by a check constraint and save_workout, no data access
   ('private.workout_int_between(jsonb,numeric,numeric)'), -- spec 0139: helper of workout_track_valid, no data access
+  ('private.workout_routes_valid(jsonb)'), -- spec 0144: used by a check constraint and save_workout, no data access
   ('private.add_workout_capture_photos(uuid,uuid,text[])'), -- spec 0135: the only way to write workouts.capture_photos
   ('private.acknowledge_notices(uuid,text[])'), -- spec 0051: the only way to acknowledge notices
   ('private.set_app_view(text)');               -- spec 0067: the only way to set the person's view

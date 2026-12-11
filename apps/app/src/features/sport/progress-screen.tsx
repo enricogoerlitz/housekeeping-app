@@ -1,6 +1,7 @@
 import {
   useSportColors,
   useSportGoals,
+  useSportTypes,
   useToday,
   useWeightEntries,
   useWorkouts,
@@ -22,8 +23,12 @@ import {
   progressHeadline,
   PROGRESS_RANGES,
   rangeWeekStarts,
+  routeProgress,
+  routeProgressText,
+  routeSessions,
   sessionBestText,
   sessionSetsText,
+  sportTypeOf,
   weekdayShort,
   weekLabel,
   weeklyExerciseVolume,
@@ -154,6 +159,7 @@ export function ProgressScreen() {
             />
           )}
         </Section>
+        <RoutesPart shown={people.shown} names={names} from={from} />
         <View
           style={{
             flexDirection: isPhone ? 'column' : 'row',
@@ -515,6 +521,94 @@ function SessionsTable(props: {
         ))}
       </Stack>
     </Surface>
+  );
+}
+
+/**
+ * Spec 0144, REQ-007: „Routen“ when the shown people have some in the range: per person and
+ * Sportart Tops, Flash and the hardest grade, then the trainings newest first. None without Routen.
+ */
+function RoutesPart(props: { shown: Id[]; names: Record<string, string>; from: string }) {
+  const router = useRouter();
+  const theme = useTheme();
+  const { isPhone } = useBreakpoint();
+  const workouts = useWorkouts();
+  const sportTypes = useSportTypes();
+  const colors = useSportColors();
+  const rows = useMemo(
+    () => routeProgress(workouts, props.shown, props.from),
+    [workouts, props.shown, props.from],
+  );
+  const sessions = useMemo(
+    () => routeSessions(workouts, props.shown, props.from).slice(0, TABLE_ROWS),
+    [workouts, props.shown, props.from],
+  );
+  if (rows.length === 0) return null;
+  const person = (memberId: string) => firstName(props.names[memberId] ?? '');
+  return (
+    <Section title="Routen" testID="progress-routes">
+      <View
+        style={{
+          flexDirection: isPhone ? 'column' : 'row',
+          gap: 20,
+          alignItems: isPhone ? 'stretch' : 'flex-start',
+        }}
+      >
+        <View style={{ flex: isPhone ? undefined : 2, minWidth: 0 }}>
+          <Surface padding={18}>
+            <Stack gap={14}>
+              {rows.map((row) => (
+                <View
+                  key={`${row.memberId}:${row.sportKey}`}
+                  style={{ gap: 2 }}
+                  testID={`progress-routes-${row.memberId}-${row.sportKey}`}
+                >
+                  <Row gap={6} align="center">
+                    <PersonDot color={colors[row.memberId] ?? ''} />
+                    <Text variant="small">
+                      {`${person(row.memberId)} · ${sportTypeOf(row.sportKey, sportTypes).name}`}
+                    </Text>
+                  </Row>
+                  <Text variant="bodyStrong" style={{ fontVariant: ['tabular-nums'] }}>
+                    {routeProgressText(row)}
+                  </Text>
+                </View>
+              ))}
+            </Stack>
+          </Surface>
+        </View>
+        <View style={{ flex: isPhone ? undefined : 3, minWidth: 0 }}>
+          <Surface padding={18} testID="progress-route-sessions">
+            <Stack gap={10}>
+              <Text variant="sectionLabel" color="muted" heading>
+                Trainings mit Routen
+              </Text>
+              {sessions.map((session) => {
+                const date = `${weekdayShort(session.workout.date)} ${formatShortDate(session.workout.date)}`;
+                const text = `${date} · ${person(session.memberId)} · ${session.text}`;
+                return (
+                  <Pressable
+                    key={session.workout.id}
+                    accessibilityRole="button"
+                    accessibilityLabel={text}
+                    onPress={() => router.push(workoutHref(session.workout.id))}
+                    style={{
+                      minHeight: 44,
+                      justifyContent: 'center',
+                      borderTopWidth: 1,
+                      borderTopColor: theme.colors.border,
+                    }}
+                    testID={`progress-route-session-${session.workout.id}`}
+                  >
+                    <Text numberOfLines={2}>{text}</Text>
+                  </Pressable>
+                );
+              })}
+            </Stack>
+          </Surface>
+        </View>
+      </View>
+    </Section>
   );
 }
 

@@ -44,9 +44,12 @@ const TIME: SetFormField = {
   placeholder: '1:30',
 };
 
+const EXTRA_WEIGHT: SetFormField = { ...WEIGHT, label: 'kg (optional)', required: false };
+
 const FIELDS = {
   weight_reps: [REPS, WEIGHT],
-  reps: [REPS, { ...WEIGHT, label: 'kg (optional)', required: false }],
+  // Spec 0144, Entscheidung 10: Matte and body weight without a weight field; „Zusatzgewicht“ adds it.
+  reps: [REPS],
   time: [TIME],
   distance_time: [
     { key: 'distanceM', label: 'Meter', required: true, keyboard: 'number', placeholder: '2000' },
@@ -57,9 +60,25 @@ const FIELDS = {
   ],
 } satisfies Record<string, SetFormField[]>;
 
-/** The fields of „Satz bearbeiten“ for an Erfassungsart (REQ-004). */
-export function setFormFields(logType: string): SetFormField[] {
-  return FIELDS[exerciseLogType({ logType })];
+export interface SetFormOptions {
+  /** „Zusatzgewicht“ was tapped (spec 0144, REQ-010); only „Wiederholungen“ has it. */
+  extraWeight?: boolean;
+}
+
+/** Spec 0144, AC-030: „Satz bearbeiten“ offers „Zusatzgewicht“ for this Erfassungsart. */
+export function offersExtraWeight(logType: string): boolean {
+  return exerciseLogType({ logType }) === 'reps';
+}
+
+/** Spec 0144, AC-032: a set with a weight shows its weight field from the start. */
+export function hasExtraWeight(values: SetValues | undefined): boolean {
+  return values?.weightKg !== undefined;
+}
+
+/** The fields of „Satz bearbeiten“ for an Erfassungsart (REQ-004; spec 0144, REQ-010). */
+export function setFormFields(logType: string, options: SetFormOptions = {}): SetFormField[] {
+  const fields = FIELDS[exerciseLogType({ logType })];
+  return options.extraWeight && offersExtraWeight(logType) ? [...fields, EXTRA_WEIGHT] : fields;
 }
 
 export type SetFormTexts = Partial<Record<SetField, string>>;
@@ -74,7 +93,7 @@ function text(key: SetField, value: number | undefined): string {
 /** What the fields show for a set, or empty ones for a new set. */
 export function setFormTexts(values: SetValues | undefined, logType: string): SetFormTexts {
   const texts: SetFormTexts = {};
-  for (const field of setFormFields(logType))
+  for (const field of setFormFields(logType, { extraWeight: hasExtraWeight(values) }))
     texts[field.key] = text(field.key, values?.[field.key]);
   return texts;
 }
@@ -109,11 +128,15 @@ export interface SetFormResult {
 }
 
 /** Reads the fields back into the values of a set (AC-017, AC-019, AC-020). */
-export function readSetForm(texts: SetFormTexts, logType: string): SetFormResult {
+export function readSetForm(
+  texts: SetFormTexts,
+  logType: string,
+  options: SetFormOptions = {},
+): SetFormResult {
   const values: SetValues = {};
   const errors: Partial<Record<SetField, string>> = {};
   let missing: string | undefined;
-  for (const field of setFormFields(logType)) {
+  for (const field of setFormFields(logType, options)) {
     const typed = (texts[field.key] ?? '').trim();
     if (typed === '') {
       if (field.required && missing === undefined) missing = `${field.label} fehlt`;

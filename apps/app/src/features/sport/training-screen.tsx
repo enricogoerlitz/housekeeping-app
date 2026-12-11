@@ -14,9 +14,11 @@ import {
   formatDuration,
   hasLink,
   restFor,
+  setCountdownLabel,
   timerClock,
   timerState,
   usesExercises,
+  usesRoutes,
   workoutTitle,
   type WorkoutExercise,
 } from '@housekeeping/core';
@@ -52,6 +54,7 @@ import { useTrainingStart, workoutAskHref, workoutHref } from './training-start'
 import { TIMER_PATH, useSportTimer, useTimerNow } from './timer-context';
 import { useDarkBrowserChrome } from './timer-screen';
 import { WorkoutExercises } from './workout-exercises';
+import { WorkoutRoutes } from './workout-routes';
 
 /** The width of the Trainingsmodus on tablets and desktops. */
 const TRAINING_MAX_WIDTH = 720;
@@ -174,13 +177,18 @@ function LiveTraining(props: {
   const title = workoutTitle(workout, sportTypes);
   const readOnly = workout.memberId === null;
   const exercises = usesExercises(workout, sportTypes);
+  // Spec 0144, Entscheidung 2: a training with Routen shows them, beside exercises too.
+  const routes = usesRoutes(workout, sportTypes);
   const forgotten = forgottenSuggestion(workout, now);
 
   const run = timer.run;
+  // The rest („Pause 1:12“) or, spec 0144 AC-033, a Satz-Countdown („Gleich: Plank 0:05“).
   const rest =
     run && run.mode === 'rest' && !timerState(run, now).finished
-      ? timerClock(timerState(run, now).remainingMs)
-      : undefined;
+      ? `Pause ${timerClock(timerState(run, now).remainingMs)}`
+      : run
+        ? setCountdownLabel(run, now)
+        : undefined;
 
   const tick = (exercise: WorkoutExercise) =>
     timer.startRest(restFor(workouts, workout, exercise), {
@@ -255,7 +263,7 @@ function LiveTraining(props: {
             every tap, and the sets below must not move under the thumb. */}
         <View style={{ minHeight: 44, justifyContent: 'center' }}>
           <Row gap={10} wrap>
-            {rest ? <RestChip clock={rest} onPress={() => router.push(TIMER_PATH)} /> : null}
+            {rest ? <RestChip label={rest} onPress={() => router.push(TIMER_PATH)} /> : null}
             {workout.sync === 'pending' ? (
               <Text variant="small" color="muted" testID="training-sync">
                 wird gesendet
@@ -306,6 +314,9 @@ function LiveTraining(props: {
           />
         ) : null}
 
+        {routes ? (
+          <WorkoutRoutes workout={workout} mode="live" readOnly={readOnly} onChange={change} />
+        ) : null}
         {exercises ? (
           <WorkoutExercises
             workout={workout}
@@ -314,7 +325,7 @@ function LiveTraining(props: {
             onChange={change}
             onTicked={tick}
           />
-        ) : (
+        ) : routes ? null : (
           <View style={{ alignItems: 'center', paddingVertical: 24 }}>
             <BigDigits color={theme.colors.accent} accessibilityLabel={`Läuft seit ${clock}`}>
               {clock}
@@ -328,13 +339,14 @@ function LiveTraining(props: {
   );
 }
 
-function RestChip(props: { clock: string; onPress: () => void }) {
+/** „Pause 1:12“ or „Plank 0:42“; opens the full timer. */
+function RestChip(props: { label: string; onPress: () => void }) {
   const theme = useTheme();
   return (
     <Pressable
       testID="training-rest"
       accessibilityRole="button"
-      accessibilityLabel={`Pause ${props.clock}, Timer öffnen`}
+      accessibilityLabel={`${props.label}, Timer öffnen`}
       onPress={props.onPress}
       style={(state) => {
         const { focused } = state as { focused?: boolean };
@@ -357,7 +369,7 @@ function RestChip(props: { clock: string; onPress: () => void }) {
     >
       <Icon name="timer" size={16} color="accent" />
       <Text variant="smallStrong" color="accent" style={{ fontVariant: ['tabular-nums'] }}>
-        {`Pause ${props.clock}`}
+        {props.label}
       </Text>
     </Pressable>
   );

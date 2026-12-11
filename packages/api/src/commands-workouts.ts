@@ -114,6 +114,12 @@ export function saveWorkout(input: WorkoutInput): Workout {
           }
         : NO_LINK)),
     ...trackFor(input, existing),
+    // Spec 0144: the sheet keeps the training's Routen (also unknown ones); a new one has none.
+    ...(existing
+      ? existing.routes !== undefined
+        ? { routes: existing.routes }
+        : {}
+      : { routes: [] }),
   });
   queueStoreAction({ kind: 'saveWorkout', householdId, workout });
   return workout;

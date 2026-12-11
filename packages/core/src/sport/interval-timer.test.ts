@@ -6,12 +6,20 @@ import {
   circuitDurationS,
   circuitPhases,
   endTimer,
+  finishedSetCountdown,
+  heldSeconds,
   parseTimerRun,
   pauseTimer,
   resumeTimer,
+  SET_COUNTDOWN_LEAD_S,
+  setCountdownEndAt,
+  setCountdownLabel,
+  setCountdownView,
   skipPhase,
   startCircuit,
   startRestTimer,
+  startSetCountdown,
+  tickTimedSet,
   timerBarLabel,
   timerClock,
   timerCues,
@@ -20,6 +28,7 @@ import {
   type CircuitConfig,
   type TimerRun,
 } from './interval-timer';
+import type { Workout } from '../workouts';
 
 const T0 = 1_765_440_000_000;
 const s = (seconds: number) => seconds * 1000;
@@ -429,5 +438,129 @@ describe('full screen texts (REQ-007)', () => {
     const run = startCircuit(tabata, T0, 'c1');
     expect(timerTexts(run, T0 + s(400)).phase).toBe('Geschafft');
     expect(timerTexts(endTimer(run, T0 + s(30)), T0 + s(40)).phase).toBe('Beendet');
+  });
+});
+
+describe('Satz-Countdown (spec 0144, REQ-011)', () => {
+  const source = {
+    workoutId: '11111111-1111-4111-8111-111111111111',
+    exerciseId: '22222222-2222-4222-8222-222222222222',
+    setId: '33333333-3333-4333-8333-333333333333',
+  };
+  const plank = () => startSetCountdown(45, T0, 'run-1', source, 'Plank');
+
+  it('AC-033: 5 s Vorlauf, then the set time as one station, named after the exercise', () => {
+    const run = plank();
+    expect(run).toMatchObject({
+      mode: 'circuit',
+      set: source,
+      name: 'Plank',
+      config: {
+        rounds: 1,
+        stations: 1,
+        workS: 45,
+        restS: 0,
+        roundRestS: 0,
+        countdownS: SET_COUNTDOWN_LEAD_S,
+        stationNames: ['Plank'],
+      },
+    });
+    expect(SET_COUNTDOWN_LEAD_S).toBe(5);
+    expect(parseTimerRun(JSON.parse(JSON.stringify(run)))).toEqual(run);
+    // Short or long sets stay within the Zirkel-Timer's limits.
+    expect(startSetCountdown(2, T0, 'r', source, 'X')).toMatchObject({ config: { workS: 5 } });
+    expect(startSetCountdown(7200, T0, 'r', source, 'X')).toMatchObject({
+      config: { workS: 3600 },
+    });
+  });
+
+  it('AC-033: the tile and the chip show „Gleich: Plank 0:05“, then „Plank 0:42“', () => {
+    const run = plank();
+    expect(setCountdownView(run, source.setId, T0)).toEqual({
+      phase: 'countdown',
+      remainingMs: s(5),
+    });
+    expect(setCountdownLabel(run, T0)).toBe('Gleich: Plank 0:05');
+    expect(setCountdownView(run, source.setId, T0 + s(5))).toEqual({
+      phase: 'work',
+      remainingMs: s(45),
+    });
+    expect(setCountdownLabel(run, T0 + s(8))).toBe('Plank 0:42');
+    expect(timerBarLabel(run, T0 + s(8))).toBe('Plank 0:42');
+    expect(timerTexts(run, T0 + s(8)).title).toBe('Satz · Plank');
+    // Another set, a rest or a finished countdown shows nothing.
+    expect(setCountdownView(run, 'other', T0)).toBeUndefined();
+    expect(setCountdownView(run, source.setId, T0 + s(50))).toBeUndefined();
+    expect(setCountdownView(startRestTimer(90, T0, 'r'), source.setId, T0)).toBeUndefined();
+    expect(setCountdownView(undefined, source.setId, T0)).toBeUndefined();
+    expect(setCountdownLabel(startRestTimer(90, T0, 'r'), T0)).toBeUndefined();
+  });
+
+  it('AC-033: ran out on its own after 50 s: the set to tick, and when it ended', () => {
+    const run = plank();
+    expect(finishedSetCountdown(run, T0 + s(49))).toBeUndefined();
+    expect(finishedSetCountdown(run, T0 + s(50))).toEqual(source);
+    expect(setCountdownEndAt(run)).toBe(T0 + s(50));
+    // A pause of 10 s moves the end.
+    const paused = resumeTimer(pauseTimer(run, T0 + s(10)), T0 + s(20));
+    expect(finishedSetCountdown(paused, T0 + s(55))).toBeUndefined();
+    expect(setCountdownEndAt(paused)).toBe(T0 + s(60));
+    // A Zirkel without a set is no set countdown.
+    expect(finishedSetCountdown(startCircuit(config(), T0, 'c'), T0 + s(3600))).toBeUndefined();
+  });
+
+  it('AC-034: „Stopp“ after 30 s of work holds 0:30', () => {
+    const run = plank();
+    expect(heldSeconds(run, T0 + s(35))).toBe(30);
+    expect(heldSeconds(run, T0 + s(5) + 400)).toBe(1);
+    expect(heldSeconds(run, T0 + s(90))).toBe(45);
+    expect(heldSeconds(run, T0 + s(2))).toBe(0);
+  });
+
+  it('AC-035: „Beenden“ ticks nothing', () => {
+    const ended = endTimer(plank(), T0 + s(20));
+    expect(finishedSetCountdown(ended, T0 + s(60))).toBeUndefined();
+    expect(setCountdownView(ended, source.setId, T0 + s(21))).toBeUndefined();
+  });
+
+  it('AC-034, AC-036: ticks the open set once, with the held time; a done or gone set stays', () => {
+    const workout: Workout = {
+      id: source.workoutId,
+      householdId: '44444444-4444-4444-8444-444444444444',
+      memberId: '55555555-5555-4555-8555-555555555555',
+      sportKey: 'mat',
+      name: null,
+      date: '2026-12-11',
+      status: 'running',
+      startedAt: '2026-12-11T08:00:00.000Z',
+      durationS: null,
+      note: null,
+      capture: null,
+      exercises: [
+        {
+          id: source.exerciseId,
+          name: 'Plank',
+          logType: 'time',
+          sets: [{ id: source.setId, durationS: 45 }],
+        },
+      ],
+      editedAt: '2026-12-11T08:00:00.000Z',
+      planEntryId: null,
+      seriesId: null,
+      occurrenceDate: null,
+    };
+    const at = '2026-12-11T08:01:00.000Z';
+    const ran = tickTimedSet(workout, source, at);
+    expect(ran.exercises[0]?.sets[0]).toEqual({ id: source.setId, durationS: 45, doneAt: at });
+    // Ticking again leaves it as it is (never takes it back).
+    expect(tickTimedSet(ran, source, '2026-12-11T08:02:00.000Z')).toBe(ran);
+    const held = tickTimedSet(workout, source, at, 30);
+    expect(held.exercises[0]?.sets[0]).toEqual({ id: source.setId, durationS: 30, doneAt: at });
+    expect(tickTimedSet(workout, { ...source, setId: 'gone' }, at)).toBe(workout);
+  });
+
+  it('AC-036: after a reload the stored run still reads as ran out, so it is ticked', () => {
+    const stored = parseTimerRun(JSON.parse(JSON.stringify(plank())));
+    expect(stored && finishedSetCountdown(stored, T0 + s(3600))).toEqual(source);
   });
 });

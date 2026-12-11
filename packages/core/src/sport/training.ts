@@ -74,6 +74,7 @@ export function startWorkout(input: StartWorkoutInput): Workout {
     editedAt: input.now,
     ...(input.link ?? NO_LINK),
     track: null,
+    routes: [],
   };
 }
 

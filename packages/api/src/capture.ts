@@ -244,6 +244,7 @@ const hasChosen = (proposal: CaptureProposal) =>
   proposal.lines.length > 0 ||
   proposal.photos > 0 ||
   proposal.exercises.some((exercise) => exercise.sets.some((set) => set.chosen)) ||
+  proposal.routes?.some((route) => route.chosen) === true ||
   proposal.training?.durationChosen === true ||
   proposal.training?.noteChosen === true ||
   (proposal.training?.track !== undefined && proposal.training.trackChosen === true);

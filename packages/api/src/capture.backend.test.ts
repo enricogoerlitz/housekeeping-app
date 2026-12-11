@@ -335,6 +335,28 @@ describe('Strecke aus dem Vorschlag (spec 0139)', () => {
   });
 });
 
+describe('Routen aus dem Vorschlag (spec 0144)', () => {
+  it('AC-029: „gelb top“ goes into the Routen of a Bouldern and to the server; a chosen route alone counts', async () => {
+    await startEnrico();
+    const started = startTraining({ sportKey: 'bouldering', name: null });
+    changeTraining(started.id, (workout) => ({ ...workout, capture: 'gelb top' }));
+    await fx.settle();
+    const { proposal } = localCaptureProposal(['gelb top'], getData().exercises, [], newId, {
+      routeSport: 'bouldering',
+    });
+    // Without a read line, a chosen route alone is still something to enter.
+    enterCapture(started.id, { ...proposal, lines: [] });
+    await fx.settle();
+    expect(visible(started.id)?.routes).toEqual([
+      { id: expect.any(String), color: 'yellow', attempts: 0, result: 'top' },
+    ]);
+    expect(fx.server.row(H, 'workouts', started.id)?.routes).toHaveLength(1);
+    enterCapture(started.id, proposal);
+    await fx.settle();
+    expect(visible(started.id)?.capture).toBe('✓ gelb top');
+  });
+});
+
 describe('storing the read pictures (REQ-006, AC-025)', () => {
   it('AC-025: only the small version is stored at the training, without a preview; Nadja sees it', async () => {
     await startEnrico();

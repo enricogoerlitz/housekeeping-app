@@ -66,6 +66,8 @@ import {
   isActivityIcon,
   SeriesRuleSchema,
   WorkoutExerciseSchema,
+  ROUTES_MAX,
+  WorkoutRouteSchema,
   WorkoutTrackSchema,
   type Activity,
   type ActivityIcon,
@@ -719,6 +721,8 @@ const workoutRow = (householdId: string, workout: Workout) =>
     series_id: workout.seriesId,
     occurrence_date: workout.occurrenceDate,
     track: workout.track ? json(workout.track) : null,
+    // Spec 0144: unknown Routen (absent) go out as none in a full row; the queue never sends them.
+    routes: json(workout.routes ?? []),
   }));
 
 const savedPromptRow = (householdId: string, prompt: SavedPrompt) =>
@@ -1385,6 +1389,7 @@ function toWorkout(row: Row): Workout {
     seriesId: r.series_id && r.occurrence_date ? r.series_id : null,
     occurrenceDate: r.series_id && r.occurrence_date ? r.occurrence_date : null,
     ...trackOf(r),
+    ...routesOf(r),
   };
 }
 
@@ -1396,6 +1401,16 @@ function trackOf(r: Cached<'workouts'>): Pick<Workout, 'track'> {
   if (r.track == null) return { track: null };
   const track = WorkoutTrackSchema.safeParse(r.track);
   return track.success ? { track: track.data } : {};
+}
+
+/**
+ * Spec 0144, AC-025: the Routen; a list this version cannot read stays unknown (absent), so a change
+ * sends the document without it and the server keeps it (AC-004).
+ */
+function routesOf(r: Cached<'workouts'>): Pick<Workout, 'routes'> {
+  if (r.routes == null) return { routes: [] };
+  const routes = WorkoutRouteSchema.array().max(ROUTES_MAX).safeParse(r.routes);
+  return routes.success ? { routes: routes.data } : {};
 }
 
 function toSavedPrompt(row: Row): SavedPrompt {

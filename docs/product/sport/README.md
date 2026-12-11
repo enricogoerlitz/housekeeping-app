@@ -243,6 +243,11 @@ dort „Strecke“, die Abschnitte „Teilstrecken“, die Kategorie „Belastun
   Versuche. Mitschrift: „blau 3 versuche top, schwarz nicht“. Auswertung: Tops je Farbe, schwerste geschaffte Farbe.
 - **Einfach** (Tennis, Tischtennis): Dauer, Notiz, fertig.
 
+Gebaut in [Spec 0144](../../specs/0144-sport-bouldern-matte/spec.md): Routen mit Grad (Fontainebleau, UIAA,
+französisch), Farbe, Name, Versuchen und Ergebnis (Top, Flash, Projekt, Nicht geschafft), Bestwerte und Auswertung nur
+über den Grad (Farben sind je Halle anders schwer); kein Wand-Foto. Matte: „Wiederholungen“ ohne Gewichtsfeld (mit
+„Zusatzgewicht“), „Zeit“ mit Satz-Countdown.
+
 ## 7. Geräte und Übungen
 
 - **Startkatalog:** rund 70 Geräte und 135 Übungen mit Körperteilen und Aliasen, je Haushalt eingespielt, frei änder-
