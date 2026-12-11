@@ -37,6 +37,11 @@ import {
 import { useState, type ComponentRef, type ReactNode, type Ref } from 'react';
 import type { TextInput } from 'react-native';
 
+import {
+  ChangeProposalNotice,
+  PROPOSAL_TITLE,
+  type ChangeProposal,
+} from '@/features/shell/change-proposal';
 import { discardFirst } from '@/features/shell/confirm-dialog';
 import { createUnlessKnown } from '@/features/shell/known-entries';
 import { useOnlineOnly } from '@/features/shell/offline';
@@ -463,6 +468,11 @@ export function ActivityFormSheet(props: {
   /** Called with the activity's id after saving. */
   onSaved?: (activityId: Id) => void;
   onOpenExisting: (activityId: Id) => void;
+  /**
+   * Spec 0128, REQ-003: a change of the AI Agent; `activity` is the stored one with its values put
+   * in, saved as an edit.
+   */
+  proposal?: ChangeProposal;
 }) {
   const online = useOnlineOnly();
   const form = useActivityForm(props.activity, props.webSearch);
@@ -517,6 +527,7 @@ export function ActivityFormSheet(props: {
     // Review 0004, N-09: the toast says what happened, like the window's "Anlegen". Before
     // onSaved: the Übersicht says it with "Öffnen" instead (spec 0076, REQ-001).
     toast.show({ message: editing ? 'Aktivität gespeichert' : 'Aktivität angelegt' });
+    props.proposal?.onSaved();
     props.onSaved?.(id);
     savePhotoChoice(id, values.photo);
   };
@@ -537,7 +548,9 @@ export function ActivityFormSheet(props: {
     <Sheet
       visible
       onClose={() => discardFirst(form.dirty, props.onClose)}
-      title={editing ? 'Aktivität bearbeiten' : 'Aktivität anlegen'}
+      title={
+        props.proposal ? PROPOSAL_TITLE : editing ? 'Aktivität bearbeiten' : 'Aktivität anlegen'
+      }
       testID="activity-sheet"
       size="m"
       actions={{
@@ -554,6 +567,9 @@ export function ActivityFormSheet(props: {
       }}
     >
       <Stack gap={16}>
+        {props.proposal ? (
+          <ChangeProposalNotice proposal={props.proposal} testID="activity-proposal" />
+        ) : null}
         {online.hint ? (
           <Text variant="small" color="warn">
             {online.hint}

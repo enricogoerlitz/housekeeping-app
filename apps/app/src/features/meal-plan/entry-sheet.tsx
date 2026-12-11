@@ -54,6 +54,8 @@ import {
   type EntryDraft,
   type Id,
   type ISODate,
+  type MealPlanEntry,
+  type Recipe,
   type TimeOfDay,
   lostStarsText,
   canRateVisit,
@@ -87,7 +89,12 @@ import { ingredientCountLabel } from '@/features/recipes/ingredient-group-tree';
 import { useOpenRecipe } from '@/features/recipes/navigation';
 import { useOpenRestaurant } from '@/features/restaurants/navigation';
 import { RouteSheet, type RouteTarget } from '@/features/restaurants/route-sheet';
-import { confirmFirst } from '@/features/shell/confirm-dialog';
+import {
+  ChangeProposalNotice,
+  PROPOSAL_TITLE,
+  type ChangeProposal,
+} from '@/features/shell/change-proposal';
+import { confirmFirst, discardFirst } from '@/features/shell/confirm-dialog';
 import { useOnlineOnly } from '@/features/shell/offline';
 import { VisitStars } from '@/features/shell/visits';
 import { PantryCheckSheet } from '@/features/shopping/pantry-check-sheet';
@@ -119,6 +126,32 @@ const FIELD_NAMES = {
 } as const;
 type TypedField = keyof typeof FIELD_NAMES;
 
+/** The fields of the window for an entry, as it opens (AC-049) or as a proposal seeds it. */
+function draftOf(entry: MealPlanEntry | undefined, recipe: Recipe | undefined): EntryDraft {
+  return {
+    text: entry?.text ?? '',
+    note: entry?.note ?? '',
+    notes: entry?.notes ?? '',
+    startsAt: entry?.startsAt,
+    endsAt: entry?.endsAt,
+    eaterIds: entry?.eaterIds ?? [],
+    guests: entry?.guests ?? 0,
+    portions: entry?.portions ?? 0,
+    variants:
+      recipe?.kind === 'recipe'
+        ? variantRows(recipe, entry?.variants ?? [], entry?.portions ?? 0)
+        : [],
+    reminderText: entry?.reminder?.text ?? '',
+  };
+}
+
+/** Spec 0128, decision 3: day, Tageszeit and cook of a proposal wait for "Speichern". */
+interface PendingPlace {
+  date: ISODate | null;
+  slotId: Id;
+  cookId?: Id;
+}
+
 /**
  * The window of one entry in the plan (spec 0021): everything chosen when planning can be changed
  * here — "Was gibt es?", "Zusatz", "Uhrzeit (optional)" of restaurants and activities, "Wer isst
@@ -146,6 +179,11 @@ export function EntrySheet(props: {
    * button opens that page again.
    */
   over?: Id;
+  /**
+   * Spec 0128, REQ-003: a change the AI Agent proposes – `row` is the entry with the proposed
+   * values put in. "Vorschlag prüfen", "Speichern" in the head, ✕ saves nothing.
+   */
+  proposal?: ChangeProposal & { row: MealPlanEntry };
 }) {
   const entries = usePlanEntries();
   const recipesById = useRecipesById();
@@ -176,27 +214,21 @@ export function EntrySheet(props: {
   const recipe = entry?.recipeId ? recipesById[entry.recipeId] : undefined;
 
   // What the window opened with: closing sends only what differs from it (AC-049).
-  const [opened] = useState<EntryDraft>(() => ({
-    text: entry?.text ?? '',
-    note: entry?.note ?? '',
-    notes: entry?.notes ?? '',
-    startsAt: entry?.startsAt,
-    endsAt: entry?.endsAt,
-    eaterIds: entry?.eaterIds ?? [],
-    guests: entry?.guests ?? 0,
-    portions: entry?.portions ?? 0,
-    variants:
-      recipe?.kind === 'recipe'
-        ? variantRows(recipe, entry?.variants ?? [], entry?.portions ?? 0)
-        : [],
-    reminderText: entry?.reminder?.text ?? '',
-  }));
+  const [opened] = useState<EntryDraft>(() => draftOf(entry, recipe));
+  const { proposal } = props;
+  // Spec 0128, REQ-003: the fields start with the proposal, so the same diff carries it.
+  const [seeded] = useState<EntryDraft>(() => (proposal ? draftOf(proposal.row, recipe) : opened));
+  const [pending, setPending] = useState<PendingPlace | undefined>(() =>
+    proposal
+      ? { date: proposal.row.date, slotId: proposal.row.slotId, cookId: proposal.row.cookId }
+      : undefined,
+  );
   // The typed fields (REQ-008, REQ-013), saved on closing.
-  const [text, setText] = useState(opened.text);
-  const [note, setNote] = useState(opened.note);
-  const [notes, setNotes] = useState(opened.notes);
-  const [startsAt, setStartsAt] = useState<TimeOfDay | undefined>(opened.startsAt);
-  const [endsAt, setEndsAt] = useState<TimeOfDay | undefined>(opened.endsAt);
+  const [text, setText] = useState(seeded.text);
+  const [note, setNote] = useState(seeded.note);
+  const [notes, setNotes] = useState(seeded.notes);
+  const [startsAt, setStartsAt] = useState<TimeOfDay | undefined>(seeded.startsAt);
+  const [endsAt, setEndsAt] = useState<TimeOfDay | undefined>(seeded.endsAt);
   // Spec 0096, REQ-004: "Duplizieren" shows "Hinzufügen" with this entry in place of the window.
   const [duplicating, setDuplicating] = useState(false);
   // Spec 0116, REQ-010 (V-31): this window leaves first, then "Hinzufügen" comes; swapped at once,
@@ -215,10 +247,10 @@ export function EntrySheet(props: {
   // Spec 0119, REQ-003: a comment typed below the stars and not yet saved; closing saves it.
   const commentDraft = useRef<string | undefined>(undefined);
   const portions = usePortions(recipe?.kind === 'recipe' ? recipe : undefined, () => ({
-    eaterIds: opened.eaterIds,
-    guests: opened.guests,
-    portions: opened.portions,
-    variants: opened.variants,
+    eaterIds: seeded.eaterIds,
+    guests: seeded.guests,
+    portions: seeded.portions,
+    variants: seeded.variants,
   }));
   const reminder = useReminderForm({
     entryDate: entry?.date ?? today,
@@ -397,6 +429,32 @@ export function EntrySheet(props: {
 
   /** Every way of closing saves (REQ-009): "Fertig" (`done`), ✕, Escape, swipe down, back. */
   const close = (how: 'done' | 'dismiss') => {
+    // Spec 0128, decision 4: a proposal is saved only with "Speichern"; ✕ asks before a change goes.
+    if (proposal && how === 'dismiss') {
+      const { eaterIds, guests, portions: count, variants } = portions.state;
+      const changed =
+        JSON.stringify([text, note, notes, startsAt, endsAt, eaterIds, guests, count, variants]) !==
+          JSON.stringify([
+            seeded.text,
+            seeded.note,
+            seeded.notes,
+            seeded.startsAt,
+            seeded.endsAt,
+            seeded.eaterIds,
+            seeded.guests,
+            seeded.portions,
+            seeded.variants,
+          ]) ||
+        JSON.stringify(pending) !==
+          JSON.stringify({
+            date: proposal.row.date,
+            slotId: proposal.row.slotId,
+            cookId: proposal.row.cookId,
+          }) ||
+        commentDraft.current !== undefined;
+      discardFirst(changed, props.onClose);
+      return;
+    }
     if (online.disabled) {
       props.onClose();
       return;
@@ -450,9 +508,53 @@ export function EntrySheet(props: {
     else send(fields, startDuplicate);
   };
 
+  /**
+   * Spec 0128, REQ-003: "Speichern" of a proposal – the pending day and Tageszeit as the chips
+   * move, the cook as its chip writes, then the fields as closing saves them.
+   */
+  const saveProposal = () => {
+    if (!proposal || !pending || online.disabled || saving || gone) return;
+    const { fields, invalid } = collect();
+    const comment = pendingComment();
+    if (comment.invalid) invalid.comment = comment.invalid;
+    if (Object.keys(invalid).length > 0) {
+      setErrors(invalid);
+      return;
+    }
+    try {
+      if (pending.date !== null) {
+        if (pending.date !== entry.date || pending.slotId !== entry.slotId) {
+          const target = { kind: 'slot', date: pending.date, slotId: pending.slotId } as const;
+          const moved = moveEntry(entry, target);
+          if (moved === 'blocked' || moved === 'failed') return;
+        }
+      } else {
+        if (entry.date !== null) {
+          const moved = moveEntry(entry, { kind: 'parked' });
+          if (moved === 'blocked' || moved === 'failed') return;
+        }
+        // "Vorgemerkt" with another Tageszeit, as its chip moves it.
+        if (pending.slotId !== entry.slotId) movePlanEntry(entry.id, null, pending.slotId);
+      }
+      if (pending.cookId !== entry.cookId) updatePlanEntry(entry.id, { cookId: pending.cookId });
+      if (comment.text !== undefined) setVisitComment(entry, comment.text);
+    } catch (caught) {
+      setRefused(errorMessage(caught, FAILED_MESSAGE));
+      return;
+    }
+    commentDraft.current = undefined;
+    const finish = () => {
+      proposal.onSaved();
+      props.onClose();
+    };
+    if (Object.keys(fields).length === 0) finish();
+    else send(fields, finish);
+  };
+
   /** Enter saves one field at once (REQ-009); the window stays open. */
   const saveField = (field: 'text' | 'note') => {
-    if (online.disabled) return;
+    // A proposal is saved as a whole with "Speichern" (spec 0128, decision 3).
+    if (online.disabled || proposal) return;
     const check = field === 'text' ? checkEntryText(text) : checkEntryNote(note);
     if (!check.ok) {
       setErrors({ ...errors, [field]: check.error });
@@ -464,14 +566,30 @@ export function EntrySheet(props: {
   // Day chips, "Vormerken" and "Anderes Datum …" move as dragging does (spec 0016, REQ-005); the
   // window stays open with the new state (REQ-010).
   const moveTo = (target: DropTarget) => {
+    if (pending) {
+      // Spec 0128, decision 3: a proposal only changes what it will save.
+      setPending({
+        ...pending,
+        date: target.kind === 'parked' ? null : target.date,
+        ...(target.kind === 'slot' ? { slotId: target.slotId } : {}),
+      });
+      setPickingDate(false);
+      return;
+    }
     if (moveEntry(entry, target) === 'moved') setPickingDate(false);
   };
+  // Day, Tageszeit and cook as the window shows them: a proposal's until "Speichern".
+  const place = pending ?? { date: entry.date, slotId: entry.slotId, cookId: entry.cookId };
   const slotOrder = household.mealSlots.map((slot) => slot.id);
   const bounds = moveBounds(entry, entries, slotOrder);
   // The week of the entry's day, after "Anderes Datum …" too (AC-029).
-  const chipDates = entry.date ? weekDates(startOfWeek(entry.date)) : props.weekDates;
+  const chipDates = place.date ? weekDates(startOfWeek(place.date)) : props.weekDates;
 
   const changeSlot = (slotId: Id) => {
+    if (pending) {
+      setPending({ ...pending, slotId });
+      return;
+    }
     if (entry.date) {
       moveTo({ kind: 'slot', date: entry.date, slotId });
       return;
@@ -481,6 +599,7 @@ export function EntrySheet(props: {
   };
 
   const repeatable =
+    !proposal &&
     entry.date !== null &&
     (entry.kind === 'recipe' || entry.kind === 'restaurant' || entry.kind === 'activity');
   // Spec 0097, AC-013: the stars of a time would go with the entry; a rated one stays single.
@@ -543,7 +662,7 @@ export function EntrySheet(props: {
           detail: formatShortDate(date),
         }))}
         // No day is chosen while the entry is "vorgemerkt".
-        value={entry.date ?? ''}
+        value={place.date ?? ''}
         onChange={(date) => moveTo({ kind: 'day', date })}
         disabled={online.disabled}
         hint={online.hint}
@@ -555,7 +674,7 @@ export function EntrySheet(props: {
         <Chip
           label="Vormerken"
           icon="bookmark"
-          selected={entry.date === null}
+          selected={place.date === null}
           disabled={online.disabled}
           testID="entry-move-later"
           onPress={() => moveTo({ kind: 'parked' })}
@@ -572,9 +691,9 @@ export function EntrySheet(props: {
       <Unfold open={pickingDate}>
         <View style={{ marginTop: 12 }}>
           <PlanDateCalendar
-            month={monthPickerStart(entry.date, today)}
+            month={monthPickerStart(place.date, today)}
             today={today}
-            marked={entry.date}
+            marked={place.date}
             isDisabled={(date) => online.disabled || !isSelectableMoveDay(bounds, date)}
             onSelect={(date) => moveTo({ kind: 'day', date })}
             testID="entry-move-date"
@@ -589,19 +708,33 @@ export function EntrySheet(props: {
       visible={!handingOver}
       suspended={props.suspended}
       onClose={() => close('dismiss')}
-      title={title}
+      title={proposal ? PROPOSAL_TITLE : title}
       testID="entry-sheet"
       size="m"
-      // Closing keeps the changes like "Fertig", so there is no "Abbrechen" (spec 0032).
-      actions={{
-        cancel: null,
-        primary: {
-          label: 'Fertig',
-          disabled: saving,
-          onPress: () => close('done'),
-          testID: 'entry-done',
-        },
-      }}
+      // Closing keeps the changes like "Fertig", so there is no "Abbrechen" (spec 0032); a
+      // proposal saves only with "Speichern" (spec 0128, decision 4).
+      actions={
+        proposal
+          ? {
+              primary: {
+                label: 'Speichern',
+                icon: 'check',
+                disabled: saving || online.disabled,
+                hint: online.hint,
+                onPress: saveProposal,
+                testID: 'entry-proposal-save',
+              },
+            }
+          : {
+              cancel: null,
+              primary: {
+                label: 'Fertig',
+                disabled: saving,
+                onPress: () => close('done'),
+                testID: 'entry-done',
+              },
+            }
+      }
       footer={
         refused ? (
           <Text variant="small" color="warn" testID="entry-refused">
@@ -611,6 +744,14 @@ export function EntrySheet(props: {
       }
     >
       <Stack gap={20}>
+        {proposal ? (
+          <View style={{ gap: 10 }}>
+            <Text variant="cardTitle" numberOfLines={2} testID="entry-proposal-title">
+              {title}
+            </Text>
+            <ChangeProposalNotice proposal={proposal} testID="entry-proposal" />
+          </View>
+        ) : null}
         {photo ? <EntryPhoto photo={photo} name={title} activity={activity} /> : null}
         {props.moveFirst ? moveSection : null}
         {online.hint ? (
@@ -742,15 +883,15 @@ export function EntrySheet(props: {
             clearLabel="Uhrzeit entfernen"
             onChange={(time) => {
               const next = time as TimeOfDay | undefined;
-              if (remindable && !online.disabled) reminder.followTime(startsAt, next);
+              if (remindable && !online.disabled && !proposal) reminder.followTime(startsAt, next);
               setStartsAt(next);
               setRefused(undefined);
               // Spec 0119, REQ-005: the Tageszeit follows, saved at once like a tap on its chip.
               const slotId = next ? slotForTime(household.mealSlots, next) : undefined;
               if (
                 slotId &&
-                slotId !== entry.slotId &&
-                (entry.date === null || isSelectableMoveDay(bounds, entry.date, slotId))
+                slotId !== place.slotId &&
+                (place.date === null || isSelectableMoveDay(bounds, place.date, slotId))
               ) {
                 changeSlot(slotId);
               }
@@ -846,10 +987,10 @@ export function EntrySheet(props: {
                 <Chip
                   key={slot.id}
                   label={slot.name}
-                  selected={entry.slotId === slot.id}
+                  selected={place.slotId === slot.id}
                   disabled={
                     online.disabled ||
-                    (entry.date !== null && !isSelectableMoveDay(bounds, entry.date, slot.id))
+                    (place.date !== null && !isSelectableMoveDay(bounds, place.date, slot.id))
                   }
                   testID={`entry-slot-${slot.id}`}
                   onPress={() => changeSlot(slot.id)}
@@ -867,14 +1008,14 @@ export function EntrySheet(props: {
                   key={member.id}
                   label={member.name}
                   icon="chef-hat"
-                  selected={entry.cookId === member.id}
+                  selected={place.cookId === member.id}
                   disabled={online.disabled}
                   testID={`entry-sheet-cook-${member.id}`}
-                  onPress={() =>
-                    updatePlanEntry(entry.id, {
-                      cookId: entry.cookId === member.id ? undefined : member.id,
-                    })
-                  }
+                  onPress={() => {
+                    const cookId = place.cookId === member.id ? undefined : member.id;
+                    if (pending) setPending({ ...pending, cookId });
+                    else updatePlanEntry(entry.id, { cookId });
+                  }}
                 />
               ))}
             </View>
@@ -903,28 +1044,30 @@ export function EntrySheet(props: {
             testID="entry-calendar"
           />
         ) : null}
-        <Row gap={8} wrap>
-          {entry.kind === 'leftovers' ? null : (
+        {proposal ? null : (
+          <Row gap={8} wrap>
+            {entry.kind === 'leftovers' ? null : (
+              <Button
+                label="Duplizieren"
+                icon="copy"
+                variant="ghost"
+                disabled={online.disabled || saving}
+                hint={online.hint}
+                testID="entry-duplicate"
+                onPress={duplicate}
+              />
+            )}
             <Button
-              label="Duplizieren"
-              icon="copy"
+              label="Entfernen"
+              icon="trash"
               variant="ghost"
-              disabled={online.disabled || saving}
+              disabled={online.disabled}
               hint={online.hint}
-              testID="entry-duplicate"
-              onPress={duplicate}
+              testID="entry-remove"
+              onPress={askRemove}
             />
-          )}
-          <Button
-            label="Entfernen"
-            icon="trash"
-            variant="ghost"
-            disabled={online.disabled}
-            hint={online.hint}
-            testID="entry-remove"
-            onPress={askRemove}
-          />
-        </Row>
+          </Row>
+        )}
       </Stack>
       {confirmRemove && share ? (
         <Sheet

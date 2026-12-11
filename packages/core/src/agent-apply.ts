@@ -113,6 +113,8 @@ export interface ResolvedEntry {
    * it the rest of the change runs without them (REQ-002).
    */
   fieldProblems?: FieldProblem[];
+  /** Spec 0128: the lines of a change, one per field ("Adresse: … statt …"), for its dialog. */
+  changes?: string[];
   command?: AgentCommand;
   /** The state of the rows it touches; another one later means "changed meanwhile". */
   seen: string;

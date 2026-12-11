@@ -1460,10 +1460,13 @@ Die Karte eines Vorschlags des Agenten (Spec 0067, REQ-009): je Eintrag eine Zei
 Haushalts mit Häkchen, darunter „n übernehmen“ und danach „Rückgängig“. Jeder Eintrag läuft über
 einen Befehl der App; Löschen hat einen eigenen Knopf mit Rückfrage. Der Agent selbst schreibt nie.
 Seit Spec 0069 (REQ-006) ändert ein Eintrag beliebige Felder oder legt mit Feldern neu an; eine lange Karte zeigt
-die ersten zwölf Zeilen und „Alle n zeigen“.
+die ersten zwölf Zeilen und „Alle n zeigen“. Seit Spec 0128 öffnet die Änderung eines vorhandenen Eintrags den
+echten Bearbeiten-Dialog seiner Art mit dem Titel „Vorschlag prüfen“ und oben „Der Agent ändert“ (eine Zeile:
+„Prüfen und ändern“, mehrere: „Ändern“ je Zeile); gespeichert wird mit „Speichern“ des Dialogs, ein Rezept auf
+seiner Seite im Bearbeiten-Modus. Herz und eigene Sterne bleiben Zeilen der Karte.
 
 - **Im Code:** `propose_actions`, `propose_changes`, `CHANGE_FIELDS`, `resolveChange`, `AgentProposal`, `AgentAction`, `resolveAction`,
-  `runAgentCommand`, `AgentProposalCard`
+  `runAgentCommand`, `AgentProposalCard`, `changeSeed`, `AgentChangeDialog`, `ChangeProposal`
 - **Nicht verwenden:** Auftrag, Befehl (für den Vorschlag), Batch
 
 ### Entwurfskarte (Agent)

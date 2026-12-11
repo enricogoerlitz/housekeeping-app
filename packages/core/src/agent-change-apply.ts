@@ -748,7 +748,10 @@ function build<Row, Patch extends object>(
   const blocked = options.blocking?.(patch, found.row);
   const all = [...problems, ...(blocked ? [blocked] : []), ...missing];
   const detail = [...(found.row ? [] : ['Neu anlegen']), ...lines].join(' · ');
-  const fieldProblems = all.length > 0 ? { fieldProblems: all } : {};
+  const fieldProblems = {
+    ...(all.length > 0 ? { fieldProblems: all } : {}),
+    ...(lines.length > 0 ? { changes: lines } : {}),
+  };
   const changes = Object.keys(patch).length > 0;
   // A new entry waits for every field, a change runs without the ones to fix (REQ-002).
   if (missing.length > 0 || blocked || (all.length > 0 && (create || !changes))) {
