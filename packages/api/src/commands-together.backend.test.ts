@@ -202,7 +202,7 @@ describe('Auch für Nadja (REQ-004, REQ-005)', () => {
 });
 
 describe('Gemeinsam trainieren (REQ-006, REQ-007, REQ-009)', () => {
-  it('AC-020: at Nadja’s training without one of mine on her day: my planned copy in her group', async () => {
+  it('AC-020, 0151 AC-002: at Nadja’s training without one of mine: mine in her group, empty sets I never did', async () => {
     await start();
     const hers = nadjasPlan(getState().today);
     const mine = trainTogether(hers.id);
@@ -210,22 +210,63 @@ describe('Gemeinsam trainieren (REQ-006, REQ-007, REQ-009)', () => {
       memberId: ENRICO,
       status: 'planned',
       date: hers.date,
-      copiedFromId: hers.id,
       groupId: hers.id,
     });
+    // 0151 Entscheidung 2: no origin, so it does not follow hers.
+    expect(mine.copiedFromId ?? null).toBeNull();
+    expect(mine.exercises[0]!.sets).toEqual([
+      { id: expect.any(String) },
+      { id: expect.any(String) },
+    ]);
     expect(visible(hers.id)!.groupId).toBeUndefined();
   });
 
-  it('AC-021: at my training Nadja gets a planned copy in my group', async () => {
+  it('AC-021, 0151 AC-001: at my training Nadja gets hers in my group with her values', async () => {
     await start();
+    // Nadja's Bankdrücken three days ago: 10 × 30, ticked.
+    const herEarlier = planTraining({
+      sportKey: 'strength',
+      name: null,
+      date: getState().today,
+      memberId: NADJA,
+    });
+    changeTraining(herEarlier.id, (workout) =>
+      toggleSet(
+        addSet(
+          addExercise(
+            { ...workout, date: addDays(getState().today, -3) },
+            { name: 'Bankdrücken', logType: 'weight_reps' },
+            uuid(5001),
+          ),
+          uuid(5001),
+          uuid(5002),
+          { reps: 10, weightKg: 30 },
+        ),
+        uuid(5001),
+        uuid(5002),
+        new Date().toISOString(),
+      ),
+    );
     const mine = startTraining({ sportKey: 'strength', name: 'Oberkörper' });
+    changeTraining(mine.id, (workout) =>
+      addSet(
+        addExercise(workout, { name: 'Bankdrücken', logType: 'weight_reps' }, uuid(5003)),
+        uuid(5003),
+        uuid(5004),
+        { reps: 8, weightKg: 75 },
+      ),
+    );
     const hers = addTrainingPartner(mine.id, NADJA);
+    expect(hers.id).not.toBe(herEarlier.id);
     expect(hers).toMatchObject({
       memberId: NADJA,
       status: 'planned',
-      copiedFromId: mine.id,
       groupId: mine.id,
     });
+    expect(hers.exercises[0]!.sets.map((set) => [set.reps, set.weightKg, set.doneAt])).toEqual([
+      [10, 30, undefined],
+    ]);
+    expect(hers.copiedFromId ?? null).toBeNull();
     expect(groupPartners(visible(mine.id)!, getData().workouts).map((w) => w.id)).toEqual([
       hers.id,
     ]);
@@ -296,5 +337,49 @@ describe('Gemeinsam trainieren (REQ-006, REQ-007, REQ-009)', () => {
     expect(sets(mine.id)[0]!.doneAt).toBeTruthy();
     expect(sets(hers.id)[0]!.doneAt).toBeTruthy();
     expect(fx.server.row(SPORT, 'workouts', hers.id)).toMatchObject({ updated_by: ENRICO });
+  });
+});
+
+describe('dazunehmen (spec 0151, REQ-001)', () => {
+  it('AC-003: her Kraft training of the day is linked; her run of the day is not', async () => {
+    await start();
+    const mine = startTraining({ sportKey: 'strength', name: null });
+    const run = planTraining({
+      sportKey: 'running',
+      name: null,
+      date: getState().today,
+      memberId: NADJA,
+    });
+    const hers = addTrainingPartner(mine.id, NADJA);
+    expect(hers.id).not.toBe(run.id);
+    expect(hers).toMatchObject({ sportKey: 'strength', groupId: mine.id });
+    expect(visible(run.id)!.groupId).toBeUndefined();
+  });
+
+  it('her training of the day already with another of mine is not linked a second time: she gets a new one', async () => {
+    await start();
+    const earlier = startTraining({ sportKey: 'strength', name: 'Morgen' });
+    const herEarlier = addTrainingPartner(earlier.id, NADJA);
+    await fx.settle();
+    const later = startTraining({ sportKey: 'strength', name: 'Abend' });
+    const hers = addTrainingPartner(later.id, NADJA);
+    expect(hers.id).not.toBe(herEarlier.id);
+    expect(hers.groupId).toBe(later.id);
+    expect(visible(later.id)!.groupId).toBeUndefined();
+  });
+
+  it('AC-005: a person outside the household or a former member’s training: refused, nothing queued', async () => {
+    await start();
+    const mine = startTraining({ sportKey: 'strength', name: null });
+    await fx.settle();
+    const count = getData().workouts.length;
+    expect(() => addTrainingPartner(mine.id, uuid(99))).toThrow(
+      'Diese Person gehört nicht zum Haushalt.',
+    );
+    expect(() => addTrainingPartner(mine.id, ENRICO)).toThrow(
+      'Diese Person gehört nicht zum Haushalt.',
+    );
+    expect(getData().workouts).toHaveLength(count);
+    expect(mark(mine.id)).toBeUndefined();
   });
 });

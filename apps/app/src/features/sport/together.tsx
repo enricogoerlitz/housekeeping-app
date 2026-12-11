@@ -13,7 +13,6 @@ import {
 import {
   addDays,
   genitive,
-  groupPartners,
   PLAN_DAYS_AHEAD,
   togetherCandidates,
   workoutTitle,
@@ -57,12 +56,18 @@ interface TogetherValue {
   trainTogether: (workout: Workout) => void;
   /** Who „Gemeinsam trainieren“ would bring in; empty: no button. */
   candidates: (workout: Workout) => string[];
+  /**
+   * Spec 0151, REQ-001: ⋯ „Nadja dazunehmen“ at my training, „Mitmachen“ (me) at hers; the page
+   * stays, both see the same group.
+   */
+  join: (workout: Workout, memberId: string) => void;
 }
 
 const TogetherContext = createContext<TogetherValue>({
   copy: () => undefined,
   trainTogether: () => undefined,
   candidates: () => [],
+  join: () => undefined,
 });
 
 export function useTogether(): TogetherValue {
@@ -80,12 +85,13 @@ export function TogetherProvider(props: { children: ReactNode }) {
   const workouts = useWorkouts();
   const me = useCurrentMemberId();
   const memberIds = useHousehold().memberIds;
+  const today = useToday();
   const names = useMemberNames();
   const [shown, setShown] = useState<Shown>();
   const [visible, setVisible] = useState(false);
 
   const candidates = (workout: Workout) => {
-    const open = togetherCandidates(workout, workouts, memberIds);
+    const open = togetherCandidates(workout, workouts, memberIds, today);
     // At another person's training only I can join from my device.
     return workout.memberId === me ? open : open.filter((id) => id === me);
   };
@@ -104,6 +110,18 @@ export function TogetherProvider(props: { children: ReactNode }) {
   };
   const value: TogetherValue = {
     candidates,
+    join: (workout, memberId) => {
+      if (workout.memberId === me || memberId !== me) {
+        addPartner(workout, memberId);
+        return;
+      }
+      try {
+        trainTogether(workout.id);
+        toast.show({ message: 'Du trainierst mit' });
+      } catch (caught) {
+        tellRefusal(caught, 'Das ließ sich nicht verbinden.');
+      }
+    },
     copy: (workout, options) =>
       show({
         kind: 'copy',
@@ -351,35 +369,5 @@ export function TogetherActions(props: {
         />
       ) : null}
     </Row>
-  );
-}
-
-/** REQ-010: „Gemeinsam mit Nadja“ on the page, each a step to her training. */
-export function GroupLinks(props: { workout: Workout }) {
-  const workouts = useWorkouts();
-  const names = useMemberNames();
-  const colors = useSportColors();
-  const router = useRouter();
-  const sportTypes = useSportTypes();
-  const partners = groupPartners(props.workout, workouts);
-  if (partners.length === 0) return null;
-  return (
-    <List testID="workout-page-group">
-      {partners.map((partner) => {
-        const id = partner.memberId ?? '';
-        const color = colors[id];
-        return (
-          <ListRow
-            key={partner.id}
-            title={`Gemeinsam mit ${firstName(names[id] ?? '')}`}
-            subtitle={workoutTitle(partner, sportTypes)}
-            leading={color ? <PersonDot color={color} /> : <Icon name="users" size={18} />}
-            trailing={<Icon name="chevron-right" size={18} color="muted" />}
-            onPress={() => router.push(workoutHref(partner.id))}
-            testID={`workout-page-partner-${partner.id}`}
-          />
-        );
-      })}
-    </List>
   );
 }

@@ -10,7 +10,7 @@ import {
   type SportType,
 } from '../sport-catalog';
 import { normalizeText } from '../text';
-import type { ISODate } from '../types';
+import type { Id, ISODate } from '../types';
 import type { WorkoutCaptureReply, WorkoutCaptureRun } from '../workout-capture-contract';
 import {
   SET_UNSURE_FIELDS,
@@ -85,6 +85,82 @@ export function captureLines(capture: string | null): string[] {
     .flatMap((line) => line.split(/\s+\/\s+(?=\p{L})/u))
     .map((line) => line.trim())
     .filter((line) => line !== '');
+}
+
+/** A member the Mitschrift may name at the start of a line („Nadja: …“, spec 0151). */
+export interface CapturePerson {
+  memberId: Id;
+  /** The member's name; its first word counts as well. */
+  name: string;
+}
+
+/** The lines of the Mitschrift for one person. */
+export interface CapturePart {
+  memberId: Id;
+  lines: string[];
+}
+
+const NAMED_LINE = /^\s*([\p{L}][\p{L}'’.\- ]{0,59}?)\s*:\s*(.*)$/u;
+
+function personNamed(word: string, people: readonly CapturePerson[]): Id | undefined {
+  const key = normalizeText(word);
+  return people.find((person) => {
+    const full = normalizeText(person.name);
+    return full === key || normalizeText(person.name.split(/\s+/)[0] ?? '') === key;
+  })?.memberId;
+}
+
+/**
+ * Spec 0151, AC-017 to AC-020 (Entscheidung 7): the lines of the Mitschrift by person. A line
+ * „Nadja: Bankdrücken 8x30“ goes to Nadja (all of it, „ / “ parts too); „Nadja:“ alone holds for
+ * the lines below until the next name; everything else goes to `targetId`. Only members' names
+ * count (first name or full name, any case); „Klaus: …“ stays an ordinary line. In order of first
+ * appearance, without people with no lines.
+ */
+export function splitCaptureByPerson(
+  capture: string | null,
+  people: readonly CapturePerson[],
+  targetId: Id,
+): CapturePart[] {
+  const parts: CapturePart[] = [];
+  const add = (memberId: Id, lines: string[]) => {
+    if (lines.length === 0) return;
+    const part = parts.find((candidate) => candidate.memberId === memberId);
+    if (part) part.lines.push(...lines);
+    else parts.push({ memberId, lines: [...lines] });
+  };
+  let current = targetId;
+  for (const raw of (capture ?? '').split('\n')) {
+    const named = NAMED_LINE.exec(raw);
+    const memberId = named ? personNamed(named[1] ?? '', people) : undefined;
+    if (!named || memberId === undefined) {
+      add(current, captureLines(raw));
+      continue;
+    }
+    const rest = (named[2] ?? '').trim();
+    if (rest === '') current = memberId;
+    else add(memberId, captureLines(rest));
+  }
+  return parts;
+}
+
+/**
+ * Spec 0151, AC-022: the lines still waiting (offline, for the AI) as the text that stays in the
+ * field: the target's as they are, another person's with her first name („Nadja: …“), so the next
+ * „Eintragen“ gives them to her again. Null when nothing waits.
+ */
+export function capturePartsRest(
+  parts: readonly CapturePart[],
+  people: readonly CapturePerson[],
+  targetId: Id,
+): string | null {
+  const lines = parts.flatMap((part) => {
+    if (part.memberId === targetId) return part.lines;
+    const person = people.find((candidate) => candidate.memberId === part.memberId);
+    const name = person?.name.split(/\s+/)[0] ?? '';
+    return part.lines.map((line) => (name ? `${name}: ${line}` : line));
+  });
+  return lines.length > 0 ? lines.join('\n') : null;
 }
 
 const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
@@ -936,7 +1012,13 @@ function withAddedWeight(exercise: WorkoutExercise): WorkoutExercise {
 export function applyCaptureReading(
   workout: Workout,
   reading: CaptureReading,
-  options: { newId: () => string; now: string; today: ISODate; rest: string | null },
+  options: {
+    newId: () => string;
+    now: string;
+    today: ISODate;
+    /** The Mitschrift afterwards; undefined keeps it (spec 0151: another person's training). */
+    rest?: string | null;
+  },
 ): { workout: Workout; entered: CaptureEntered } {
   const exercises = [...workout.exercises];
   const ticks = ticksOnEntry(workout, options.today);
@@ -997,7 +1079,8 @@ export function applyCaptureReading(
   const next: Workout = {
     ...workout,
     exercises,
-    capture: options.rest?.trim() ? options.rest : null,
+    capture:
+      options.rest === undefined ? workout.capture : options.rest?.trim() ? options.rest : null,
   };
   // Spec 0144, AC-029: Routen at the end, at most 100; never into a list this version cannot read
   // (absent), which the server keeps.

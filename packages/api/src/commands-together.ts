@@ -9,7 +9,7 @@ import {
   joinGroup,
   planDateProblem,
   startPlannedWorkout,
-  workoutOfDay,
+  togetherWorkoutFor,
   WorkoutSchema,
   type ISODate,
   type Workout,
@@ -101,43 +101,83 @@ export function copyTraining(
 }
 
 /**
- * REQ-006 at another person's training: with a training of mine on her day both are linked
- * (AC-022), else I get a copy in her group on her day (AC-020; spec 0148: in place of the running
- * training, the training of the day). Returns my training.
+ * Spec 0151, Entscheidung 4: the person's training of that day of the same Sportart. One already
+ * together with another training of `like`'s person is skipped, so a group never holds two
+ * trainings of one person.
+ */
+function trainingOfDay(memberId: string, like: Workout): Workout | undefined {
+  const workouts = getData().workouts;
+  let newest: Workout | undefined;
+  for (const workout of workouts) {
+    if (workout.memberId !== memberId || workout.date !== like.date) continue;
+    if (workout.sportKey !== like.sportKey) continue;
+    const partners = groupPartners(workout, workouts);
+    if (partners.some((other) => other.memberId === like.memberId && other.id !== like.id))
+      continue;
+    if (!newest || Date.parse(workout.editedAt) > Date.parse(newest.editedAt)) newest = workout;
+  }
+  return newest;
+}
+
+/** Spec 0151, REQ-001: the training of `memberId` joining `source`, valid before it is queued. */
+function joiningOf(source: Workout, memberId: string, withExercises: boolean): Workout {
+  return WorkoutSchema.parse({
+    ...togetherWorkoutFor({
+      source,
+      memberId,
+      workouts: getData().workouts,
+      id: newId(),
+      now: nowISO(),
+      newId,
+      withExercises,
+    }),
+    updatedBy: null,
+  });
+}
+
+/**
+ * REQ-006 at another person's training, spec 0151 „Mitmachen“: with a training of mine on her day
+ * of her Sportart both are linked (AC-022), else I get mine in her group on her day, with the same
+ * exercises and my values (spec 0151, AC-001, AC-002). Returns my training.
  */
 export function trainTogether(id: string): Workout {
   const state = getState();
   const theirs = find(id);
-  const mine = workoutOfDay(getData().workouts, state.currentMemberId, theirs.date);
+  const mine = trainingOfDay(state.currentMemberId, theirs);
   if (mine) {
     const linked = joinGroup(mine, theirs);
     saveChanged([[mine, linked]]);
     return linked;
   }
-  return copyTraining(id, { date: theirs.date, start: false, together: true });
+  const joining = joiningOf(theirs, state.currentMemberId, true);
+  queue(joining);
+  return joining;
 }
 
 /**
- * REQ-006 at my training, for `memberId`: her training of my day is linked with mine; else she gets
- * a copy with her weights in my group on my day. Returns her training.
+ * REQ-006 at my training, spec 0151 „Nadja dazunehmen“ (REQ-001): her training of my day and
+ * Sportart is linked with mine (only mine is written); else she gets hers in my group on my day,
+ * with the same exercises and her values of last time (`withExercises: false`: none, for the
+ * Mitschrift). Returns her training. Spec 0150 calls it for „Für: Gemeinsam“. Works offline.
  */
-export function addTrainingPartner(workoutId: string, memberId: string): Workout {
+export function addTrainingPartner(
+  workoutId: string,
+  memberId: string,
+  options: { withExercises?: boolean } = {},
+): Workout {
   const data = getData();
   const mine = find(workoutId);
   if (!data.household.memberIds.includes(memberId) || memberId === mine.memberId) {
     throw new Error('Diese Person gehört nicht zum Haushalt.');
   }
-  const theirs = workoutOfDay(data.workouts, memberId, mine.date);
+  const theirs = trainingOfDay(memberId, mine);
   if (theirs) {
     saveChanged([[mine, joinGroup(mine, theirs)]]);
     return theirs;
   }
-  const copy = copyOf(mine, memberId, {
-    date: mine.date,
-    groupId: workoutGroupKey(mine),
-  });
-  queue(copy);
-  return copy;
+  const joining = joiningOf(mine, memberId, options.withExercises !== false);
+  queue(joining);
+  return joining;
 }
 
 /**

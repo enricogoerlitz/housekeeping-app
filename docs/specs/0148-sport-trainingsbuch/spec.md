@@ -224,7 +224,8 @@ nachdem `@housekeeping/core` seine Schemas schon angelegt hatte. Sie ist jetzt d
     `memberId`; nur Mitglieder des Haushalts, nicht man selbst, „Starten“ nur für sich). Das
     Kopier-Blatt hat einen Knopf „Kopieren“; „gemeinsam“ gibt es nur für die eigene Kopie am selben
     Tag.
-14. **Übung hinzufügen im gemeinsamen Training** fügt jede Übung je Person nur einmal ein
+14. _Ersetzt durch 0151 (Entscheidung 5): „Übung hinzufügen“ in „Alle“ gilt nur für mich, die
+    anderen tippen „Mitmachen“._ **Übung hinzufügen im gemeinsamen Training** fügt jede Übung je Person nur einmal ein
     (`addExercisesOnce`): eine mitgeplante Kopie übernimmt die Übung schon über „Plan folgt“ (Spec
     0143), sonst stünde sie doppelt da.
 15. **Spalte „Zuletzt“** heißt in der Tabelle kurz „Zuletzt“, der Screenreader liest „Letztes Mal …“.

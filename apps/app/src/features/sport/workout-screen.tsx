@@ -8,13 +8,11 @@ import {
   useSportTypes,
   useToday,
   useWorkout,
-  useWorkouts,
   type WorkoutListItem,
 } from '@housekeeping/api';
 import {
   canSaveAsTemplate,
   FORMER_MEMBER,
-  groupPartners,
   setDuration,
   setWorkoutNote,
   sportTypeOf,
@@ -29,6 +27,7 @@ import {
 import {
   Button,
   Chip,
+  ChoiceChips,
   ComposerBar,
   EmptyState,
   IconButton,
@@ -50,7 +49,7 @@ import {
   type MenuOption,
 } from '@housekeeping/ui';
 import { Redirect, useRouter, type Href } from 'expo-router';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ScrollView, View, type HostInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -70,9 +69,10 @@ import { templateHref } from './template-screen';
 import { HostedTimerBar } from './timer-bar';
 import { TIMER_PATH, useSportTimer } from './timer-context';
 import { useDarkBrowserChrome } from './timer-screen';
-import { GroupLinks, TogetherActions, useTogether } from './together';
+import { useTogether } from './together';
 import { TrackView } from './track-view';
 import { useTrainingChange } from './training-change';
+import { useTrainingGroup, type TrainingGroup } from './training-group';
 import { studioHref, workoutHref } from './training-start';
 import { WorkoutCalendar } from './workout-calendar';
 import { NoteLine, WorkoutExercises } from './workout-exercises';
@@ -93,6 +93,7 @@ const BOOK_WIDTH = { width: '100%', maxWidth: 880 } as const;
 export function WorkoutScreen() {
   const { params } = usePageParams('trainingseinheit');
   const workout = useWorkout(params.id);
+  const group = useTrainingGroup(workout);
   const origin = useOpenerBack('trainings');
   const router = useRouter();
   const sportTypes = useSportTypes();
@@ -109,7 +110,7 @@ export function WorkoutScreen() {
     }
   }, [workout, leave]);
 
-  if (!workout) {
+  if (!workout || !group) {
     return (
       <Screen
         testID="workout-page"
@@ -121,23 +122,31 @@ export function WorkoutScreen() {
   }
 
   const planned = workout.status === 'planned';
+  // Spec 0151, Entscheidung 10: „Enrico · mit Nadja“.
+  const along = group.people
+    .filter((person) => person.workout.id !== workout.id)
+    .map((person) => person.name);
+  const withOthers = along.length > 0 ? ` · mit ${joinNames(along)}` : '';
   return (
     <CaptureGlowProvider>
       <Screen
         testID="workout-page"
         // Spec 0149, REQ-001: the Mitschrift at the bottom like a chat line, riding with the keyboard.
         footerFloats
-        footer={workout.memberId === null ? undefined : <CaptureFooter workout={workout} />}
+        footer={
+          workout.memberId === null ? undefined : <CaptureFooter workout={workout} group={group} />
+        }
         header={
           <ScreenHeader
             title={workoutTitle(workout, sportTypes)}
-            subtitle={`${workoutPerson(workout, names)}${planned ? ' · geplant' : ''}`}
+            subtitle={`${workoutPerson(workout, names)}${withOthers}${planned ? ' · geplant' : ''}`}
             subtitleStays
             backLabel={origin.label}
             onBack={origin.back}
             right={
               <TrainingActions
                 workout={workout}
+                group={group}
                 iconSize={isPhone ? 44 : 40}
                 onDeleted={() => {
                   shown.current = false;
@@ -149,7 +158,7 @@ export function WorkoutScreen() {
           />
         }
       >
-        <TrainingBook workout={workout} studio={false} />
+        <TrainingBook workout={workout} group={group} studio={false} />
       </Screen>
     </CaptureGlowProvider>
   );
@@ -170,6 +179,7 @@ export function StudioScreen() {
 function StudioView() {
   const { params } = usePageParams('studio');
   const workout = useWorkout(params.id);
+  const group = useTrainingGroup(workout);
   const router = useRouter();
   const theme = useTheme();
   const insets = useSafeAreaInsets();
@@ -227,14 +237,14 @@ function StudioView() {
             alignSelf: 'center',
           }}
         >
-          {workout ? (
-            <TrainingBook workout={workout} studio />
+          {workout && group ? (
+            <TrainingBook workout={workout} group={group} studio />
           ) : (
             <NotFound onBack={() => router.replace('/sport/trainings')} />
           )}
         </ScrollView>
         {/* Spec 0149, REQ-001: the Mitschrift stays at the bottom „Im Studio“ too. */}
-        {workout && workout.memberId !== null ? (
+        {workout && group && workout.memberId !== null ? (
           <View ref={bar} {...dock}>
             <View
               ref={glide}
@@ -247,7 +257,7 @@ function StudioView() {
               }}
             >
               <View style={column}>
-                <CaptureBar workout={workout} testID="studio-capture" />
+                <GroupCaptureBar group={group} testID="studio-capture" />
               </View>
             </View>
           </View>
@@ -258,7 +268,7 @@ function StudioView() {
 }
 
 /** Spec 0149, REQ-001: the Mitschrift at the bottom of the page, the timer bar above it. */
-function CaptureFooter(props: { workout: WorkoutListItem }) {
+function CaptureFooter(props: { workout: WorkoutListItem; group: TrainingGroup }) {
   const own = useRef<HostInstance>(null);
   const dock = useCaptureDock(own, 'tabs');
   return (
@@ -266,11 +276,33 @@ function CaptureFooter(props: { workout: WorkoutListItem }) {
       <ComposerBar testID="workout-page-composer">
         <View style={BOOK_WIDTH}>
           <HostedTimerBar />
-          <CaptureBar workout={props.workout} testID="workout-page-capture" />
+          <GroupCaptureBar group={props.group} testID="workout-page-capture" />
         </View>
       </ComposerBar>
     </View>
   );
+}
+
+/**
+ * Spec 0151, REQ-005: the Mitschrift writes into the training of the person in the filter, else
+ * mine; „Nadja: …“ goes to Nadja. A bar per training: its draft and pictures stay with it.
+ */
+function GroupCaptureBar(props: { group: TrainingGroup; testID: string }) {
+  const { group } = props;
+  const me = useCurrentMemberId();
+  const target = group.target;
+  const forOther =
+    target.memberId !== me ? group.people.find((p) => p.workout.id === target.id) : undefined;
+  return (
+    <CaptureBar key={target.id} workout={target} forPerson={forOther?.name} testID={props.testID} />
+  );
+}
+
+/** „Nadja“, „Nadja und Klaus“. */
+function joinNames(names: readonly string[]): string {
+  return names.length <= 1
+    ? (names[0] ?? '')
+    : `${names.slice(0, -1).join(', ')} und ${names[names.length - 1]}`;
 }
 
 /** AC-009: `/sport/training?id=<id>`, the former Trainingsmodus, leads to the training's page. */
@@ -297,7 +329,8 @@ function NotFound(props: { onBack: () => void }) {
   );
 }
 
-type TrainingAction = 'next' | 'template' | 'timer' | 'delete' | `copy:${string}`;
+type TrainingAction =
+  'next' | 'template' | 'timer' | 'delete' | `copy:${string}` | `join:${string}`;
 
 /**
  * ⛶ and ⋯ of the page (REQ-004): „Im Studio“; „Als Vorlage speichern“ (online, spec 0142),
@@ -306,6 +339,7 @@ type TrainingAction = 'next' | 'template' | 'timer' | 'delete' | `copy:${string}
  */
 function TrainingActions(props: {
   workout: WorkoutListItem;
+  group: TrainingGroup;
   iconSize: number;
   onDeleted: () => void;
 }) {
@@ -323,6 +357,17 @@ function TrainingActions(props: {
   const [circuit, setCircuit] = useState<{ visible: boolean; opening: number }>();
   const nextTime = useNextTime(workout);
   const title = workoutTitle(workout, sportTypes);
+  // Spec 0151, REQ-001: „Nadja dazunehmen“ at mine, „Mitmachen“ at hers.
+  const joins: MenuOption<TrainingAction>[] = readOnly
+    ? []
+    : together.candidates(workout).map((id) => ({
+        value: `join:${id}` as const,
+        label:
+          id === me
+            ? 'Mitmachen'
+            : `${firstName(members.find((member) => member.id === id)?.name ?? '')} dazunehmen`,
+      }));
+  const others = props.group.people.filter((person) => person.workout.id !== workout.id);
 
   const copies: MenuOption<TrainingAction>[] = readOnly
     ? []
@@ -347,6 +392,7 @@ function TrainingActions(props: {
           },
         ]
       : []),
+    ...joins,
     ...copies,
     ...(readOnly ? [] : [{ value: 'timer' as const, label: 'Zirkel-Timer' }]),
     { value: 'delete', label: 'Training löschen' },
@@ -355,7 +401,10 @@ function TrainingActions(props: {
   const remove = () =>
     confirmFirst({
       title: `„${title}“ löschen?`,
-      message: 'Mit allen Übungen, Sätzen und Notizen.',
+      message:
+        others.length > 0
+          ? `Mit allen Übungen, Sätzen und Notizen. ${others.length === 1 ? `Das Training von ${others[0]?.name} bleibt.` : 'Die Trainings der anderen bleiben.'}`
+          : 'Mit allen Übungen, Sätzen und Notizen.',
       confirmLabel: 'Löschen',
       needsNetwork: false,
       onConfirm: () => {
@@ -379,6 +428,8 @@ function TrainingActions(props: {
     } else if (action === 'timer') {
       if (timer.run) router.push(TIMER_PATH);
       else setCircuit((before) => ({ visible: true, opening: (before?.opening ?? 0) + 1 }));
+    } else if (action.startsWith('join:')) {
+      together.join(workout, action.slice('join:'.length));
     } else {
       const memberId = action.slice('copy:'.length);
       together.copy(workout, memberId === me ? undefined : { memberId });
@@ -443,10 +494,9 @@ function TrainingActions(props: {
  * What the page and „Im Studio“ share: the head's fields, the Notiz, the Mitschrift and the
  * exercises, Routen or Strecke. `studio`: bigger rows, without the Termin and the group's links.
  */
-function TrainingBook(props: { workout: WorkoutListItem; studio: boolean }) {
-  const { workout, studio } = props;
+function TrainingBook(props: { workout: WorkoutListItem; group: TrainingGroup; studio: boolean }) {
+  const { workout, group, studio } = props;
   const sportTypes = useSportTypes();
-  const workouts = useWorkouts();
   const names = useMemberNames();
   const today = useToday();
   const sheet = useWorkoutSheet();
@@ -460,11 +510,6 @@ function TrainingBook(props: { workout: WorkoutListItem; studio: boolean }) {
     workout.updatedBy && workout.updatedBy !== workout.memberId
       ? names[workout.updatedBy]
       : undefined;
-  // Spec 0143 (REQ-011, AC-029): a training of several people shows a table per person.
-  const group = useMemo(() => {
-    const partners = groupPartners(workout, workouts);
-    return partners.length > 0 ? [workout, ...partners] : undefined;
-  }, [workout, workouts]);
 
   const openSheet = () => sheet.open({ workoutId: workout.id });
   const editNote = () =>
@@ -562,9 +607,6 @@ function TrainingBook(props: { workout: WorkoutListItem; studio: boolean }) {
               {`Zuletzt geändert von ${editor}`}
             </Text>
           ) : null}
-          {/* Spec 0143, REQ-010: who trains with it; REQ-006: train together. */}
-          <GroupLinks workout={workout} />
-          <TogetherActions workout={workout} withoutCopy testID="workout-page" />
         </>
       )}
       {/* REQ-007, AC-022: a Strecken-Sportart shows its Strecke; a tap changes it. */}
@@ -575,8 +617,25 @@ function TrainingBook(props: { workout: WorkoutListItem; studio: boolean }) {
       ) : null}
       {usesExercises(workout, sportTypes) ? (
         <Section title="Übungen">
-          {group && !readOnly ? (
-            <GroupExercises workouts={group} large={studio} />
+          {group.workouts && !readOnly ? (
+            <Stack gap={12}>
+              {/* Spec 0151, REQ-002: „Alle · Enrico · Nadja“. */}
+              <ChoiceChips
+                options={[
+                  { value: 'all', label: 'Alle' },
+                  ...group.people.map((person) => ({
+                    value: person.memberId,
+                    label: person.name,
+                    dot: person.color,
+                  })),
+                ]}
+                value={group.filter}
+                onChange={group.setFilter}
+                label="Personen"
+                testID="workout-page-people"
+              />
+              <GroupExercises group={group} large={studio} />
+            </Stack>
           ) : (
             <WorkoutExercises
               workout={workout}

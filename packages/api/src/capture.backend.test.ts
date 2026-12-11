@@ -5,6 +5,7 @@
 // and storing each read picture as its small version with add_workout_capture_photos.
 import {
   captureLines,
+  groupPartners,
   readCaptureLocally,
   type CaptureReading,
   type Workout,
@@ -20,13 +21,15 @@ import {
   CAPTURE_IMAGES_FULL_MESSAGE,
   captureImages,
   enterCapture,
+  enterCaptureParts,
   loadCaptureImages,
   readCaptureAsync,
   removeCaptureImage,
   storeCaptureImages,
   undoEnteredCapture,
 } from './capture';
-import { changeTraining, startTraining } from './commands-training';
+import { addTrainingPartner } from './commands-together';
+import { changeTraining, planTraining, startTraining } from './commands-training';
 import { createMemoryStorage } from './storage';
 import { getData, newId, OfflineError } from './store';
 import { TransportError } from './transport';
@@ -482,5 +485,132 @@ describe('add_workout_capture_photos in the fake server (AC-036)', () => {
     await expect(
       wire.addWorkoutCapturePhotos(H, crypto.randomUUID(), [path(workout.id)]),
     ).rejects.toMatchObject({ code: 'row_not_found' });
+  });
+});
+
+describe('Mitschrift for a person (spec 0151, REQ-005)', () => {
+  const lines = (text: string, exercises: Workout['exercises'] = []) =>
+    readCaptureLocally(captureLines(text), getData().exercises, exercises, {
+      form: 'exercises',
+      sportKey: 'strength',
+    }).reading;
+
+  it('AC-019: my lines into mine, Nadja’s into hers in the group; „Rückgängig“ takes back both', async () => {
+    seedCatalog();
+    await startEnrico();
+    const mine = await training('Kniebeuge 1x8 50\nNadja: Kniebeuge 1x8 30');
+    const hers = addTrainingPartner(mine.id, NADJA);
+    await fx.settle();
+    fx.environment.setOnline(false);
+    const result = enterCaptureParts(
+      mine.id,
+      [
+        { memberId: ENRICO, reading: lines('Kniebeuge 1x8 50') },
+        { memberId: NADJA, reading: lines('Kniebeuge 1x8 30') },
+      ],
+      null,
+    );
+    expect(
+      result?.entered.map((part) => [part.memberId, part.workoutId, part.entered.sets]),
+    ).toEqual([
+      [ENRICO, mine.id, 1],
+      [NADJA, hers.id, 1],
+    ]);
+    expect(visible(mine.id)?.capture).toBeNull();
+    expect(visible(mine.id)?.exercises[0]?.sets.map((set) => set.weightKg)).toEqual([50]);
+    expect(visible(hers.id)?.exercises[0]?.sets.map((set) => set.weightKg)).toEqual([30]);
+    expect(visible(hers.id)?.exercises[0]?.sets[0]?.doneAt).toBeTruthy();
+    result!.undo();
+    expect(visible(mine.id)?.exercises).toEqual([]);
+    expect(visible(mine.id)?.capture).toBe('Kniebeuge 1x8 50\nNadja: Kniebeuge 1x8 30');
+    expect(visible(hers.id)?.exercises).toEqual([]);
+    fx.environment.setOnline(true);
+    await fx.settle();
+    expect(fx.server.row(H, 'workouts', hers.id)?.exercises).toEqual([]);
+  });
+
+  it('AC-021: Nadja without a training in the group gets one with only her lines; „Rückgängig“ deletes it', async () => {
+    seedCatalog();
+    await startEnrico();
+    const mine = await training('Nadja: Kniebeuge 1x8 30');
+    const count = getData().workouts.length;
+    const result = enterCaptureParts(
+      mine.id,
+      [{ memberId: NADJA, reading: lines('Kniebeuge 1x8 30') }],
+      null,
+    );
+    const hers = visible(result!.entered[0]!.workoutId)!;
+    expect(hers).toMatchObject({ memberId: NADJA, date: mine.date, groupId: mine.id });
+    expect(hers.exercises.map((exercise) => [exercise.name, exercise.sets.length])).toEqual([
+      ['Kniebeuge', 1],
+    ]);
+    expect(getData().workouts).toHaveLength(count + 1);
+    // The target took no sets, but its text left the field.
+    expect(visible(mine.id)?.capture).toBeNull();
+    expect(groupPartners(visible(mine.id)!, getData().workouts).map((w) => w.id)).toEqual([
+      hers.id,
+    ]);
+    result!.undo();
+    expect(visible(hers.id)).toBeUndefined();
+    expect(visible(mine.id)?.capture).toBe('Nadja: Kniebeuge 1x8 30');
+    await fx.settle();
+    expect(fx.server.row(H, 'workouts', hers.id)).toBeUndefined();
+  });
+
+  it('AC-021: her training of the day of the same Sportart is linked, not a new one; her draft stays', async () => {
+    seedCatalog();
+    await startEnrico();
+    const mine = await training();
+    // Her run of the day is not it; her Kraft training is.
+    planTraining({ sportKey: 'running', name: null, date: mine.date, memberId: NADJA });
+    const plan = planTraining({
+      sportKey: 'strength',
+      name: null,
+      date: mine.date,
+      memberId: NADJA,
+    });
+    changeTraining(plan.id, (workout) => ({ ...workout, capture: 'ihr Entwurf' }));
+    await fx.settle();
+    const result = enterCaptureParts(
+      mine.id,
+      [{ memberId: NADJA, reading: lines('Kniebeuge 1x8 30') }],
+      null,
+    );
+    expect(result!.entered[0]!.workoutId).toBe(plan.id);
+    expect(visible(plan.id)?.capture).toBe('ihr Entwurf');
+  });
+
+  it('a person outside the household: refused before anything is written', async () => {
+    seedCatalog();
+    await startEnrico();
+    const mine = await training('Kniebeuge 1x8 50');
+    const before = visible(mine.id);
+    const count = getData().workouts.length;
+    expect(() =>
+      enterCaptureParts(
+        mine.id,
+        [
+          { memberId: ENRICO, reading: lines('Kniebeuge 1x8 50') },
+          { memberId: uuid(99), reading: lines('Kniebeuge 1x8 30') },
+        ],
+        null,
+      ),
+    ).toThrow('Diese Person gehört nicht zum Haushalt.');
+    expect(visible(mine.id)).toEqual(before);
+    expect(getData().workouts).toHaveLength(count);
+  });
+
+  it('nothing read for anybody changes nothing', async () => {
+    await startEnrico();
+    const mine = await training('Nadja: Schulter zwickt');
+    const count = getData().workouts.length;
+    expect(
+      enterCaptureParts(
+        mine.id,
+        [{ memberId: NADJA, reading: lines('') }],
+        'Nadja: Schulter zwickt',
+      ),
+    ).toBeUndefined();
+    expect(getData().workouts).toHaveLength(count);
   });
 });

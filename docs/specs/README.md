@@ -157,6 +157,7 @@ Ablauf und Regeln: siehe `AGENTS.md`, Abschnitt „Workflow per feature“.
 | [0148](0148-sport-trainingsbuch/spec.md)                    | Sport: Trainingsseite als Trainingsbuch                                | freigegeben |
 | [0149](0149-sport-mitschrift-unten/spec.md)                 | Sport: Mitschrift unten, trägt direkt ein                              | umgesetzt   |
 | [0150](0150-sport-starten-planen/spec.md)                   | Sport: Training starten und planen, Kalender, Heute                    | umgesetzt   |
+| [0151](0151-sport-gemeinsames-training/spec.md)             | Sport: Gemeinsames Training                                            | umgesetzt   |
 | [0152](0152-sport-navigation-review/spec.md)                | Sport: Navigation und Punkte aus dem Review                            | umgesetzt   |
 
 ## Welle 2 (0019–0028): Bau-Reihenfolge und Regeln

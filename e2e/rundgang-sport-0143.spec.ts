@@ -193,22 +193,19 @@ test('AC-012, AC-020, AC-023 to AC-025, AC-029, AC-032, AC-033: gemeinsam traini
   await expect(row(page, squat, hers)).toBeVisible();
   await expect(sets(row(page, squat, mine))).toHaveCount(2);
 
-  // AC-023, AC-025: an exercise Nadja adds on her page goes into the whole group (spec 0148,
-  // AC-029: „Übung hinzufügen“ adds to all) and arrives on Enrico's phone through the sync, once,
-  // with a row for each.
+  // AC-023, AC-025: an exercise Nadja adds on her page is hers (spec 0151, Entscheidung 5) and
+  // arrives on Enrico's phone through the sync, once, with „Mitmachen“ for him.
   const calves = `${PREFIX} Wadenheben`;
   await nadja.page.goto(`${SPORT}/sport/trainings/${hers}`);
   await expect(tid(nadja.page, 'workout-page')).toBeVisible();
-  await expect(tid(nadja.page, `workout-page-partner-${mine}`)).toContainText(
-    'Gemeinsam mit Enrico',
-    { timeout: 30_000 },
-  );
+  await expect(tid(nadja.page, 'workout-page-people')).toBeVisible({ timeout: 30_000 });
   await addExercise(nadja.page, calves);
   await expect(card(page, calves)).toBeVisible({ timeout: 30_000 });
   await expect(
     page.locator('[data-testid^="group-exercise-"]').filter({ hasText: calves }),
   ).toHaveCount(1);
-  await expect(card(page, calves).locator('[data-testid^="group-row-"]')).toHaveCount(2);
+  await expect(card(page, calves).locator('[data-testid^="group-row-"]')).toHaveCount(1);
+  await expect(card(page, calves).locator(`[data-testid^="group-join-${mine}-"]`)).toBeVisible();
 
   // AC-025: Nadja ticks her first set on her phone, Enrico sees it.
   await checks(row(nadja.page, squat, hers))
@@ -237,9 +234,10 @@ test('AC-012, AC-020, AC-023 to AC-025, AC-029, AC-032, AC-033: gemeinsam traini
   );
   await expect(tid(page, 'workout-page-sync')).toHaveCount(0, { timeout: 30_000 });
 
-  // AC-033: „Gemeinsam mit Nadja“ on my page; AC-012: no „Für mich kopieren“ at my own, but
-  // „Für Nadja kopieren“.
-  await expect(tid(page, `workout-page-partner-${hers}`)).toContainText('Gemeinsam mit Nadja');
+  // AC-033 (spec 0151, Entscheidung 10): „mit Nadja“ and the filter on my page; AC-012: no „Für
+  // mich kopieren“ at my own, but „Für Nadja kopieren“.
+  await expect(page.getByText(/ · mit Nadja/).first()).toBeVisible();
+  await expect(tid(page, `workout-page-people-${NADJA_ID}`)).toBeVisible();
   await tid(page, 'workout-page-more').click();
   await expect(tid(page, `workout-page-more-copy:${ENRICO_ID}`)).toHaveCount(0);
   await expect(tid(page, `workout-page-more-copy:${NADJA_ID}`)).toContainText('Für Nadja kopieren');
@@ -286,7 +284,7 @@ test('AC-010, AC-011, AC-014 to AC-017, AC-034: auch für Nadja planen, Glocke u
   await tid(page, 'training-start').click();
   await expect(tid(page, 'workout-page')).toBeVisible();
   const plan = idOf(page);
-  await expect(tid(page, 'workout-page-group')).toContainText('Gemeinsam mit Nadja');
+  await expect(tid(page, `workout-page-people-${NADJA_ID}`)).toBeVisible();
 
   // AC-017: Bankdrücken with 8 × 75 in my plan; Nadja's plan follows with the 8.
   await addExercise(page, bench);
@@ -307,7 +305,7 @@ test('AC-010, AC-011, AC-014 to AC-017, AC-034: auch für Nadja planen, Glocke u
   await expect(tid(nadja.page, 'workout-page')).toBeVisible();
   await expect(card(nadja.page, bench)).toBeVisible({ timeout: 30_000 });
   await expect(sets(card(nadja.page, bench)).first()).toHaveValue('8');
-  await expect(tid(nadja.page, 'workout-page-group')).toContainText('Gemeinsam mit Enrico');
+  await expect(tid(nadja.page, `workout-page-people-${ENRICO_ID}`)).toBeVisible();
 
   // AC-010, AC-011: Nadja copies Enrico's plan for herself (⋯ › „Für mich kopieren“): today
   // preselected; „Kopieren“ opens the copy and starts nothing.

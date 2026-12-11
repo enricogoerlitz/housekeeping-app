@@ -1,31 +1,35 @@
 import {
   addCaptureImage,
-  enterCapture,
+  enterCaptureParts,
   prepareCaptureImage,
   readCaptureAsync,
   removeCaptureImage,
   storeCaptureImages,
-  undoEnteredCapture,
   useCaptureImages,
   useExercises,
+  useMembers,
   usePhoto,
   useSportTypes,
+  useWorkouts,
   type CaptureImage,
   type WorkoutListItem,
 } from '@housekeeping/api';
 import {
   captureEnteredText,
   captureForm,
-  captureLines,
+  capturePartsRest,
   capturePlaceholder,
   captureReadingText,
   captureWaitingText,
   mergeAiReading,
+  groupPartners,
   readCaptureLocally,
   setCapture,
+  splitCaptureByPerson,
   WORKOUT_CAPTURE_LIMITS,
   WORKOUT_CAPTURE_MAX,
   WORKOUT_CAPTURE_PHOTOS_MAX,
+  type CaptureEntered,
   type CaptureReading,
 } from '@housekeeping/core';
 import {
@@ -65,6 +69,7 @@ import { pasteKeys } from '@/features/shell/photo-window';
 import { usePromptDictation } from '@/lib/use-prompt-dictation';
 
 import { useLightSets } from './capture-glow';
+import { firstName, useMemberNames } from './sport-labels';
 import { useTrainingChange } from './training-change';
 
 /** The draft is saved this long after the last keystroke (spec 0132, Entscheidung 18). */
@@ -133,11 +138,19 @@ export function useCaptureDock(
  * `workout`; the text leaves the field, a toast offers „Rückgängig“. Offline the lines the app
  * cannot read stay and wait for the AI. Until then the text is a draft saved with the training.
  *
- * Spec 0151 will hand lines like „Nadja: …“ to her training; until then everything goes into
- * `workout`, the training the page belongs to.
+ * Spec 0151, REQ-005: `workout` is the training it writes for (in a shared training the person in
+ * the filter, else mine); a line „Nadja: …“ goes to Nadja's training of the group, which she gets
+ * when she has none. `forPerson`: „Für Nadja: …“ in the field.
  */
-export function CaptureBar(props: { workout: WorkoutListItem; testID: string }) {
+export function CaptureBar(props: {
+  workout: WorkoutListItem;
+  forPerson?: string;
+  testID: string;
+}) {
   const { workout, testID } = props;
+  const members = useMembers();
+  const names = useMemberNames();
+  const workouts = useWorkouts();
   const change = useTrainingChange(workout.id);
   const online = useOnlineOnly();
   const catalog = useExercises();
@@ -179,17 +192,36 @@ export function CaptureBar(props: { workout: WorkoutListItem; testID: string }) 
     timer.current = setTimeout(flush, CAPTURE_SAVE_DELAY_MS);
   };
 
-  const local = useMemo(
-    () =>
-      readCaptureLocally(captureLines(text), catalog, workout.exercises, {
+  // Spec 0151, REQ-005: the lines by person („Nadja: …“), each read against her training.
+  const people = useMemo(
+    () => members.map((member) => ({ memberId: member.id, name: member.name })),
+    [members],
+  );
+  const me = workout.memberId ?? '';
+  const trainingOf = useCallback(
+    (memberId: string) =>
+      memberId === me
+        ? workout
+        : groupPartners(workout, workouts).find((other) => other.memberId === memberId),
+    [me, workout, workouts],
+  );
+  const parts = useMemo(() => {
+    const split = splitCaptureByPerson(text, people, me);
+    // The pictures are read with the training's own lines.
+    if (images.length > 0 && !split.some((part) => part.memberId === me)) {
+      split.unshift({ memberId: me, lines: [] });
+    }
+    return split.map((part) => ({
+      ...part,
+      local: readCaptureLocally(part.lines, catalog, trainingOf(part.memberId)?.exercises ?? [], {
         form,
         sportKey: workout.sportKey,
       }),
-    [text, catalog, workout.exercises, workout.sportKey, form],
-  );
+    }));
+  }, [text, people, me, images.length, catalog, trainingOf, form, workout.sportKey]);
   const offline = online.offline;
-  const unread = local.unread.length;
-  const hasLocal = local.reading.lines.length > 0;
+  const unread = parts.reduce((sum, part) => sum + part.local.unread.length, 0);
+  const hasLocal = parts.some((part) => part.local.reading.lines.length > 0);
   const forAi = unread > 0 || images.length > 0;
   const enterable = !reading && (hasLocal || (forAi && !offline));
   const waiting = offline && forAi;
@@ -198,48 +230,61 @@ export function CaptureBar(props: { workout: WorkoutListItem; testID: string }) 
     if (!enterable) return;
     flush();
     const imageIds = images.map((image) => image.id);
-    let read: CaptureReading = local.reading;
-    let rest = local.unread;
+    const entries: { memberId: string; reading: CaptureReading; rest: string[] }[] = [];
     let readImages: string[] = [];
-    if (forAi && !offline) {
-      setReading(true);
-      try {
-        const reply = await readCaptureAsync(workout.id, local.unread, imageIds);
-        read = mergeAiReading(read, reply, {
-          lines: local.unread,
-          photos: imageIds.length,
-          catalog,
-          training: workout.exercises,
-          form,
-        });
-        rest = [];
-        readImages = imageIds;
-      } catch (error) {
-        // REQ-002: what the app read itself goes in all the same; the rest stays in the field.
-        toast.show({ message: errorMessage(error) });
-        if (!hasLocal) return;
-      } finally {
-        setReading(false);
+    let failed = false;
+    for (const part of parts) {
+      const own = part.memberId === me;
+      const photos = own ? imageIds : [];
+      let read = part.local.reading;
+      let rest = part.local.unread;
+      if ((rest.length > 0 || photos.length > 0) && !offline && !failed) {
+        setReading(true);
+        try {
+          const training = trainingOf(part.memberId);
+          const reply = await readCaptureAsync(training?.id ?? workout.id, rest, photos);
+          read = mergeAiReading(read, reply, {
+            lines: rest,
+            photos: photos.length,
+            catalog,
+            training: training?.exercises ?? [],
+            form,
+          });
+          rest = [];
+          if (own) readImages = photos;
+        } catch (error) {
+          // REQ-002: what the app read itself goes in all the same; the rest stays in the field.
+          toast.show({ message: errorMessage(error) });
+          failed = true;
+        } finally {
+          setReading(false);
+        }
       }
+      entries.push({ memberId: part.memberId, reading: read, rest });
     }
-    let result: ReturnType<typeof enterCapture>;
+    const restText = capturePartsRest(
+      entries.map((entry) => ({ memberId: entry.memberId, lines: entry.rest })),
+      people,
+      me,
+    );
+    let result: ReturnType<typeof enterCaptureParts>;
     try {
-      result = enterCapture(workout.id, read, rest.length > 0 ? rest.join('\n') : null);
+      result = enterCaptureParts(workout.id, entries, restText);
     } catch (error) {
       toast.show({ message: errorMessage(error) });
       return;
     }
     if (!result) {
-      toast.show({ message: 'Nichts erkannt' });
+      if (!failed) toast.show({ message: 'Nichts erkannt' });
       return;
     }
-    const before = result.before;
-    setText(rest.join('\n'));
-    light(result.entered.setIds);
+    setText(restText ?? '');
+    light(result.entered.flatMap((part) => part.entered.setIds));
+    const undo = result.undo;
     toast.show({
-      message: captureEnteredText(result.entered) ?? 'Eingetragen',
+      message: enteredMessage(result.entered, me, names),
       actionLabel: 'Rückgängig',
-      onAction: () => undoEnteredCapture(workout.id, before),
+      onAction: undo,
     });
     if (readImages.length > 0) {
       storeCaptureImages(workout.id, readImages).catch((error: unknown) =>
@@ -314,7 +359,11 @@ export function CaptureBar(props: { workout: WorkoutListItem; testID: string }) 
         <View style={{ flex: 1, minWidth: 0 }}>
           <DictationField
             accessibilityLabel="Mitschrift"
-            placeholder={capturePlaceholder(form)}
+            placeholder={
+              props.forPerson
+                ? `Für ${props.forPerson}: ${capturePlaceholder(form)}`
+                : capturePlaceholder(form)
+            }
             value={text}
             onChangeText={typing}
             onBlur={flush}
@@ -366,6 +415,24 @@ export function CaptureBar(props: { workout: WorkoutListItem; testID: string }) 
       </Row>
     </View>
   );
+}
+
+/**
+ * Spec 0151, AC-019: „3 Sätze eingetragen“ for the training alone; with others each by name:
+ * „Enrico: 1 Satz eingetragen · Nadja: 1 Satz eingetragen“.
+ */
+function enteredMessage(
+  parts: readonly { memberId: string; entered: CaptureEntered }[],
+  me: string,
+  names: Record<string, string>,
+): string {
+  const alone = parts.length === 1 && parts[0]?.memberId === me;
+  return parts
+    .map((part) => {
+      const text = captureEnteredText(part.entered) ?? 'Eingetragen';
+      return alone ? text : `${firstName(names[part.memberId] ?? '')}: ${text}`;
+    })
+    .join(' · ');
 }
 
 function NewTile(props: {

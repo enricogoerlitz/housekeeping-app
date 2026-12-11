@@ -148,7 +148,8 @@ offline vollständig.
 5. **Rückgängig stellt die Felder wieder her**, die das Eintragen ändert (Übungen, Routen, Strecke,
    Dauer, Notiz, Mitschrift), auf den Stand davor. Eine Übung, die dabei im Katalog angelegt wurde,
    bleibt dort; schon gespeicherte Bilder bleiben am Training.
-6. **Gemeinsam (bis 0151):** Die Mitschrift bekommt das Training, in das sie schreibt, als Eingabe
+6. _Ersetzt durch 0151 (REQ-005): „Nadja: …“ geht zu Nadja, der Filter wählt das Ziel._
+   **Gemeinsam (bis 0151):** Die Mitschrift bekommt das Training, in das sie schreibt, als Eingabe
    (`CaptureBar` `workout`), und die Logik arbeitet auf einem Training. 0151 teilt die Lesung nach
    Personen auf, ohne die Mitschrift umzubauen.
 7. **Alte „✓“-Zeilen** gibt es nur in lokalen Datenbanken (Sport nicht in Produktion, Vorschau wird

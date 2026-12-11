@@ -10,6 +10,12 @@ datum: 2026-12-11
 > Übung eine Tabelle pro Person, ohne Pausen. „Beenden“ (REQ-009) entfällt, nichts muss beendet
 > werden. Das Kopier-Blatt hat nur noch den Knopf „Kopieren“; im ⋯ steht zusätzlich „Für Nadja
 > kopieren“.
+>
+> **Teilweise ersetzt durch Spec 0151** (Gemeinsames Training, 11.12.2026): Wer dazukommt, bekommt
+> seine eigenen Werte vom letzten Mal statt einer Kopie mit Gewichten (REQ-006, AC-020, AC-021),
+> ohne Herkunft und ohne „Plan folgt“; dazunehmen geht ab heute bei jedem Status, verbunden wird nur
+> mit derselben Sportart. Auf der Trainingsseite stehen statt „Gemeinsam mit Nadja“ (REQ-010) der
+> Filter „Alle · Enrico · Nadja“ und ⋯ „Nadja dazunehmen“.
 
 **Quelle:** Sport-Phase 7 (`tmp/sport-plan/PLAN.md`, Abschnitt 2 Punkte 18 und 19); Konzept
 `docs/product/sport/README.md`, Abschnitte 5 (`group_id`, `copied_from_id`), 8 („Mehrere Trainings am

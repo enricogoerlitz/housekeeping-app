@@ -8,9 +8,11 @@ import {
   groupExerciseCards,
   workoutGroupKey,
   groupPartners,
+  joinExercise,
   joinGroup,
   otherMembers,
   togetherCandidates,
+  togetherWorkoutFor,
   sameStructure,
 } from './together';
 
@@ -244,15 +246,23 @@ describe('groups (REQ-006)', () => {
     expect(workoutGroupKey(grouped)).toBe(uuid(72));
   });
 
-  it('REQ-006: „Gemeinsam trainieren“ offers who is not yet there, never at a finished one', () => {
+  it('0151 AC-004: „dazunehmen“ offers who is not yet there, from today at any status', () => {
     const members = [ENRICO, NADJA, uuid(60)];
+    const today = '2026-12-18';
     const mine = training(53, ENRICO, { status: 'planned', groupId: uuid(73) });
     const hers = training(54, NADJA, { status: 'planned', groupId: uuid(73) });
-    expect(togetherCandidates(mine, [mine, hers], members)).toEqual([uuid(60)]);
-    expect(togetherCandidates(mine, [mine], members)).toEqual([NADJA, uuid(60)]);
-    expect(togetherCandidates({ ...mine, status: 'done' }, [mine], members)).toEqual([]);
-    expect(togetherCandidates({ ...mine, memberId: null }, [mine], members)).toEqual([]);
-    expect(togetherCandidates(mine, [mine], [ENRICO])).toEqual([]);
+    expect(togetherCandidates(mine, [mine, hers], members, today)).toEqual([uuid(60)]);
+    expect(togetherCandidates(mine, [mine], members, today)).toEqual([NADJA, uuid(60)]);
+    // A training with ticked sets is „done“ but goes on all day (spec 0148).
+    expect(togetherCandidates({ ...mine, status: 'done' }, [mine], members, today)).toEqual([
+      NADJA,
+      uuid(60),
+    ]);
+    // A day gone by: nobody joins any more; a day ahead: yes.
+    expect(togetherCandidates(mine, [mine], members, '2026-12-19')).toEqual([]);
+    expect(togetherCandidates(mine, [mine], members, '2026-12-17')).toEqual([NADJA, uuid(60)]);
+    expect(togetherCandidates({ ...mine, memberId: null }, [mine], members, today)).toEqual([]);
+    expect(togetherCandidates(mine, [mine], [ENRICO], today)).toEqual([]);
   });
 
   it('REQ-006: the partners are the other trainings of the group', () => {
@@ -396,5 +406,131 @@ describe('the Trainingsmodus of several people (REQ-007)', () => {
     ]);
     // Alone: no „nur“.
     expect(groupExerciseCards([mine]).map((card) => card.only)).toEqual([undefined, undefined]);
+  });
+});
+
+// --- Spec 0151: together, each with their own values -------------------------------------------
+
+describe('joinExercise (0151 REQ-003)', () => {
+  // Nadja's Beinpresse today; Enrico's training of today without it.
+  const legPress = exercise(
+    40,
+    'Beinpresse',
+    [ticked({ reps: 12, weightKg: 60 }, 400), set({ reps: 12, weightKg: 60 }, 401), set({}, 402)],
+    { exerciseId: uuid(81) },
+  );
+  const today = training(41, ENRICO, { date: '2026-12-18', exercises: [] });
+  const enricosHistory = [
+    done(42, ENRICO, '2026-12-10', [
+      exercise(
+        43,
+        'Beinpresse',
+        [ticked({ reps: 10, weightKg: 80 }, 410), ticked({ reps: 8, weightKg: 90 }, 411)],
+        { exerciseId: uuid(81) },
+      ),
+    ]),
+  ];
+
+  it('AC-012: „Mitmachen“ adds it at the end with my values of last time as open sets', () => {
+    const joined = joinExercise(today, legPress, [today, ...enricosHistory], newId);
+    expect(joined.exercises).toHaveLength(1);
+    const own = joined.exercises[0]!;
+    expect(own).toMatchObject({ name: 'Beinpresse', exerciseId: uuid(81), logType: 'weight_reps' });
+    expect(own.id).not.toBe(legPress.id);
+    expect(own.sets.map((s) => [s.reps, s.weightKg, s.doneAt])).toEqual([
+      [10, 80, undefined],
+      [8, 90, undefined],
+    ]);
+  });
+
+  it('AC-013: never done: as many empty sets as hers', () => {
+    const joined = joinExercise(today, legPress, [today], newId);
+    expect(joined.exercises[0]!.sets).toHaveLength(3);
+    expect(joined.exercises[0]!.sets.every((s) => Object.keys(s).join() === 'id')).toBe(true);
+  });
+
+  it('AC-014: already there (another device was quicker): unchanged, the same object', () => {
+    const once = joinExercise(today, legPress, [today], newId);
+    expect(joinExercise(once, legPress, [once], newId)).toBe(once);
+  });
+
+  it('a training of a former member or one full of exercises takes nothing', () => {
+    const former = { ...today, memberId: null };
+    expect(joinExercise(former, legPress, [former], newId)).toBe(former);
+    const full = {
+      ...today,
+      exercises: Array.from({ length: 50 }, (_, i) => exercise(6000 + i, `Übung ${i}`, [])),
+    };
+    expect(joinExercise(full, legPress, [full], newId)).toBe(full);
+  });
+});
+
+describe('togetherWorkoutFor (0151 REQ-001)', () => {
+  const mine = training(70, ENRICO, {
+    date: '2026-12-18',
+    status: 'done',
+    planEntryId: uuid(91),
+    exercises: [
+      exercise(71, 'Bankdrücken', [ticked({ reps: 8, weightKg: 75 }, 700)], {
+        exerciseId: uuid(80),
+      }),
+      exercise(
+        72,
+        'Latzug',
+        [700, 701, 702].map((n) => set({ reps: 12, weightKg: 57.5 }, n + 10)),
+      ),
+    ],
+  });
+  const forNadja = (withExercises?: boolean) =>
+    togetherWorkoutFor({
+      source: mine,
+      memberId: NADJA,
+      workouts: [mine, ...nadjasHistory],
+      id: uuid(79),
+      now: '2026-12-18T18:00:00.000Z',
+      newId,
+      withExercises,
+    });
+
+  it('AC-001: the same day, Sportart, name and Termin in my group, her values as open sets', () => {
+    const hers = forNadja();
+    expect(hers).toMatchObject({
+      id: uuid(79),
+      memberId: NADJA,
+      date: '2026-12-18',
+      sportKey: 'strength',
+      name: 'Oberkörper',
+      planEntryId: uuid(91),
+      groupId: mine.id,
+      status: 'planned',
+      note: null,
+      capture: null,
+    });
+    // Entscheidung 2: no origin, so no plan follows another.
+    expect(hers.copiedFromId ?? null).toBeNull();
+    expect(hers.exercises[0]!.sets.map((s) => [s.reps, s.weightKg, s.doneAt])).toEqual([
+      [10, 30, undefined],
+      [10, 35, undefined],
+    ]);
+  });
+
+  it('AC-002: an exercise she never did has as many empty sets as mine', () => {
+    const latzug = forNadja().exercises[1]!;
+    expect(latzug.name).toBe('Latzug');
+    expect(latzug.sets).toHaveLength(3);
+    expect(latzug.sets.every((s) => s.reps === undefined && s.weightKg === undefined)).toBe(true);
+  });
+
+  it('0151 AC-021: without exercises for the Mitschrift; a group of mine stays the group', () => {
+    expect(forNadja(false).exercises).toEqual([]);
+    const grouped = togetherWorkoutFor({
+      source: { ...mine, groupId: uuid(74) },
+      memberId: NADJA,
+      workouts: [],
+      id: uuid(78),
+      now: '2026-12-18T18:00:00.000Z',
+      newId,
+    });
+    expect(grouped.groupId).toBe(uuid(74));
   });
 });

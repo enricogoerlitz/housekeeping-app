@@ -1890,12 +1890,15 @@ genauso für die andere Person an (Spec 0148).
 
 Zwei oder mehr Personen gehen ihre **eigenen** Trainings zusammen durch: jedes bleibt ein eigenes
 Training mit eigenen Gewichten, verbunden über die **Gruppe**. Die
-[Trainingsseite](#trainingsseite) zeigt dann je Übung eine Satz-Tabelle pro Person mit ihrem Namen;
-„Übung hinzufügen“ fügt sie bei allen einmal ein (Spec 0148). Die Gruppe eines Trainings ist seine `groupId`, sonst seine eigene ID: wer dazukommt,
-übernimmt sie in sein eigenes Training (Spec 0143).
+[Trainingsseite](#trainingsseite) zeigt in der Ansicht „Alle“ je Übung eine Satz-Tabelle pro Person
+mit Farbpunkt und Namen, der Filter „Alle · Enrico · Nadja“ eine Person allein. Jeder hat eigene
+Übungen; „Übung hinzufügen“ gilt für mich, die anderen tippen **Mitmachen** und bekommen die Übung mit
+ihren Werten vom letzten Mal (Spec 0151). Wer dazukommt („Nadja dazunehmen“), bekommt dieselben
+Übungen mit seinen Werten. Die Gruppe eines Trainings ist seine `groupId`, sonst seine eigene ID: wer
+dazukommt, übernimmt sie in sein eigenes Training (Spec 0143).
 
 - **Im Code:** `groupPartners`, `workoutGroupKey`, `trainTogether`, `addTrainingPartner`,
-  `GroupExercises`; `Workout.groupId` / `workouts.group_id`
+  `togetherWorkoutFor`, `joinExercise`, `GroupExercises`; `Workout.groupId` / `workouts.group_id`
 - **Nicht verwenden:** Partnertraining, Session, Team
 
 ### Geplantes Training

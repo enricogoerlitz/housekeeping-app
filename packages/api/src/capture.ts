@@ -8,6 +8,7 @@ import {
   applyCaptureReading,
   captureEnteredText,
   exerciseLogType,
+  groupPartners,
   sportType,
   undoCapture,
   WORKOUT_CAPTURE_LIMITS,
@@ -24,7 +25,9 @@ import { z } from 'zod';
 import { AiError, AI_FAILED_MESSAGE, aiCall } from './ai';
 import { jpegDataUrl } from './ai-recipes';
 import { deviceSession, householdCall, pullQuietly, type DeviceSession } from './backend';
+import { addTrainingPartner } from './commands-together';
 import { changeTraining } from './commands-training';
+import { deleteWorkout } from './commands-workouts';
 import { createExercise } from './commands-sport-catalog';
 import { CAPTURE_IMAGES_KEY } from './media-cache';
 import { preparePhoto, removeQuietly, uploadPhoto } from './photos-remote';
@@ -285,7 +288,8 @@ export interface EnteredCapture {
 export function enterCapture(
   workoutId: Id,
   reading: CaptureReading,
-  rest: string | null,
+  /** The Mitschrift afterwards; undefined keeps it (spec 0151: another person's training). */
+  rest: string | null | undefined,
 ): EnteredCapture | undefined {
   const before = getData().workouts.find((workout) => workout.id === workoutId);
   if (!before) return undefined;
@@ -302,6 +306,87 @@ export function enterCapture(
     return result.workout;
   });
   return { before, entered };
+}
+
+/** Spec 0151: what was read for one person of a shared training. */
+export interface CaptureEntry {
+  memberId: Id;
+  reading: CaptureReading;
+}
+
+/** What one „Eintragen“ did for several people, and its „Rückgängig“. */
+export interface EnteredCaptureParts {
+  entered: { memberId: Id; workoutId: Id; entered: CaptureEntered }[];
+  undo: () => void;
+}
+
+/**
+ * Spec 0151, REQ-005: „Eintragen“ in a shared training. Each person's reading goes into her
+ * training of the group of `targetId`; a person without one gets one in the group with only what
+ * is entered (or her training of the day of the Sportart is linked, AC-021). `rest` becomes the
+ * Mitschrift of the target; another training's Mitschrift stays. Undefined when nothing was read
+ * for anybody: then nothing changes. „Rückgängig“ takes back every training and deletes one made
+ * here. Offline too.
+ */
+export function enterCaptureParts(
+  targetId: Id,
+  entries: readonly CaptureEntry[],
+  rest: string | null,
+): EnteredCaptureParts | undefined {
+  const target = getData().workouts.find((workout) => workout.id === targetId);
+  if (!target) return undefined;
+  const group = [target, ...groupPartners(target, getData().workouts)];
+  const now = nowISO();
+  const today = getState().today;
+  const wanted = entries.filter((entry) => {
+    const own = group.find((workout) => workout.memberId === entry.memberId);
+    const probe = applyCaptureReading(own ?? { ...target, exercises: [] }, entry.reading, {
+      newId,
+      now,
+      today,
+    });
+    return captureEnteredText(probe.entered) !== undefined;
+  });
+  if (wanted.length === 0) return undefined;
+  // Every person checked before anything is written, so a refusal stops nothing halfway.
+  const members = getData().household.memberIds;
+  if (wanted.some((entry) => !members.includes(entry.memberId))) {
+    throw new Error('Diese Person gehört nicht zum Haushalt.');
+  }
+  const undos: (() => void)[] = [];
+  const entered: EnteredCaptureParts['entered'] = [];
+  let targetDone = false;
+  for (const entry of wanted) {
+    let workoutId = group.find((workout) => workout.memberId === entry.memberId)?.id;
+    let made = false;
+    if (workoutId === undefined) {
+      const known = new Set(getData().workouts.map((workout) => workout.id));
+      workoutId = addTrainingPartner(targetId, entry.memberId, { withExercises: false }).id;
+      made = !known.has(workoutId);
+    }
+    const id = workoutId;
+    const isTarget = id === targetId;
+    const result = enterCapture(id, entry.reading, isTarget ? rest : undefined);
+    if (!result) continue;
+    targetDone ||= isTarget;
+    // A training made here goes as a whole; any other gets back what entering changed.
+    undos.push(made ? () => deleteWorkout(id) : () => undoEnteredCapture(id, result.before));
+    entered.push({ memberId: entry.memberId, workoutId: id, entered: result.entered });
+  }
+  if (!targetDone) {
+    const before = target.capture;
+    const after = rest?.trim() ? rest : null;
+    if (after !== before) {
+      changeTraining(targetId, (workout) => ({ ...workout, capture: after }));
+      undos.push(() => changeTraining(targetId, (workout) => ({ ...workout, capture: before })));
+    }
+  }
+  return {
+    entered,
+    undo: () => {
+      for (const undo of undos.reverse()) undo();
+    },
+  };
 }
 
 /** Spec 0149, AC-004: „Rückgängig“ puts back what entering changed, the text included. */
