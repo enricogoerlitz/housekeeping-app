@@ -27,8 +27,8 @@ anhängt und Dauer und Notiz übernimmt.
 
 ## Nicht-Ziele
 
-- Laufen und Strecken als eigene Erfassungsform mit Distanz, Pace, Abschnitten (Spec 0137). Ein Lauf
-  aus einem Screenshot setzt hier nur Dauer und Notiz (REQ-007).
+- Laufen und Strecken als eigene Erfassungsform mit Distanz, Pace, Abschnitten (eigene Spec der
+  Läufe, Sport-Phase 4). Ein Lauf aus einem Screenshot setzt hier nur Dauer und Notiz (REQ-007).
 - Soll-Werte, „wie geplant“, geplante Übungen verstehen (Phase 6), Bouldern mit „blau top 3“.
 - Die KI automatisch starten, sobald wieder Netz da ist; Bilder ohne „Eintragen“ hochladen.
 - Suche nach Bedeutung für Übungsnamen (ADR-0022); Apple Health direkt lesen.
@@ -286,7 +286,7 @@ Vorschau-Test prüfen):
     beim Abgleich mit.
 15. **Lauf aus dem Screenshot** (Brief: „Dauer und Notiz“): Dauer nur bei einem fertigen Training (ein
     laufendes hat keine Dauer, Spec 0132, Entscheidung 1); Distanz, Pace und Puls als Notiz in einer
-    festen Form, bis Spec 0137 eigene Felder bringt. Bei einer Übungen-Sportart bleibt ein Laufband
+    festen Form, bis die Spec der Läufe eigene Felder bringt. Bei einer Übungen-Sportart bleibt ein Laufband
     eine Übung „Strecke/Zeit“.
 16. **Dauer auf Minuten:** die Dauer eines Trainings ist ganze Sekunden ≥ 60; 46:30 bleibt 2 790 s,
     angezeigt „47 min“ wie überall.
