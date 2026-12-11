@@ -183,7 +183,7 @@ als je ein Dokument durch die Offline-Warteschlange. Offline: offline vollständ
 
 ### Anzeige
 
-**REQ-010 — Als Nächstes, Liste, Termin.** _Teilweise ersetzt durch Spec 0150, REQ-009 und REQ-010: Überfälliges steht unter „Nicht gemacht“, nicht unter „Als Nächstes“._ „Heute“ zeigt „Als Nächstes“: die geplanten Trainings
+**REQ-010 — Als Nächstes, Liste, Termin.** _Termin: ersetzt durch 0158, REQ-005._ _Teilweise ersetzt durch Spec 0150, REQ-009 und REQ-010: Überfälliges steht unter „Nicht gemacht“, nicht unter „Als Nächstes“._ „Heute“ zeigt „Als Nächstes“: die geplanten Trainings
 (Personen-Filter von Spec 0137), früheste zuerst, höchstens fünf, mit „Starten“ für meine von heute
 oder früher. „Trainings“ zeigt sie oben unter „Geplant“, nicht in den Monaten. Am Termin stehen sie
 in der Liste („Enrico · Oberkörper · geplant“); ist mein geplantes Training dort, heißt der Knopf an

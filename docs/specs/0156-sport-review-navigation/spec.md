@@ -90,7 +90,7 @@ markiert (Spec 0152 AC-004). Offline: offline vollständig.
 - AC-012: Angenommen das Handy · Wenn ich `/sport/uebungen/<id>` direkt öffne · Dann ist
   „Fortschritt“ markiert
 
-**REQ-006 — Wechsel zu Zuhause eindeutig, im selben Tab (R-25).** Im Browser öffnen „Zu
+**REQ-006 — Wechsel zu Zuhause eindeutig, im selben Tab (R-25).** _Der Knopf „Zuhause-Kalender“: entfällt mit 0158._ Im Browser öffnen „Zu
 Zuhause“/„Zu Sport“ (Kopf, Seitenleiste, Einstellungen, ⊞ Verwalten) und der Kalenderknopf die
 andere App im selben Tab, so häufen sich keine Tabs; zurück geht es mit „Zurück“ des Browsers. In
 der installierten App bleibt es wie bisher. Der Kalenderknopf heißt „Zuhause-Kalender“ (ab Tablet
