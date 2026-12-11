@@ -74,8 +74,12 @@ export function useTrainingGroup(workout: WorkoutListItem | undefined): Training
     if (!workout) return undefined;
     const partners = groupPartners(workout, workouts);
     if (partners.length === 0) return undefined;
-    // Mine first, then in the order of the group (the page's training before its partners).
-    const all = [workout, ...partners];
+    // Mine first, then in the order of the group (the page's training before its partners). A
+    // group from before 0151 can hold two trainings of one person: the first one counts.
+    const all = [workout, ...partners].filter(
+      (item, at, list) => list.findIndex((other) => other.memberId === item.memberId) === at,
+    );
+    if (all.length < 2) return undefined;
     return [
       ...all.filter((item) => item.memberId === me),
       ...all.filter((item) => item.memberId !== me),

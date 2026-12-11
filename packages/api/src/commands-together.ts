@@ -100,12 +100,20 @@ export function copyTraining(
   return copy;
 }
 
-/** Spec 0151, Entscheidung 4: the person's training of that day of the same Sportart. */
+/**
+ * Spec 0151, Entscheidung 4: the person's training of that day of the same Sportart. One already
+ * together with another training of `like`'s person is skipped, so a group never holds two
+ * trainings of one person.
+ */
 function trainingOfDay(memberId: string, like: Workout): Workout | undefined {
+  const workouts = getData().workouts;
   let newest: Workout | undefined;
-  for (const workout of getData().workouts) {
+  for (const workout of workouts) {
     if (workout.memberId !== memberId || workout.date !== like.date) continue;
     if (workout.sportKey !== like.sportKey) continue;
+    const partners = groupPartners(workout, workouts);
+    if (partners.some((other) => other.memberId === like.memberId && other.id !== like.id))
+      continue;
     if (!newest || Date.parse(workout.editedAt) > Date.parse(newest.editedAt)) newest = workout;
   }
   return newest;

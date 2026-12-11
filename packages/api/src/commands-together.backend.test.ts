@@ -356,6 +356,18 @@ describe('dazunehmen (spec 0151, REQ-001)', () => {
     expect(visible(run.id)!.groupId).toBeUndefined();
   });
 
+  it('her training of the day already with another of mine is not linked a second time: she gets a new one', async () => {
+    await start();
+    const earlier = startTraining({ sportKey: 'strength', name: 'Morgen' });
+    const herEarlier = addTrainingPartner(earlier.id, NADJA);
+    await fx.settle();
+    const later = startTraining({ sportKey: 'strength', name: 'Abend' });
+    const hers = addTrainingPartner(later.id, NADJA);
+    expect(hers.id).not.toBe(herEarlier.id);
+    expect(hers.groupId).toBe(later.id);
+    expect(visible(later.id)!.groupId).toBeUndefined();
+  });
+
   it('AC-005: a person outside the household or a former member’s training: refused, nothing queued', async () => {
     await start();
     const mine = startTraining({ sportKey: 'strength', name: null });

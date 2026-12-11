@@ -1,5 +1,5 @@
 ---
-status: freigegeben
+status: umgesetzt
 datum: 2026-12-11
 ---
 
@@ -145,7 +145,9 @@ die KI.
    wird aber weiter geführt), sondern vergangene Tage. Ersetzt 0143 REQ-006 „nicht an fertigen
    Trainings“.
 4. **Verbunden wird nur mit einem Training derselben Sportart** am Tag (bisher irgendeins): Nadjas
-   Lauf am Morgen gehört nicht in das Krafttraining am Abend.
+   Lauf am Morgen gehört nicht in das Krafttraining am Abend. Ist ihr Training schon mit einem
+   anderen von mir verbunden, bekommt sie ein neues: eine Gruppe hat je Person ein Training (eine
+   ältere Gruppe mit zweien zeigt das erste).
 5. **„Übung hinzufügen“ in „Alle“ nur für mich**, mit Filter für die gewählte Person; die anderen
    tippen „Mitmachen“. Ersetzt 0148 Entscheidung 14 und AC-029 („für alle“).
 6. **⋯ je Person statt je Karte:** Notiz, Alle Sätze abhaken, Zusatzgewicht und Übung löschen
@@ -192,18 +194,37 @@ die KI.
 
 ## Umsetzung
 
-- [ ] 1. Core: `joinExercise`, `togetherWorkoutFor`, `togetherCandidates` ab heute, Mitschrift nach
+- [x] 1. Core: `joinExercise`, `togetherWorkoutFor`, `togetherCandidates` ab heute, Mitschrift nach
       Personen (`splitCaptureByPerson`, `rest` bleibt) (AC-001–AC-004, AC-012–AC-014, AC-017–AC-022)
-- [ ] 2. Api: `addTrainingPartner`/`trainTogether` mit eigenen Werten und gleicher Sportart,
+- [x] 2. Api: `addTrainingPartner`/`trainTogether` mit eigenen Werten und gleicher Sportart,
       `enterCaptureParts` mit Rückgängig (AC-001–AC-005, AC-021)
-- [ ] 3. Seite: Filter, „Alle“ mit Tabellen je Person, ⋯ je Person, „Mitmachen“, ⋯ „Nadja
+- [x] 3. Seite: Filter, „Alle“ mit Tabellen je Person, ⋯ je Person, „Mitmachen“, ⋯ „Nadja
       dazunehmen“, Kopf (AC-006–AC-011)
-- [ ] 4. Mitschrift: Ziel nach Filter, „Name:“, Platzhalter (AC-017–AC-022)
-- [ ] 5. e2e `rundgang-sport-0151.spec.ts` mit zwei Sitzungen (AC-006, AC-009, AC-012, AC-015,
+- [x] 4. Mitschrift: Ziel nach Filter, „Name:“, Platzhalter (AC-017–AC-022)
+- [x] 5. e2e `rundgang-sport-0151.spec.ts` mit zwei Sitzungen (AC-006, AC-009, AC-012, AC-015,
       AC-016, AC-018, AC-019), Zeit bis zur Live-Änderung gemessen; 0143-e2e angepasst
-- [ ] 6. Selbsttest Handy (Simulator) und Desktop, hell und dunkel, als Enrico und Nadja
-- [ ] Nachweis: `pnpm format:check && pnpm check && pnpm build:web` grün
+- [x] 6. Selbsttest Handy (Simulator) und Desktop, hell und dunkel, als Enrico und Nadja
+- [x] Nachweis: `pnpm format:check && pnpm check && pnpm build:web` grün
 
 ## Nachweis
 
-Folgt.
+- **Rot vor Grün:** Core 13 rot (`splitCaptureByPerson`, `joinExercise`, `togetherWorkoutFor`
+  fehlten, `togetherCandidates` nahm vergangene Tage, Entwurf blieb nicht), Api 7 rot
+  (`enterCaptureParts` fehlte, `copiedFromId` gesetzt, Werte 8×30 statt ihrer 10×30, Lauf verbunden);
+  nach dem Security-Check Api „outside the household“ (ohne Rot, als Korrektur ergänzt); nach dem
+  Rebase auf 0150 Api „her training … already with another of mine“ 1 rot – danach alle grün.
+- **`pnpm format:check && pnpm check`** grün nach Rebase auf `feat/sport-2` mit 0150 (Core 3669
+  Tests, 96,9 % Zeilen; Api 1460, 93,45 %; UI 146 Dateien, 96,01 %). **`pnpm build:web`** Exit 0.
+- **e2e** gegen eigenen Dev-Server (Port 8861), ohne volle Suite: neu `rundgang-sport-0151` (zwei
+  Sitzungen Enrico/Nadja: dazunehmen, Filter, Mitmachen, Nadjas Satz ändern, Mitschrift „Nadja: …“),
+  angepasst `rundgang-sport-0143` (Nadjas Übung nur bei ihr, Filter statt „Gemeinsam mit Nadja“);
+  0143, 0148, 0149, 0150, 0151, 0152 grün. 0143 „am Termin“ war in einem von sechs Läufen rot
+  (Nadjas Seite zeigte den Filter nicht binnen 30 s), sonst grün.
+- **Live:** Änderung auf dem einen Gerät bis zur Anzeige auf dem anderen (Realtime-Signal → Abgleich),
+  gemessen in sieben e2e-Läufen: 0,8–2,4 s (Übung, Mitmachen, Satz ändern, Mitschrift).
+- **Selbsttest:** Desktop (Playwright, zwei Sitzungen) hell und dunkel; iPhone-Simulator (Enrico) mit
+  Nadja am Desktop gleichzeitig, hell und dunkel: ⋯ › „Nadja dazunehmen“, ihre Übung und ihr Satz
+  kommen ohne Neuladen an, „Mitmachen“, Filter „Nadja“ mit „Für Nadja: …“, Mitschrift in ihren Satz.
+  ⋯ der Seite schließt am Desktop mit Escape, ein Klick danach wirkt (nach Rebase geprüft).
+- **Security-Check** (11.12.): 0 kritisch/hoch/mittel; 3 Hinweise: Prüfung aller Personen vor dem
+  Schreiben behoben, zwei akzeptiert (siehe Risiken).
