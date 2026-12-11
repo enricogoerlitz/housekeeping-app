@@ -113,15 +113,15 @@ dependency bumps, typos). Say that you are making one.
 
 ## Skills
 
-| Group            | Skills                                                                                              |
-| ---------------- | --------------------------------------------------------------------------------------------------- |
-| Own              | `spec`, `db-change`, `ui-verify`, `adr`, `glossary`, `security-check`, `recipe-crud`, `sammelzweig` |
-| Process (plugin) | `superpowers`                                                                                       |
-| Expo (plugin)    | `expo-router`, `expo-native-ui`, `expo-design-system`, `expo-animation`, `expo-ui`, `eas-*`         |
-| Design (plugins) | `impeccable`, `ui-ux-pro-max`                                                                       |
-| Motion and feel  | `animate-expo`, `apple-design`, `gestures`, `review-animations`, `mobile-native`                    |
-| Stack            | `supabase`, `supabase-postgres-best-practices`, `vercel-react-native-skills`                        |
-| Quality          | `accessibility-engineering`, `web-design-guidelines`                                                |
+| Group            | Skills                                                                                                                    |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| Own              | `spec`, `db-change`, `ui-verify`, `adr`, `glossary`, `security-check`, `recipe-crud`, `sammelzweig`, `hot-claude-session` |
+| Process (plugin) | `superpowers`                                                                                                             |
+| Expo (plugin)    | `expo-router`, `expo-native-ui`, `expo-design-system`, `expo-animation`, `expo-ui`, `eas-*`                               |
+| Design (plugins) | `impeccable`, `ui-ux-pro-max`                                                                                             |
+| Motion and feel  | `animate-expo`, `apple-design`, `gestures`, `review-animations`, `mobile-native`                                          |
+| Stack            | `supabase`, `supabase-postgres-best-practices`, `vercel-react-native-skills`                                              |
+| Quality          | `accessibility-engineering`, `web-design-guidelines`                                                                      |
 
 Third-party skills in `.claude/skills/` are vendored and pinned in `skills-lock.json`. Update with
 `npx skills update -p`, then read the diff before committing — skills run with full agent
