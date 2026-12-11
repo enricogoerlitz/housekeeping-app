@@ -148,10 +148,12 @@ export function TrackFields(props: {
         style={{ minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 8 }}
       >
         <Icon name={more ? 'chevron-down' : 'chevron-right'} size={18} color="muted" />
-        <Text variant="bodyStrong">Weitere Werte</Text>
-        <Text variant="small" color="muted">
-          Puls, Höhenmeter, Kalorien, Teilstrecken
-        </Text>
+        <View style={{ flex: 1 }}>
+          <Text variant="bodyStrong">Weitere Werte</Text>
+          <Text variant="small" color="muted">
+            Puls, Höhenmeter, Kalorien, Teilstrecken
+          </Text>
+        </View>
       </Pressable>
       {more ? (
         <View style={{ gap: 12 }} testID={id('more-body')}>
