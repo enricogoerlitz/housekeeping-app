@@ -507,7 +507,9 @@ Woher ein Beitrag eines Einkaufspostens kommt, wie es beim Antippen steht: „La
 Hand: 1×“. Ein Beitrag aus dem Kalender trägt den Wochentag in Klammern, einer direkt von der
 Rezeptseite oder über „Rezept wählen …“ steht ohne Tag („Mango-Curry“); aus einer Sammlung
 „Grillabend“ bzw. „Grillabend · Kartoffelsalat“ (Spec 0006, Spec 0009); ein Beitrag eines
-[Dauerpostens](#dauerposten) heißt „regelmäßig“ (Spec 0060).
+[Dauerpostens](#dauerposten) heißt „regelmäßig“ (Spec 0060). Ohne Antippen steht sie in
+„Einkaufen“ und unter jedem offenen Posten der „Liste“ als eine gedämpfte Zeile ohne „von Hand“:
+„Lasagne (Mo) · Pancakes (Di)“ (Spec 0107, Spec 0147).
 
 - **Im Code:** `ShoppingContribution.source` (`ContributionSource`: `manual` · `recipe` mit
   `label` · `recurring` mit `recurringItemId` und dem Tag `on`, Spec 0060)
