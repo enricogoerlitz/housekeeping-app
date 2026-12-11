@@ -269,7 +269,7 @@ Vorschau-Test prüfen):
 14. **Begriffe:** „Route“ (ein Boulder oder eine Kletterroute; im Glossar bisher als Wort für die
     Strecke ausgeschlossen, das bleibt), „Grad“, „Versuch“, „Top“, „Flash“, „Projekt“, „Nicht
     geschafft“, „Satz-Countdown“.
-15. **Cache-Version 39**, da die Zeile eine neue Spalte hat.
+15. **Cache-Version 40** (nach 0140 mit 39), da die Zeile eine neue Spalte hat.
 16. **Rundgänge in `e2e/`** (`rundgang-sport-routen-0144`, `rundgang-sport-matte-0144`) wie 0145,
     damit sie in der vollen Suite mitlaufen; hier mit eigener Konfiguration `tmp/0144/pw.config.ts`
     gegen den Sport-Server 8941 ohne Reset.
@@ -280,6 +280,9 @@ Vorschau-Test prüfen):
     `newRouteBests` (sonst zeigte „Fertig“ nie den Pokal), nie als früheres.
 19. **Routen neben Übungen:** Hat ein Training einer Routen-Sportart auch Übungen (etwa aus der
     Mitschrift), stehen Routen und Übungen untereinander; keine verdrängt die andere.
+20. **Mit 0140 zusammengeführt:** `save_workout`/`guard_workout` sind die Fassung von 0140 plus
+    `routes`. Ein offener Soll-Satz „Zeit“ zählt seine Soll-Zeit herunter. „Zusatzgewicht“ steht neben
+    „Abgehakt“, und das fehlt beim Soll wie in 0140.
 
 ## Daten
 
@@ -350,4 +353,6 @@ Vorschau-Test prüfen):
   offene Routen), Zeile im Fortschritt „4 Tops · 6B+“, Abgemeldete beim direkten Update (pgTAP).
   Offen (nur Test, Verhalten gebaut): UI-Teil von AC-012 (100 Routen) und AC-015 („Schwerster –“),
   Tipp im Vorlauf (AC-035).
+- **Nach dem Rebase auf 0140:** Cache-Version 40; pgTAP aller `workouts*` grün; e2e Telefon 0132,
+  0140 und beide 0144-Rundgänge 11/11 grün.
 - `pnpm format` und `pnpm check` grün.
