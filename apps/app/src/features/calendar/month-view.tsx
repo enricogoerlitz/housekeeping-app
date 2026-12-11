@@ -408,7 +408,7 @@ function MonthGridDesktop(props: MonthViewProps) {
                         </Pressable>
                       )}
                     </TripSource>
-                    {fine && presetSlot && !data.sport ? (
+                    {fine && presetSlot ? (
                       <AddToDay
                         date={date}
                         visible={hovered === date}

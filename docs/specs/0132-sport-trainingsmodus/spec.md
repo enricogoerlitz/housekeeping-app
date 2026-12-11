@@ -49,7 +49,7 @@ das Training mit diesen drei Sätzen sieht.
 
 ### Starten
 
-**REQ-001 — Training starten.** Am Handy wird der Mittelknopf ⊕ der Tab-Leiste zu „Training
+**REQ-001 — Training starten.** _Ersetzt durch Spec 0150, REQ-001 bis REQ-003: ein Blatt „Training starten“ mit Für, Tag, Sportart und Womit; ohne Nebenknöpfe._ Am Handy wird der Mittelknopf ⊕ der Tab-Leiste zu „Training
 starten“; am Desktop steht „Training starten“ oben rechts auf „Heute“ und „Trainings“. Er öffnet das
 Blatt „Training starten“ mit Sportart (Chips, zuletzt benutzte zuerst) und Name (optional), Hauptknopf
 „Starten“; darunter „Nachträglich eintragen“, das das Blatt aus Spec 0111 öffnet. „Starten“ legt mein

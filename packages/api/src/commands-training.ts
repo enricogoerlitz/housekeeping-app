@@ -188,6 +188,17 @@ export function startPlannedTraining(id: string): Workout | undefined {
   return changeTraining(id, (workout) => startPlannedWorkout(workout, state.today)) ?? plan;
 }
 
+/**
+ * Spec 0150, REQ-009 „Auf heute verschieben“: a plan whose day passed moves to today without its
+ * Termin; any member's (every member may change every training, spec 0111). undefined for an
+ * unknown id or a training that is not planned. Works offline.
+ */
+export function moveTrainingToToday(id: string): Workout | undefined {
+  const plan = getData().workouts.find((workout) => workout.id === id);
+  if (!plan || plan.status !== 'planned') return undefined;
+  return changeTraining(id, (workout) => startPlannedWorkout(workout, getState().today));
+}
+
 /** One training of the current household with its queue mark (REQ-012). */
 export function useWorkout(id: string | undefined): WorkoutListItem | undefined {
   const workout = useDataSelector((data) => data.workouts.find((item) => item.id === id));

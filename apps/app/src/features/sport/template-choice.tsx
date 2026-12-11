@@ -1,180 +1,246 @@
 import {
-  useActivitySeries,
-  usePlanEntries,
   useSportTypes,
   useToday,
   useWorkouts,
   useWorkoutTemplates,
+  type WorkoutListItem,
 } from '@housekeeping/api';
 import {
   choreDayLabel,
-  likeLastTime,
+  dayPlans,
+  EARLIER_SHOWN,
+  earlierTrainings,
   sportUsesExercises,
+  startDay,
   templateChoices,
   templateLastUsed,
-  workoutsAtActivity,
+  workoutTitle,
   type Id,
+  type ISODate,
   type WorkoutExercise,
-  type WorkoutLinkFields,
   type WorkoutTemplate,
 } from '@housekeeping/core';
-import { Chip, GroupLabel, Row, Text } from '@housekeeping/ui';
+import { Button, GroupLabel, Icon, List, ListRow, Row, Stack } from '@housekeeping/ui';
 import { useMemo, useState } from 'react';
-import { View } from 'react-native';
 
-/**
- * Entscheidung 11: the name of the chosen source fills the name field while it is empty or still
- * holds the name filled in before; a name typed by hand stays.
- */
-export function useSourceName(
-  name: string,
-  setName: (name: string) => void,
-  initial?: string,
-): { follow: (next: string | null) => void } {
-  const [filled, setFilled] = useState(initial ?? '');
-  return {
-    follow: (next) => {
-      if (name.trim() !== '' && name !== filled) return;
-      setName(next ?? '');
-      setFilled(next ?? '');
-    },
-  };
-}
-
-/** What a plan or a start takes over (spec 0142, REQ-006): „Wie letztes Mal“ or a Vorlage. */
-export type PlanSource = { kind: 'last' } | { kind: 'template'; id: Id };
+/** „Womit“ of „Training starten“ (spec 0150, REQ-002): a plan of the day, an earlier training, a
+ * Vorlage, or nothing. */
+export type StartSource =
+  | { kind: 'plan'; id: Id }
+  | { kind: 'earlier'; id: Id }
+  | { kind: 'template'; id: Id }
+  | { kind: 'empty' };
 
 export interface ChosenSource {
-  exercises: WorkoutExercise[];
-  /** The name it brings: the Vorlage's, or the last training's. */
+  /** The plan that is opened instead of a new training. */
+  plan?: WorkoutListItem;
+  /** What a new training takes over as open sets. */
+  exercises?: WorkoutExercise[];
+  /** The name it brings. */
   name: string | null;
-  /** „Oberkörper A · 6 Übungen“, under the chips. */
-  description: string;
-  /** Entscheidung 10: the series it was last trained at; its Termin comes first in the plan sheet. */
+  /** Entscheidung 10 of spec 0140: the series it was last trained at; its Termin comes first. */
   seriesId: Id | null;
+}
+
+export interface StartSources {
+  plans: WorkoutListItem[];
+  earlier: WorkoutListItem[];
+  templates: WorkoutTemplate[];
+  /** The source in effect: the one picked while it is still offered, else the plan or „Leer“. */
+  chosen: StartSource;
+  pick: (source: StartSource) => void;
+  resolved: ChosenSource;
 }
 
 const count = (exercises: readonly unknown[]) =>
   exercises.length === 1 ? '1 Übung' : `${exercises.length} Übungen`;
 
-export interface TemplateChoiceState {
-  /** No chips: a sport without exercises, or nothing to take over (AC-021). */
-  empty: boolean;
-  templates: WorkoutTemplate[];
-  hasLast: boolean;
-  /** The exercises and name of a source, undefined when it is not offered (any more). */
-  resolve: (source: PlanSource | undefined) => ChosenSource | undefined;
-}
+const sameSource = (a: StartSource, b: StartSource) =>
+  a.kind === b.kind && (a.kind === 'empty' || (b.kind !== 'empty' && a.id === b.id));
 
 /**
- * Spec 0142, REQ-006 and REQ-007: the Vorlagen of the sport (recently used first) and „Wie letztes
- * Mal“ of the person – at a Termin the last training at the same activity first (Entscheidung 8).
+ * AC-005 to AC-008: the person's plans of the day (preselected), her earlier trainings of the sport
+ * and the household's Vorlagen of the sport; earlier ones and Vorlagen only for a sport with
+ * exercises.
  */
-export function useTemplateChoice(input: {
-  sportKey: string | undefined;
+export function useStartSources(input: {
   memberId: Id | undefined;
-  link?: WorkoutLinkFields;
-}): TemplateChoiceState {
+  date: ISODate;
+  sportKey: string | undefined;
+  initial?: StartSource;
+}): StartSources {
   const workouts = useWorkouts();
   const all = useWorkoutTemplates();
   const sportTypes = useSportTypes();
-  const entries = usePlanEntries();
-  const series = useActivitySeries();
   const today = useToday();
-  const { sportKey, memberId, link } = input;
-  return useMemo(() => {
-    if (sportKey === undefined || !sportUsesExercises(sportKey, sportTypes)) {
-      return { empty: true, templates: [], hasLast: false, resolve: () => undefined };
-    }
-    const templates = templateChoices(all, sportKey, workouts);
-    const activityId = link?.planEntryId
-      ? entries.find((entry) => entry.id === link.planEntryId)?.activityId
-      : link?.seriesId
-        ? series.find((item) => item.id === link.seriesId)?.activityId
-        : undefined;
-    const preferIds = activityId
-      ? new Set(workoutsAtActivity(activityId, workouts, { entries, series }).map((w) => w.id))
-      : undefined;
-    const last = likeLastTime(workouts, { memberId, sportKey, preferIds }, () =>
-      crypto.randomUUID(),
-    );
+  const [picked, setPicked] = useState<StartSource | undefined>(input.initial);
+  const { memberId, date, sportKey } = input;
+  const lists = useMemo(() => {
+    const exercises = sportKey !== undefined && sportUsesExercises(sportKey, sportTypes);
     return {
-      empty: templates.length === 0 && last === undefined,
-      templates,
-      hasLast: last !== undefined,
-      resolve: (source) => {
-        if (!source) return undefined;
-        if (source.kind === 'last') {
-          return last
-            ? {
-                exercises: last.exercises,
-                name: last.from.name,
-                seriesId: last.from.seriesId,
-                description: `${last.from.name ?? 'Letztes Training'} · ${choreDayLabel(last.from.date, today)} · ${count(last.exercises)}`,
-              }
-            : undefined;
-        }
-        const template = templates.find((item) => item.id === source.id);
-        return template
-          ? {
-              exercises: template.exercises,
-              name: template.name,
-              seriesId: templateLastUsed(template, workouts)?.seriesId ?? null,
-              description: `${template.name} · ${count(template.exercises)}`,
-            }
-          : undefined;
-      },
+      // The plans of the chosen Sportart; another Sportart's plan stands under „An diesem Tag“.
+      plans: dayPlans(workouts, memberId, date, today).filter((plan) => plan.sportKey === sportKey),
+      earlier:
+        exercises && sportKey !== undefined
+          ? earlierTrainings(workouts, { memberId, sportKey })
+          : [],
+      templates:
+        exercises && sportKey !== undefined ? templateChoices(all, sportKey, workouts) : [],
     };
-  }, [sportKey, memberId, link, today, sportTypes, all, workouts, entries, series]);
+  }, [workouts, all, sportTypes, memberId, date, sportKey, today]);
+  const offered = (source: StartSource) =>
+    source.kind === 'empty' ||
+    (source.kind === 'plan'
+      ? lists.plans
+      : source.kind === 'earlier'
+        ? lists.earlier
+        : lists.templates
+    ).some((item) => item.id === source.id);
+  const fallback: StartSource = lists.plans[0]
+    ? { kind: 'plan', id: lists.plans[0].id }
+    : { kind: 'empty' };
+  const chosen = picked && offered(picked) ? picked : fallback;
+  return {
+    ...lists,
+    chosen,
+    pick: setPicked,
+    resolved: resolve(chosen),
+  };
+
+  function resolve(source: StartSource): ChosenSource {
+    if (source.kind === 'plan') {
+      const plan = lists.plans.find((item) => item.id === source.id);
+      return { plan, name: plan?.name ?? null, seriesId: null };
+    }
+    if (source.kind === 'earlier') {
+      const from = lists.earlier.find((item) => item.id === source.id);
+      return {
+        exercises: from?.exercises,
+        name: from?.name ?? null,
+        seriesId: from?.seriesId ?? null,
+      };
+    }
+    if (source.kind === 'template') {
+      const template = lists.templates.find((item) => item.id === source.id);
+      return {
+        exercises: template?.exercises,
+        name: template?.name ?? null,
+        seriesId: template ? (templateLastUsed(template, workouts)?.seriesId ?? null) : null,
+      };
+    }
+    return { name: null, seriesId: null };
+  }
 }
 
 /**
- * „Vorlage“ in the start and plan sheets (REQ-006): „Wie letztes Mal“ and the Vorlagen as chips;
- * a second tap takes the choice back. Nothing when there is nothing to choose.
+ * „Womit“ (REQ-002): the rows are a choice, the button in the head carries it out (Entscheidung 1).
+ * Nothing when there is nothing but „Leer“.
  */
-export function TemplateChips(props: {
-  choice: TemplateChoiceState;
-  value: PlanSource | undefined;
-  onChange: (source: PlanSource | undefined) => void;
+export function StartSourceList(props: {
+  sources: StartSources;
+  date: ISODate;
   testIDPrefix: string;
 }) {
-  const { choice, value } = props;
-  if (choice.empty) return null;
-  const chosen = choice.resolve(value);
-  const toggle = (source: PlanSource, selected: boolean) =>
-    props.onChange(selected ? undefined : source);
-  const lastSelected = value?.kind === 'last';
+  const { sources, testIDPrefix } = props;
+  const today = useToday();
+  const sportTypes = useSportTypes();
+  const [allEarlier, setAllEarlier] = useState(false);
+  if (
+    sources.plans.length === 0 &&
+    sources.earlier.length === 0 &&
+    sources.templates.length === 0
+  ) {
+    return null;
+  }
+  const row = (
+    source: StartSource,
+    title: string,
+    subtitle: string | undefined,
+    testID: string,
+    star = false,
+  ) => {
+    const selected = sameSource(sources.chosen, source);
+    return (
+      <ListRow
+        key={testID}
+        title={title}
+        subtitle={subtitle}
+        leading={star ? <Icon name="star" size={18} color="accent" /> : undefined}
+        trailing={selected ? <Icon name="check" size={18} color="accent" /> : undefined}
+        selected={selected}
+        onPress={() => sources.pick(source)}
+        testID={testID}
+      />
+    );
+  };
+  const earlier = allEarlier ? sources.earlier : sources.earlier.slice(0, EARLIER_SHOWN);
+  const planLabel =
+    startDay(props.date, today) === 'today'
+      ? 'Heute geplant'
+      : `Am ${choreDayLabel(props.date, today)} geplant`;
   return (
-    <View testID={`${props.testIDPrefix}-templates`} style={{ gap: 8 }}>
-      <GroupLabel>Vorlage</GroupLabel>
-      <Row wrap gap={8}>
-        {choice.hasLast ? (
-          <Chip
-            label="Wie letztes Mal"
-            icon="history"
-            selected={lastSelected}
-            onPress={() => toggle({ kind: 'last' }, lastSelected)}
-            testID={`${props.testIDPrefix}-last`}
-          />
-        ) : null}
-        {choice.templates.map((template) => {
-          const selected = value?.kind === 'template' && value.id === template.id;
-          return (
-            <Chip
-              key={template.id}
-              label={template.name}
-              selected={selected}
-              onPress={() => toggle({ kind: 'template', id: template.id }, selected)}
-              testID={`${props.testIDPrefix}-template-${template.id}`}
-            />
-          );
-        })}
-      </Row>
-      {chosen ? (
-        <Text variant="small" color="muted" testID={`${props.testIDPrefix}-chosen`}>
-          {chosen.description}
-        </Text>
+    <Stack gap={8}>
+      <GroupLabel>Womit</GroupLabel>
+      {sources.plans.length > 0 ? (
+        <List testID={`${testIDPrefix}-plans`}>
+          {sources.plans.map((plan) =>
+            row(
+              { kind: 'plan', id: plan.id },
+              `${planLabel}: ${workoutTitle(plan, sportTypes)}`,
+              [
+                plan.date !== props.date ? `von ${choreDayLabel(plan.date, today)}` : undefined,
+                plan.exercises.length > 0 ? count(plan.exercises) : undefined,
+              ]
+                .filter(Boolean)
+                .join(' · ') || undefined,
+              `${testIDPrefix}-plan-${plan.id}`,
+              true,
+            ),
+          )}
+        </List>
       ) : null}
-    </View>
+      {sources.earlier.length > 0 ? (
+        <Stack gap={6}>
+          <GroupLabel>Früheres Training</GroupLabel>
+          <List testID={`${testIDPrefix}-earlier`}>
+            {earlier.map((workout) =>
+              row(
+                { kind: 'earlier', id: workout.id },
+                workoutTitle(workout, sportTypes),
+                `${choreDayLabel(workout.date, today)} · ${count(workout.exercises)}`,
+                `${testIDPrefix}-earlier-${workout.id}`,
+              ),
+            )}
+          </List>
+          {sources.earlier.length > EARLIER_SHOWN ? (
+            <Row>
+              <Button
+                label={allEarlier ? 'Weniger' : 'Alle früheren …'}
+                variant="link"
+                size="sm"
+                onPress={() => setAllEarlier((before) => !before)}
+                testID={`${testIDPrefix}-earlier-all`}
+              />
+            </Row>
+          ) : null}
+        </Stack>
+      ) : null}
+      {sources.templates.length > 0 ? (
+        <Stack gap={6}>
+          <GroupLabel>Vorlage</GroupLabel>
+          <List testID={`${testIDPrefix}-templates`}>
+            {sources.templates.map((template) =>
+              row(
+                { kind: 'template', id: template.id },
+                template.name,
+                count(template.exercises),
+                `${testIDPrefix}-template-${template.id}`,
+              ),
+            )}
+          </List>
+        </Stack>
+      ) : null}
+      <List>{row({ kind: 'empty' }, 'Leer', undefined, `${testIDPrefix}-empty`)}</List>
+    </Stack>
   );
 }

@@ -43,9 +43,8 @@ import { useOpenerBack, usePageParams } from '@/lib/url-state';
 
 import { useMemberNames } from './sport-labels';
 import { TemplateNameSheet } from './template-name-sheet';
-import { workoutHref } from './training-start';
+import { useTrainingStart, workoutHref } from './training-start';
 import { WorkoutExercises, type TrainingChange } from './workout-exercises';
-import { useWorkoutSheet } from './workout-sheet';
 
 /** The page of a Vorlage, `/sport/trainings/vorlagen/<id>` (spec 0142, Entscheidung 15). */
 export function templateHref(id: string) {
@@ -94,7 +93,7 @@ export function TemplateScreen() {
   const household = useHousehold();
   const me = useCurrentMemberId();
   const online = useOnlineOnly();
-  const sheet = useWorkoutSheet();
+  const trainingStart = useTrainingStart();
   const start = useStartTemplate();
   const { isPhone } = useBreakpoint();
   const [renaming, setRenaming] = useState<number>();
@@ -188,14 +187,8 @@ export function TemplateScreen() {
 
   const plan = () => {
     const day = templatePlanDay(template, workouts, series, exceptions, today);
-    sheet.open({
-      plan: true,
-      sportKey: template.sportKey,
-      name: template.name,
-      source: { kind: 'template', id: template.id },
-      date: day.date,
-      seriesId: day.seriesId,
-    });
+    // Spec 0150, REQ-001: „Training starten“ with the Vorlage chosen and the day of its next Termin.
+    trainingStart.open(template.sportKey, undefined, { date: day.date, template: template.id });
   };
 
   const openRename = () => {

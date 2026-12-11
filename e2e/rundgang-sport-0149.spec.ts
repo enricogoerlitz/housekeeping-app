@@ -45,7 +45,12 @@ async function start(page: Page, sport: string, name: string): Promise<void> {
   if (isPhone(page)) await tid(page, 'tab-starten').click();
   else await page.getByRole('button', { name: 'Training starten' }).first().click();
   await expect(tid(page, 'training-start-sheet')).toBeVisible();
-  await tid(page, `training-start-sport-${sport}`).click();
+  // Spec 0150: on the phone 6 Sportarten show, „Mehr …“ the rest; „Leer“ when there is a choice.
+  const chip = tid(page, `training-start-sport-${sport}`);
+  if (!(await chip.isVisible())) await tid(page, 'training-start-sport-more').click();
+  await chip.click();
+  if (await tid(page, 'training-start-empty').isVisible())
+    await tid(page, 'training-start-empty').click();
   await tid(page, 'training-start-name').fill(name);
   await tid(page, 'training-start').click();
   await expect(tid(page, 'workout-page')).toBeVisible();

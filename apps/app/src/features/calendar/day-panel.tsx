@@ -144,7 +144,7 @@ function DayBody(props: DayPanelProps) {
 
   return (
     <>
-      {online.hint && !data.sport ? (
+      {online.hint ? (
         <Text variant="small" color="warn" testID="day-panel-offline">
           {online.hint}
         </Text>
@@ -172,34 +172,30 @@ function DayBody(props: DayPanelProps) {
           {content.emptyText}
         </Text>
       ) : null}
-      {/* Spec 0136: Sport adds nothing here, so its empty Tageszeiten stay away. */}
-      {content.slots
-        .filter(({ entries }) => !data.sport || entries.length > 0)
-        .map(({ slot, entries }) => (
-          <View key={slot.id} testID={`day-panel-slot-${slot.id}`}>
-            <Text variant="groupLabel" color="muted" heading>
-              {slot.name}
-            </Text>
-            {entries.map((entry) => (
-              <EntryLine
-                key={entry.id}
-                entry={entry}
-                data={data}
-                withReminder
-                onPress={props.onOpenEntry}
-              />
-            ))}
-            {data.sport ? null : (
-              <AddLine
-                label={`Hinzufügen: ${slot.name}`}
-                disabled={online.disabled}
-                hint={online.hint}
-                testID={`day-panel-add-${slot.id}`}
-                onPress={() => props.onAdd({ date, slotId: slot.id, slotChosen: true })}
-              />
-            )}
-          </View>
-        ))}
+      {content.slots.map(({ slot, entries }) => (
+        <View key={slot.id} testID={`day-panel-slot-${slot.id}`}>
+          <Text variant="groupLabel" color="muted" heading>
+            {slot.name}
+          </Text>
+          {entries.map((entry) => (
+            <EntryLine
+              key={entry.id}
+              entry={entry}
+              data={data}
+              withReminder
+              onPress={props.onOpenEntry}
+            />
+          ))}
+
+          <AddLine
+            label={`Hinzufügen: ${slot.name}`}
+            disabled={online.disabled}
+            hint={online.hint}
+            testID={`day-panel-add-${slot.id}`}
+            onPress={() => props.onAdd({ date, slotId: slot.id, slotChosen: true })}
+          />
+        </View>
+      ))}
       <View
         style={{
           flexDirection: 'row',
@@ -210,17 +206,16 @@ function DayBody(props: DayPanelProps) {
           borderTopColor: theme.colors.border,
         }}
       >
-        {data.sport ? null : (
-          <Button
-            label="Urlaub oder Reise"
-            icon="calendar-off"
-            variant="secondary"
-            disabled={online.disabled}
-            hint={online.hint}
-            testID="day-panel-trip"
-            onPress={() => props.onNewTrip(date)}
-          />
-        )}
+        <Button
+          label="Urlaub oder Reise"
+          icon="calendar-off"
+          variant="secondary"
+          disabled={online.disabled}
+          hint={online.hint}
+          testID="day-panel-trip"
+          onPress={() => props.onNewTrip(date)}
+        />
+
         <Button
           label="Woche anzeigen ›"
           variant="ghost"

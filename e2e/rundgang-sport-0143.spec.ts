@@ -159,6 +159,9 @@ test('AC-012, AC-020, AC-023 to AC-025, AC-029, AC-032, AC-033: gemeinsam traini
   await nadja.page.goto(termin);
   await tid(nadja.page, 'sport-entry-action').click();
   await tid(nadja.page, 'training-start-sport-strength').click();
+  // Spec 0150: „Leer“ starts blank (a preselected plan would hide the Name field).
+  if (await tid(nadja.page, 'training-start-empty').isVisible())
+    await tid(nadja.page, 'training-start-empty').click();
   await tid(nadja.page, 'training-start-name').fill(legs);
   await tid(nadja.page, 'training-start').click();
   await expect(tid(nadja.page, 'workout-page')).toBeVisible();
@@ -259,27 +262,28 @@ test('AC-010, AC-011, AC-014 to AC-017, AC-034: auch für Nadja planen, Glocke u
   await signIn(page, 'enrico');
   await removeLeftovers(page);
 
-  // AC-014, AC-016: „Training planen“ with „Auch für Nadja“; for Nadja it says „Auch für Enrico“.
+  // AC-014, AC-016: Spec 0150: „Gemeinsam“ in the start sheet is „Auch für Nadja“ (REQ-003), and the
+  // sheet plans a future day („Planen“); there is no „Auch für“ per member in a create form any more.
   const upper = `${PREFIX} Oberkörper`;
   const bench = `${PREFIX} Bankdrücken`;
   await page.goto(`${SPORT}/sport`);
   await tid(page, isPhone(page) ? 'tab-starten' : 'sport-add').click();
-  await tid(page, 'training-start-sport-strength').click();
-  await tid(page, 'training-start-plan').click();
-  await expect(tid(page, 'workout-sheet')).toContainText('Training planen');
-  await tid(page, `workout-member-${NADJA_ID}`).click();
-  await expect(tid(page, `workout-also-for-${ENRICO_ID}`)).toContainText('Auch für Enrico');
-  await tid(page, `workout-member-${ENRICO_ID}`).click();
-  await tid(page, `workout-also-for-${NADJA_ID}`).click();
+  await expect(tid(page, 'training-start-sheet')).toBeVisible();
+  await tid(page, 'training-start-for-together').click();
   // Tomorrow: typing into a plan of today would tick it and make it a done training (spec 0148).
   const next = new Date();
   next.setDate(next.getDate() + 1);
   const tomorrow = [next.getFullYear(), next.getMonth() + 1, next.getDate()]
     .map((part) => String(part).padStart(2, '0'))
     .join('-');
-  await tid(page, `workout-plan-day-${tomorrow}`).click();
-  await tid(page, 'workout-name').fill(upper);
-  await tid(page, 'workout-save').click();
+  await tid(page, `training-start-day-${tomorrow}`).click();
+  await tid(page, 'training-start-sport-strength').click();
+  // Spec 0150: „Leer“ stands under „Womit“ only when there is something else to choose.
+  if (await tid(page, 'training-start-empty').isVisible())
+    await tid(page, 'training-start-empty').click();
+  await expect(tid(page, 'training-start')).toContainText('Planen');
+  await tid(page, 'training-start-name').fill(upper);
+  await tid(page, 'training-start').click();
   await expect(tid(page, 'workout-page')).toBeVisible();
   const plan = idOf(page);
   await expect(tid(page, 'workout-page-group')).toContainText('Gemeinsam mit Nadja');

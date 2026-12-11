@@ -60,7 +60,7 @@ Offline: offline vollständig.
 - AC-004: Angenommen ein Mitglied eines anderen Haushalts oder abgemeldet · Wenn es ein geplantes
   Training speichert oder liest · Dann lehnt der Server ab Und es sieht nichts (pgTAP)
 
-**REQ-002 — Training planen.** „Training planen“ legt bewusst vorher ein geplantes Training an:
+**REQ-002 — Training planen.** _Ersetzt durch Spec 0150, REQ-001 und REQ-008: Planen im Start-Blatt (Tag nicht heute) und „Nächstes Mal planen“._ „Training planen“ legt bewusst vorher ein geplantes Training an:
 Sportart, Name, Tag (heute bis ein Jahr voraus), Person. Danach öffnet seine Seite; dort kommen
 Übungen dazu und ein Tipp auf `+` oder einen Satz trägt das **Soll** ein. Zu finden in „Training
 starten“ („Für später planen“) und am Termin im Sport-Kalender, mit Tag und Verweis: an künftigen
@@ -183,7 +183,7 @@ als je ein Dokument durch die Offline-Warteschlange. Offline: offline vollständ
 
 ### Anzeige
 
-**REQ-010 — Als Nächstes, Liste, Termin.** „Heute“ zeigt „Als Nächstes“: die geplanten Trainings
+**REQ-010 — Als Nächstes, Liste, Termin.** _Teilweise ersetzt durch Spec 0150, REQ-009 und REQ-010: Überfälliges steht unter „Nicht gemacht“, nicht unter „Als Nächstes“._ „Heute“ zeigt „Als Nächstes“: die geplanten Trainings
 (Personen-Filter von Spec 0137), früheste zuerst, höchstens fünf, mit „Starten“ für meine von heute
 oder früher. „Trainings“ zeigt sie oben unter „Geplant“, nicht in den Monaten. Am Termin stehen sie
 in der Liste („Enrico · Oberkörper · geplant“); ist mein geplantes Training dort, heißt der Knopf an

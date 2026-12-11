@@ -28,7 +28,13 @@ const DOT = 10;
  * A person's colour as a round dot, with a thin ring of the card colour so it shows on a chosen
  * chip too. Decoration: the name next to it is what the screen reader says.
  */
-export function PersonDot(props: { color: string; size?: number; testID?: string }) {
+export function PersonDot(props: {
+  color: string;
+  size?: number;
+  /** Spec 0150: a ring instead of a filled dot (a planned training). */
+  hollow?: boolean;
+  testID?: string;
+}) {
   const theme = useTheme();
   const value = personColor(props.color, theme.mode);
   if (!value) return null;
@@ -41,10 +47,11 @@ export function PersonDot(props: { color: string; size?: number; testID?: string
       style={{
         width: size,
         height: size,
-        borderRadius: size / 2,
-        backgroundColor: value,
-        borderWidth: 1.5,
-        borderColor: theme.colors.surface,
+        // Round with its border too (content-box adds the border outside the size).
+        borderRadius: size,
+        backgroundColor: props.hollow ? 'transparent' : value,
+        borderWidth: props.hollow ? 2 : 1.5,
+        borderColor: props.hollow ? value : theme.colors.surface,
         boxSizing: 'content-box',
       }}
     />
@@ -75,7 +82,8 @@ export function PersonBadge(props: {
       style={{
         width: size,
         height: size,
-        borderRadius: size / 2,
+        // Round with its border too (content-box adds the border outside the size).
+        borderRadius: size,
         backgroundColor: value,
         alignItems: 'center',
         justifyContent: 'center',

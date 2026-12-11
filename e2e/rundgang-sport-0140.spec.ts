@@ -19,6 +19,12 @@ async function signIn(page: Page, who: 'enrico' | 'nadja'): Promise<void> {
   await expect(tid(page, 'sport-today')).toBeVisible({ timeout: 60_000 });
 }
 
+/** Berlin's calendar day, as the app counts it. */
+function day(offset: number): string {
+  const now = new Date(Date.now() + offset * 86_400_000);
+  return new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Berlin' }).format(now);
+}
+
 const isPhone = (page: Page) => (page.viewportSize()?.width ?? 0) < 700;
 
 /** Deletes the walk-through's trainings, planned and running ones included, from „Trainings“. */
@@ -102,14 +108,18 @@ test('AC-005, AC-006, AC-009, AC-012, AC-023, AC-025, AC-032, AC-034: plan, see,
   const name = `${PREFIX} Oberkörper`;
   const exercise = `${PREFIX} Bankdrücken`;
 
-  // AC-005: „Für später planen“ opens „Training planen“ without Dauer; „Planen“ opens its page.
+  // AC-005: Spec 0150: planning is the start sheet (a future day reads „Planen“); no Dauer is asked
+  // and the page opens at once. The walk-through plans for today, because only today's sets tick.
   await openStart(page);
+  await tid(page, `training-start-day-${day(1)}`).click();
+  await expect(tid(page, 'training-start')).toContainText('Planen');
+  await tid(page, `training-start-day-${day(0)}`).click();
   await tid(page, 'training-start-sport-strength').click();
-  await tid(page, 'training-start-plan').click();
-  await expect(tid(page, 'workout-sheet')).toContainText('Training planen');
-  await expect(tid(page, 'workout-minutes')).toHaveCount(0);
-  await tid(page, 'workout-name').fill(name);
-  await tid(page, 'workout-save').click();
+  // Spec 0150: „Leer“ stands under „Womit“ only when there is something else to choose.
+  if (await tid(page, 'training-start-empty').isVisible())
+    await tid(page, 'training-start-empty').click();
+  await tid(page, 'training-start-name').fill(name);
+  await tid(page, 'training-start').click();
   await expect(tid(page, 'workout-page')).toBeVisible();
   await expect(tid(page, 'workout-page')).toContainText('geplant');
 
@@ -164,7 +174,15 @@ test('AC-005, AC-006, AC-009, AC-012, AC-023, AC-025, AC-032, AC-034: plan, see,
   }
 
   // AC-009: „Starten“ opens the page (spec 0148: nothing runs); a tick makes it „fertig“.
-  await tid(page, 'sport-upcoming').locator('[data-testid^="sport-upcoming-start-"]').click();
+  // Spec 0150: other plans of the day may stand there too, so pick this one by its id.
+  const planned = tid(page, 'sport-upcoming')
+    .locator('[data-testid^="workout-"]')
+    .filter({ hasText: name });
+  const plannedId = ((await planned.first().getAttribute('data-testid')) ?? '').replace(
+    'workout-',
+    '',
+  );
+  await tid(page, `sport-upcoming-start-${plannedId}`).click();
   await expect(tid(page, 'workout-page-header')).toContainText(name);
   await expect(checks(page, exercise)).toHaveCount(3);
   await checks(page, exercise).first().click();

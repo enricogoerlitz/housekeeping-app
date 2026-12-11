@@ -140,4 +140,9 @@ describe('workout labels (spec 0111)', () => {
     });
     expect(workoutSubtitle(planned, 'Enrico', TODAY)).toBe('Enrico · morgen · geplant');
   });
+
+  it('spec 0150, AC-021: a plan whose day passed says „nicht gemacht“', () => {
+    const missed = workout({ status: 'planned', durationS: null, date: '2026-12-08' });
+    expect(workoutSubtitle(missed, 'Enrico', TODAY)).toBe('Enrico · Di 8.12. · nicht gemacht');
+  });
 });

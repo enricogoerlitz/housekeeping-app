@@ -29,6 +29,8 @@ export function WorkoutRow(props: {
   onPress?: () => void;
   /** Spec 0140: „Starten“ beside a planned training, outside the row's press area. */
   controls?: ReactNode;
+  /** Spec 0150: „Nicht gemacht: Oberkörper (Di)“ in place of the name. */
+  title?: string;
 }) {
   const { workout } = props;
   const today = useToday();
@@ -45,7 +47,7 @@ export function WorkoutRow(props: {
   const routes = routeSummaryText(workout);
   return (
     <ListRow
-      title={workoutTitle(workout, sportTypes)}
+      title={props.title ?? workoutTitle(workout, sportTypes)}
       subtitle={
         <Stack gap={2} style={{ marginTop: 1 }}>
           <Row gap={6} align="center">

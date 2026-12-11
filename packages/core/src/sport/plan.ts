@@ -217,16 +217,21 @@ export function entryPrimaryAction(
 /** How many „Als Nächstes“ shows. */
 export const UPCOMING_COUNT = 5;
 
-/** AC-032, AC-033: the planned trainings of the people shown, earliest first. */
+/**
+ * AC-032, AC-033: the planned trainings of the people shown from today on, earliest first; spec
+ * 0150, REQ-009: one whose day passed stands under „Nicht gemacht“ instead.
+ */
 export function upcomingWorkouts<T extends Workout>(
   workouts: readonly T[],
   shown: readonly Id[],
+  today: ISODate,
   limit = UPCOMING_COUNT,
 ): T[] {
   return byPlanDay(
     workouts.filter(
       (workout) =>
         workout.status === 'planned' &&
+        workout.date >= today &&
         workout.memberId !== null &&
         shown.includes(workout.memberId),
     ),

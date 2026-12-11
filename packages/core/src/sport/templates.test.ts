@@ -7,7 +7,6 @@ import { planExercises, startPlannedWorkout } from './plan';
 import { sportUsesExercises } from './training';
 import {
   canSaveAsTemplate,
-  likeLastTime,
   sortTemplates,
   templateChoices,
   templateFromWorkout,
@@ -23,7 +22,6 @@ import {
 const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const HOUSEHOLD = uuid(1);
 const ENRICO = uuid(2);
-const NADJA = uuid(3);
 const BENCH = uuid(500);
 const ROW = uuid(501);
 const SERIES = uuid(600);
@@ -304,104 +302,6 @@ describe('Starten und Planen mit Übungen (REQ-005, REQ-006)', () => {
         { key: 'running', name: 'Laufen', icon: 'run', logForm: 'exercises' } as never,
       ]),
     ).toBe(true);
-  });
-});
-
-describe('Wie letztes Mal (REQ-007)', () => {
-  const lastMonday = workout(40, {
-    date: '2026-12-14',
-    seriesId: SERIES,
-    occurrenceDate: '2026-12-14',
-    exercises: [exercise(1, [done(1, 8, 75), done(2, 8, 75)])],
-  });
-  const tuesday = workout(41, {
-    name: 'John Reed',
-    date: '2026-12-15',
-    exercises: [exercise(2, [done(3, 10, 60)], { exerciseId: ROW, name: 'Rudern' })],
-  });
-
-  it('AC-023: the ticked sets become open sets with their values', () => {
-    const like = likeLastTime([lastMonday], { memberId: ENRICO, sportKey: 'strength' }, newId);
-    expect(like?.from.id).toBe(lastMonday.id);
-    expect(like?.exercises).toHaveLength(1);
-    expect(like!.exercises[0]!.sets.map(({ id: _id, ...rest }) => rest)).toEqual([
-      { reps: 8, weightKg: 75 },
-      { reps: 8, weightKg: 75 },
-    ]);
-  });
-
-  it('AC-023: the newest finished training of the sport', () => {
-    expect(
-      likeLastTime([lastMonday, tuesday], { memberId: ENRICO, sportKey: 'strength' }, newId)?.from
-        .id,
-    ).toBe(tuesday.id);
-  });
-
-  it('AC-024: no progression: the done values are taken as they were, open sets stay out', () => {
-    const reached = workout(42, {
-      date: '2026-12-16',
-      exercises: [
-        exercise(1, [done(1, 8, 75), done(2, 8, 75), open(3, 8, 80)]),
-        exercise(2, [open(4, 10, 50)], { exerciseId: ROW, name: 'Rudern' }),
-      ],
-    });
-    const like = likeLastTime([reached], { memberId: ENRICO, sportKey: 'strength' }, newId);
-    expect(like!.exercises).toHaveLength(1);
-    expect(like!.exercises[0]!.sets.map((set) => set.weightKg)).toEqual([75, 75]);
-    expect(like!.exercises[0]!.sets.every((set) => set.doneAt === undefined)).toBe(true);
-  });
-
-  it('AC-025: at a Termin the last training at the same activity comes first', () => {
-    const like = likeLastTime(
-      [lastMonday, tuesday],
-      { memberId: ENRICO, sportKey: 'strength', preferIds: new Set([lastMonday.id]) },
-      newId,
-    );
-    expect(like?.from.id).toBe(lastMonday.id);
-    // Nothing there yet: the newest of the sport.
-    expect(
-      likeLastTime(
-        [lastMonday, tuesday],
-        { memberId: ENRICO, sportKey: 'strength', preferIds: new Set() },
-        newId,
-      )?.from.id,
-    ).toBe(tuesday.id);
-  });
-
-  it('AC-026: only finished trainings with something to take over', () => {
-    const plannedOne = workout(43, {
-      memberId: NADJA,
-      status: 'planned',
-      durationS: null,
-      exercises: [exercise(1, [open(1, 8, 40)])],
-    });
-    const nothingTicked = workout(45, {
-      memberId: NADJA,
-      exercises: [exercise(1, [open(1, 8, 40)])],
-    });
-    const otherSport = workout(46, {
-      memberId: NADJA,
-      sportKey: 'cardio',
-      exercises: [exercise(1, [done(1, 8, 40)])],
-    });
-    expect(
-      likeLastTime(
-        [plannedOne, nothingTicked, otherSport],
-        { memberId: NADJA, sportKey: 'strength' },
-        newId,
-      ),
-    ).toBeUndefined();
-  });
-
-  it('AC-027: the chosen person’s last training, not mine', () => {
-    const nadja = workout(47, {
-      memberId: NADJA,
-      date: '2026-12-10',
-      exercises: [exercise(1, [done(1, 10, 30)])],
-    });
-    expect(
-      likeLastTime([lastMonday, nadja], { memberId: NADJA, sportKey: 'strength' }, newId)?.from.id,
-    ).toBe(nadja.id);
   });
 });
 

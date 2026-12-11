@@ -33,7 +33,6 @@ import { View, type HostInstance, type StyleProp, type ViewStyle } from 'react-n
 
 import { OFFLINE_EDIT_HINT, useOnlineOnly } from '@/features/shell/offline';
 
-import { useSportCalendar } from './calendar-mode';
 import { PeriodPreviewContext, pageScrollTop } from './calendar-scroll';
 
 // Dragging in the calendar (spec 0016, REQ-001 to REQ-004 and REQ-007): the targets and sources
@@ -258,8 +257,6 @@ export function TripSource(props: {
   style?: StyleProp<ViewStyle>;
 }) {
   const online = useOnlineOnly();
-  // Spec 0136, REQ-004: Sport's calendar draws no trips.
-  const sport = useSportCalendar() !== undefined;
   const {
     ref,
     props: sourceProps,
@@ -268,8 +265,8 @@ export function TripSource(props: {
   } = useDragSource({
     id: dragSourceKey({ kind: 'trip', date: props.date }),
     preview: () => null,
-    disabled: online.disabled || sport,
-    onBlocked: sport ? undefined : () => toast.show({ message: online.hint ?? OFFLINE_EDIT_HINT }),
+    disabled: online.disabled,
+    onBlocked: () => toast.show({ message: online.hint ?? OFFLINE_EDIT_HINT }),
   });
   return (
     <View ref={ref} {...sourceProps} style={[style, props.style]}>
