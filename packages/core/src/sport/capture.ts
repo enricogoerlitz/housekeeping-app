@@ -22,6 +22,20 @@ import {
   type WorkoutSet,
   type WorkoutStatus,
 } from '../workouts';
+import { formatKm, normalizeTrack, parseKm, rateKind, trackRate } from './track';
+import {
+  CADENCE_MAX,
+  ELEVATION_MAX_M,
+  HEART_RATE_MAX,
+  HEART_RATE_MIN,
+  KCAL_MAX,
+  SPLIT_DISTANCE_MAX_M,
+  SPLIT_DURATION_MAX_S,
+  TRACK_DISTANCE_MAX_M,
+  TRACK_SPLITS_MAX,
+  type TrackSplit,
+  type WorkoutTrack,
+} from './track-schema';
 import { exerciseLogType, sameExercise, type SetValues } from './training';
 import {
   COUNT_MAX,
@@ -309,6 +323,24 @@ export function parseCaptureLine(line: string): ParsedCaptureLine | undefined {
   return { name, sets };
 }
 
+// --- A line of a Strecke (spec 0139, REQ-006) ---------------------------------------------------
+
+const TRACK_LINE =
+  /^(\d{1,4}(?:[.,]\d{1,3})?)\s*km(?:\s+(?:in\s+)?(\d{1,2}(?::\d{2}){1,2})(?:\s*min)?)?$/;
+
+/** AC-023: „5,2 km 28:30“, „10 km in 52:10“, „8,2 km“ → distance and time; else undefined. */
+export function parseTrackLine(
+  line: string,
+): { distanceM: number; durationS?: number } | undefined {
+  const match = TRACK_LINE.exec(line.trim().toLowerCase().replace(/\s+/g, ' '));
+  if (!match) return undefined;
+  const distanceM = parseKm(match[1]!);
+  if (distanceM === undefined) return undefined;
+  if (match[2] === undefined) return { distanceM };
+  const durationS = parseDuration(match[2]);
+  return durationS === undefined || durationS < 1 ? undefined : { distanceM, durationS };
+}
+
 // --- Matching (REQ-002) -------------------------------------------------------------------------
 
 /** Where the sets of a proposed exercise go: an exercise of the catalogue or training, or a new one. */
@@ -415,6 +447,9 @@ export interface ProposalTraining {
   durationChosen: boolean;
   note?: string;
   noteChosen: boolean;
+  /** Spec 0139, REQ-006, REQ-007: the values of a Strecke; entered over the stored ones. */
+  track?: WorkoutTrack;
+  trackChosen?: boolean;
 }
 
 export interface CaptureProposal {
@@ -451,11 +486,19 @@ export function localCaptureProposal(
   catalog: readonly Exercise[],
   training: readonly WorkoutExercise[],
   newId: () => string,
+  /** Spec 0139: a training of a Strecken-Sportart reads Strecke lines itself (Entscheidung 11). */
+  options: { track?: boolean; status?: WorkoutStatus } = {},
 ): { proposal: CaptureProposal; unread: string[] } {
   const read: string[] = [];
   const unread: string[] = [];
   const exercises: ProposalExercise[] = [];
+  const tracks: TrackLine[] = [];
   for (const line of lines) {
+    const track = options.track ? parseTrackLine(line) : undefined;
+    if (track) {
+      tracks.push({ line, ...track });
+      continue;
+    }
     const parsed = parseCaptureLine(line);
     if (!parsed) {
       unread.push(line);
@@ -464,7 +507,113 @@ export function localCaptureProposal(
     read.push(line);
     exercises.push(proposalExercise(parsed.name, 'local', parsed.sets, catalog, training, newId));
   }
-  return { proposal: { lines: read, photos: 0, exercises }, unread };
+  const proposal: CaptureProposal = { lines: read, photos: 0, exercises };
+  const local = localTrack(tracks, unread);
+  if (local) {
+    read.push(...local.lines);
+    const training = trackTraining(local.track, local.durationS, undefined, options.status);
+    if (training) proposal.training = training;
+  }
+  return { proposal, unread };
+}
+
+interface TrackLine {
+  line: string;
+  distanceM: number;
+  durationS?: number;
+}
+
+/** AC-022, AC-024: one line is the Strecke; several with a time are Teilstrecken and their sum. */
+function localTrack(
+  tracks: readonly TrackLine[],
+  unread: string[],
+): { track: WorkoutTrack; durationS?: number; lines: string[] } | undefined {
+  const [only] = tracks;
+  if (!only) return undefined;
+  if (tracks.length === 1) {
+    return {
+      track: { distanceM: only.distanceM },
+      ...(only.durationS !== undefined ? { durationS: only.durationS } : {}),
+      lines: [only.line],
+    };
+  }
+  const splits: TrackSplit[] = [];
+  const lines: string[] = [];
+  for (const track of tracks) {
+    if (
+      track.durationS === undefined ||
+      track.distanceM > SPLIT_DISTANCE_MAX_M ||
+      splits.length >= TRACK_SPLITS_MAX
+    ) {
+      unread.push(track.line);
+      continue;
+    }
+    splits.push({ distanceM: track.distanceM, durationS: track.durationS });
+    lines.push(track.line);
+  }
+  if (splits.length === 0) return undefined;
+  const distanceM = splits.reduce((sum, split) => sum + split.distanceM, 0);
+  const durationS = splits.reduce((sum, split) => sum + split.durationS, 0);
+  return {
+    track: { ...(distanceM <= TRACK_DISTANCE_MAX_M ? { distanceM } : {}), splits },
+    durationS,
+    lines,
+  };
+}
+
+/** The rows „Strecke“, „Dauer“ and „Notiz“; the duration only for a finished training. */
+function trackTraining(
+  track: WorkoutTrack | null,
+  durationS: number | undefined,
+  note: string | undefined,
+  status: WorkoutStatus | undefined,
+): ProposalTraining | undefined {
+  const usable =
+    durationS !== undefined &&
+    durationS >= WORKOUT_DURATION_MIN_S &&
+    durationS <= WORKOUT_DURATION_MAX_S;
+  const allowed = status === 'done';
+  if (!track && !usable && !note) return undefined;
+  return {
+    ...(usable ? { durationS } : {}),
+    durationAllowed: allowed,
+    durationChosen: usable && allowed,
+    ...(note ? { note } : {}),
+    noteChosen: !!note,
+    ...(track ? { track, trackChosen: true } : {}),
+  };
+}
+
+const inRange = (value: number | undefined, min: number, max: number) =>
+  value !== undefined &&
+  Number.isFinite(value) &&
+  Math.round(value) >= min &&
+  Math.round(value) <= max
+    ? Math.round(value)
+    : undefined;
+
+/** AC-027, AC-030: the AI's run as a Strecke; values outside the limits are left out. */
+function trackOfRun(run: WorkoutCaptureRun): WorkoutTrack | null {
+  const track: WorkoutTrack = {};
+  const put = <K extends keyof WorkoutTrack>(key: K, value: WorkoutTrack[K] | undefined) => {
+    if (value !== undefined) track[key] = value;
+  };
+  put('distanceM', inRange(run.distanceM, 1, TRACK_DISTANCE_MAX_M));
+  put('avgHr', inRange(run.avgHeartRate, HEART_RATE_MIN, HEART_RATE_MAX));
+  put('maxHr', inRange(run.maxHeartRate, HEART_RATE_MIN, HEART_RATE_MAX));
+  put('elevationM', inRange(run.elevationGainM, 0, ELEVATION_MAX_M));
+  put('kcal', inRange(run.kcal, 0, KCAL_MAX));
+  put('cadence', inRange(run.cadence, 0, CADENCE_MAX));
+  const splits: TrackSplit[] = [];
+  for (const split of run.splits ?? []) {
+    const distanceM = inRange(split.distanceM, 1, SPLIT_DISTANCE_MAX_M);
+    const durationS = inRange(split.durationS, 1, SPLIT_DURATION_MAX_S);
+    if (distanceM !== undefined && durationS !== undefined && splits.length < TRACK_SPLITS_MAX) {
+      splits.push({ distanceM, durationS });
+    }
+  }
+  if (splits.length > 0) track.splits = splits;
+  return normalizeTrack(track);
 }
 
 const SET_VALUE_KEYS = ['reps', 'weightKg', 'durationS', 'distanceM'] as const;
@@ -488,6 +637,8 @@ export function mergeAiProposal(
     catalog: readonly Exercise[];
     training: readonly WorkoutExercise[];
     status: WorkoutStatus;
+    /** Spec 0139: a Strecken-Sportart takes a run as its Strecke, not as a note. */
+    track?: boolean;
   },
   newId: () => string,
 ): CaptureProposal {
@@ -504,6 +655,20 @@ export function mergeAiProposal(
       ),
     )
     .filter((exercise) => exercise.sets.length > 0);
+  if (context.track) {
+    const own = reply.run ? trackOfRun(reply.run) : null;
+    const before = proposal.training;
+    const track = own || before?.track ? { ...before?.track, ...own } : null;
+    const durationS = reply.run?.durationS ?? before?.durationS;
+    const note = reply.note?.trim() || before?.note;
+    const training = trackTraining(track, durationS, note, context.status);
+    return {
+      lines: [...proposal.lines, ...context.lines],
+      photos: proposal.photos + context.photos,
+      exercises: [...proposal.exercises, ...exercises],
+      ...(training ? { training } : {}),
+    };
+  }
   const note = [reply.run ? runNote(reply.run) : '', reply.note?.trim() ?? '']
     .filter(Boolean)
     .join(' · ');
@@ -563,12 +728,35 @@ export function captureProposalSummary(proposal: CaptureProposal): string {
     parts.push(`${count(exercises.length, 'Übung', 'Übungen')}, ${count(sets, 'Satz', 'Sätze')}`);
   }
   const extras = [
+    proposal.training?.track && proposal.training.trackChosen ? 'Strecke' : '',
     proposal.training?.durationChosen ? 'Dauer' : '',
     proposal.training?.noteChosen ? 'Notiz' : '',
   ].filter(Boolean);
-  if (extras.length > 0) parts.push(extras.join(' und '));
+  if (extras.length > 0) parts.push(joinAnd(extras));
   const source = sourceText(proposal.lines.length, proposal.photos, ', ') || 'Mitschrift';
   return `${source} → ${parts.join(', ') || 'nichts gewählt'}. Antippen zum Ändern.`;
+}
+
+/** „Strecke, Dauer und Notiz“. */
+function joinAnd(items: readonly string[]): string {
+  return items.length <= 1
+    ? (items[0] ?? '')
+    : `${items.slice(0, -1).join(', ')} und ${items[items.length - 1]}`;
+}
+
+/** AC-022, AC-027: „8,2 km · 46:30 · 5:40 /km · Puls Ø 148 · 42 Hm · 3 Teilstrecken“. */
+export function proposalTrackText(training: ProposalTraining, sportKey: string): string {
+  const track = training.track ?? {};
+  const parts: string[] = [];
+  if (track.distanceM) parts.push(formatKm(track.distanceM));
+  if (training.durationS !== undefined) parts.push(formatDuration(training.durationS));
+  const rate = trackRate(track.distanceM, training.durationS, rateKind(sportKey));
+  if (rate) parts.push(`${rate.value} ${rate.unit}`);
+  if (track.avgHr !== undefined) parts.push(`Puls Ø ${track.avgHr}`);
+  if (track.elevationM !== undefined) parts.push(`${track.elevationM} Hm`);
+  const splits = track.splits?.length ?? 0;
+  if (splits > 0) parts.push(count(splits, 'Teilstrecke', 'Teilstrecken'));
+  return parts.join(' · ');
 }
 
 /** The body part and „bekannt“ or „Neu?“ beside the name. */
@@ -685,10 +873,15 @@ export function chooseProposalTarget(
 /** REQ-007: the rows „Dauer“ and „Notiz“. */
 export function toggleProposalTraining(
   proposal: CaptureProposal,
-  row: 'duration' | 'note',
+  row: 'duration' | 'note' | 'track',
 ): CaptureProposal {
   const training = proposal.training;
   if (!training) return proposal;
+  if (row === 'track') {
+    return training.track
+      ? { ...proposal, training: { ...training, trackChosen: !training.trackChosen } }
+      : proposal;
+  }
   if (row === 'duration') {
     return training.durationAllowed
       ? { ...proposal, training: { ...training, durationChosen: !training.durationChosen } }
@@ -779,6 +972,10 @@ export function applyCaptureProposal(
   if (training?.noteChosen && training.note) {
     const note = workout.note ? `${workout.note}\n${training.note}` : training.note;
     if ([...note].length <= WORKOUT_NOTE_MAX) next.note = note;
+  }
+  if (training?.track && training.trackChosen) {
+    // Entscheidung 12: the proposal's values over the stored ones; the others (Belastung) stay.
+    next.track = normalizeTrack({ ...workout.track, ...training.track });
   }
   if (
     training?.durationChosen &&

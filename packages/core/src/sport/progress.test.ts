@@ -28,6 +28,7 @@ import {
   weekChangeText,
   weekLabel,
   weekNumbers,
+  weekMeasures,
   weekStreak,
   weeklyExerciseVolume,
 } from './progress';
@@ -462,8 +463,8 @@ describe('Trainings je Woche (REQ-008)', () => {
     ];
     const weeks = personWeeks(workouts, ENRICO, ['2026-11-30', '2026-12-07']);
     expect(weeks).toEqual([
-      { trainings: 1, minutes: 30 },
-      { trainings: 3, minutes: 140 },
+      { trainings: 1, minutes: 30, km: 0 },
+      { trainings: 3, minutes: 140, km: 0 },
     ]);
     expect(weekLabel('2026-12-07', TODAY)).toBe('jetzt');
     expect(weekLabel('2026-11-30', TODAY)).toBe('KW 49');
@@ -495,5 +496,55 @@ describe('Texte der Tabelle und Summen (REQ-007, REQ-008)', () => {
   it('AC-032: minutes with a thin space from a thousand on', () => {
     expect(minutesText(140)).toBe('140 min');
     expect(minutesText(1260)).toBe('1 260 min');
+  });
+});
+
+describe('Kilometer je Woche (spec 0139, REQ-012)', () => {
+  const rowing = () =>
+    training('2026-12-09', {
+      exercises: [
+        {
+          id: id(),
+          name: 'Rudergerät',
+          logType: 'distance_time',
+          sets: [{ id: id(), distanceM: 2000, durationS: 480, doneAt: '2026-12-09T18:00:00Z' }],
+        },
+      ],
+    });
+
+  it('AC-039: runs and rowing sets of KW 50', () => {
+    const workouts = [
+      training('2026-12-07', { sportKey: 'running', track: { distanceM: 5200 } }),
+      training('2026-12-08', { sportKey: 'running', track: { distanceM: 10_000 } }),
+      rowing(),
+      training('2026-12-08', { sportKey: 'running', track: { distanceM: 9000 }, memberId: NADJA }),
+      training('2026-12-09', {
+        sportKey: 'running',
+        status: 'running',
+        startedAt: '2026-12-09T07:00:00Z',
+        durationS: null,
+        track: { distanceM: 3000 },
+      }),
+    ];
+    expect(personWeeks(workouts, ENRICO, ['2026-12-07'])).toEqual([
+      { trainings: 3, minutes: 180, km: 17.2 },
+    ]);
+    expect(weekMeasures(workouts, [ENRICO], ['2026-11-30', '2026-12-07'])).toEqual([
+      'minutes',
+      'trainings',
+      'km',
+    ]);
+  });
+
+  it('AC-040: without a Strecke in the range only minutes and trainings', () => {
+    const workouts = [
+      training('2026-12-08'),
+      training('2026-11-02', { sportKey: 'running', track: { distanceM: 5000 } }),
+      training('2026-12-08', { sportKey: 'running', track: { distanceM: 5000 }, memberId: NADJA }),
+    ];
+    expect(weekMeasures(workouts, [ENRICO], ['2026-11-30', '2026-12-07'])).toEqual([
+      'minutes',
+      'trainings',
+    ]);
   });
 });
