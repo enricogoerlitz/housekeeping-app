@@ -129,6 +129,7 @@ Ablauf und Regeln: siehe `AGENTS.md`, Abschnitt „Workflow per feature“.
 | [0120](0120-vorschau-fixes/spec.md)                         | Vorschau-Fixes: Einkaufen und Sterne                                   | umgesetzt   |
 | [0121](0121-agent-fokus/spec.md)                            | AI Agent: kein Fokus beim Hineinnavigieren am Handy                    | umgesetzt   |
 | [0122](0122-geplante-besuche/spec.md)                       | Geplant: die nächsten Male am Rezept, Restaurant und an der Aktivität  | umgesetzt   |
+| [0129](0129-uebersicht-tab/spec.md)                         | „Übersicht“ in der Tab-Leiste führt zu heute                           | umgesetzt   |
 
 ## Welle 2 (0019–0028): Bau-Reihenfolge und Regeln
 

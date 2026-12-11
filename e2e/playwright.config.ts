@@ -60,10 +60,10 @@ export default defineConfig({
       // navigation of spec 0057, the main paths of the December specs (0074, 0077, 0079, 0080, 0082, 0084) and
       // "Zutat tauschen" in the pantry check (spec 0025, REQ-016), the dialogs fading out (spec 0090) and
       // the sidebar's plane of spec 0095, the tree "Zeitraum" of spec 0100 (panel and window), and
-      // the side column and computer cases of spec 0107, the cursor of a new agent chat (spec 0117), "Geplant" opening the calendar (spec 0122).
+      // the side column and computer cases of spec 0107, the cursor of a new agent chat (spec 0117), "Geplant" opening the calendar (spec 0122), the tab "Übersicht" (spec 0129).
       name: 'desktop',
       testMatch:
-        /rundgang-(shell|restaurants|version|haushalt|artikel|uebersicht|kalender-0021|kalender-tag|kalender-ziehen|bedienmuster-0054|unfertige-rezepte-0061|notiz-0071|uebersicht-0057|uebersicht-eintrag-0074|listen-0076|neu-websuche-0076|planen-0076|erleben-0074|untergruppen-0077|besuche-0079|urlaub-reise-0080|zutat-tauschen-1204|kalender-bewerten-0079|vorgemerkt-hinzufuegen-0076|uebersicht-serie-wischen-0082|kalender-serie-monat-0084|uebergaenge-blaetter-0090|runde-0712-0095|reisen-zeitraum-0100|runde-1012-0107|agent-fokus-0117|geplant-0122)\.spec\.ts$/,
+        /rundgang-(shell|restaurants|version|haushalt|artikel|uebersicht|kalender-0021|kalender-tag|kalender-ziehen|bedienmuster-0054|unfertige-rezepte-0061|notiz-0071|uebersicht-0057|uebersicht-eintrag-0074|listen-0076|neu-websuche-0076|planen-0076|erleben-0074|untergruppen-0077|besuche-0079|urlaub-reise-0080|zutat-tauschen-1204|kalender-bewerten-0079|vorgemerkt-hinzufuegen-0076|uebersicht-serie-wischen-0082|kalender-serie-monat-0084|uebergaenge-blaetter-0090|runde-0712-0095|reisen-zeitraum-0100|runde-1012-0107|agent-fokus-0117|geplant-0122|uebersicht-tab-0129)\.spec\.ts$/,
       use: { browserName: 'chromium', viewport: { width: 1440, height: 900 } },
     },
   ],

@@ -95,21 +95,26 @@ export type TabPress = { kind: 'top' } | { kind: 'today' } | { kind: 'open'; hre
 /**
  * A tap on `section`: on its start page as last left (no window, no detail) the page scrolls to
  * the top; anywhere else the start page opens as last left (REQ-005). The calendar away from the
- * period of `today` goes to it instead, in week, month and year (spec 0114, REQ-015).
+ * period of `today` goes to it instead, in week, month and year (spec 0114, REQ-015); the
+ * overview on another day than today as well, like its "Heute" (spec 0129, REQ-001).
  */
 export function tabPressAction(state: PlaceState, section: Origin, today?: ISODate): TabPress {
   const href = sectionHref(state, section);
   if (state.current?.href !== href) return { kind: 'open', href };
-  if (section === 'kalender' && today !== undefined && !calendarShowsToday(href, today))
-    return { kind: 'today' };
+  if (today !== undefined && !showsToday(section, href, today)) return { kind: 'today' };
   return { kind: 'top' };
 }
 
-function calendarShowsToday(href: string, today: ISODate): boolean {
+function showsToday(section: Origin, href: string, today: ISODate): boolean {
+  if (section !== 'kalender' && section !== 'uebersicht') return true;
   const raw: Record<string, string> = {};
   for (const pair of (href.split('?')[1] ?? '').split('&')) {
     const [name = '', value = ''] = pair.split('=');
     if (name !== '') raw[decodeURIComponent(name)] = decodeURIComponent(value);
+  }
+  if (section === 'uebersicht') {
+    const day = readPageParams('uebersicht', raw).values.tag;
+    return day === undefined || day === today;
   }
   const { view, day } = calendarFromParams(readPageParams('kalender', raw).values, today);
   return periodContains(view, periodStart(view, day), today);
