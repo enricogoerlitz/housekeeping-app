@@ -1,5 +1,6 @@
 // „Satz bearbeiten“ (spec 0132, REQ-004, REQ-005): which fields an Erfassungsart has, the texts of
 // a set in them, and reading them back with a reason for each refused value.
+import type { WorkoutExercise } from '../workouts';
 import { exerciseLogType, type SetValues } from './training';
 import {
   formatKg,
@@ -82,6 +83,36 @@ export function setFormFields(logType: string, options: SetFormOptions = {}): Se
 }
 
 export type SetFormTexts = Partial<Record<SetField, string>>;
+
+/**
+ * Spec 0148, REQ-005: the columns of the set table: by Erfassungsart; „Wdh.“ shows kg with
+ * „Zusatzgewicht“ or once a set has a weight (AC-021).
+ */
+export function tableFields(
+  exercise: Pick<WorkoutExercise, 'logType' | 'addedWeight' | 'sets'>,
+): SetFormField[] {
+  const logType = exercise.logType ?? 'weight_reps';
+  const extraWeight =
+    exercise.addedWeight === true || exercise.sets.some((set) => set.weightKg !== undefined);
+  return setFormFields(logType, { extraWeight }).map((field) =>
+    field.key === 'weightKg' ? { ...WEIGHT, required: false } : field,
+  );
+}
+
+/** Spec 0148: what a table field shows for a value. */
+export function setFieldText(key: SetField, value: number | undefined): string {
+  return text(key, value);
+}
+
+/**
+ * Spec 0148, AC-013: a typed table field: the value, `null` for empty, undefined when refused
+ * (then the field shows the old value again).
+ */
+export function parseSetField(key: SetField, typed: string): number | null | undefined {
+  const trimmed = typed.trim();
+  if (trimmed === '') return null;
+  return parse(key, trimmed);
+}
 
 function text(key: SetField, value: number | undefined): string {
   if (value === undefined) return '';

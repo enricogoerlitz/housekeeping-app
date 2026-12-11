@@ -26,7 +26,7 @@ import { changeTraining } from './commands-training';
 import { createExercise, updateExercise } from './commands-sport-catalog';
 import { CAPTURE_IMAGES_KEY } from './media-cache';
 import { preparePhoto, removeQuietly, uploadPhoto } from './photos-remote';
-import { getData, isOffline, newId, nowISO, OfflineError } from './store';
+import { getData, getState, isOffline, newId, nowISO, OfflineError } from './store';
 
 export { CAPTURE_IMAGES_KEY };
 
@@ -303,8 +303,9 @@ export function enterCapture(workoutId: Id, proposal: CaptureProposal): Workout 
     chosen = createChosen(proposal);
   }
   const now = nowISO();
+  const today = getState().today;
   return changeTraining(workoutId, (workout) =>
-    applyCaptureProposal(workout, chosen, { newId, now }),
+    applyCaptureProposal(workout, chosen, { newId, now, today }),
   );
 }
 

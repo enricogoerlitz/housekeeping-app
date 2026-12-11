@@ -118,7 +118,8 @@ select throws_ok(tests.t_sql(jsonb_build_object('exercises',
      from generate_series(1, 51)))), '23514', null, 'AC-029: 51 exercises are refused');
 select throws_ok(tests.t_sql(jsonb_build_object('exercises', jsonb_build_array(jsonb_build_object(
     'id', gen_random_uuid(), 'name', 'Bank', 'sets', jsonb_build_array(jsonb_build_object('id', gen_random_uuid(),
-    'targetReps', 1000)))))), '23514', null, 'AC-029: a Soll of 1 000 repetitions is refused');
+    'reps', 1000)))))), '23514', null,
+  'AC-029: 1 000 repetitions are refused (spec 0148: the Soll keys are gone, the value is limited)');
 select throws_ok(tests.t_sql(jsonb_build_object('exercises', jsonb_build_array(jsonb_build_object(
     'id', gen_random_uuid(), 'name', 'Bank', 'note', repeat('x', 70000), 'sets', '[]'::jsonb)))), '23514', null,
   'AC-029: more than 64 KiB are refused');

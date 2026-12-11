@@ -28,14 +28,13 @@ import { usePageParams } from '@/lib/url-state';
 import {
   ACTION_LABEL,
   EntryTrainingList,
-  trainingPageHref,
   useEntryTraining,
   type EntryAction,
   type EntryTraining,
 } from './entry-trainings';
 import { entryParams, homeCalendarUrl } from './sport-links';
 import { TogetherActions } from './together';
-import { useStartPlanned, useTrainingStart } from './training-start';
+import { useStartPlanned, useTrainingStart, workoutHref } from './training-start';
 import { useWorkoutSheet } from './workout-sheet';
 
 /** The entry or Termin in the address, as the calendar shows it; undefined when gone. */
@@ -88,7 +87,7 @@ export function SportEntrySheet(props: {
   // sheets „Training starten“ and „Training eintragen“ take its place.
   const run = (training: EntryTraining, kind: EntryAction) => {
     if (kind === 'open') {
-      if (training.mine) router.push(trainingPageHref(training.mine, me));
+      if (training.mine) router.push(workoutHref(training.mine.id));
       return;
     }
     if (kind === 'startPlanned') {
@@ -182,7 +181,7 @@ export function SportEntrySheet(props: {
             <GroupLabel>Trainings</GroupLabel>
             <EntryTrainingList
               trainings={training.trainings}
-              onOpen={(workout) => router.push(trainingPageHref(workout, me))}
+              onOpen={(workout) => router.push(workoutHref(workout.id))}
               // Spec 0143, REQ-010: under every training of another person.
               actions={(workout) =>
                 workout.memberId !== null && workout.memberId !== me ? (

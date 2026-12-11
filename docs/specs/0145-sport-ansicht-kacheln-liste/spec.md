@@ -5,6 +5,10 @@ datum: 2026-12-11
 
 # 0145 — Sport: Geräte als Kacheln oder Liste, Kopf eines laufenden Trainings
 
+> **Teilweise ersetzt durch Spec 0148** (Trainingsbuch, 11.12.2026): Der Kopf eines laufenden
+> Trainings (REQ-002) gilt nicht mehr: es gibt kein laufendes Training. REQ-001 („Kacheln“ oder
+> „Liste“) bleibt.
+
 **Quelle:** Enrico, 11.12.2026, zur Geräte-Galerie (Spec 0134): Geräte ohne Bild nicht als kompakte
 Zeilen zwischen Kacheln, sondern wie in Zuhause die Wahl „Kacheln“ oder „Liste“, die Liste mit
 kleinerem Bild – dieselben Bausteine wie in Zuhause („die haben wir schon ordentlich ausgearbeitet –

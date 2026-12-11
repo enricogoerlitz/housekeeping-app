@@ -1,13 +1,6 @@
 // Spec 0143: „Für mich kopieren“, „Auch für Nadja“ and „Gemeinsam trainieren“ go through the offline
 // queue as whole documents (ADR-0024), also into the training of another member of the household.
-import {
-  addDays,
-  addExercise,
-  addTargetSet,
-  groupPartners,
-  startPlannedWorkout,
-  toggleSet,
-} from '@housekeeping/core';
+import { addDays, addExercise, addSet, groupPartners, toggleSet } from '@housekeeping/core';
 import { describe, expect, it } from 'vitest';
 
 import type { Engine } from './backend';
@@ -18,12 +11,7 @@ import {
   startGroupTraining,
   trainTogether,
 } from './commands-together';
-import {
-  changeTraining,
-  finishTrainingAndPlan,
-  planTraining,
-  startTraining,
-} from './commands-training';
+import { changeTraining, planTraining, startTraining } from './commands-training';
 import { getData, getState } from './store';
 
 const fx = withBackend();
@@ -48,7 +36,7 @@ async function online() {
   await fx.settle();
 }
 
-/** Nadja's planned Oberkörper with Bankdrücken 2 × Soll 8 × 35, on `date`. */
+/** Nadja's planned Oberkörper with Bankdrücken 2 × 8 × 35 as open sets, on `date`. */
 function nadjasPlan(date: string) {
   const plan = planTraining({ sportKey: 'strength', name: 'Oberkörper', date, memberId: NADJA });
   return changeTraining(plan.id, (workout) => ({
@@ -60,20 +48,12 @@ function nadjasPlan(date: string) {
         name: 'Bankdrücken',
         logType: 'weight_reps',
         sets: [
-          { id: uuid(2001), targetReps: 8, targetWeightKg: 35 },
-          { id: uuid(2002), targetReps: 8, targetWeightKg: 35 },
+          { id: uuid(2001), reps: 8, weightKg: 35 },
+          { id: uuid(2002), reps: 8, weightKg: 35 },
         ],
       },
     ],
   }))!;
-}
-
-/** Nadja's plan of today, started (as her own phone would). */
-function nadjaRunning() {
-  const plan = nadjasPlan(getState().today);
-  return changeTraining(plan.id, (workout) =>
-    startPlannedWorkout(workout, { now: new Date().toISOString(), today: getState().today }),
-  )!;
 }
 
 describe('Für mich kopieren (REQ-003)', () => {
@@ -91,7 +71,7 @@ describe('Für mich kopieren (REQ-003)', () => {
       copiedFromId: hers.id,
     });
     // Enrico never did Bankdrücken: no weight.
-    expect(visible(copy.id)!.exercises[0]!.sets.map((set) => set.targetWeightKg)).toEqual([
+    expect(visible(copy.id)!.exercises[0]!.sets.map((set) => set.weightKg)).toEqual([
       undefined,
       undefined,
     ]);
@@ -106,13 +86,14 @@ describe('Für mich kopieren (REQ-003)', () => {
     });
   });
 
-  it('AC-011: „Jetzt starten“ runs the copy today; a running training of mine refuses it', async () => {
+  it('AC-011: „Jetzt starten“ copies today as a planned training; another day is refused', async () => {
     await start();
     const hers = nadjasPlan(getState().today);
     const copy = copyTraining(hers.id, { date: getState().today, start: true });
-    expect(visible(copy.id)).toMatchObject({ status: 'running', memberId: ENRICO });
-    expect(() => copyTraining(hers.id, { date: getState().today, start: true })).toThrow(
-      'Erst das laufende Training beenden',
+    expect(visible(copy.id)).toMatchObject({ status: 'planned', memberId: ENRICO });
+    const later = addDays(getState().today, 1);
+    expect(() => copyTraining(hers.id, { date: later, start: true })).toThrow(
+      'Starten geht nur heute.',
     );
   });
 
@@ -122,6 +103,33 @@ describe('Für mich kopieren (REQ-003)', () => {
     expect(() => copyTraining(mine.id, { date: getState().today, start: false })).toThrow(
       'Das ist schon dein Training.',
     );
+  });
+
+  it('0148 REQ-004: „Für Nadja kopieren“ copies my training for her, not into a group', async () => {
+    await start();
+    const day = addDays(getState().today, 2);
+    const mine = planTraining({ sportKey: 'strength', name: 'Push', date: day, memberId: ENRICO });
+    offline();
+    const copy = copyTraining(mine.id, { date: day, start: false, memberId: NADJA });
+    expect(visible(copy.id)).toMatchObject({
+      memberId: NADJA,
+      status: 'planned',
+      date: day,
+      copiedFromId: mine.id,
+    });
+    expect(copy.groupId ?? null).toBeNull();
+    expect(mark(copy.id)).toBe('pending');
+    // Her own training is not copied for her, nor for someone outside the household.
+    expect(() => copyTraining(copy.id, { date: day, start: false, memberId: NADJA })).toThrow(
+      'Das ist schon das Training dieser Person.',
+    );
+    expect(() => copyTraining(mine.id, { date: day, start: false, memberId: uuid(99) })).toThrow(
+      'Diese Person gehört nicht zum Haushalt.',
+    );
+    // Starting is only for me.
+    expect(() =>
+      copyTraining(mine.id, { date: getState().today, start: true, memberId: NADJA }),
+    ).toThrow('Starten geht nur für dich.');
   });
 
   it('REQ-003 with „Gemeinsam trainieren“: both in one group, hers is not written', async () => {
@@ -180,11 +188,11 @@ describe('Auch für Nadja (REQ-004, REQ-005)', () => {
       addExercise(workout, { name: 'Bankdrücken', logType: 'weight_reps' }, uuid(3001)),
     );
     changeTraining(mine.id, (workout) =>
-      addTargetSet(workout, uuid(3001), uuid(3002), { reps: 8, weightKg: 75 }),
+      addSet(workout, uuid(3001), uuid(3002), { reps: 8, weightKg: 75 }),
     );
     const hers = getData().workouts.find((workout) => workout.memberId === NADJA)!;
     expect(hers.exercises.map((exercise) => exercise.name)).toEqual(['Bankdrücken']);
-    expect(hers.exercises[0]!.sets.map((set) => [set.targetReps, set.targetWeightKg])).toEqual([
+    expect(hers.exercises[0]!.sets.map((set) => [set.reps, set.weightKg])).toEqual([
       [8, undefined],
     ]);
     expect(mark(hers.id)).toBe('pending');
@@ -194,26 +202,27 @@ describe('Auch für Nadja (REQ-004, REQ-005)', () => {
 });
 
 describe('Gemeinsam trainieren (REQ-006, REQ-007, REQ-009)', () => {
-  it('AC-020: at Nadja’s running training without one of mine: my running copy in her group', async () => {
+  it('AC-020: at Nadja’s training without one of mine on her day: my planned copy in her group', async () => {
     await start();
-    const hers = nadjaRunning();
+    const hers = nadjasPlan(getState().today);
     const mine = trainTogether(hers.id);
     expect(mine).toMatchObject({
       memberId: ENRICO,
-      status: 'running',
+      status: 'planned',
+      date: hers.date,
       copiedFromId: hers.id,
       groupId: hers.id,
     });
     expect(visible(hers.id)!.groupId).toBeUndefined();
   });
 
-  it('AC-021: at my running training Nadja gets a running copy in my group', async () => {
+  it('AC-021: at my training Nadja gets a planned copy in my group', async () => {
     await start();
     const mine = startTraining({ sportKey: 'strength', name: 'Oberkörper' });
     const hers = addTrainingPartner(mine.id, NADJA);
     expect(hers).toMatchObject({
       memberId: NADJA,
-      status: 'running',
+      status: 'planned',
       copiedFromId: mine.id,
       groupId: mine.id,
     });
@@ -222,10 +231,10 @@ describe('Gemeinsam trainieren (REQ-006, REQ-007, REQ-009)', () => {
     ]);
   });
 
-  it('AC-022: both running: linked, nothing new', async () => {
+  it('AC-022: both have a training that day: linked, nothing new', async () => {
     await start();
     const mine = startTraining({ sportKey: 'strength', name: 'Oberkörper' });
-    const hers = nadjaRunning();
+    const hers = nadjasPlan(getState().today);
     await fx.settle();
     const herState = visible(hers.id);
     const count = getData().workouts.length;
@@ -239,22 +248,17 @@ describe('Gemeinsam trainieren (REQ-006, REQ-007, REQ-009)', () => {
     expect(addTrainingPartner(mine.id, NADJA).id).toBe(hers.id);
   });
 
-  it('REQ-006: at Nadja’s plan while mine runs, mine joins her group, no copy', async () => {
+  it('Entscheidung 8: in a group I take up Nadja’s plan today; outside a group I cannot', async () => {
     await start();
-    const mine = startTraining({ sportKey: 'strength', name: 'Oberkörper' });
-    const hers = nadjasPlan(getState().today);
-    const count = getData().workouts.length;
-    expect(trainTogether(hers.id).id).toBe(mine.id);
-    expect(getData().workouts).toHaveLength(count);
-    expect(visible(mine.id)!.groupId).toBe(hers.id);
-  });
-
-  it('Entscheidung 8: in a group I start Nadja’s plan; outside a group I cannot', async () => {
-    await start();
-    const hers = nadjasPlan(getState().today);
+    const day = addDays(getState().today, 1);
+    const hers = nadjasPlan(day);
     expect(() => startGroupTraining(hers.id)).toThrow('Nur eigene Trainings');
-    copyTraining(hers.id, { date: getState().today, start: true, together: true });
-    expect(startGroupTraining(hers.id)).toMatchObject({ id: hers.id, status: 'running' });
+    copyTraining(hers.id, { date: day, start: false, together: true });
+    expect(startGroupTraining(hers.id)).toMatchObject({
+      id: hers.id,
+      status: 'planned',
+      date: getState().today,
+    });
   });
 
   it('AC-026: offline a set for Nadja and one for me, both documents reach the server', async () => {
@@ -268,7 +272,7 @@ describe('Gemeinsam trainieren (REQ-006, REQ-007, REQ-009)', () => {
     offline();
     changeTraining(mine.id, (workout) =>
       toggleSet(
-        addTargetSet(workout, uuid(4001), uuid(4002), { reps: 8, weightKg: 75 }),
+        addSet(workout, uuid(4001), uuid(4002), { reps: 8, weightKg: 75 }),
         uuid(4001),
         uuid(4002),
         new Date().toISOString(),
@@ -277,13 +281,14 @@ describe('Gemeinsam trainieren (REQ-006, REQ-007, REQ-009)', () => {
     const herExercise = visible(hers.id)!.exercises[0]!.id;
     changeTraining(hers.id, (workout) =>
       toggleSet(
-        addTargetSet(workout, herExercise, uuid(4003), { reps: 10, weightKg: 35 }),
+        addSet(workout, herExercise, uuid(4003), { reps: 10, weightKg: 35 }),
         herExercise,
         uuid(4003),
         new Date().toISOString(),
       ),
     );
     expect([mark(mine.id), mark(hers.id)]).toEqual(['pending', 'pending']);
+    expect([visible(mine.id)!.status, visible(hers.id)!.status]).toEqual(['done', 'done']);
     await online();
     const sets = (id: string) =>
       (fx.server.row(SPORT, 'workouts', id)!.exercises as { sets: { doneAt?: string }[] }[])[0]!
@@ -291,22 +296,5 @@ describe('Gemeinsam trainieren (REQ-006, REQ-007, REQ-009)', () => {
     expect(sets(mine.id)[0]!.doneAt).toBeTruthy();
     expect(sets(hers.id)[0]!.doneAt).toBeTruthy();
     expect(fx.server.row(SPORT, 'workouts', hers.id)).toMatchObject({ updated_by: ENRICO });
-  });
-
-  it('AC-030: „Fertig“ with Nadja ends both, each with its own duration', async () => {
-    await start();
-    const mine = startTraining({ sportKey: 'strength', name: null });
-    const hers = addTrainingPartner(mine.id, NADJA);
-    finishTrainingAndPlan(mine.id, { durationS: 3600, note: null, partners: [hers.id] });
-    expect(visible(mine.id)).toMatchObject({ status: 'done', durationS: 3600 });
-    expect(visible(hers.id)).toMatchObject({ status: 'done', durationS: 60 });
-  });
-
-  it('AC-031: without partners hers keeps running', async () => {
-    await start();
-    const mine = startTraining({ sportKey: 'strength', name: null });
-    const hers = addTrainingPartner(mine.id, NADJA);
-    finishTrainingAndPlan(mine.id, { durationS: 3600, note: null });
-    expect(visible(hers.id)!.status).toBe('running');
   });
 });

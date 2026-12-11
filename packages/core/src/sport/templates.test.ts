@@ -3,12 +3,11 @@ import { describe, expect, it } from 'vitest';
 import type { ActivitySeries } from '../types';
 import type { Workout, WorkoutExercise, WorkoutSet } from '../workouts';
 import { WorkoutSchema } from '../workouts';
-import { startPlannedWorkout } from './plan';
+import { planExercises, startPlannedWorkout } from './plan';
 import { sportUsesExercises } from './training';
 import {
   canSaveAsTemplate,
   likeLastTime,
-  planExercises,
   sortTemplates,
   templateChoices,
   templateFromWorkout,
@@ -32,27 +31,16 @@ const SERIES = uuid(600);
 let ids = 9000;
 const newId = () => uuid((ids += 1));
 
-const done = (
-  n: number,
-  reps: number,
-  weightKg: number,
-  target?: [number, number],
-): WorkoutSet => ({
+const done = (n: number, reps: number, weightKg: number): WorkoutSet => ({
   id: uuid(2000 + n),
   reps,
   weightKg,
   doneAt: '2026-12-15T18:10:00.000Z',
-  ...(target ? { targetReps: target[0], targetWeightKg: target[1] } : {}),
 });
 const open = (n: number, reps: number, weightKg: number): WorkoutSet => ({
   id: uuid(2000 + n),
   reps,
   weightKg,
-});
-const soll = (n: number, reps: number, weightKg: number): WorkoutSet => ({
-  id: uuid(2000 + n),
-  targetReps: reps,
-  targetWeightKg: weightKg,
 });
 
 const exercise = (
@@ -76,7 +64,6 @@ const workout = (n: number, values: Partial<Workout> = {}): Workout => ({
   name: 'Oberkörper',
   date: '2026-12-15',
   status: 'done',
-  startedAt: '2026-12-15T18:00:00.000Z',
   durationS: 3600,
   note: null,
   capture: null,
@@ -92,19 +79,18 @@ const template = (n: number, values: Partial<WorkoutTemplate> = {}): WorkoutTemp
   id: uuid(300 + n),
   name: 'Oberkörper A',
   sportKey: 'strength',
-  exercises: [exercise(1, [soll(1, 8, 75)])],
+  exercises: [exercise(1, [open(1, 8, 75)])],
   createdBy: ENRICO,
   ...values,
 });
 
-const increase = () => ({ rule: 'increase' as const, step: 2.5 });
-
 describe('Als Vorlage speichern (REQ-001)', () => {
-  it('AC-001: ticked sets become the Soll with their Ist, open sets without Soll and empty exercises go', () => {
+  it('AC-001: every set with values becomes an open set, ticked or not; empty sets go', () => {
     const from = workout(1, {
       exercises: [
         exercise(1, [done(1, 8, 75), done(2, 8, 75), done(3, 6, 77.5)]),
         exercise(2, [open(4, 12, 50)], { exerciseId: ROW, name: 'Latzug' }),
+        exercise(3, [{ id: uuid(2010) }], { exerciseId: null, name: 'Leer' }),
       ],
     });
     const saved = templateFromWorkout(from, {
@@ -114,40 +100,44 @@ describe('Als Vorlage speichern (REQ-001)', () => {
       newId,
     });
     expect(saved).toMatchObject({ id: uuid(301), name: 'Oberkörper A', sportKey: 'strength' });
-    expect(saved.exercises).toHaveLength(1);
-    const [bench] = saved.exercises;
+    expect(saved.exercises.map((item) => item.name)).toEqual(['Bankdrücken', 'Latzug', 'Leer']);
+    const [bench, row, empty] = saved.exercises;
     expect(bench).toMatchObject({ exerciseId: BENCH, name: 'Bankdrücken', logType: 'weight_reps' });
     expect(bench!.sets.map(({ id: _id, ...rest }) => rest)).toEqual([
-      { targetReps: 8, targetWeightKg: 75 },
-      { targetReps: 8, targetWeightKg: 75 },
-      { targetReps: 6, targetWeightKg: 77.5 },
+      { reps: 8, weightKg: 75 },
+      { reps: 8, weightKg: 75 },
+      { reps: 6, weightKg: 77.5 },
     ]);
+    expect(row!.sets.map(({ id: _id, ...rest }) => rest)).toEqual([{ reps: 12, weightKg: 50 }]);
+    expect(empty!.sets).toEqual([]);
     // New ids: the template does not share ids with the training.
     expect(bench!.id).not.toBe(uuid(1001));
     expect(bench!.sets[0]!.id).not.toBe(uuid(2001));
     expect(WorkoutTemplateSchema.safeParse(saved).success).toBe(true);
   });
 
-  it('AC-001: a done Soll-Satz takes its Ist, an open one keeps its Soll', () => {
+  it('AC-001: the tick and the Notiz of a set are left out, addedWeight stays', () => {
     const from = workout(2, {
-      exercises: [exercise(1, [done(1, 7, 75, [8, 75]), soll(2, 8, 75)])],
+      exercises: [
+        exercise(1, [{ ...done(1, 7, 75), note: 'schwer' }], { addedWeight: true, note: 'Griff' }),
+      ],
     });
     const saved = templateFromWorkout(from, { id: uuid(302), name: 'A', createdBy: ENRICO, newId });
     expect(saved.exercises[0]!.sets.map(({ id: _id, ...rest }) => rest)).toEqual([
-      { targetReps: 7, targetWeightKg: 75 },
-      { targetReps: 8, targetWeightKg: 75 },
+      { reps: 7, weightKg: 75 },
     ]);
+    expect(saved.exercises[0]).toMatchObject({ addedWeight: true });
+    expect(saved.exercises[0]).not.toHaveProperty('note');
   });
 
-  it('AC-002: a planned training keeps its Soll and an exercise without a set', () => {
+  it('AC-002: a planned training keeps its values and an exercise without a set', () => {
     const from = workout(3, {
       status: 'planned',
-      startedAt: null,
       durationS: null,
       name: 'Beine',
       exercises: [
-        exercise(1, [soll(1, 5, 100), soll(2, 5, 100), soll(3, 5, 100)], { name: 'Kniebeuge' }),
-        exercise(2, [], { exerciseId: null, name: 'Wadenheben', restS: 60 }),
+        exercise(1, [open(1, 5, 100), open(2, 5, 100), open(3, 5, 100)], { name: 'Kniebeuge' }),
+        exercise(2, [], { exerciseId: null, name: 'Wadenheben' }),
       ],
     });
     const saved = templateFromWorkout(from, {
@@ -160,20 +150,15 @@ describe('Als Vorlage speichern (REQ-001)', () => {
       ['Kniebeuge', 3],
       ['Wadenheben', 0],
     ]);
-    expect(saved.exercises[1]).toMatchObject({ exerciseId: null, restS: 60 });
+    expect(saved.exercises[1]).toMatchObject({ exerciseId: null });
   });
 
   it('AC-003: only finished or planned trainings with exercises of a present member', () => {
     const bench = [exercise(1, [done(1, 8, 75)])];
     expect(canSaveAsTemplate(workout(4, { exercises: bench }))).toBe(true);
     expect(
-      canSaveAsTemplate(
-        workout(4, { status: 'planned', startedAt: null, durationS: null, exercises: bench }),
-      ),
+      canSaveAsTemplate(workout(4, { status: 'planned', durationS: null, exercises: bench })),
     ).toBe(true);
-    expect(
-      canSaveAsTemplate(workout(4, { status: 'running', durationS: null, exercises: bench })),
-    ).toBe(false);
     expect(canSaveAsTemplate(workout(4, { exercises: [] }))).toBe(false);
     expect(canSaveAsTemplate(workout(4, { memberId: null, exercises: bench }))).toBe(false);
   });
@@ -205,7 +190,6 @@ describe('Vorlagen unter „Pläne“ (REQ-002)', () => {
     workout(13, {
       name: 'Rücken',
       status: 'planned',
-      startedAt: null,
       durationS: null,
       date: '2026-12-20',
     }),
@@ -295,21 +279,19 @@ describe('Einplanen aus der Vorlage (REQ-004)', () => {
 });
 
 describe('Starten und Planen mit Übungen (REQ-005, REQ-006)', () => {
-  it('AC-017, AC-020: fresh ids, only the Soll; started it shows the Soll as open sets', () => {
-    const source = [exercise(1, [done(1, 8, 75, [8, 75]), soll(2, 8, 75)])];
+  it('AC-017, AC-020: fresh ids, only the values as open sets; starting it keeps them open', () => {
+    const source = [exercise(1, [done(1, 8, 75), open(2, 8, 75), { id: uuid(2003) }])];
     const copied = planExercises(source, newId);
     expect(copied[0]!.id).not.toBe(source[0]!.id);
     expect(copied[0]!.sets.map(({ id: _id, ...rest }) => rest)).toEqual([
-      { targetReps: 8, targetWeightKg: 75 },
-      { targetReps: 8, targetWeightKg: 75 },
+      { reps: 8, weightKg: 75 },
+      { reps: 8, weightKg: 75 },
     ]);
     const plan = WorkoutSchema.parse(
-      workout(30, { status: 'planned', startedAt: null, durationS: null, exercises: copied }),
+      workout(30, { status: 'planned', durationS: null, date: '2026-12-16', exercises: copied }),
     );
-    const started = startPlannedWorkout(plan, {
-      now: '2026-12-16T18:00:00.000Z',
-      today: '2026-12-16',
-    });
+    const started = startPlannedWorkout(plan, '2026-12-16');
+    expect(started.status).toBe('planned');
     expect(started.exercises[0]!.sets[0]).toMatchObject({ reps: 8, weightKg: 75 });
     expect(started.exercises[0]!.sets[0]!.doneAt).toBeUndefined();
   });
@@ -328,7 +310,6 @@ describe('Starten und Planen mit Übungen (REQ-005, REQ-006)', () => {
 describe('Wie letztes Mal (REQ-007)', () => {
   const lastMonday = workout(40, {
     date: '2026-12-14',
-    startedAt: '2026-12-14T18:00:00.000Z',
     seriesId: SERIES,
     occurrenceDate: '2026-12-14',
     exercises: [exercise(1, [done(1, 8, 75), done(2, 8, 75)])],
@@ -336,61 +317,44 @@ describe('Wie letztes Mal (REQ-007)', () => {
   const tuesday = workout(41, {
     name: 'John Reed',
     date: '2026-12-15',
-    startedAt: '2026-12-15T18:00:00.000Z',
     exercises: [exercise(2, [done(3, 10, 60)], { exerciseId: ROW, name: 'Rudern' })],
   });
 
-  it('AC-023: without Soll the Ist becomes the Soll', () => {
-    const like = likeLastTime(
-      [lastMonday],
-      { memberId: ENRICO, sportKey: 'strength' },
-      increase,
-      newId,
-    );
+  it('AC-023: the ticked sets become open sets with their values', () => {
+    const like = likeLastTime([lastMonday], { memberId: ENRICO, sportKey: 'strength' }, newId);
     expect(like?.from.id).toBe(lastMonday.id);
     expect(like?.exercises).toHaveLength(1);
     expect(like!.exercises[0]!.sets.map(({ id: _id, ...rest }) => rest)).toEqual([
-      { targetReps: 8, targetWeightKg: 75 },
-      { targetReps: 8, targetWeightKg: 75 },
+      { reps: 8, weightKg: 75 },
+      { reps: 8, weightKg: 75 },
     ]);
   });
 
   it('AC-023: the newest finished training of the sport', () => {
     expect(
-      likeLastTime(
-        [lastMonday, tuesday],
-        { memberId: ENRICO, sportKey: 'strength' },
-        increase,
-        newId,
-      )?.from.id,
+      likeLastTime([lastMonday, tuesday], { memberId: ENRICO, sportKey: 'strength' }, newId)?.from
+        .id,
     ).toBe(tuesday.id);
   });
 
-  it('AC-024: the Fortschreibung wins: reached → + step, missed → the old Soll', () => {
+  it('AC-024: no progression: the done values are taken as they were, open sets stay out', () => {
     const reached = workout(42, {
       date: '2026-12-16',
       exercises: [
-        exercise(1, [done(1, 8, 75, [8, 75]), done(2, 8, 75, [8, 75]), done(3, 8, 75, [8, 75])]),
-        exercise(2, [done(4, 8, 50, [10, 50])], { exerciseId: ROW, name: 'Rudern' }),
+        exercise(1, [done(1, 8, 75), done(2, 8, 75), open(3, 8, 80)]),
+        exercise(2, [open(4, 10, 50)], { exerciseId: ROW, name: 'Rudern' }),
       ],
     });
-    const like = likeLastTime(
-      [reached],
-      { memberId: ENRICO, sportKey: 'strength' },
-      increase,
-      newId,
-    );
-    expect(like!.exercises[0]!.sets.map((set) => set.targetWeightKg)).toEqual([77.5, 77.5, 77.5]);
-    expect(like!.exercises[1]!.sets.map(({ id: _id, ...rest }) => rest)).toEqual([
-      { targetReps: 10, targetWeightKg: 50 },
-    ]);
+    const like = likeLastTime([reached], { memberId: ENRICO, sportKey: 'strength' }, newId);
+    expect(like!.exercises).toHaveLength(1);
+    expect(like!.exercises[0]!.sets.map((set) => set.weightKg)).toEqual([75, 75]);
+    expect(like!.exercises[0]!.sets.every((set) => set.doneAt === undefined)).toBe(true);
   });
 
   it('AC-025: at a Termin the last training at the same activity comes first', () => {
     const like = likeLastTime(
       [lastMonday, tuesday],
       { memberId: ENRICO, sportKey: 'strength', preferIds: new Set([lastMonday.id]) },
-      increase,
       newId,
     );
     expect(like?.from.id).toBe(lastMonday.id);
@@ -399,7 +363,6 @@ describe('Wie letztes Mal (REQ-007)', () => {
       likeLastTime(
         [lastMonday, tuesday],
         { memberId: ENRICO, sportKey: 'strength', preferIds: new Set() },
-        increase,
         newId,
       )?.from.id,
     ).toBe(tuesday.id);
@@ -409,15 +372,8 @@ describe('Wie letztes Mal (REQ-007)', () => {
     const plannedOne = workout(43, {
       memberId: NADJA,
       status: 'planned',
-      startedAt: null,
       durationS: null,
-      exercises: [exercise(1, [soll(1, 8, 40)])],
-    });
-    const running = workout(44, {
-      memberId: NADJA,
-      status: 'running',
-      durationS: null,
-      exercises: [exercise(1, [done(1, 8, 40)])],
+      exercises: [exercise(1, [open(1, 8, 40)])],
     });
     const nothingTicked = workout(45, {
       memberId: NADJA,
@@ -430,9 +386,8 @@ describe('Wie letztes Mal (REQ-007)', () => {
     });
     expect(
       likeLastTime(
-        [plannedOne, running, nothingTicked, otherSport],
+        [plannedOne, nothingTicked, otherSport],
         { memberId: NADJA, sportKey: 'strength' },
-        increase,
         newId,
       ),
     ).toBeUndefined();
@@ -445,8 +400,7 @@ describe('Wie letztes Mal (REQ-007)', () => {
       exercises: [exercise(1, [done(1, 10, 30)])],
     });
     expect(
-      likeLastTime([lastMonday, nadja], { memberId: NADJA, sportKey: 'strength' }, increase, newId)
-        ?.from.id,
+      likeLastTime([lastMonday, nadja], { memberId: NADJA, sportKey: 'strength' }, newId)?.from.id,
     ).toBe(nadja.id);
   });
 });

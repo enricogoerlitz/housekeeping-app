@@ -3,9 +3,10 @@ import type { Page } from '@playwright/test';
 import { E2E_SPORT_PORT } from './global-setup';
 import { expect, isPhone, setNetwork, test, tid } from './helpers';
 
-// Spec 0144, REQ-003 to REQ-009 on the Sport build: Routen in the
-// Trainingsmodus, „Fertig“, the page, the row in „Trainings“, „Fortschritt“ and the Mitschrift.
-// Trainings are named „Sport0144 …“ and deleted at the end (shared local database, no reset).
+// Spec 0144, REQ-003 to REQ-009 on the Sport build: Routen on the training's page, the row in
+// „Trainings“, „Fortschritt“ and the Mitschrift. Since spec 0148 there is no Trainingsmodus and no
+// „Fertig“ (so no Fertig numbers, AC-014): routes are entered live on the one page, the duration is
+// a chip there. Trainings are named „Sport0144 …“ and deleted at the end (shared local database, no reset).
 
 const SPORT = process.env.E2E_SPORT_URL ?? `http://127.0.0.1:${E2E_SPORT_PORT}`;
 const PREFIX = 'Sport0144';
@@ -24,12 +25,13 @@ async function removeLeftovers(page: Page): Promise<void> {
     .filter({ hasText: PREFIX });
   for (let round = 0; round < 20 && (await leftovers.count()) > 0; round += 1) {
     await leftovers.first().click();
-    await tid(page, 'workout-page-delete').click();
+    await tid(page, 'workout-page-more').click();
+    await tid(page, 'workout-page-more-delete').click();
+    await tid(page, 'workout-delete-confirm').click();
     await expect(tid(page, 'sport-trainings')).toBeVisible();
   }
   await page.goto(`${SPORT}/sport`);
   await expect(tid(page, 'sport-today')).toBeVisible({ timeout: 60_000 });
-  await expect(tid(page, 'sport-training-bar')).toHaveCount(0, { timeout: 30_000 });
 }
 
 async function start(page: Page, sport: string, name: string): Promise<void> {
@@ -38,7 +40,7 @@ async function start(page: Page, sport: string, name: string): Promise<void> {
   await tid(page, `training-start-sport-${sport}`).click();
   await tid(page, 'training-start-name').fill(name);
   await tid(page, 'training-start').click();
-  await expect(tid(page, 'training')).toBeVisible();
+  await expect(tid(page, 'workout-page')).toBeVisible();
 }
 
 // One status per route card; the newest route stands first.
@@ -56,7 +58,7 @@ test.afterEach(async ({ page, context }) => {
   await removeLeftovers(page);
 });
 
-test('AC-009, AC-010, AC-024, AC-014, AC-017, AC-022: Bouldern live, Fertig, row and Fortschritt', async ({
+test('AC-009, AC-010, AC-024, AC-017, AC-022: Bouldern live, row and Fortschritt', async ({
   page,
   context,
 }) => {
@@ -88,23 +90,16 @@ test('AC-009, AC-010, AC-024, AC-014, AC-017, AC-022: Bouldern live, Fertig, row
   await newest(page).locator('[data-testid^="route-attempt-"]').click();
   await newest(page).locator('[data-testid^="route-top-"]').click();
   await expect(status(page)).toHaveText('Top · 2 Versuche');
-  await expect(tid(page, 'training-sync')).toBeVisible();
+  await expect(tid(page, 'workout-page-sync')).toBeVisible();
   await setNetwork(context, true);
-  await expect(tid(page, 'training-sync')).toHaveCount(0, { timeout: 30_000 });
+  await expect(tid(page, 'workout-page-sync')).toHaveCount(0, { timeout: 30_000 });
 
-  // AC-014: „Fertig“ shows Tops, Flash and the hardest grade.
-  await tid(page, 'training-finish').click();
-  await expect(tid(page, 'stat-tops')).toContainText('3 / 3');
-  await expect(tid(page, 'stat-flashes')).toContainText('1');
-  await expect(tid(page, 'stat-hardest')).toContainText('6B+');
-  await expect(tid(page, 'training-finish-routes')).toContainText('6B+');
-  await tid(page, 'training-finish-minutes').fill('60');
-  await tid(page, 'training-finish-save').click();
-  await expect(tid(page, 'workout-page')).toBeVisible();
-
-  // REQ-005: the page shows the list without „Versuch“/„Top“.
+  // The duration is a chip on the page; the list of routes stays as it is.
+  await tid(page, 'workout-page-duration').click();
+  await tid(page, 'duration-minutes').fill('60');
+  await tid(page, 'duration-save').click();
+  await expect(tid(page, 'workout-page-duration')).toContainText('Dauer 60 min');
   await expect(routeCards(page)).toHaveCount(3);
-  await expect(page.locator('[data-testid^="route-top-"]:visible')).toHaveCount(0);
 
   // AC-017: the row in „Trainings“.
   await page.goto(`${SPORT}/sport/trainings`);
@@ -123,7 +118,7 @@ test('AC-009, AC-010, AC-024, AC-014, AC-017, AC-022: Bouldern live, Fertig, row
   await expect(tid(page, 'progress-routes')).toContainText(`3 Tops · 1 Flash · schwerster 6B+`);
 });
 
-test('AC-016, AC-013, AC-029: Klettern afterwards on the page, delete and undo, Mitschrift', async ({
+test('AC-013, AC-016, AC-029: Klettern with the Mitschrift, edit a route, delete and undo', async ({
   page,
 }) => {
   await signIn(page);
@@ -131,11 +126,11 @@ test('AC-016, AC-013, AC-029: Klettern afterwards on the page, delete and undo, 
   await start(page, 'climbing', `${PREFIX} Klettern`);
 
   // AC-029: „gelb top“ from the Mitschrift becomes a route „Gelb · Top“.
-  await tid(page, 'training-capture').fill('gelb top');
-  await expect(tid(page, 'training-capture-status')).toHaveText('gespeichert', {
+  await tid(page, 'workout-page-capture').fill('gelb top');
+  await expect(tid(page, 'workout-page-capture-status')).toHaveText('gespeichert', {
     timeout: 30_000,
   });
-  await tid(page, 'training-capture-enter').click();
+  await tid(page, 'workout-page-capture-enter').click();
   await expect(tid(page, 'capture-sheet')).toBeVisible();
   await expect(tid(page, 'capture-route-0')).toContainText('Gelb · Top');
   await tid(page, 'capture-sheet-enter').click();
@@ -144,30 +139,21 @@ test('AC-016, AC-013, AC-029: Klettern afterwards on the page, delete and undo, 
   await expect(newest(page)).toContainText('Gelb');
   await expect(status(page)).toHaveText('Top');
 
-  await tid(page, 'training-finish').click();
-  await tid(page, 'training-finish-minutes').fill('45');
-  await tid(page, 'training-finish-save').click();
-  await expect(tid(page, 'workout-page')).toBeVisible();
-
-  // AC-016: „Route hinzufügen“ with „7-“, „Top“ and 2 attempts.
-  await tid(page, 'routes-add').click();
+  // AC-016: a route is changed in its editor: grade „7-“, two attempts.
+  await newest(page).locator('[data-testid^="route-edit-"]').click();
   await expect(tid(page, 'route-editor')).toBeVisible();
   await tid(page, 'route-grade').fill('7-');
-  await tid(page, 'route-result-top').click();
   await tid(page, 'route-attempts-more').click();
   await tid(page, 'route-attempts-more').click();
-  await expect(tid(page, 'route-attempts')).toHaveText('2');
   await tid(page, 'route-save').click();
   await expect(tid(page, 'route-editor')).toHaveCount(0);
-  await expect(routeCards(page)).toHaveCount(2);
   await expect(newest(page)).toContainText('7-');
-  await expect(status(page)).toHaveText('Top · 2 Versuche');
 
   // AC-013: „Route löschen“ and „Rückgängig“.
   await newest(page).locator('[data-testid^="route-edit-"]').click();
   await tid(page, 'route-delete').click();
-  await expect(routeCards(page)).toHaveCount(1);
+  await expect(routeCards(page)).toHaveCount(0);
   await page.getByRole('button', { name: 'Rückgängig' }).click();
-  await expect(routeCards(page)).toHaveCount(2);
+  await expect(routeCards(page)).toHaveCount(1);
   await expect(newest(page)).toContainText('7-');
 });

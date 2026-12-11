@@ -84,7 +84,6 @@ function training(date: string, values: Partial<Workout> & { minutes?: number } 
     name: null,
     date,
     status: 'done',
-    startedAt: null,
     durationS: minutes * 60,
     note: null,
     capture: null,
@@ -389,9 +388,8 @@ describe('Häufigkeit (REQ-007)', () => {
   it('AC-022: a running training and Nadja’s do not count for Enrico', () => {
     const workouts = [
       training('2026-12-08', {
-        status: 'running',
+        status: 'planned',
         durationS: null,
-        startedAt: '2026-12-08T17:00:00Z',
       }),
       training('2026-12-08', { memberId: NADJA }),
     ];

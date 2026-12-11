@@ -30,7 +30,7 @@ async function start(): Promise<Engine> {
 }
 
 const templates = () => getData().workoutTemplates;
-const bench = (sets: { targetReps: number; targetWeightKg: number }[]) => ({
+const bench = (sets: { reps: number; weightKg: number }[]) => ({
   id: uuid(1001),
   exerciseId: null,
   name: 'Bankdrücken',
@@ -67,7 +67,7 @@ function finishedTraining(): string {
 }
 
 describe('Als Vorlage speichern (REQ-001)', () => {
-  it('AC-001: the template is saved with Ist as Soll, sent, and Nadja sees it', async () => {
+  it('AC-001: the template is saved with the sets as open sets, sent, and Nadja sees it', async () => {
     await start();
     const workoutId = finishedTraining();
     await fx.settle();
@@ -82,18 +82,18 @@ describe('Als Vorlage speichern (REQ-001)', () => {
       created_by: ENRICO,
     });
     expect(row!.exercises).toMatchObject([
-      { name: 'Bankdrücken', sets: [{ targetReps: 8, targetWeightKg: 75 }, { targetReps: 8 }] },
+      { name: 'Bankdrücken', sets: [{ reps: 8, weightKg: 75 }, { reps: 8 }] },
     ]);
     await fx.startAs(NADJA);
     expect(templates()).toMatchObject([{ id, name: 'Oberkörper A', createdBy: ENRICO }]);
   });
 
-  it('AC-003, AC-004: a running training or a bad name is refused before anything is sent', async () => {
+  it('AC-003, AC-004: a training without exercises or a bad name is refused before anything is sent', async () => {
     await start();
-    const running = startTraining({ sportKey: 'strength', name: 'Läuft' });
+    const empty = startTraining({ sportKey: 'strength', name: 'Leer' });
     await fx.settle();
     const calls = fx.calls.length;
-    expect(() => saveWorkoutAsTemplate(running.id, 'A')).toThrow(
+    expect(() => saveWorkoutAsTemplate(empty.id, 'A')).toThrow(
       'Nur ein fertiges oder geplantes Training mit Übungen',
     );
     expect(() => saveWorkoutAsTemplate(finishedTraining(), ' ')).toThrow('1 bis 80 Zeichen');
@@ -125,19 +125,19 @@ describe('Seite der Vorlage (REQ-003)', () => {
 
   it('AC-009: a changed Soll reaches the server', async () => {
     const id = await saved();
-    changeWorkoutTemplate(id, () => [bench([{ targetReps: 12, targetWeightKg: 50 }])]);
+    changeWorkoutTemplate(id, () => [bench([{ reps: 12, weightKg: 50 }])]);
     await fx.settle();
     expect(fx.server.rows(SPORT, 'workout_templates')[0]!.exercises).toMatchObject([
-      { name: 'Bankdrücken', sets: [{ targetReps: 12, targetWeightKg: 50 }] },
+      { name: 'Bankdrücken', sets: [{ reps: 12, weightKg: 50 }] },
     ]);
   });
 
   it('AC-009: an invalid change is refused before it is sent', async () => {
     const id = await saved();
     expect(() =>
-      changeWorkoutTemplate(id, () => [bench([{ targetReps: 1000, targetWeightKg: 50 }])]),
+      changeWorkoutTemplate(id, () => [bench([{ reps: 1000, weightKg: 50 }])]),
     ).toThrow();
-    expect(templates()[0]!.exercises[0]!.sets[0]).toMatchObject({ targetReps: 8 });
+    expect(templates()[0]!.exercises[0]!.sets[0]).toMatchObject({ reps: 8 });
   });
 
   it('AC-010: renamed everywhere; a bad name is refused', async () => {
@@ -183,34 +183,26 @@ describe('Seite der Vorlage (REQ-003)', () => {
 describe('Starten und Planen mit Übungen (REQ-004, REQ-005)', () => {
   const exercises = [
     bench([
-      { targetReps: 8, targetWeightKg: 75 },
-      { targetReps: 8, targetWeightKg: 75 },
-      { targetReps: 8, targetWeightKg: 75 },
+      { reps: 8, weightKg: 75 },
+      { reps: 8, weightKg: 75 },
+      { reps: 8, weightKg: 75 },
     ]),
   ];
 
-  it('AC-017: starts with the Soll as open sets, new ids, through the queue', async () => {
+  it('AC-017: starts with the sets of the template as open sets, new ids, through the queue', async () => {
     await start();
     const started = startTraining({ sportKey: 'strength', name: 'Oberkörper A', exercises });
-    expect(started).toMatchObject({ status: 'running', name: 'Oberkörper A', memberId: ENRICO });
+    expect(started).toMatchObject({ status: 'planned', name: 'Oberkörper A', memberId: ENRICO });
     const [first] = started.exercises;
     expect(first!.id).not.toBe(uuid(1001));
     expect(first!.sets).toHaveLength(3);
-    expect(first!.sets[0]).toMatchObject({ targetReps: 8, reps: 8, weightKg: 75 });
+    expect(first!.sets[0]).toMatchObject({ reps: 8, weightKg: 75 });
     expect(first!.sets[0]!.doneAt).toBeUndefined();
     await fx.settle();
     expect(fx.calls.map((call) => call.fn)).toContain('saveWorkout');
   });
 
-  it('AC-018: with a running training of mine nothing new is started', async () => {
-    await start();
-    const running = startTraining({ sportKey: 'strength', name: 'Läuft' });
-    const again = startTraining({ sportKey: 'strength', name: 'Oberkörper A', exercises });
-    expect(again.id).toBe(running.id);
-    expect(getData().workouts.filter((workout) => workout.status === 'running')).toHaveLength(1);
-  });
-
-  it('AC-014, AC-016: planned with the Soll of the template, offline too', async () => {
+  it('AC-014, AC-016: planned with the sets of the template, offline too', async () => {
     await start();
     fx.environment.setOnline(false);
     const plan = planTraining({
@@ -221,8 +213,8 @@ describe('Starten und Planen mit Übungen (REQ-004, REQ-005)', () => {
       exercises,
     });
     expect(plan).toMatchObject({ status: 'planned', memberId: NADJA });
-    expect(plan.exercises[0]!.sets.map((set) => set.targetWeightKg)).toEqual([75, 75, 75]);
-    expect(plan.exercises[0]!.sets[0]!.reps).toBeUndefined();
+    expect(plan.exercises[0]!.sets.map((set) => set.weightKg)).toEqual([75, 75, 75]);
+    expect(plan.exercises[0]!.sets[0]!.doneAt).toBeUndefined();
     expect(getData().workoutSync[plan.id]).toBe('pending');
     fx.environment.setOnline(true);
     await fx.settle();

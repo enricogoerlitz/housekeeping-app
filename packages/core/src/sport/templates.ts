@@ -1,7 +1,7 @@
-// Vorlagen und „Wie letztes Mal“ (spec 0142): a template of the household with exercises and
-// Soll-Sätze in the shape of the training document, and the exercises „Wie letztes Mal“ takes over
-// from the person's last training. Pure; the app saves templates online (diff path) and plans or
-// starts trainings through the 0140 path with the exercises these functions give.
+// Vorlagen und „Wie letztes Mal“ (spec 0142): a template of the household with exercises and sets
+// with values (spec 0148: no Soll) in the shape of the training document, and the exercises „Wie
+// letztes Mal“ takes over from the person's last training. Pure; the app saves templates online
+// (diff path) and plans or starts trainings with the exercises these functions give.
 import { z } from 'zod';
 
 import { choreDayLabel } from '../chore-schedule';
@@ -16,20 +16,9 @@ import {
   jsonbTextBytes,
   type Workout,
   type WorkoutExercise,
-  type WorkoutSet,
 } from '../workouts';
-import {
-  exercisesFromSuggestions,
-  hasTarget,
-  nextPlanDay,
-  nextSeriesEntry,
-  nextTimeSuggestions,
-  planWorkout,
-  targetsFrom,
-  targetValuesOf,
-  type ProgressionSettings,
-} from './plan';
-import { isEarlier, setValuesOf } from './training';
+import { nextPlanDay, nextSeriesEntry, planExercises } from './plan';
+import { isEarlier, newWorkout } from './training';
 
 // [[:cntrl:]] of Postgres, as for the name of a training.
 const CONTROL = /[\u0000-\u001f\u007f-\u009f]/;
@@ -64,10 +53,9 @@ export function templateNameProblem(name: string): string | undefined {
   return nameValid(name.trim()) && name.trim() !== '' ? undefined : NAME_PROBLEM;
 }
 
-/** AC-003 (Entscheidung 13): finished or planned, with exercises, of a present member. */
+/** AC-003 (Entscheidung 13): with exercises, of a present member. */
 export function canSaveAsTemplate(workout: Workout): boolean {
   return (
-    (workout.status === 'done' || workout.status === 'planned') &&
     workout.memberId !== null &&
     workout.exercises.length > 0 &&
     // AC-029: the database knows only the Sportarten of this version.
@@ -75,40 +63,14 @@ export function canSaveAsTemplate(workout: Workout): boolean {
   );
 }
 
-/** Entscheidung 4: a ticked set's Ist, an open set's Soll, else nothing. */
-function templateSet(set: WorkoutSet, newId: () => string): WorkoutSet | undefined {
-  if (set.doneAt !== undefined) {
-    const targets = targetsFrom(setValuesOf(set));
-    return Object.keys(targets).length > 0 ? { id: newId(), ...targets } : undefined;
-  }
-  return hasTarget(set) ? { id: newId(), ...targetsFrom(targetValuesOf(set)) } : undefined;
-}
-
-/** The fields of an exercise a plan takes over: its catalogue entry, name, Erfassungsart, rest. */
-function exerciseHead(exercise: WorkoutExercise, newId: () => string): WorkoutExercise {
-  return {
-    id: newId(),
-    exerciseId: exercise.exerciseId ?? null,
-    name: exercise.name,
-    ...(exercise.logType === undefined ? {} : { logType: exercise.logType }),
-    ...(exercise.restS === undefined ? {} : { restS: exercise.restS }),
-    sets: [],
-  };
-}
-
 /** AC-001, AC-002: a template of the training; new ids, its name trimmed. */
 export function templateFromWorkout(
   workout: Workout,
   input: { id: Id; name: string; createdBy: Id | null; newId: () => string },
 ): WorkoutTemplate {
-  const exercises: WorkoutExercise[] = [];
-  for (const exercise of workout.exercises) {
-    const sets = exercise.sets
-      .map((set) => templateSet(set, input.newId))
-      .filter((set): set is WorkoutSet => set !== undefined);
-    if (sets.length === 0 && workout.status !== 'planned') continue;
-    exercises.push({ ...exerciseHead(exercise, input.newId), sets });
-  }
+  // Spec 0148: every set with values, ticked or not, as an open set; an exercise without values
+  // stays (its sets are typed later).
+  const exercises: WorkoutExercise[] = planExercises(workout.exercises, input.newId);
   return {
     id: input.id,
     name: input.name.trim(),
@@ -116,22 +78,6 @@ export function templateFromWorkout(
     exercises,
     createdBy: input.createdBy,
   };
-}
-
-/**
- * AC-017, AC-020, AC-022 (Entscheidung 9): the exercises of a template for a new training: new ids
- * and only the Soll, so starting it goes through `startPlannedWorkout` of spec 0140.
- */
-export function planExercises(
-  exercises: readonly WorkoutExercise[],
-  newId: () => string,
-): WorkoutExercise[] {
-  return exercises.map((exercise) => ({
-    ...exerciseHead(exercise, newId),
-    sets: exercise.sets
-      .filter(hasTarget)
-      .map((set) => ({ id: newId(), ...targetsFrom(targetValuesOf(set)) })),
-  }));
 }
 
 /**
@@ -143,7 +89,7 @@ export function templateWorkout(
   input: { householdId: Id; memberId: Id; today: ISODate },
 ): Workout {
   return {
-    ...planWorkout({
+    ...newWorkout({
       id: template.id,
       householdId: input.householdId,
       memberId: input.memberId,
@@ -161,7 +107,7 @@ export function templateWorkout(
 const sameName = (a: string | null, b: string) =>
   a !== null && normalizeText(a) === normalizeText(b);
 
-/** AC-006: the newest running or finished training of the household with its sport and name. */
+/** AC-006: the newest finished training of the household with its sport and name. */
 export function templateLastUsed(
   template: Pick<WorkoutTemplate, 'name' | 'sportKey'>,
   workouts: readonly Workout[],
@@ -240,19 +186,19 @@ export function templatePlanDay(
 export interface LikeLastTime {
   /** The training it comes from. */
   from: Workout;
-  /** Its exercises with the Fortschreibung as Soll (Entscheidung 7), new ids. */
+  /** Its exercises with the values of its ticked sets as open sets (spec 0148), new ids. */
   exercises: WorkoutExercise[];
 }
 
 /**
- * AC-023 to AC-027 (Entscheidungen 7, 8): the person's newest finished training of the sport with
- * something to take over – at a Termin the newest of `preferIds` (the trainings at the same
- * activity) first – and its exercises with the suggestions of the Fortschreibung as Soll.
+ * AC-023 to AC-027 (Entscheidung 8): the person's newest finished training of the sport with
+ * ticked sets – at a Termin the newest of `preferIds` (the trainings at the same activity) first –
+ * and its ticked sets as open sets. No automatic raise (spec 0148, Nicht-Ziele): that is done by
+ * hand with „+2,5 kg“.
  */
 export function likeLastTime(
   workouts: readonly Workout[],
   input: { memberId: Id | undefined; sportKey: string; preferIds?: ReadonlySet<Id> },
-  settingsOf: (exercise: WorkoutExercise) => ProgressionSettings,
   newId: () => string,
 ): LikeLastTime | undefined {
   const candidates = workouts
@@ -268,9 +214,11 @@ export function likeLastTime(
     ? candidates.filter((workout) => input.preferIds?.has(workout.id))
     : [];
   for (const from of [...preferred, ...candidates]) {
-    const suggestions = nextTimeSuggestions(from, workouts, settingsOf);
-    if (suggestions.length === 0) continue;
-    return { from, exercises: exercisesFromSuggestions(suggestions, newId) };
+    const done = from.exercises
+      .map((exercise) => ({ ...exercise, sets: exercise.sets.filter((set) => set.doneAt) }))
+      .filter((exercise) => exercise.sets.length > 0);
+    if (done.length === 0) continue;
+    return { from, exercises: planExercises(done, newId) };
   }
   return undefined;
 }

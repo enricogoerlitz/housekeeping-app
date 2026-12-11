@@ -5,6 +5,11 @@ datum: 2026-12-11
 
 # 0142 — Sport: Vorlagen und „Wie letztes Mal“
 
+> **Teilweise ersetzt durch Spec 0148** (Trainingsbuch, 11.12.2026): Vorlagen und „Wie letztes Mal“
+> übernehmen Werte statt Soll (REQ-001, REQ-005, REQ-007): ein Satz der Vorlage ist ein offener Satz
+> mit Werten. „Jetzt starten“ legt das Training für heute an und öffnet seine Seite, es läuft
+> nichts.
+
 **Quelle:** Sport-Phase 6, Teil 2 (`tmp/sport-plan/PLAN.md`, Abschnitt 3 „Phase 6“, dort noch
 `0116-vorlagen-wie-letztes-mal`); Konzept `docs/product/sport/README.md`, Abschnitte 4 („Vorlage“), 5
 (`workout_templates`), 6 („Training anlegen“: der Name kommt aus der Vorlage), 8 („Woher ein Plan

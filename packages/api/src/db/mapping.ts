@@ -727,7 +727,6 @@ const workoutRow = (householdId: string, workout: Workout) =>
     name: workout.name,
     date: workout.date,
     status: workout.status,
-    started_at: workout.startedAt,
     duration_s: workout.durationS,
     note: workout.note,
     capture: workout.capture,
@@ -1425,10 +1424,8 @@ function toWorkout(row: Row): Workout {
     sportKey: r.sport_key ?? '',
     name: r.name ?? null,
     date: r.date ?? '',
-    // Spec 0132: a status of a newer version reads as finished; a running one has no duration.
-    // Spec 0140: „geplant“.
-    status: r.status === 'running' || r.status === 'planned' ? r.status : 'done',
-    startedAt: r.started_at ?? null,
+    // Spec 0140: „geplant“; a status of a newer version reads as done (spec 0148).
+    status: r.status === 'planned' ? r.status : 'done',
     durationS: r.duration_s ?? null,
     note: r.note ?? null,
     capture: r.capture ?? null,

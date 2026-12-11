@@ -9,6 +9,7 @@ import {
   type ExerciseLogType,
 } from '../sport-catalog';
 import { normalizeText } from '../text';
+import type { ISODate } from '../types';
 import type { WorkoutCaptureReply, WorkoutCaptureRun } from '../workout-capture-contract';
 import {
   WORKOUT_CAPTURE_MAX,
@@ -38,7 +39,7 @@ import {
   type TrackSplit,
   type WorkoutTrack,
 } from './track-schema';
-import { exerciseLogType, sameExercise, type SetValues } from './training';
+import { exerciseLogType, sameExercise, ticksOnEntry, type SetValues } from './training';
 import {
   COUNT_MAX,
   formatDuration,
@@ -621,7 +622,7 @@ export function localCaptureProposal(
   const local = localTrack(tracks, unread);
   if (local) {
     read.push(...local.lines);
-    const training = trackTraining(local.track, local.durationS, undefined, options.status);
+    const training = trackTraining(local.track, local.durationS, undefined);
     if (training) proposal.training = training;
   }
   return { proposal, unread };
@@ -671,18 +672,17 @@ function localTrack(
   };
 }
 
-/** The rows „Strecke“, „Dauer“ and „Notiz“; the duration only for a finished training. */
+/** The rows „Strecke“, „Dauer“ and „Notiz“; spec 0148: the duration at every status. */
 function trackTraining(
   track: WorkoutTrack | null,
   durationS: number | undefined,
   note: string | undefined,
-  status: WorkoutStatus | undefined,
 ): ProposalTraining | undefined {
   const usable =
     durationS !== undefined &&
     durationS >= WORKOUT_DURATION_MIN_S &&
     durationS <= WORKOUT_DURATION_MAX_S;
-  const allowed = status === 'done';
+  const allowed = true;
   if (!track && !usable && !note) return undefined;
   return {
     ...(usable ? { durationS } : {}),
@@ -771,7 +771,7 @@ export function mergeAiProposal(
     const track = own || before?.track ? { ...before?.track, ...own } : null;
     const durationS = reply.run?.durationS ?? before?.durationS;
     const note = reply.note?.trim() || before?.note;
-    const training = trackTraining(track, durationS, note, context.status);
+    const training = trackTraining(track, durationS, note);
     return {
       lines: [...proposal.lines, ...context.lines],
       photos: proposal.photos + context.photos,
@@ -784,7 +784,7 @@ export function mergeAiProposal(
     .filter(Boolean)
     .join(' · ');
   const durationS = reply.run?.durationS;
-  const allowed = context.status === 'done';
+  const allowed = true;
   const usable =
     durationS !== undefined &&
     durationS >= WORKOUT_DURATION_MIN_S &&
@@ -1046,7 +1046,8 @@ export function aliasesToLearn(
 // --- Entering it (REQ-004) ----------------------------------------------------------------------
 
 /**
- * AC-012, AC-017, AC-019, AC-028: the chosen sets ticked off at `now`, at the exercise of the same
+ * AC-012, AC-017, AC-019, AC-028: the chosen sets ticked off at `now` (spec 0148, REQ-013: not in a
+ * training after today, which is a plan), at the exercise of the same
  * reference or name or as a new one at the end (at most 50 each); the read lines marked; duration
  * and note when chosen. Pictures are added on the server after their upload
  * (add_workout_capture_photos).
@@ -1054,14 +1055,15 @@ export function aliasesToLearn(
 export function applyCaptureProposal(
   workout: Workout,
   proposal: CaptureProposal,
-  options: { newId: () => string; now: string },
+  options: { newId: () => string; now: string; today: ISODate },
 ): Workout {
   const exercises = [...workout.exercises];
+  const ticks = ticksOnEntry(workout, options.today);
   for (const item of proposal.exercises) {
     const sets: WorkoutSet[] = chosenSets(item).map((set) => ({
       id: options.newId(),
       ...set.values,
-      doneAt: options.now,
+      ...(ticks ? { doneAt: options.now } : {}),
     }));
     if (sets.length === 0) continue;
     const target: WorkoutExercise = {
@@ -1110,12 +1112,7 @@ export function applyCaptureProposal(
     // Entscheidung 12: the proposal's values over the stored ones; the others (Belastung) stay.
     next.track = normalizeTrack({ ...workout.track, ...training.track });
   }
-  if (
-    training?.durationChosen &&
-    training.durationAllowed &&
-    training.durationS !== undefined &&
-    workout.status === 'done'
-  ) {
+  if (training?.durationChosen && training.durationAllowed && training.durationS !== undefined) {
     next.durationS = training.durationS;
   }
   return next;

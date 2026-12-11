@@ -5,6 +5,12 @@ datum: 2026-12-11
 
 # 0143 — Sport: Für mich kopieren, auch für Nadja, gemeinsam trainieren
 
+> **Teilweise ersetzt durch Spec 0148** (Trainingsbuch, 11.12.2026): Trainingsmodus zu zweit
+> (REQ-007) und die Pause je Person (REQ-008) gelten nicht mehr: ein gemeinsames Training zeigt je
+> Übung eine Tabelle pro Person, ohne Pausen. „Beenden“ (REQ-009) entfällt, nichts muss beendet
+> werden. Das Kopier-Blatt hat nur noch den Knopf „Kopieren“; im ⋯ steht zusätzlich „Für Nadja
+> kopieren“.
+
 **Quelle:** Sport-Phase 7 (`tmp/sport-plan/PLAN.md`, Abschnitt 2 Punkte 18 und 19); Konzept
 `docs/product/sport/README.md`, Abschnitte 5 (`group_id`, `copied_from_id`), 8 („Mehrere Trainings am
 selben Termin: eigenes, übernehmen, gemeinsam“), 9 (Kalendereintrag mit allen Trainings), 14

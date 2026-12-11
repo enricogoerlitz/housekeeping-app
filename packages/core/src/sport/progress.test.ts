@@ -72,7 +72,6 @@ function training(date: string, values: Partial<Workout> & { minutes?: number } 
     name: null,
     date,
     status: 'done',
-    startedAt: null,
     durationS: minutes * 60,
     note: null,
     capture: null,
@@ -111,7 +110,7 @@ describe('Duell der Woche (REQ-001)', () => {
 
   it('AC-002: a running training and one of the week before do not count', () => {
     const workouts = [
-      training(TODAY, { status: 'running', startedAt: `${TODAY}T17:00:00.000Z`, durationS: null }),
+      training(TODAY, { status: 'planned', durationS: null }),
       training('2026-12-06'),
     ];
     expect(weekNumbers(workouts, ENRICO, '2026-12-07').trainings).toBe(0);
@@ -176,8 +175,7 @@ describe('Wochenserie (REQ-002)', () => {
     const workouts = [
       training('2026-11-30', { memberId: NADJA }),
       training('2026-12-07', {
-        status: 'running',
-        startedAt: '2026-12-07T17:00:00Z',
+        status: 'planned',
         durationS: null,
       }),
     ];
@@ -244,8 +242,7 @@ describe('Neue Bestwerte (REQ-004)', () => {
     );
     workouts.push(
       training('2026-12-08', {
-        status: 'running',
-        startedAt: '2026-12-08T17:00:00Z',
+        status: 'planned',
         durationS: null,
         exercises: [bench([lift(5, 100)])],
       }),
@@ -540,8 +537,7 @@ describe('Kilometer je Woche (spec 0139, REQ-012)', () => {
       training('2026-12-08', { sportKey: 'running', track: { distanceM: 9000 }, memberId: NADJA }),
       training('2026-12-09', {
         sportKey: 'running',
-        status: 'running',
-        startedAt: '2026-12-09T07:00:00Z',
+        status: 'planned',
         durationS: null,
         track: { distanceM: 3000 },
       }),

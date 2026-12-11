@@ -40,7 +40,6 @@ function training(date: string, values: Partial<Workout> = {}): Workout {
     name: null,
     date,
     status: 'done',
-    startedAt: null,
     durationS: 3600,
     note: null,
     capture: null,
@@ -367,10 +366,6 @@ describe('„Für dich geplant“ (spec 0143, REQ-011)', () => {
     expect(forNadja([plan({ updatedBy: null })])).toEqual([]);
     expect(forNadja([plan({ date: '2027-01-01' })])).toEqual([]);
     expect(forNadja([plan({ memberId: enrico.id })])).toEqual([]);
-    expect(
-      forNadja([
-        plan({ status: 'running', startedAt: '2027-01-02T10:00:00.000Z', date: '2027-01-02' }),
-      ]),
-    ).toEqual([]);
+    expect(forNadja([plan({ status: 'done', date: '2027-01-02' })])).toEqual([]);
   });
 });

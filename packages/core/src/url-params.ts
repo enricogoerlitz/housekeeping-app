@@ -45,12 +45,6 @@ const PositiveInt = z
   .string()
   .regex(/^[1-9]\d{0,2}$/)
   .transform(Number);
-/** Whole minutes of a training, 1 to 1440 (spec 0132). */
-const Minutes = z
-  .string()
-  .regex(/^[1-9]\d{0,3}$/)
-  .transform(Number)
-  .refine((minutes) => minutes <= 1440);
 const oneOf = <const T extends readonly [string, ...string[]]>(values: T) => z.enum(values);
 
 /** One parameter: a single value (the first of a repeated one counts) or a repeated list. */
@@ -387,12 +381,13 @@ export const PAGE_PARAMS = {
     feedback: one(Uuid),
     von: Von,
   },
-  // Spec 0132, Entscheidung 20: the Trainingsmodus (`/sport/training`, without `id` my running
-  // training); `fertig=1` opens „Fertig“, `dauer` its minutes from „Fertig um 18:52“ (REQ-011).
+  // Spec 0148, AC-009: the address of the former Trainingsmodus leads to the training's page.
   training: {
     id: one(Uuid),
-    fertig: one(Flag),
-    dauer: one(Minutes),
+  },
+  /** Spec 0148, REQ-008: „Im Studio“, a training's page dark on the whole screen. */
+  studio: {
+    id: one(Uuid),
   },
   /** Spec 0132, REQ-012: one training's page, `/sport/trainings/<id>`. */
   trainingseinheit: {

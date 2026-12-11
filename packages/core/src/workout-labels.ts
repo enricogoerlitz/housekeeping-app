@@ -26,20 +26,14 @@ export function workoutPerson(workout: Workout, namesById: Record<string, string
 
 /**
  * „Nadja · Fr 4.12. · 90 min · „Aufschlag üben““ — only the note's first line. Spec 0132: „· 2
- * Übungen“ before the duration (AC-044), „läuft“ instead of it while the training runs; spec 0140:
- * „geplant“.
+ * Übungen“ before the duration (AC-044); spec 0140: „geplant“; spec 0148: no duration, none.
  */
 export function workoutSubtitle(workout: Workout, person: string, today: ISODate): string {
   const parts = [person, workoutDayLabel(workout, today)];
   const count = workout.exercises.length;
   if (count > 0) parts.push(count === 1 ? '1 Übung' : `${count} Übungen`);
-  parts.push(
-    workout.status === 'planned'
-      ? 'geplant'
-      : workout.status === 'running' || workout.durationS === null
-        ? 'läuft'
-        : `${Math.round(workout.durationS / 60)} min`,
-  );
+  if (workout.status === 'planned') parts.push('geplant');
+  else if (workout.durationS !== null) parts.push(`${Math.round(workout.durationS / 60)} min`);
   const note = workout.note?.split('\n')[0]?.trim();
   if (note) parts.push(`„${note}“`);
   return parts.join(' · ');

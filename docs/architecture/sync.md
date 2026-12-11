@@ -664,6 +664,18 @@ p_edited_at)` immer `deleted`. Beide `security invoker`, RLS prüft. Im Gerät
 - Sport hat als eigene Adresse eigenen Speicher (ADR-0025): Trainings aus Sport warten in dessen
   Warteschlange.
 
+## Nachtrag Spec 0148 — Trainingsbuch
+
+- Ein Training ist nur noch `planned` oder `done`; das Gerät setzt `status` bei jeder Änderung aus
+  dem Inhalt (`settleStatus` in core). `started_at` ist gelöscht, Soll-Felder und `restS` entfallen,
+  Satz und Übung tragen eine `note` (1–500 Zeichen). `save_workout` und `guard_workout` prüfen das;
+  Schreiben, Konflikte und Löschen bleiben wie in Spec 0111 (ADR-0024). Cache-Version 43.
+- Ältere Warteschlangen-Einträge mit `status: 'running'` und `startedAt` liest `WorkoutSchema`
+  als Training mit Status aus dem Inhalt und ohne Startzeit; ein unbekannter Status wird abgelehnt.
+- „Für Nadja kopieren“ (`copyTraining` mit `memberId`) legt die Kopie als Dokument der anderen
+  Person über dieselbe Warteschlange an; „Übung hinzufügen“ im gemeinsamen Training schreibt je
+  Person ein Dokument.
+
 ## Nachtrag Spec 0146 — Angepinnte Prompts
 
 - `saved_prompt_pins` ist eine Tabelle je Mitglied (`COMPOSITE_TABLES`, Kennung `prompt_id:member_id`) mit

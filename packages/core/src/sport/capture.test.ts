@@ -74,8 +74,7 @@ const workout = (values: Partial<Workout> = {}): Workout =>
     sportKey: 'strength',
     name: 'Oberkörper',
     date: '2026-12-11',
-    status: 'running',
-    startedAt: '2026-12-11T17:00:00.000Z',
+    status: 'planned',
     durationS: null,
     note: null,
     capture: null,
@@ -321,14 +320,18 @@ describe('the proposal', () => {
     expect(captureProposalSummary(less)).toBe(
       '2 Zeilen → 2 Übungen, 4 Sätze. Antippen zum Ändern.',
     );
-    const applied = applyCaptureProposal(workout(), less, { newId: ids, now: NOW });
+    const applied = applyCaptureProposal(workout(), less, {
+      newId: ids,
+      now: NOW,
+      today: '2026-12-11',
+    });
     expect(applied.exercises[0]!.sets).toHaveLength(2);
   });
 
   it('AC-017: entering ticks the sets off and marks the lines', () => {
     const base = workout({ capture: 'Bankdrücken 3x8 75\nKniebeuge 80kg 5/5/5' });
     const { proposal: made } = proposal(newCaptureLines(base.capture), base);
-    const applied = applyCaptureProposal(base, made, { newId: ids, now: NOW });
+    const applied = applyCaptureProposal(base, made, { newId: ids, now: NOW, today: '2026-12-11' });
     expect(applied.exercises.map((exercise) => exercise.name)).toEqual([
       'Bankdrücken',
       'Kniebeuge',
@@ -353,7 +356,7 @@ describe('the proposal', () => {
       ],
     });
     const { proposal: made } = proposal(['bank 1x6 77,5'], base);
-    const applied = applyCaptureProposal(base, made, { newId: ids, now: NOW });
+    const applied = applyCaptureProposal(base, made, { newId: ids, now: NOW, today: '2026-12-11' });
     expect(applied.exercises).toHaveLength(1);
     expect(applied.exercises[0]!.sets).toHaveLength(2);
     expect(applied.exercises[0]!.sets[1]).toMatchObject({ reps: 6, weightKg: 77.5, doneAt: NOW });
@@ -368,7 +371,7 @@ describe('the proposal', () => {
     }));
     const base = workout({ exercises });
     const { proposal: made } = proposal(['Landmine Press 3x10 30', 'Übung-3 1x5 10'], base);
-    const applied = applyCaptureProposal(base, made, { newId: ids, now: NOW });
+    const applied = applyCaptureProposal(base, made, { newId: ids, now: NOW, today: '2026-12-11' });
     expect(applied.exercises).toHaveLength(50);
     expect(applied.exercises[3]!.sets).toHaveLength(1);
   });
@@ -398,7 +401,7 @@ describe('the AI part', () => {
       {
         exercises: [{ name: 'Bankdrücken', sets: [{ reps: 6, weightKg: 80 }] }],
       },
-      { lines: ['bank wie eben aber 80'], photos: 0, catalog, training: [], status: 'running' },
+      { lines: ['bank wie eben aber 80'], photos: 0, catalog, training: [], status: 'planned' },
       ids,
     );
     expect(merged.lines).toEqual(['bank 3x8 75', 'bank wie eben aber 80']);
@@ -416,7 +419,7 @@ describe('the AI part', () => {
           { name: 'Leer', sets: [] },
         ],
       },
-      { lines: [], photos: 1, catalog, training: [], status: 'running' },
+      { lines: [], photos: 1, catalog, training: [], status: 'planned' },
       ids,
     );
     expect(merged.exercises).toHaveLength(1);
@@ -439,7 +442,7 @@ describe('the AI part', () => {
   });
 
   it('AC-028: a run sets the duration of a finished training and adds the note', () => {
-    const base = workout({ status: 'done', durationS: 3600, startedAt: null, note: 'locker' });
+    const base = workout({ status: 'done', durationS: 3600, note: 'locker' });
     const merged = mergeAiProposal(
       { lines: [], photos: 0, exercises: [] },
       { exercises: [], run: { distanceM: 8200, durationS: 2790, avgHeartRate: 148 } },
@@ -447,35 +450,48 @@ describe('the AI part', () => {
       ids,
     );
     expect(merged.training).toMatchObject({ durationS: 2790, durationAllowed: true });
-    const applied = applyCaptureProposal(base, merged, { newId: ids, now: NOW });
+    const applied = applyCaptureProposal(base, merged, {
+      newId: ids,
+      now: NOW,
+      today: '2026-12-11',
+    });
     expect(applied.durationS).toBe(2790);
     expect(applied.note).toBe('locker\n8,20 km · 46:30 · 5:40 /km · Puls Ø 148');
     expect(captureProposalSummary(merged)).toBe('2 Bilder → Dauer und Notiz. Antippen zum Ändern.');
   });
 
-  it('AC-029: a running training does not take a duration', () => {
+  it('0148 AC-004: a planned training takes a duration too (Dauer at every status)', () => {
     const merged = mergeAiProposal(
       { lines: [], photos: 0, exercises: [] },
       { exercises: [], run: { durationS: 2790 } },
-      { lines: [], photos: 1, catalog, training: [], status: 'running' },
+      { lines: [], photos: 1, catalog, training: [], status: 'planned' },
       ids,
     );
-    expect(merged.training).toMatchObject({ durationAllowed: false, durationChosen: false });
-    const applied = applyCaptureProposal(workout(), merged, { newId: ids, now: NOW });
-    expect(applied.durationS).toBeNull();
+    expect(merged.training).toMatchObject({ durationAllowed: true, durationChosen: true });
+    const applied = applyCaptureProposal(workout(), merged, {
+      newId: ids,
+      now: NOW,
+      today: '2026-12-11',
+    });
+    expect(applied.durationS).toBe(2790);
   });
 
   it('a note of the AI without a run is a note row; an unchosen one is not entered', () => {
     const merged: CaptureProposal = mergeAiProposal(
       { lines: [], photos: 0, exercises: [] },
       { exercises: [], note: 'Schulter zwickt' },
-      { lines: ['Schulter zwickt'], photos: 0, catalog, training: [], status: 'running' },
+      { lines: ['Schulter zwickt'], photos: 0, catalog, training: [], status: 'planned' },
       ids,
     );
     expect(merged.training?.note).toBe('Schulter zwickt');
     const off = { ...merged, training: { ...merged.training!, noteChosen: false } };
-    expect(applyCaptureProposal(workout(), off, { newId: ids, now: NOW }).note).toBeNull();
-    expect(applyCaptureProposal(workout(), merged, { newId: ids, now: NOW }).capture).toBeNull();
+    expect(
+      applyCaptureProposal(workout(), off, { newId: ids, now: NOW, today: '2026-12-11' }).note,
+    ).toBeNull();
+    expect(
+      applyCaptureProposal(workout(), merged, { newId: ids, now: NOW, today: '2026-12-11' })
+        .capture,
+    ).toBeNull();
   });
 });
 
@@ -486,7 +502,6 @@ describe('Strecke aus der Mitschrift (spec 0139)', () => {
       name: 'Morgenlauf',
       status: 'done',
       durationS: 3600,
-      startedAt: null,
       ...values,
     });
   const local = (lines: string[], training: Workout, track = true) =>
@@ -520,7 +535,11 @@ describe('Strecke aus der Mitschrift (spec 0139)', () => {
     expect(captureProposalSummary(proposal)).toBe(
       '1 Zeile → Strecke und Dauer. Antippen zum Ändern.',
     );
-    const applied = applyCaptureProposal(training, proposal, { newId: ids, now: NOW });
+    const applied = applyCaptureProposal(training, proposal, {
+      newId: ids,
+      now: NOW,
+      today: '2026-12-11',
+    });
     expect(applied.track).toEqual({ distanceM: 5200 });
     expect(applied.durationS).toBe(1710);
     expect(applied.capture).toBeNull();
@@ -545,13 +564,30 @@ describe('Strecke aus der Mitschrift (spec 0139)', () => {
     expect(proposal.training).toBeUndefined();
   });
 
-  it('AC-026: a running training takes the distance, not the time', () => {
-    const training = run({ status: 'running', durationS: null, startedAt: '2026-12-11T07:00:00Z' });
+  it('AC-026, 0148 AC-002: a planned run takes distance and time', () => {
+    const training = run({ status: 'planned', durationS: null });
     const { proposal } = local(['5,2 km 28:30'], training);
-    expect(proposal.training).toMatchObject({ durationAllowed: false, durationChosen: false });
-    const applied = applyCaptureProposal(training, proposal, { newId: ids, now: NOW });
-    expect(applied.track).toEqual({ distanceM: 5200 });
-    expect(applied.durationS).toBeNull();
+    expect(proposal.training).toMatchObject({ durationAllowed: true, durationChosen: true });
+    const applied = applyCaptureProposal(training, proposal, {
+      newId: ids,
+      now: NOW,
+      today: '2026-12-11',
+    });
+    expect(applied.track).toMatchObject({ distanceM: 5200 });
+    expect(applied.durationS).toBe(1710);
+  });
+
+  it('0148 AC-033: sets of the Mitschrift in a training after today stay open', () => {
+    const tomorrow = { ...workout(), date: '2026-12-12' };
+    const { proposal } = local(['Bankdrücken 3x8 60kg'], tomorrow);
+    const applied = applyCaptureProposal(tomorrow, proposal, {
+      newId: ids,
+      now: NOW,
+      today: '2026-12-11',
+    });
+    const sets = applied.exercises.flatMap((exercise) => exercise.sets);
+    expect(sets.length).toBeGreaterThan(0);
+    expect(sets.every((item) => item.doneAt === undefined)).toBe(true);
   });
 
   const reply = {
@@ -592,7 +628,11 @@ describe('Strecke aus der Mitschrift (spec 0139)', () => {
     expect(proposalTrackText(merged.training!, 'running')).toBe(
       '8,2 km · 46:30 · 5:40 /km · Puls Ø 148 · 42 Hm · 3 Teilstrecken',
     );
-    const applied = applyCaptureProposal(training, merged, { newId: ids, now: NOW });
+    const applied = applyCaptureProposal(training, merged, {
+      newId: ids,
+      now: NOW,
+      today: '2026-12-11',
+    });
     expect(applied.track).toEqual({
       distanceM: 8200,
       intensity: 'g1',
@@ -632,7 +672,9 @@ describe('Strecke aus der Mitschrift (spec 0139)', () => {
     const off = toggleProposalTraining(merged, 'track');
     expect(off.training?.trackChosen).toBe(false);
     expect(captureProposalSummary(off)).toBe('2 Bilder → Dauer. Antippen zum Ändern.');
-    expect(applyCaptureProposal(training, off, { newId: ids, now: NOW }).track).toEqual({
+    expect(
+      applyCaptureProposal(training, off, { newId: ids, now: NOW, today: '2026-12-11' }).track,
+    ).toEqual({
       distanceM: 8000,
     });
   });
@@ -734,7 +776,11 @@ describe('Routen aus der Mitschrift (spec 0144, REQ-009)', () => {
     expect(captureProposalSummary(proposal)).toBe('2 Zeilen → 3 Routen. Antippen zum Ändern.');
     const off = toggleProposalRoute(proposal, proposal.routes![2]!.key);
     expect(captureProposalSummary(off)).toBe('2 Zeilen → 2 Routen. Antippen zum Ändern.');
-    const applied = applyCaptureProposal(training, off, { newId: ids, now: NOW });
+    const applied = applyCaptureProposal(training, off, {
+      newId: ids,
+      now: NOW,
+      today: '2026-12-11',
+    });
     expect(applied.routes?.map((item) => [item.color, item.result])).toEqual([
       ['yellow', 'top'],
       ['blue', 'top'],
@@ -749,7 +795,7 @@ describe('Routen aus der Mitschrift (spec 0144, REQ-009)', () => {
     const merged = mergeAiProposal(
       proposal,
       { exercises: [], note: 'gut' },
-      { lines: ['heute müde'], photos: 0, catalog, training: [], status: 'running' },
+      { lines: ['heute müde'], photos: 0, catalog, training: [], status: 'planned' },
       ids,
     );
     expect(merged.routes).toHaveLength(1);
@@ -759,7 +805,8 @@ describe('Routen aus der Mitschrift (spec 0144, REQ-009)', () => {
     const training = { ...boulder(), routes: undefined };
     const { proposal } = local(['6a flash'], training);
     expect(
-      applyCaptureProposal(training, proposal, { newId: ids, now: NOW }).routes,
+      applyCaptureProposal(training, proposal, { newId: ids, now: NOW, today: '2026-12-11' })
+        .routes,
     ).toBeUndefined();
   });
 });

@@ -3,9 +3,13 @@
 -- checks the shape of the exercises (Entscheidung 13) and sets updated_by itself (Entscheidung 19).
 -- Negative tests: invalid documents through save_workout and written directly, a forged
 -- updated_by, a foreign household, signed out.
+-- Spec 0148: started_at and the status 'running' are gone (a training is 'planned' or 'done', the
+-- duration is optional at both, restS is an unknown key); the tests about a start, running and
+-- "done needs a duration" were dropped, the fixtures are planned trainings (helper tests.running
+-- keeps its name), the Mitschrift, shape, updated_by, tenancy and sync tests stay.
 begin;
 \ir _helpers.psql
-select plan(64);
+select plan(57);
 
 create temp table fx (key text primary key, id uuid not null default gen_random_uuid()) on commit drop;
 grant select on fx to anon, authenticated;
@@ -28,19 +32,19 @@ create function tests.bench() returns jsonb language sql stable
 as $$
   select jsonb_build_array(jsonb_build_object(
     'id', '11111111-1111-4111-8111-111111111111', 'exerciseId', null, 'name', 'Bankdrücken',
-    'logType', 'weight_reps', 'restS', 90,
+    'logType', 'weight_reps',
     'sets', jsonb_build_array(
       jsonb_build_object('id', '22222222-2222-4222-8222-222222222222', 'reps', 8, 'weightKg', 75,
                          'doneAt', now() - interval '40 minutes'),
       jsonb_build_object('id', '33333333-3333-4333-8333-333333333333', 'reps', 6, 'weightKg', 77.5))))
 $$;
--- A valid running document of "home" for Enrico, started an hour ago; p_set overrides keys.
+-- A valid planned document of "home" for Enrico; p_set overrides keys.
 create function tests.running(p_key text, p_set jsonb default '{}') returns jsonb language sql stable
 as $$
   select jsonb_build_object(
     'id', tests.fx(p_key), 'household_id', tests.fx('home'), 'member_id', tests.fx('enrico'),
     'sport_key', 'strength', 'name', 'Sport0132 Oberkörper', 'date', current_date,
-    'status', 'running', 'started_at', now() - interval '1 hour', 'duration_s', null,
+    'status', 'planned', 'duration_s', null,
     'note', null, 'capture', E'bank 2x8 75\nrudern 3x12 50', 'exercises', tests.bench(),
     'edited_at', now() - interval '50 minutes') || p_set
 $$;
@@ -63,10 +67,10 @@ grant execute on function tests.bench(), tests.running(text, jsonb), tests.save(
 
 -- ===================== Columns (Daten) =====================
 select has_column('public', 'workouts', 'status', 'Entscheidung 1: workouts has status');
-select has_column('public', 'workouts', 'started_at', 'Entscheidung 1: workouts has started_at');
+select hasnt_column('public', 'workouts', 'started_at', 'Spec 0148: workouts has no started_at any more');
 select has_column('public', 'workouts', 'capture', 'Entscheidung 18: the Mitschrift is workouts.capture');
 select has_column('public', 'workouts', 'updated_by', 'Entscheidung 19: workouts has updated_by');
-select col_is_null('public', 'workouts', 'duration_s', 'Entscheidung 1: a running training has no duration');
+select col_is_null('public', 'workouts', 'duration_s', 'Entscheidung 1: a planned training has no duration');
 select col_default_is('public', 'workouts', 'status', 'done', 'Daten: existing trainings are done');
 select is(
   (select c.confdeltype::text from pg_catalog.pg_constraint c
@@ -79,19 +83,18 @@ select ok(not has_column_privilege('authenticated', 'public.workouts', 'updated_
 select ok(not has_column_privilege('authenticated', 'public.workouts', 'updated_by', 'UPDATE'),
   'AC-052: members cannot update updated_by');
 select ok(has_column_privilege('authenticated', 'public.workouts', 'status', 'UPDATE')
-          and has_column_privilege('authenticated', 'public.workouts', 'started_at', 'INSERT')
           and has_column_privilege('authenticated', 'public.workouts', 'capture', 'UPDATE'),
-  'Daten: members may write status, started_at and capture');
+  'Daten: members may write status and capture');
 
 -- ===================== A running training, then done (REQ-001, REQ-010) =====================
 select tests.authenticate_as(tests.fx('enrico'));
-select is(tests.save('home', tests.running('run')), 'saved', 'AC-001: a running training is saved');
+select is(tests.save('home', tests.running('run')), 'saved', 'AC-001: a planned training is saved');
 select is(
-  (select jsonb_build_object('status', w.status, 'duration_s', w.duration_s, 'started_at', w.started_at,
+  (select jsonb_build_object('status', w.status, 'duration_s', w.duration_s,
      'capture', w.capture, 'exercises', w.exercises) from tests.w('run') w),
-  jsonb_build_object('status', 'running', 'duration_s', null, 'started_at', now() - interval '1 hour',
+  jsonb_build_object('status', 'planned', 'duration_s', null,
      'capture', E'bank 2x8 75\nrudern 3x12 50', 'exercises', tests.bench()),
-  'AC-001, AC-035: … with its state, start, Mitschrift and sets');
+  'AC-001, AC-035: … with its state, Mitschrift and sets');
 select is((tests.w('run')).updated_by, tests.fx('enrico'), 'AC-052: … and updated_by is the caller');
 select is(tests.save('home', tests.running('run', jsonb_build_object('status', 'done', 'duration_s', 3300,
     'note', 'Schulter ok', 'edited_at', now() - interval '5 minutes'))), 'saved',
@@ -103,8 +106,8 @@ select is(tests.save('home', jsonb_build_object(
     'sport_key', 'tennis', 'name', null, 'date', current_date, 'duration_s', 5400, 'note', null,
     'exercises', '[]'::jsonb, 'edited_at', now() - interval '1 hour')), 'saved',
   'Risiken: a document in the format of spec 0111 (no status, start, Mitschrift) still saves');
-select is((select (w.status, w.started_at, w.capture)::text from tests.w('old') w),
-  ('done', null::timestamptz, null::text)::text, 'Risiken: … as a done training without start and Mitschrift');
+select is((select (w.status, w.capture)::text from tests.w('old') w),
+  ('done', null::text)::text, 'Risiken: … as a done training without Mitschrift');
 select is(tests.save('home', tests.running('loose', jsonb_build_object('exercises', jsonb_build_array(
     jsonb_build_object('id', gen_random_uuid(), 'name', 'Latzug', 'targetReps', 12, 'sets', jsonb_build_array(
       jsonb_build_object('id', gen_random_uuid(), 'reps', 12, 'targetWeightKg', 57.5))))))), 'saved',
@@ -113,18 +116,8 @@ select is(tests.save('home', tests.running('edge', jsonb_build_object('capture',
   'saved', 'AC-051: a Mitschrift of 4000 characters with a line break is allowed');
 
 -- ===================== Invalid documents through save_workout (AC-051) =====================
-select throws_ok(tests.save_sql('home', tests.running('bad', '{"started_at": null}')),
-  '22023', 'invalid_workout', 'AC-051: running without a start is refused');
-select throws_ok(tests.save_sql('home', tests.running('bad', '{"duration_s": 600}')),
-  '22023', 'invalid_workout', 'AC-051: running with a duration is refused');
-select throws_ok(tests.save_sql('home', tests.running('bad', '{"status": "done"}')),
-  '22023', 'invalid_workout', 'AC-051: done without a duration is refused');
-select throws_ok(tests.save_sql('home', tests.running('bad', '{"status": "done"}') - 'duration_s'),
-  '22023', 'invalid_workout', 'AC-051: done with the duration missing is refused');
-select throws_ok(tests.save_sql('home', tests.running('bad', '{"status": "planned"}')),
-  '22023', 'invalid_workout', 'AC-051: an unknown state is refused');
-select throws_ok(tests.save_sql('home', tests.running('bad', '{"started_at": "gestern"}')),
-  '22023', 'invalid_workout', 'AC-051: a start that is no time is refused');
+select throws_ok(tests.save_sql('home', tests.running('bad', '{"status": "running"}')),
+  '22023', 'invalid_workout', 'AC-051, spec 0148: the state running is refused');
 select throws_ok(tests.save_sql('home', tests.running('bad', jsonb_build_object('capture', repeat('x', 4001)))),
   '22023', 'invalid_workout', 'AC-051: a Mitschrift of 4001 characters is refused');
 select throws_ok(tests.save_sql('home', tests.running('bad', jsonb_build_object('capture', 'a' || chr(7) || 'b'))),
@@ -159,23 +152,19 @@ select is((select count(*)::int from public.workouts where id = tests.fx('bad'))
 
 -- ===================== Invalid documents written directly (check constraint) =====================
 select throws_ok(tests.insert_sql('direct', 'status, duration_s', '''running'', null'),
-  '23514', null, 'AC-051: running without a start is refused when written directly');
-select throws_ok(tests.insert_sql('direct', 'status, started_at, duration_s', '''running'', now(), 600'),
-  '23514', null, 'AC-051: running with a duration is refused when written directly');
-select throws_ok(tests.insert_sql('direct', 'status, duration_s', '''done'', null'),
-  '23514', null, 'AC-051: done without a duration is refused when written directly');
-select throws_ok(tests.insert_sql('direct', 'status, started_at, capture', format('''running'', now(), %L', repeat('x', 4001))),
+  '23514', null, 'AC-051, spec 0148: the state running is refused when written directly');
+select throws_ok(tests.insert_sql('direct', 'status, capture', format('''planned'', %L', repeat('x', 4001))),
   '23514', null, 'AC-051: a Mitschrift of 4001 characters is refused when written directly');
-select throws_ok(tests.insert_sql('direct', 'status, started_at, exercises', format('''running'', now(), %L::jsonb',
+select throws_ok(tests.insert_sql('direct', 'status, exercises', format('''planned'', %L::jsonb',
     jsonb_build_array(jsonb_build_object('id', gen_random_uuid(), 'name', 'Bankdrücken', 'sets',
       (select jsonb_agg(jsonb_build_object('id', gen_random_uuid())) from generate_series(1, 51)))))),
   '23514', null, 'AC-051: 51 sets are refused when written directly');
-select throws_ok(tests.insert_sql('direct', 'status, started_at, exercises', format('''running'', now(), %L::jsonb',
+select throws_ok(tests.insert_sql('direct', 'status, exercises', format('''planned'', %L::jsonb',
     jsonb_build_array(jsonb_build_object('id', gen_random_uuid(), 'name', 'Bankdrücken', 'sets',
       jsonb_build_array(jsonb_build_object('id', gen_random_uuid(), 'weightKg', '[75]'::jsonb)))))),
   '23514', null, 'AC-051: a set with an array as value is refused when written directly');
-select lives_ok(tests.insert_sql('direct', 'status, started_at, capture', '''running'', now(), ''Sport0132'''),
-  'AC-051: a valid running training may be written directly');
+select lives_ok(tests.insert_sql('direct', 'status, capture', '''planned'', ''Sport0132'''),
+  'AC-051: a valid planned training may be written directly');
 
 -- ===================== updated_by (AC-052, Entscheidung 19) =====================
 select is((tests.w('direct')).updated_by, tests.fx('enrico'), 'AC-052: a direct insert gets the caller as updated_by');
@@ -221,8 +210,8 @@ select throws_ok(tests.save_sql('home', tests.running('direct')), '42501', null,
 select throws_ok(format('select public.delete_workout(%L, %L, now())', tests.fx('home'), tests.fx('direct')),
   '42501', null, 'AC-053: anon cannot delete');
 select tests.clear_authentication();
-select is((select (w.status, w.member_id)::text from tests.w('direct') w), ('running', tests.fx('enrico'))::text,
-  'AC-053: the running training is untouched');
+select is((select (w.status, w.member_id)::text from tests.w('direct') w), ('planned', tests.fx('enrico'))::text,
+  'AC-053: the planned training is untouched');
 
 -- ===================== Sync and existing rows =====================
 select tests.authenticate_as(tests.fx('nadja'));
@@ -233,12 +222,11 @@ select is(
        jsonb_build_object('full', true))))
      -> 'households' -> tests.fx('home')::text -> 'rows' -> 'workouts') e
    where e ->> 'id' = tests.fx('direct')::text),
-  jsonb_build_object('status', 'running', 'capture', 'Sport0132', 'updated_by', tests.fx('enrico')::text),
+  jsonb_build_object('status', 'planned', 'capture', 'Sport0132', 'updated_by', tests.fx('enrico')::text),
   'AC-036 (0111): sync_pull carries state, Mitschrift and updated_by to the other devices');
 select tests.clear_authentication();
 select is((select count(*)::int from public.workouts w
-           where not private.workout_doc_valid(w.name, w.status, w.started_at, w.duration_s, w.note, w.capture,
-                                               w.exercises)), 0,
+           where not private.workout_doc_valid(w.name, w.status, w.duration_s, w.note, w.capture, w.exercises)), 0,
   'Risiken: every stored training is valid under the new rule');
 
 select * from finish();

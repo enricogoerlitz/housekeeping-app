@@ -7,7 +7,8 @@ import { seedIds } from './seed-ids';
 // Spec 0142 on the Sport build: „Als Vorlage speichern“ on a planned training, the page of the
 // Vorlage (editor, Umbenennen, offline lock, Löschen with Rückgängig), „Vorlagen“ under „Pläne“,
 // „Jetzt starten“, the chips in the start sheet, „Einplanen“ through the plan sheet and „Wie
-// letztes Mal“. Trainings and Vorlagen are named „Sport0142 …“ and deleted at the end, so the
+// letztes Mal“. Since spec 0148 there is no Soll and nothing runs: a Vorlage takes the values of
+// the training as they are, „Jetzt starten“ opens the page with open sets. Trainings and Vorlagen are named „Sport0142 …“ and deleted at the end, so the
 // walk-through runs on a shared local database too.
 
 const SPORT = process.env.E2E_SPORT_URL ?? `http://127.0.0.1:${E2E_SPORT_PORT}`;
@@ -42,7 +43,9 @@ async function removeLeftovers(page: Page): Promise<void> {
     .filter({ hasText: PREFIX });
   for (let round = 0; round < 20 && (await trainings.count()) > 0; round += 1) {
     await trainings.first().click();
-    await tid(page, 'workout-page-delete').click();
+    await tid(page, 'workout-page-more').click();
+    await tid(page, 'workout-page-more-delete').click();
+    await tid(page, 'workout-delete-confirm').click();
     await expect(tid(page, 'sport-trainings')).toBeVisible();
   }
   await expect(trainings).toHaveCount(0, { timeout: 30_000 });
@@ -54,46 +57,44 @@ async function removeLeftovers(page: Page): Promise<void> {
   await expect(templateRows(page)).toHaveCount(0, { timeout: 30_000 });
   await page.goto(`${SPORT}/sport`);
   await expect(tid(page, 'sport-today')).toBeVisible({ timeout: 60_000 });
-  await expect(tid(page, 'sport-training-bar')).toHaveCount(0, { timeout: 30_000 });
 }
 
 const card = (page: Page, name: string) =>
   page
     .locator('[data-testid^="exercise-"]:not([inert] *):visible')
+    .filter({ has: page.locator('[data-testid^="sets-"]') })
     .filter({ hasText: name })
     .first();
-const tiles = (page: Page, name: string) =>
-  card(page, name).locator('[data-testid^="set-"]:not([data-testid^="set-add"])');
+const checks = (page: Page, name: string) =>
+  card(page, name).locator('[data-testid^="set-check-"]');
+const rows = (page: Page, name: string) =>
+  card(page, name).locator('[data-testid^="set-"][data-testid$="-reps"]');
+const field = (page: Page, name: string, row: number, key: 'reps' | 'weightKg') =>
+  card(page, name).locator(`[data-testid^="set-"][data-testid$="-${key}"]`).nth(row);
 
-async function fillSet(page: Page, values: Record<string, string>): Promise<void> {
-  await expect(tid(page, 'set-editor')).toBeVisible();
-  for (const [field, value] of Object.entries(values)) {
-    await tid(page, `set-field-${field}`).fill(value);
-  }
-  await tid(page, 'set-save').click();
-  await expect(tid(page, 'set-editor')).toHaveCount(0);
+/** Types 8 × 75 into the first set of an exercise (a typed value ticks it in a training of today). */
+async function typeFirstSet(page: Page, name: string): Promise<void> {
+  await field(page, name, 0, 'reps').fill('8');
+  await field(page, name, 0, 'weightKg').fill('75');
+  await field(page, name, 0, 'weightKg').blur();
 }
 
 async function openStart(page: Page): Promise<void> {
   await page.goto(`${SPORT}/sport`);
   await expect(tid(page, 'sport-today')).toBeVisible({ timeout: 60_000 });
-  // After a reload the cache may still show the training just finished as running for a moment.
-  await expect(tid(page, 'sport-training-bar')).toHaveCount(0, { timeout: 30_000 });
   await tid(page, isPhone(page) ? 'tab-starten' : 'sport-add').click();
   await expect(tid(page, 'training-start-sheet')).toBeVisible();
 }
 
+/** Ticks every set of the exercise, so the training is done, and waits for the queue. */
 async function finish(page: Page): Promise<void> {
-  await tid(page, 'training-finish').click();
-  await tid(page, 'training-finish-minutes').fill('40');
-  await tid(page, 'training-finish-save').click();
-  await expect(tid(page, 'workout-page')).toBeVisible();
-  if (await tid(page, 'workout-calendar-sheet').count()) {
-    await tid(page, 'workout-calendar-no').click();
+  const boxes = checks(page, EXERCISE);
+  for (let index = 0; index < (await boxes.count()); index += 1) {
+    if ((await boxes.nth(index).getAttribute('aria-checked')) === 'false') {
+      await boxes.nth(index).click();
+    }
   }
-  // The queue has sent „Fertig“ before the next page load.
   await expect(tid(page, 'workout-page-sync')).toHaveCount(0, { timeout: 30_000 });
-  await expect(tid(page, 'sport-training-bar')).toHaveCount(0, { timeout: 30_000 });
 }
 
 async function asNadja(browser: Browser, page: Page) {
@@ -120,26 +121,29 @@ test('AC-001 to AC-003, AC-005 to AC-007, AC-009 to AC-014, AC-017, AC-019 to AC
   const named = `${PREFIX} Oberkörper A`;
   const renamed = `${PREFIX} Oberkörper B`;
 
-  // A planned training with three Soll-Sätze 8 × 75 (spec 0140).
+  // A training with three sets 8 × 75 (a typed set ticks itself, the copies stay open).
   await openStart(page);
   await tid(page, 'training-start-sport-strength').click();
-  await tid(page, 'training-start-plan').click();
-  await tid(page, 'workout-name').fill(planned);
-  await tid(page, 'workout-save').click();
+  await tid(page, 'training-start-name').fill(planned);
+  await tid(page, 'training-start').click();
   await expect(tid(page, 'workout-page')).toBeVisible();
   // AC-003: no exercise yet, so no „Als Vorlage speichern“.
-  await expect(tid(page, 'workout-page-save-template')).toHaveCount(0);
+  await tid(page, 'workout-page-more').click();
+  await expect(tid(page, 'workout-page-more-template')).toHaveCount(0);
+  await page.keyboard.press('Escape');
   await tid(page, 'training-add-exercise').click();
   await tid(page, 'exercise-picker-search-input').fill('bank');
   await tid(page, 'exercise-picker').getByText(EXERCISE, { exact: true }).first().click();
+  await tid(page, 'exercise-picker-add').click();
   await card(page, EXERCISE).locator('[data-testid^="set-add-"]').click();
-  await fillSet(page, { reps: '8', weightKg: '75' });
+  await typeFirstSet(page, EXERCISE);
   await card(page, EXERCISE).locator('[data-testid^="set-add-"]').click();
   await card(page, EXERCISE).locator('[data-testid^="set-add-"]').click();
-  await expect(tiles(page, EXERCISE)).toHaveCount(3);
+  await expect(rows(page, EXERCISE)).toHaveCount(3);
 
   // AC-005: offline „Speichern“ is off with the hint.
-  await tid(page, 'workout-page-save-template').click();
+  await tid(page, 'workout-page-more').click();
+  await tid(page, 'workout-page-more-template').click();
   await expect(tid(page, 'workout-template-name-name')).toHaveValue(planned);
   await page.context().setOffline(true);
   await expect(tid(page, 'workout-template-name-save')).toBeDisabled({ timeout: 30_000 });
@@ -150,7 +154,7 @@ test('AC-001 to AC-003, AC-005 to AC-007, AC-009 to AC-014, AC-017, AC-019 to AC
   await page.context().setOffline(false);
   await expect(tid(page, 'workout-template-name-save')).toBeEnabled({ timeout: 30_000 });
 
-  // AC-002: the Soll becomes the Vorlage's; AC-001: „Öffnen“ in the toast leads to it.
+  // AC-002: the sets become the Vorlage's; AC-001: „Öffnen“ in the toast leads to it.
   await tid(page, 'workout-template-name-name').fill(named);
   await tid(page, 'workout-template-name-save').click();
   await expect(tid(page, 'toast-message')).toContainText(`Vorlage „${named}“ gespeichert`);
@@ -158,13 +162,14 @@ test('AC-001 to AC-003, AC-005 to AC-007, AC-009 to AC-014, AC-017, AC-019 to AC
   await expect(tid(page, 'template-page')).toBeVisible();
   await expect(tid(page, 'template-page-header')).toContainText(named);
   await expect(tid(page, 'template-page')).toContainText('Vorlage · Krafttraining · von');
-  await expect(tiles(page, EXERCISE)).toHaveCount(3);
-  await expect(tiles(page, EXERCISE).first()).toContainText('8 × 75');
-  await expect(tiles(page, EXERCISE).first()).toContainText('Soll');
+  await expect(rows(page, EXERCISE)).toHaveCount(3);
+  await expect(field(page, EXERCISE, 0, 'reps')).toHaveValue('8');
+  await expect(field(page, EXERCISE, 0, 'weightKg')).toHaveValue('75');
+  await expect(checks(page, EXERCISE)).toHaveCount(0);
 
-  // AC-009: a fourth Soll-Satz in the editor of 0140.
+  // AC-009: a fourth set in the editor.
   await card(page, EXERCISE).locator('[data-testid^="set-add-"]').click();
-  await expect(tiles(page, EXERCISE)).toHaveCount(4);
+  await expect(rows(page, EXERCISE)).toHaveCount(4);
 
   // AC-012: offline the page reads, the editor and the actions are locked.
   await page.context().setOffline(true);
@@ -172,7 +177,7 @@ test('AC-001 to AC-003, AC-005 to AC-007, AC-009 to AC-014, AC-017, AC-019 to AC
     'Offline – zum Bearbeiten brauchst du Netz',
     { timeout: 30_000 },
   );
-  await expect(tiles(page, EXERCISE)).toHaveCount(4);
+  await expect(rows(page, EXERCISE)).toHaveCount(4);
   await expect(tid(page, 'template-page-delete')).toBeDisabled();
   await expect(tid(page, 'template-page-rename')).toBeDisabled();
   await page.context().setOffline(false);
@@ -205,13 +210,12 @@ test('AC-001 to AC-003, AC-005 to AC-007, AC-009 to AC-014, AC-017, AC-019 to AC
   await tid(nadja.page, 'sport-person-filter-all').click();
   await nadja.context.close();
 
-  // AC-017: „Jetzt starten“ (▶ in the row) starts it with the Soll as open sets.
+  // AC-017: „Jetzt starten“ (▶ in the row) opens the page with the sets open, nothing runs.
   await tid(page, 'sport-templates').locator('[data-testid^="template-start-"]').first().click();
-  await expect(tid(page, 'training-title')).toHaveText(renamed);
-  await expect(tiles(page, EXERCISE)).toHaveCount(4);
-  await expect(tiles(page, EXERCISE).first()).toHaveAttribute('aria-checked', 'false');
-  await expect(tiles(page, EXERCISE).first()).toContainText('8 × 75');
-  for (let index = 0; index < 4; index += 1) await tiles(page, EXERCISE).nth(index).click();
+  await expect(tid(page, 'workout-page-header')).toContainText(renamed);
+  await expect(rows(page, EXERCISE)).toHaveCount(4);
+  await expect(checks(page, EXERCISE).first()).toHaveAttribute('aria-checked', 'false');
+  await expect(field(page, EXERCISE, 0, 'weightKg')).toHaveValue('75');
   await finish(page);
 
   // AC-021: a Sportart without exercises has no chips.
@@ -232,14 +236,13 @@ test('AC-001 to AC-003, AC-005 to AC-007, AC-009 to AC-014, AC-017, AC-019 to AC
   await expect(tid(page, 'training-start-chosen')).toHaveCount(0);
   await expect(tid(page, 'training-start-name')).toHaveValue('');
 
-  // AC-023: „Wie letztes Mal“ starts with the last training's exercises, Ist as Soll.
+  // AC-023: „Wie letztes Mal“ starts with the last training's exercises and values.
   await tid(page, 'training-start-last').click();
   await expect(tid(page, 'training-start-chosen')).toContainText(renamed);
   await tid(page, 'training-start').click();
-  await expect(tid(page, 'training-title')).toHaveText(renamed);
-  await expect(tiles(page, EXERCISE)).toHaveCount(4);
-  await expect(tiles(page, EXERCISE).first()).toHaveAttribute('aria-checked', 'false');
-  await tiles(page, EXERCISE).first().click();
+  await expect(tid(page, 'workout-page-header')).toContainText(renamed);
+  await expect(rows(page, EXERCISE)).toHaveCount(4);
+  await expect(checks(page, EXERCISE).first()).toHaveAttribute('aria-checked', 'false');
   await finish(page);
 
   // AC-022: the chosen Vorlage goes along into „Für später planen“ and „Planen“.
@@ -252,8 +255,7 @@ test('AC-001 to AC-003, AC-005 to AC-007, AC-009 to AC-014, AC-017, AC-019 to AC
   await expect(tid(page, 'workout-chosen')).toContainText(`${renamed} · 1 Übung`);
   await tid(page, 'workout-save').click();
   await expect(tid(page, 'workout-page')).toContainText('geplant');
-  await expect(tiles(page, EXERCISE)).toHaveCount(4);
-  await expect(tiles(page, EXERCISE).first()).toContainText('Soll');
+  await expect(rows(page, EXERCISE)).toHaveCount(4);
 
   // AC-014: „Einplanen“ opens the plan sheet with the Vorlage; without series in a week.
   await openTrainings(page);
@@ -267,8 +269,7 @@ test('AC-001 to AC-003, AC-005 to AC-007, AC-009 to AC-014, AC-017, AC-019 to AC
   await tid(page, 'workout-save').click();
   await expect(tid(page, 'workout-page')).toBeVisible();
   await expect(tid(page, 'workout-page')).toContainText('geplant');
-  await expect(tiles(page, EXERCISE)).toHaveCount(4);
-  await expect(tiles(page, EXERCISE).first()).toContainText('Soll');
+  await expect(rows(page, EXERCISE)).toHaveCount(4);
 
   // AC-011: „Vorlage löschen“ with „Rückgängig“; the trainings made from it stay.
   await openTrainings(page);

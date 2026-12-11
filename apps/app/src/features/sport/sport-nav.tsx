@@ -8,7 +8,6 @@ import { ProfileEntry } from '@/features/shell/app-sidebar';
 import type { ExperienceSidebarProps } from '@/features/shell/experience-tabs';
 
 import { TimerBar } from './timer-bar';
-import { TrainingBar } from './training-bar';
 
 // Sport's frame (spec 0110, REQ-001; spec 0111, REQ-002). Phones: the tab bar „Heute · Trainings ·
 // ⊕ · Fortschritt · Kalender“ (specs 0137, 0136), ⊕ opens „Training starten“ (spec 0132, REQ-001), the avatar sits in the header. Tablets and desktops:
@@ -78,8 +77,10 @@ export const SPORT_SCREENS = [
   { name: 'einstellungen', title: 'Einstellungen' },
   // Spec 0131: the timer on the whole screen, opened from „Heute“ and from its bar.
   { name: 'timer', title: 'Timer' },
-  // Spec 0132: the Trainingsmodus on the whole screen.
+  // Spec 0148, REQ-004: the old address of the Trainingsmodus leads to the training's page.
   { name: 'training', title: 'Training' },
+  // Spec 0148, REQ-008: „Im Studio“, the training's page dark on the whole screen.
+  { name: 'studio', title: 'Im Studio' },
   { name: '[...unbekannt]', title: 'Nicht gefunden' },
 ] as const;
 
@@ -141,8 +142,7 @@ export function SportSidebar(props: ExperienceSidebarProps) {
       groupsTestID="sport-sidebar-manage"
       footer={
         <>
-          {/* Spec 0132, REQ-002; spec 0131, REQ-010: the ways back, above the person. */}
-          <TrainingBar />
+          {/* Spec 0131, REQ-010: the way back to the timer, above the person. */}
           <TimerBar />
           {/* Spec 0141, REQ-001: the bell beside the person, as in Zuhause's sidebar. */}
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
