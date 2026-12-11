@@ -1611,15 +1611,79 @@ Steht nicht in der Theme-Auswahl von Zuhause; Limette ist Fläche mit dunkler Sc
 
 ### Sportart
 
-Die Kategorie eines Trainings, z. B. Krafttraining, Laufen, Tennis, mit Symbol. Vorerst eine feste
-Liste von 18 Sportarten im Code mit stabilen Schlüsseln, für alle Haushalte gleich; eigene kommen mit
-einer späteren Phase (Spec 0111).
+Die Kategorie eines Trainings, z. B. Krafttraining, Laufen, Tennis, mit Symbol und
+[Erfassungsform](#erfassungsart). Seit Spec 0130 eine Tabelle je Haushalt, gefüllt mit den 18
+Sportarten der festen Liste und deren stabilen Schlüsseln; Trainings speichern den Schlüssel. Vorerst
+nur lesbar; eigene kommen mit einer späteren Phase. Eine [Aktivität](#aktivität) kann Sportarten
+haben und **zählt dann als Sport** (Spec 0130).
 
-- **Im Code:** `SPORT_TYPES` (`packages/core`), `Workout.sportKey`/`workouts.sport_key`, z. B.
-  `strength`, `running`, `tennis`
+- **Im Code:** Tabelle `sport_types` (`key`, `name`, `icon`, `log_form`, `sort`), `SportType`,
+  `sportTypeOf`; feste Liste `SPORT_TYPES` (`packages/core`); `Workout.sportKey`/`workouts.sport_key`;
+  `Activity.sportKeys`/`activities.sport_keys`, z. B. `strength`, `running`, `tennis`
 - **Nicht verwenden:** Kategorie, Disziplin, Typ
 - **Abgrenzung:** Die [Aktivitätsart](#aktivitätsart) „Sport“ ordnet eine Aktivität im Kalender ein;
-  die Sportart ein Training.
+  die Sportart ein Training oder macht eine Aktivität zu Sport.
+
+### Übung (Katalog)
+
+Eine Übung im Übungskatalog des Haushalts, z. B. „Bankdrücken“: Name, andere Namen (Aliase, für die
+Suche), [Erfassungsart](#erfassungsart), [Körperteile](#körperteil) und optional ein
+[Trainingsgerät](#trainingsgerät). Der Name ist je Haushalt eindeutig. Gepflegt unter Sport →
+„Verwalten“ → „Übungen“; Löschen ändert kein Training, das trägt den Namen als Kopie (Spec 0130).
+
+- **Im Code:** Tabelle `exercises`, `Exercise` (`packages/core`), `createExercise`
+- **Nicht verwenden:** Workout-Übung, Bewegung, Drill
+- **Abgrenzung:** Die [Übung im Training](#übung-im-training) ist ein Eintrag eines Trainings mit
+  Sätzen; sie verweist optional über `exerciseId` auf die Katalog-Übung.
+
+### Trainingsgerät
+
+Ein Gerät oder Hilfsmittel des Übungskatalogs, z. B. „Langhantel“, „Beinpresse 45°“: Name, andere
+Namen, Art (z. B. „Maschine Beine“, „Freie Gewichte“, eigene auch ohne) und Körperteile. Kurz „Gerät“.
+Wird es gelöscht, bleiben seine Übungen, nur ohne Gerät (Spec 0130).
+
+- **Im Code:** Tabelle `equipment`, `Equipment`, `EQUIPMENT_KINDS` (`packages/core`)
+- **Nicht verwenden:** Maschine (als Oberbegriff), Equipment (in der Oberfläche), Ausrüstung
+- **Abgrenzung:** Nicht das Gerät, auf dem die App läuft (Handy, Rechner).
+
+### Erfassungsart
+
+Wie eine Übung im Training erfasst wird: „Gewicht × Wdh.“, „Wiederholungen“, „Zeit“, „Strecke/Zeit“
+oder „Versuch“. Die Sportart hat dazu eine Erfassungsform (Übungen, Strecke, Routen, einfach), die
+sagt, wie ihr Training aufgebaut ist (Spec 0130).
+
+- **Im Code:** `exercises.log_type` (`weight_reps`, `reps`, `time`, `distance_time`, `attempts`),
+  `EXERCISE_LOG_TYPES`; `sport_types.log_form`
+- **Nicht verwenden:** Logtyp, Messart
+
+### Körperteil
+
+Die Muskelgruppe, die eine Übung oder ein Gerät trainiert: Brust, Rücken, Schultern, Arme,
+Bauch/Rumpf, Beine, Ganzkörper, Kardio. Der erste Körperteil einer Übung ist ihre Gruppe in der Liste
+(Spec 0130).
+
+- **Im Code:** `body_parts` (`chest`, `back`, `shoulders`, `arms`, `core`, `legs`, `full_body`,
+  `cardio`), `BODY_PARTS`
+- **Nicht verwenden:** Muskel, Zielmuskel
+
+### Startkatalog (Sport)
+
+Die 133 Übungen und 72 Geräte, die jeder Haushalt beim Anlegen bekommt; bestehende bekamen sie mit
+der Migration von Spec 0130. Danach gehören sie dem Haushalt: ändern und löschen wie eigene.
+
+- **Im Code:** `private.seed_sport_catalog`, `starterSportCatalogRows` (`packages/api`)
+- **Nicht verwenden:** Standardkatalog, Vorlage
+- **Abgrenzung:** Der [Starter-Katalog](#starter-katalog) der Artikel ist ein anderer.
+
+### Personenfarbe
+
+Die Farbe einer Person in Sport, als Punkt vor ihrem Namen in Trainings und an den Personen-Chips.
+Ohne eigene Wahl gilt die Reihenfolge im Haushalt (Limette, Blau, Orange, Pink, Violett, Türkis),
+eine gewählte wird übersprungen. Jede Person wählt nur ihre eigene, in den Sport-Einstellungen
+(Spec 0130).
+
+- **Im Code:** `household_members.sport_color`, `set_sport_color`, `sportColorsOf`, `PersonDot`
+- **Nicht verwenden:** Avatarfarbe (die gehört zum Profil in Zuhause), Benutzerfarbe
 
 ### Trainingseinheit
 
@@ -1636,10 +1700,10 @@ gewinnt (ADR-0024). Geht ohne Netz anlegen, ändern und löschen (Spec 0111).
 ### Übung (im Training)
 
 Eine Übung innerhalb einer Trainingseinheit, mit eigener ID und ihren Sätzen; trägt ihren Namen als
-Kopie. Der Übungskatalog des Haushalts kommt mit einer späteren Phase. In Spec 0111 nur im Schema,
-noch ohne Oberfläche.
+Kopie und optional den Bezug auf die [Übung im Katalog](#übung-katalog) (Spec 0130). In Spec 0111
+nur im Schema, noch ohne Oberfläche.
 
-- **Im Code:** Element von `Workout.exercises` (`{id, name, sets}`)
+- **Im Code:** Element von `Workout.exercises` (`{id, name, exerciseId?, sets}`)
 - **Nicht verwenden:** Station (das wird ein Abschnitt im Zirkel-Timer)
 
 ### Satz

@@ -203,8 +203,9 @@ prüfen):
    die Einordnung im Kalender; es gibt keinen Vorschlag zwischen beiden.
 4. **Ganzer Startkatalog** (Enrico, 11.12.): 72 Geräte, 133 Übungen. Gerät nur, wo `startkatalog.md` es
    nennt oder der Name es eindeutig sagt (z. B. „Brustpresse“ → „Brustpresse“, „Laufband“ →
-   „Laufband“); sonst ohne. Aliase nur die zehn aus der Beispieltabelle („Trizepsdrücken …“ →
-   „Trizepsdrücken am Kabel mit Seil“).
+   „Laufband“); sonst ohne. Aliase nur die zehn aus der Beispieltabelle, jeweils an der passenden
+   Übung des Katalogs: „Latzug“ → „Latzug breit“, „Schulterdrücken“ → „Schulterdrücken stehend“,
+   „Trizepsdrücken …“ → „Trizepsdrücken am Kabel mit Seil“.
 5. **Körperteile** sind die Hauptgruppen des Startkatalogs mit festen Schlüsseln (`chest` Brust,
    `back` Rücken, `shoulders` Schultern, `arms` Arme, `core` Bauch/Rumpf, `legs` Beine, `full_body`
    Ganzkörper, `cardio` Kardio). Eine Übung bekommt die Gruppe ihrer Überschrift; Mobility und
@@ -241,6 +242,14 @@ prüfen):
 15. **Bezug im Training**: `WorkoutExerciseSchema` bekommt `exerciseId` (optional, nullable). Die
     Datenbank prüft das Innere von `exercises` weiter nicht (Spec 0111); ein gelöschter Katalog-Eintrag
     lässt den Bezug ins Leere zeigen, der Name bleibt.
+16. **Bearbeiten im Fenster**, auch am Desktop: Liste und Suche füllen die Seite, „Übung bearbeiten“
+    und „Gerät bearbeiten“ öffnen als Fenster (wie „Arten“ der Aktivitäten). Die Zeile eines Geräts
+    zeigt Körperteile und die Zahl der Übungen („Beine · 1 Übung“), nicht die Art – die ist schon die
+    Überschrift der Gruppe. Das Gerät einer Übung wählt man aus einem Menü, gruppiert nach Art.
+17. **Farbwahl unter „Darstellung“** der Sport-Einstellungen („Meine Farbe“, mit „Standard (Limette)“,
+    das die Farbe nach Reihenfolge nennt); am Handy dort zusätzlich der Abschnitt „Verwalten“ mit
+    „Übungen“ und „Geräte“. Die Farbpunkte haben gegen Seite und Karte von Volt mindestens 3:1
+    (Limette ist hell darum ein dunkleres Oliv).
 
 ## Daten
 

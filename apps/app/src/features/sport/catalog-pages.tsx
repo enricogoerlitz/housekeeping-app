@@ -2,7 +2,6 @@ import { useEquipment, useExercises } from '@housekeeping/api';
 import {
   bodyPartLabel,
   equipmentGroups,
-  equipmentKindLabel,
   exerciseGroups,
   exerciseSubtitle,
   type Equipment,
@@ -40,10 +39,23 @@ export function ExercisesScreen() {
   );
 }
 
-/** „Geräte“ (spec 0130, REQ-004): by Art (AC-016), with their Körperteile. */
+/**
+ * „Geräte“ (spec 0130, REQ-004): by Art (AC-016), each with its Körperteile and how many exercises
+ * use it — the Art is the group heading, so the line does not repeat it.
+ */
 export function EquipmentScreen() {
   const equipment = useEquipment();
+  const exercises = useExercises();
   const groups = useMemo(() => equipmentGroups(equipment), [equipment]);
+  const usage = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const exercise of exercises) {
+      if (exercise.equipmentId) {
+        counts.set(exercise.equipmentId, (counts.get(exercise.equipmentId) ?? 0) + 1);
+      }
+    }
+    return counts;
+  }, [exercises]);
   return (
     <CatalogScreen
       title="Geräte"
@@ -55,14 +67,15 @@ export function EquipmentScreen() {
       emptyText="Mit „Neues Gerät“ legst du das erste an."
       entries={equipment}
       groups={groups}
-      subtitle={(device) =>
-        [
-          device.kind ? equipmentKindLabel(device.kind) : undefined,
-          ...device.bodyParts.map(bodyPartLabel),
+      subtitle={(device) => {
+        const count = usage.get(device.id) ?? 0;
+        return [
+          device.bodyParts.map(bodyPartLabel).join(', '),
+          count === 0 ? undefined : count === 1 ? '1 Übung' : `${count} Übungen`,
         ]
           .filter(Boolean)
-          .join(' · ')
-      }
+          .join(' · ');
+      }}
       renderEditor={(editing, close) => <EquipmentSheet editing={editing} onClose={close} />}
       testID="sport-equipment"
     />
