@@ -230,7 +230,8 @@ auf dem Desktop.
 
 Distanz und Zeit → live **Pace** und km/h, Vergleich mit den letzten Läufen; optional Puls, Schritte/min, Schritte,
 daraus **Schrittlänge**. Kategorie G1, G2, Intervalle, Wettkampf; Abschnitte optional. Am schnellsten: Screenshots in
-die Mitschrift, „Übernehmen“, prüfen.
+die Mitschrift, „Übernehmen“, prüfen. Gebaut in [Spec 0139](../../specs/0139-sport-strecke/spec.md): die Werte heißen
+dort „Strecke“, die Abschnitte „Teilstrecken“, die Kategorie „Belastung“.
 
 ![Laufen mit Screenshots](bilder/phone-lauf.png)
 

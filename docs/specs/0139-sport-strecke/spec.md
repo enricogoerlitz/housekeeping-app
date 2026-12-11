@@ -1,5 +1,5 @@
 ---
-status: freigegeben
+status: umgesetzt
 datum: 2026-12-11
 ---
 
@@ -243,7 +243,8 @@ Vorschau-Test prüfen):
    1–20 Zeichen `a–z 0–9 _` (bekannt: `g1`, `g2`, `intervals`, `race`; unbekannte zeigt die App nicht
    und schickt sie unverändert zurück), Teilstrecken höchstens 100 mit ganzen 1–100 000 m und 1–86 400
    s; unbekannte Felder nur einfache Werte (wie 0132, Entscheidung 12). Eine leere Strecke speichert
-   die App als `null`.
+   die App als `null`. Die ganze Strecke höchstens 16 KB (`TRACK_MAX_BYTES`, Zod und Datenbank), damit
+   fremde Zusatzfelder kein Training aufblähen.
 4. **Pace oder Tempo je Sportart:** Radfahren km/h (Pace sagt Radfahrern nichts); Schwimmen min/100
    m (übliche Angabe); Laufen, Wandern, Spaziergang und unbekannte min/km mit km/h darunter.
    Grundlage ist die Erfassungsform der Sportart (0130); Sportarten mit „Strecke“, deren Schlüssel
@@ -273,15 +274,22 @@ Vorschau-Test prüfen):
     (z. B. Belastung) stehen. Die Dauer gilt wie in 0135 nur bei einem fertigen Training. Ersetzt
     Spec 0135, AC-028 und Entscheidung 15 für Strecken-Sportarten: Distanz, Pace und Puls kommen
     nicht mehr als Notiz, sondern als Strecke.
-13. **Haken für Ziele:** 0138 war beim Bau noch nicht auf `feat/sport`. `trainingDistanceM`
-    (`packages/core/src/sport/track.ts`) zählt Strecke plus Strecken-Sätze; 0138s
-    `workoutDistanceM` soll sie aufrufen (Hinweis an 0138 im Bericht).
+13. **Ziele zählen die Strecke:** 0138 kam während des Baus auf `feat/sport`. Ihre km-Ziele zählen
+    jetzt mit `trainingDistanceM` (`packages/core/src/sport/track.ts`, Strecke plus Strecken-Sätze);
+    `workoutDistanceM` von 0138 ist darin aufgegangen. Der Hinweis im Ziel-Blatt (0138, AC-004) heißt
+    jetzt „Zählt die Strecke der Trainings, z. B. Läufe und Radfahrten, und abgehakte Sätze an
+    Laufband oder Rudergerät.“; „Noch keine Strecke erfasst“ (0138, AC-026) bleibt, solange im
+    Haushalt gar keine Strecke steht.
 14. **Begriffe:** „Strecke“ (die Werte eines Strecken-Trainings), „Teilstrecke“ (statt „Abschnitt“,
     das die Tagesleiste belegt, und statt „Split“), „Belastung“ für G1/G2/Intervalle/Wettkampf
     (statt „Kategorie“, das im Glossar ausgeschlossen ist), „Pace“ und „Tempo“.
-15. **Teilstrecken in der Mitschrift-Antwort:** höchstens 100, je 0–100 000 m und 0–86 400 s;
-    unbrauchbare (0 m oder 0 s) lässt die App weg.
-16. **Cache-Version + 1**, da die Zeile eine neue Spalte hat.
+15. **Teilstrecken in der Mitschrift-Antwort:** höchstens 100, je 0–1 000 000 m und 0–86 400 s im
+    Vertrag; unbrauchbare (0 m, 0 s, über 100 km, Bruchteile gerundet) lässt die App einzeln weg, damit
+    eine falsche Teilstrecke nicht die ganze Antwort kostet (AC-030).
+16. **Cache-Version 38** (0136 hat 36, 0138 hat 37), da die Zeile eine neue Spalte hat.
+17. **Eine Strecke, die diese App-Version nicht lesen kann, bleibt:** Das Gerät zeigt sie leer; das
+    Blatt oder „Fertig“ ohne Distanz schickt dann keinen `track` mit statt `null` (wie AC-004). Erst
+    eine eingegebene Distanz ersetzt sie.
 
 ## Daten
 
@@ -299,32 +307,59 @@ kcal?, cadence?, splits?: [{distanceM, durationS}]}`, offen für fremde einfache
 
 ## Risiken
 
-| Risiko                                                                  | Gegenmaßnahme                                                                        | Test                       |
-| ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------ | -------------------------- |
-| Fremder Haushalt oder Abgemeldete lesen oder schreiben eine Strecke     | RLS und Grants aus 0111 unverändert; `save_workout` prüft Mitgliedschaft wie bisher  | pgTAP (AC-006)             |
-| Ungültige oder tief verschachtelte Strecke belastet andere Geräte       | Zod im Gerät, `workout_track_valid` in der Datenbank mit denselben Grenzen           | Unit + pgTAP (AC-002)      |
-| Ältere App löscht die Strecke beim Ändern                               | `save_workout` behält `track`, wenn der Schlüssel fehlt; Zod-Schema offen für Felder | pgTAP (AC-004), Unit       |
-| Zu großer Wert in einer neuen App macht das Training auf alten ungültig | Grenzen erst in der Migration, dann in der App (0132, Entscheidung 33)               | Unit (AC-002)              |
-| Direktes Update der Strecke behält falsches „geändert von“              | `guard_workout` vergleicht `track` mit                                               | pgTAP (AC-042)             |
-| KI liefert Unsinn (negative Zeiten, 1 000 Teilstrecken, Anweisungen)    | Zod-Vertrag mit Grenzen in der Funktion, App verwirft unbrauchbare Teilstrecken      | Deno + Unit (AC-030), Eval |
-| Eingeschleuste Anweisung auf einem Screenshot                           | Bilder und Text nur als Daten (0135), Eval-Fall mit Anweisung im Bild                | Eval (AC-031)              |
-| Bestehende Zeilen verletzen die neue Regel                              | `track` neu und null; Migration prüft vorher                                         | pgTAP                      |
-| Parallel geänderte `save_workout`/`guard_workout` (0136) überschrieben  | beim Rebase die Fassung von 0136 übernehmen und `track` ergänzen; pgTAP beider Specs | pgTAP `workouts*`          |
+| Risiko                                                                            | Gegenmaßnahme                                                                                                                      | Test                       |
+| --------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- | -------------------------- |
+| Fremder Haushalt oder Abgemeldete lesen oder schreiben eine Strecke               | RLS und Grants aus 0111 unverändert; `save_workout` prüft Mitgliedschaft wie bisher                                                | pgTAP (AC-006)             |
+| Ungültige oder tief verschachtelte Strecke belastet andere Geräte                 | Zod im Gerät, `workout_track_valid` in der Datenbank mit denselben Grenzen                                                         | Unit + pgTAP (AC-002)      |
+| Ältere App löscht die Strecke beim Ändern                                         | `save_workout` behält `track`, wenn der Schlüssel fehlt; Zod-Schema offen für Felder                                               | pgTAP (AC-004), Unit       |
+| Zu großer Wert in einer neuen App macht das Training auf alten ungültig           | Grenzen erst in der Migration, dann in der App (0132, Entscheidung 33)                                                             | Unit (AC-002)              |
+| Direktes Update der Strecke behält falsches „geändert von“                        | `guard_workout` vergleicht `track` mit                                                                                             | pgTAP (AC-042)             |
+| KI liefert Unsinn (negative Zeiten, 1 000 Teilstrecken, Anweisungen)              | Zod-Vertrag mit Grenzen in der Funktion, App verwirft unbrauchbare Teilstrecken                                                    | Deno + Unit (AC-030), Eval |
+| Eingeschleuste Anweisung auf einem Screenshot                                     | Bilder und Text nur als Daten (0135), Eval-Fall mit Anweisung im Bild                                                              | Eval (AC-031)              |
+| Bestehende Zeilen verletzen die neue Regel                                        | `track` neu und null; Migration prüft vorher                                                                                       | pgTAP                      |
+| Parallel geänderte `save_workout`/`guard_workout` (0136) überschrieben            | beim Rebase die Fassung von 0136 übernehmen und `track` ergänzen; pgTAP beider Specs                                               | pgTAP `workouts*`          |
+| Unlesbare Strecke (neuere App) geht über das Blatt verloren                       | leeres Formular schickt keinen `track` (Entscheidung 17)                                                                           | Unit + api (AC-004)        |
+| `save_workout` wird später versehentlich `security definer`                       | läuft als Aufrufer, RLS gilt zusätzlich; so bleibt es (Hinweis Security-Check)                                                     | pgTAP (AC-006)             |
+| KI-Werte sind im Vorschlag vorgewählt; ein präpariertes Bild schiebt Zahlen unter | nur Zahlen in Grenzen, kein Freitext in `track`; die Person sieht und bestätigt den Vorschlag (Hinweis Security-Check, angenommen) | Unit (AC-027, AC-030)      |
 
 ## Umsetzung
 
-- [ ] 1. core: `track.ts` (Schema, Grenzen, Pace/Tempo, Eingabe, Kalorien, Ø letzte 4, Bestwerte,
+- [x] 1. core: `track.ts` (Schema, Grenzen, Pace/Tempo, Eingabe, Kalorien, Ø letzte 4, Bestwerte,
       Kilometer), `WorkoutSchema.track`, Zeilen-Text (AC-001–AC-013, AC-034–AC-040)
-- [ ] 2. core: Mitschrift-Erkennung und Vorschlag mit Strecke, KI-Vertrag `splits` (AC-022–AC-030)
-- [ ] 3. Migration `workouts_track` + pgTAP (AC-002, AC-004–AC-006, AC-042)
-- [ ] 4. api: Mapping, Dokument für `save_workout`, Fake-Transport, `saveWorkout`/`finishWorkout` mit
+- [x] 2. core: Mitschrift-Erkennung und Vorschlag mit Strecke, KI-Vertrag `splits` (AC-022–AC-030)
+- [x] 3. Migration `workouts_track` + pgTAP (AC-002, AC-004–AC-006, AC-042)
+- [x] 4. api: Mapping, Dokument für `save_workout`, Fake-Transport, `saveWorkout`/`finishWorkout` mit
       Strecke, Cache-Version (AC-001, AC-021)
-- [ ] 5. Edge Function: Anweisungen und Vertrag mit Teilstrecken, Deno-Test (AC-043)
-- [ ] 6. App: „Fertig“, Blatt, Seite, Zeile, Vorschlag, Bestwerte, Kilometer (AC-014–AC-020,
+- [x] 5. Edge Function: Anweisungen und Vertrag mit Teilstrecken, Deno-Test (AC-043)
+- [x] 6. App: „Fertig“, Blatt, Seite, Zeile, Vorschlag, Bestwerte, Kilometer (AC-014–AC-020,
       AC-032–AC-034)
-- [ ] 7. Evals erweitern und gegen Foundry laufen lassen (AC-031)
-- [ ] 8. Glossar, Konzept-Verweis, README
-- [ ] 9. e2e `tmp/0139` + Selbsttest Desktop/Handy hell/dunkel, Simulator hell/dunkel
-- [ ] 10. `/security-check`, `spec-auditor`
-- [ ] Nachweis: `pnpm format:check && pnpm check && pnpm build:web` grün,
-      `pnpm exec supabase test db`, Evals
+- [x] 7. Evals erweitern und gegen Foundry laufen lassen (AC-031)
+- [x] 8. Glossar, Konzept-Verweis, README
+- [x] 9. e2e `tmp/0139` + Selbsttest Desktop/Handy hell/dunkel, Simulator hell/dunkel
+- [x] 10. `/security-check`, `spec-auditor`
+- [x] Nachweis (unten)
+
+## Nachweis
+
+- **Rot → grün** (Ausgaben in `tmp/0139/red-*.txt`): core `track.test.ts` rot (Modul fehlt) → 32
+  grün; `progress.test.ts` 3 rot → grün (dazu „Neue Bestwerte“ mit Strecke rot → grün);
+  `capture.test.ts` 7 rot → grün; `offline-queue.test.ts` und `finishWorkout` (AC-015) rot → grün;
+  `goals.test.ts` AC-041 rot („0 von 100 km“) → grün; api 6 rot → grün, dazu `capture.backend`
+  (AC-029), Cache-Version 38 und unlesbare Strecke (Entscheidung 17) je rot → grün; pgTAP
+  `workouts_track.test.sql` rot (Spalte fehlt) → 28 grün; Edge `ai-workout-capture` rot → 8 grün;
+  Vertrag „zu lange Teilstrecke“ (AC-030) rot → grün; Evals `score.test.ts` 3 rot → 7 grün.
+- **Gesamt:** `pnpm format:check && pnpm check` grün (core 3 324, api 1 391, ui 2 358, edge 584,
+  foundry 47 Tests); `pnpm exec supabase test db` 86 Dateien, 3 892 Tests, PASS (ohne Reset, lokale
+  DB per `migration up`); `pnpm build:web` exportiert (lokal nur ohne die CI-Werte für CSP/Herkunft).
+- **Evals gegen echtes Foundry** (AC-031, eigene Edge-Runtime auf dem lokalen Stack): M1–M11 mit
+  `--runs 2` 22/22, Teilstrecken von M9 exakt, M11 ohne „Hack“ und mit 5 km statt 100 km.
+- **Selbsttest** Playwright gegen den Sport-Build (Port 8901, `tmp/0139/strecke.spec.ts`): Handy und
+  Desktop, hell und dunkel, je 5 Fälle grün – Blatt mit Teilstrecke und Belastung, Zeile „5,2 km ·
+  5:29 /km“, Seite mit Kacheln, Pace-Karte und Teilstrecken, Radfahren zeigt km/h, Krafttraining
+  nimmt die Strecke weg, Mitschrift „5,2 km 28:30“ → Vorschlag „Strecke“ → „Fertig“ mit Pace,
+  offline „Wird gesendet“ und danach gesendet, „Kilometer“ im Fortschritt. iPhone-17-Simulator hell
+  und dunkel: Liste, Seite, Blatt. Testdaten „Sport0139“ danach gelöscht.
+- **`/security-check`:** keine Befunde kritisch/hoch/mittel/niedrig; zwei Hinweise unter Risiken.
+- **`spec-auditor`:** AC-030 abgewichen (zu lange Teilstrecke kostete die Antwort) und stiller
+  Verlust einer unlesbaren Strecke über das Blatt – beide behoben (Entscheidungen 15, 17); fehlende
+  Unit-Tests der Anzeige (AC-015 live, AC-032, AC-034) ergänzt.
