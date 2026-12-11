@@ -4,7 +4,9 @@
 -- Negative tests: foreign household, signed out, invalid paths, direct writes.
 begin;
 \ir _helpers.psql
-select plan(33);
+select plan(37);
+-- Storage refuses direct SQL deletes unless this is set (the Storage API sets it for its own).
+select set_config('storage.allow_delete_query', 'true', true);
 
 create temp table fx (key text primary key, id uuid not null default gen_random_uuid()) on commit drop;
 grant select on fx to anon, authenticated;
@@ -134,10 +136,18 @@ select is(tests.affected(format('select 1 from storage.objects where name = %L',
   0, 'AC-021 household-media: a member of another household cannot read the Gerätebild');
 select throws_ok(tests.upload_sql(tests.media('home', 'press', 'ben')),
   '42501', null, 'AC-021 household-media: … nor upload into that folder');
+select is(tests.affected(format('delete from storage.objects where name = %L', tests.media('home', 'press', 'bild2'))),
+  0, 'AC-021 household-media: … nor delete the Gerätebild');
 select tests.authenticate_as_anon();
 select is(tests.affected(format('select 1 from storage.objects where name = %L', tests.media('home', 'press', 'bild2'))),
   0, 'AC-021 household-media: a signed-out caller cannot read it');
+select throws_ok(tests.upload_sql(tests.media('home', 'press', 'anon')),
+  '42501', null, 'AC-021 household-media: … nor upload into the folder');
+select is(tests.affected(format('delete from storage.objects where name = %L', tests.media('home', 'press', 'bild2'))),
+  0, 'AC-021 household-media: … nor delete the Gerätebild');
 select tests.clear_authentication();
+select is((select count(*)::int from storage.objects where name = tests.media('home', 'press', 'bild2')),
+  1, 'AC-021 household-media: the Gerätebild is still there');
 
 -- ===================== The nightly sweep (AC-022) =====================
 update storage.objects set created_at = tests.now() - interval '2 days'
