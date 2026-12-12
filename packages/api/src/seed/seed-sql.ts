@@ -34,6 +34,7 @@ import {
   TEST_HOUSEHOLD_ID,
 } from './demo';
 import { BULK_HOUSEHOLD_ID, buildBulkHousehold, withBulkContent } from './bulk';
+import { withSportDemo } from './sport-demo';
 
 /** Root namespace of every seed id. Changing it changes every id in the seed and in e2e. */
 export const SEED_NAMESPACE = 'c672c897-2501-4bbd-8841-7e385c35f7e8';
@@ -104,6 +105,10 @@ const JSON_COLUMNS = new Set([
   'recurrence',
   'assignment',
   'rule',
+  // Spec 0160: the Sport demo's trainings and Vorlagen.
+  'exercises',
+  'track',
+  'routes',
 ]);
 const DATE_COLUMNS = new Set([
   'last_cooked_on',
@@ -118,8 +123,10 @@ const DATE_COLUMNS = new Set([
   'ends_on',
   'on_date',
   'moved_to',
+  // Spec 0160: weight entries.
+  'measured_on',
 ]);
-const TIMESTAMP_COLUMNS = new Set(['created_at', 'checked_at', 'packed_at']);
+const TIMESTAMP_COLUMNS = new Set(['created_at', 'checked_at', 'packed_at', 'edited_at']);
 /** Tables the app lists newest first: ties in created_at must keep the demo's order there too. */
 const NEWEST_FIRST = new Set(['recipes', 'restaurants', 'activities', 'feedback']);
 /**
@@ -272,6 +279,26 @@ function contributionRow(row: Row, context: Context, data: HouseholdData): Row {
   };
 }
 
+/**
+ * A workout's exercises as jsonb with each set's `doneAt` relative to the seed run (spec 0160): the
+ * timestamps become placeholders that SQL replaces by `now()` shifted like the other timestamps.
+ */
+function relativeDoneAt(exercises: unknown, context: Context): Expr {
+  const stamps: string[] = [];
+  const text = JSON.stringify(exercises, (key, value: unknown) => {
+    if (key !== 'doneAt' || typeof value !== 'string') return value;
+    let index = stamps.indexOf(value);
+    if (index < 0) index = stamps.push(value) - 1;
+    return `@@T${index}@@`;
+  });
+  let sql = quote(text);
+  stamps.forEach((stamp, index) => {
+    const when = timestampExpr(context, stamp, 0).sql;
+    sql = `replace(${sql}, '@@T${index}@@', to_char((${when}) at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS".000Z"'))`;
+  });
+  return expr(`${sql}::jsonb`);
+}
+
 /** Column values of one row (ids already UUIDs): relative dates and times, check_seq. */
 function prepareRow(
   table: string,
@@ -305,6 +332,12 @@ function prepareRow(
       out[column] = value;
     }
   }
+  if (table === 'sport_goals') {
+    out.starts_on = expr(
+      `date_trunc('week', ${dayExpr(daysFromBase(context, String(row.starts_on)))})::date`,
+    );
+  }
+  if (table === 'workouts') out.exercises = relativeDoneAt(row.exercises, context);
   out.created_at ??= expr(
     `now() + make_interval(days => -${SETUP_DAYS_AGO}, secs => ${(tie / 1_000_000).toFixed(6)})`,
   );
@@ -537,7 +570,9 @@ export async function generateSeed(
       // data; locally it is a third household, so the e2e counts of the demo stay as they are.
       return [
         slug,
-        accounts === 'preview' && slug === DEMO_HOUSEHOLD_ID ? withBulkContent(data, base) : data,
+        accounts === 'preview' && slug === DEMO_HOUSEHOLD_ID
+          ? withSportDemo(withBulkContent(data, base), base)
+          : data,
       ];
     },
   );

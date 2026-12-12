@@ -40,6 +40,7 @@ import { IS_SPORT } from '@/lib/app-variant';
 import { openOtherApp } from '@/lib/open-link';
 import { usePageParams } from '@/lib/url-state';
 
+import { AddTrainingButton } from './entry-training-add';
 import { sportIcon, useMemberNames } from './sport-labels';
 import { entryParams, sportCalendarUrl, sportUrl, workoutHref } from './sport-links';
 import { TogetherActions } from './together';
@@ -188,8 +189,24 @@ function EntryTrainingList(props: {
  */
 function HomeEntryTraining(props: { entry: MealPlanEntry | undefined; title: string }) {
   const training = useEntryTraining(props.entry, props.title);
+  const activitiesById = useActivitiesById();
+  const today = useToday();
   const { entry } = props;
-  if (!training || !entry) return null;
+  if (!entry) return null;
+  // Spec 0160, REQ-002: every activity entry from today on can take a training; one without a
+  // Sportart takes it from the first one added.
+  const addable = entry.kind === 'activity' && entry.date !== null && entry.date >= today;
+  if (!training) {
+    return addable ? (
+      <Stack gap={8}>
+        <Text variant="smallStrong">Training</Text>
+        <AddTrainingButton
+          entry={entry}
+          sportKeys={(entry.activityId && activitiesById[entry.activityId]?.sportKeys) || []}
+        />
+      </Stack>
+    ) : null;
+  }
   const openWorkout = (workout: WorkoutListItem) =>
     openOtherApp(sportUrl(String(workoutHref(workout.id))));
   const act = () => {
@@ -219,6 +236,7 @@ function HomeEntryTraining(props: { entry: MealPlanEntry | undefined; title: str
         onOpen={openWorkout}
         testID="entry-trainings"
       />
+      {addable ? <AddTrainingButton entry={entry} sportKeys={training.atEntry.sportKeys} /> : null}
     </Stack>
   );
 }

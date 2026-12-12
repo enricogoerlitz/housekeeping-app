@@ -5,7 +5,12 @@ import { describe, expect, it } from 'vitest';
 
 import { withBackend } from './backend-test-helpers';
 import { copyTraining } from './commands-together';
-import { addTrainingEntry, moveTraining, planTraining } from './commands-training';
+import {
+  addTrainingEntry,
+  addTrainingToEntry,
+  moveTraining,
+  planTraining,
+} from './commands-training';
 import { getData, getState } from './store';
 
 const fx = withBackend();
@@ -16,6 +21,7 @@ const ENRICO = uuid(21);
 const NADJA = uuid(22);
 const MCFIT = uuid(30);
 const EVENING = uuid(40);
+const KINO = uuid(31);
 
 async function start() {
   fx.server.addProfile({ id: ENRICO, name: 'Enrico', email: 'enrico@sport.example' });
@@ -27,6 +33,7 @@ async function start() {
   fx.server.insertRows(SPORT, {
     activities: [
       { id: MCFIT, name: 'McFit', name_key: 'mcfit', sport_keys: ['strength'], remembered: true },
+      { id: KINO, name: 'Kino', name_key: 'kino', remembered: true },
     ],
   });
   return fx.startAs(ENRICO);
@@ -139,5 +146,52 @@ describe('„Termin ändern“ (REQ-009)', () => {
     });
     const copy = copyTraining(source.id, { date: today(), start: false, link });
     expect(copy.planEntryId).toBe(link.planEntryId);
+  });
+});
+
+describe('any activity in the start sheet and „Training hinzufügen“ (spec 0160)', () => {
+  const sportKeysOf = (id: string) =>
+    getData().activities.find((activity) => activity.id === id)?.sportKeys;
+
+  it('AC-160-004: a Termin at an activity without Sportart gives it the training’s Sportart', async () => {
+    await start();
+    await addTrainingEntry({
+      date: today(),
+      activityId: KINO,
+      sportKey: 'cardio',
+      eaterIds: [ENRICO],
+    });
+    expect(sportKeysOf(KINO)).toEqual(['cardio']);
+  });
+
+  it('AC-160-004: an activity with a Sportart keeps its own', async () => {
+    await start();
+    await addTrainingEntry({
+      date: today(),
+      activityId: MCFIT,
+      sportKey: 'cardio',
+      eaterIds: [ENRICO],
+    });
+    expect(sportKeysOf(MCFIT)).toEqual(['strength']);
+  });
+
+  it('AC-160-007: a training is added to an existing entry, linked, with the Vorlage’s exercises', async () => {
+    await start();
+    const { entryId } = await addTrainingEntry({
+      date: today(),
+      activityId: KINO,
+      eaterIds: [ENRICO],
+    });
+    const entry = getData().planEntries.find((candidate) => candidate.id === entryId)!;
+    const created = addTrainingToEntry({
+      entry,
+      sportKey: 'strength',
+      name: 'Push',
+      memberId: ENRICO,
+    });
+    await fx.settle();
+    expect(created).toMatchObject({ planEntryId: entryId, status: 'planned', name: 'Push' });
+    expect(fx.server.row(SPORT, 'workouts', created.id)).toMatchObject({ plan_entry_id: entryId });
+    expect(sportKeysOf(KINO)).toEqual(['strength']);
   });
 });

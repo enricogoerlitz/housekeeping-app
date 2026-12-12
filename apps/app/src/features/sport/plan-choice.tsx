@@ -29,6 +29,9 @@ import { useOnlineOnly } from '@/features/shell/offline';
 
 import { useDayEntries, useEntryName } from './day-entries';
 
+/** From this many activities on „Aktivität“ gets a name filter (spec 0160, REQ-001). */
+const ACTIVITY_SEARCH_FROM = 8;
+
 /** „Neue Aktivität“ among the activities of „Neuer Termin“. */
 const NEW_ACTIVITY = 'new';
 
@@ -41,6 +44,11 @@ export interface EntryChoiceState {
   activities: { value: string; label: string }[];
   activity: string | undefined;
   chooseActivity: (value: string) => void;
+  /** Spec 0160, REQ-001: a name filter for a household with many activities. */
+  activityQuery: string;
+  setActivityQuery: (query: string) => void;
+  /** Whether the filter field is shown (more than `ACTIVITY_SEARCH_FROM` activities). */
+  searchable: boolean;
   newName: string;
   setNewName: (name: string) => void;
   newSportKeys: string[];
@@ -93,9 +101,20 @@ export function useEntryChoice(input: {
       ? picked
       : fallback;
 
-  const choices = activityChoices(Object.values(activitiesById), sportKey ?? '');
+  const everyActivity = Object.values(activitiesById);
+  const [activityQuery, setActivityQuery] = useState('');
+  const choices = activityChoices(everyActivity, sportKey ?? '', activityQuery);
   const [pickedActivity, setActivity] = useState<string>();
-  const activity = pickedActivity ?? choices[0]?.id ?? NEW_ACTIVITY;
+  // The first fitting one stays chosen by default; a picked one stays even if the filter hides it.
+  const activity =
+    pickedActivity ?? activityChoices(everyActivity, sportKey ?? '')[0]?.id ?? NEW_ACTIVITY;
+  const pickedHidden =
+    pickedActivity !== undefined &&
+    pickedActivity !== NEW_ACTIVITY &&
+    !choices.some((choice) => choice.id === pickedActivity);
+  const shownChoices = pickedHidden
+    ? [...choices, ...everyActivity.filter((item) => item.id === pickedActivity)]
+    : choices;
   const [newName, setNewName] = useState('');
   const [typedKeys, setNewSportKeys] = useState<string[]>();
   const newSportKeys = typedKeys ?? (sportKey ? [sportKey] : []);
@@ -124,7 +143,7 @@ export function useEntryChoice(input: {
       date,
       ...(activity === NEW_ACTIVITY
         ? { newActivity: { name: newName.trim(), sportKeys: newSportKeys } }
-        : { activityId: activity }),
+        : { activityId: activity, sportKey: sportKey ?? '' }),
       ...(time === undefined ? {} : { startsAt: time }),
       eaterIds: input.people,
     });
@@ -142,11 +161,14 @@ export function useEntryChoice(input: {
     chosen,
     choose: setPicked,
     activities: [
-      ...choices.map((choice) => ({ value: choice.id, label: choice.name })),
+      ...shownChoices.map((choice) => ({ value: choice.id, label: choice.name })),
       { value: NEW_ACTIVITY, label: 'Neue Aktivität' },
     ],
     activity,
     chooseActivity: setActivity,
+    activityQuery,
+    setActivityQuery,
+    searchable: everyActivity.length > ACTIVITY_SEARCH_FROM,
     newName,
     setNewName,
     newSportKeys,
@@ -188,6 +210,15 @@ export function EntryChoice(props: { choice: EntryChoiceState; testIDPrefix: str
         <Stack gap={12}>
           <Stack gap={8}>
             <GroupLabel>Aktivität</GroupLabel>
+            {choice.searchable ? (
+              <TextField
+                label="Aktivität suchen"
+                placeholder="z. B. McFit"
+                value={choice.activityQuery}
+                onChangeText={choice.setActivityQuery}
+                testID={`${testIDPrefix}-activity-search`}
+              />
+            ) : null}
             <ChoiceChips
               label="Aktivität"
               value={choice.activity ?? ''}

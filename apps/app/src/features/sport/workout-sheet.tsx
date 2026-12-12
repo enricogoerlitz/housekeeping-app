@@ -15,6 +15,7 @@ import {
   trackFormErrors,
   trackFormOf,
   trackFromForm,
+  orderSportKeys,
   recentSportKeys,
   SPORT_TYPES,
   sportTypeOf,
@@ -137,10 +138,10 @@ function EditSheet(props: {
   const track = isTrackSport(sportKey, sportTypes);
   // Spec 0148, Entscheidung 3: the Dauer is optional.
   const trackErrors = trackFormErrors(form, false);
-  // Recently used first, then the rest of the list (REQ-001, AC-007); a key of a newer app
+  // The fixed order of spec 0160 (REQ-004), then the rest of the list (REQ-001, AC-007); a key of a newer app
   // version stays choosable on its own training (AC-011).
   const sportKeys = useMemo(() => {
-    const keys: string[] = recentSportKeys(workouts, SPORT_TYPES.length);
+    const keys: string[] = orderSportKeys(recentSportKeys(workouts, SPORT_TYPES.length));
     if (!isSportKey(existing.sportKey)) keys.unshift(existing.sportKey);
     return keys;
   }, [workouts, existing]);
