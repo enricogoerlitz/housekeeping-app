@@ -125,13 +125,11 @@ async function makeDone(page: Page): Promise<void> {
   await tid(page, 'exercise-picker-add').click();
   const sets = page.locator('[data-testid^="sets-"]:visible').first();
   await sets.locator('[data-testid^="set-add-"]').click();
-  const reps = sets.locator('[data-testid^="set-"][data-testid$="-reps"]').first();
-  // Spec 0154, REQ-017: any typed value makes the open set done; no ✓, its number says „gemacht“.
-  await reps.fill('8');
-  await reps.blur();
-  await expect(sets.locator('[data-testid^="set-state-"]').first()).toHaveAccessibleName(
-    /, gemacht$/,
-  );
+  // Spec 0159: „+“ opens the sheet; saving a set of today makes it done, its name says „gemacht“.
+  await tid(page, 'set-sheet-reps').fill('8');
+  await tid(page, 'set-sheet-save').click();
+  await expect(tid(page, 'set-sheet')).toHaveCount(0);
+  await expect(sets.getByRole('button', { name: /Satz \d+, gemacht/ }).first()).toBeVisible();
 }
 
 // AC-011 to AC-014, AC-016, AC-018, AC-021, AC-022, AC-026 and AC-028 (Sport's own calendar, its

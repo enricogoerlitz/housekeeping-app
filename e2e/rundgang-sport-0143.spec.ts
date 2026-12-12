@@ -108,15 +108,16 @@ const card = (page: Page, name: string) =>
 /** One person's row of an exercise in the group view, by the person's training. */
 const row = (page: Page, name: string, workoutId: string): Locator =>
   card(page, name).locator(`[data-testid^="group-row-${workoutId}-"]`);
-/** The set rows of a scope, by their „Wdh.“ field (one per set). */
-const sets = (scope: Locator) => scope.locator('[data-testid^="set-"][data-testid$="-reps"]');
-// Spec 0154, REQ-017 (R-42): no ✓; a set's number tells „gemacht“ or „offen“, and a typed value
-// makes an open set done.
-const states = (scope: Locator) => scope.locator('[data-testid^="set-state-"]');
+/** The set cells of a scope (spec 0159); their accessible name tells „gemacht“ or „offen“. */
+const sets = (scope: Locator) => scope.getByRole('button', { name: /Satz \d+, / });
+const states = sets;
+/** A long press opens the sheet „Satz N“ of any cell; reps (and weight) saved make a set done. */
 async function makeDone(scope: Locator, index: number): Promise<void> {
-  const input = sets(scope).nth(index);
-  await input.fill('5');
-  await input.blur();
+  const page = scope.page();
+  await sets(scope).nth(index).click({ delay: 600 });
+  await tid(page, 'set-sheet-reps').fill('5');
+  await tid(page, 'set-sheet-save').click();
+  await expect(tid(page, 'set-sheet')).toHaveCount(0);
 }
 
 async function addExercise(page: Page, name: string): Promise<void> {
@@ -135,11 +136,14 @@ async function addExercise(page: Page, name: string): Promise<void> {
   await expect(card(page, name)).toBeVisible();
 }
 
-/** Types a value into a set field; typing makes the set of a training up to today done. */
-async function typeValue(scope: Locator, key: 'reps' | 'weightKg', value: string): Promise<void> {
-  const input = scope.locator(`[data-testid^="set-"][data-testid$="-${key}"]`).first();
-  await input.fill(value);
-  await input.blur();
+/** In a plan (a training after today) the sheet holds the plan: 8 × 75 for the first set. */
+async function planFirstSet(scope: Locator): Promise<void> {
+  const page = scope.page();
+  await sets(scope).first().click();
+  await tid(page, 'set-sheet-reps').fill('8');
+  await tid(page, 'set-sheet-weightKg').fill('75');
+  await tid(page, 'set-sheet-save').click();
+  await expect(tid(page, 'set-sheet')).toHaveCount(0);
 }
 
 /** The id of the training the page shows, from its address. */
@@ -177,7 +181,16 @@ test('AC-012, AC-020, AC-023 to AC-025, AC-029, AC-032, AC-033: gemeinsam traini
   const hers = idOf(nadja.page);
   await addExercise(nadja.page, squat);
   // Spec 0154, REQ-003: a new exercise comes with one empty open set.
+  // Spec 0159: a second open set is planned with „Plan ändern“; „+“ in a training makes a set done.
+  const squatMore = card(nadja.page, squat).locator('[data-testid^="exercise-more-"]').first();
+  const squatMenu = await squatMore.getAttribute('data-testid');
+  await squatMore.click();
+  await tid(nadja.page, `${squatMenu}-editPlan`).click();
   await card(nadja.page, squat).locator('[data-testid^="set-add-"]').click();
+  await tid(nadja.page, 'set-sheet-reps').fill('5');
+  await tid(nadja.page, 'set-sheet-save').click();
+  await expect(tid(nadja.page, 'set-sheet')).toHaveCount(0);
+  await card(nadja.page, squat).locator('[data-testid^="set-plan-done-"]').click();
   await expect(sets(card(nadja.page, squat))).toHaveCount(2);
 
   // Her sets have reached Enrico's device (the copy is made from what it holds).
@@ -219,19 +232,19 @@ test('AC-012, AC-020, AC-023 to AC-025, AC-029, AC-032, AC-033: gemeinsam traini
 
   // AC-025: Nadja does her first set on her phone, Enrico sees it.
   await makeDone(row(nadja.page, squat, hers), 0);
-  await expect(states(row(page, squat, hers)).first()).toHaveAccessibleName(/, gemacht$/, {
+  await expect(states(row(page, squat, hers)).first()).toHaveAccessibleName(/, gemacht/, {
     timeout: 30_000,
   });
 
   // AC-029, AC-024: Enrico does his own first set, and her second one: it is done in her
   // training, his second stays open. No rest starts for either.
   await makeDone(row(page, squat, mine), 0);
-  await expect(states(row(page, squat, mine)).first()).toHaveAccessibleName(/, gemacht$/);
+  await expect(states(row(page, squat, mine)).first()).toHaveAccessibleName(/, gemacht/);
   await makeDone(row(page, squat, hers), 1);
-  await expect(states(row(page, squat, hers)).nth(1)).toHaveAccessibleName(/, gemacht$/);
-  await expect(states(row(page, squat, mine)).nth(1)).toHaveAccessibleName(/, offen$/);
+  await expect(states(row(page, squat, hers)).nth(1)).toHaveAccessibleName(/, gemacht/);
+  await expect(states(row(page, squat, mine)).nth(1)).toHaveAccessibleName(/, offen/);
   await expect(tid(page, 'sport-timer-bar')).toHaveCount(0);
-  await expect(states(row(nadja.page, squat, hers)).nth(1)).toHaveAccessibleName(/, gemacht$/, {
+  await expect(states(row(nadja.page, squat, hers)).nth(1)).toHaveAccessibleName(/, gemacht/, {
     timeout: 30_000,
   });
   await expect(tid(page, 'workout-page-sync')).toHaveCount(0, { timeout: 30_000 });
@@ -289,8 +302,7 @@ test('AC-010, AC-011, AC-014, AC-016, AC-034: gemeinsam planen, Glocke und Für 
   await addExercise(page, bench);
   const mineRow = row(page, bench, plan);
   // Spec 0154, REQ-003: a new exercise comes with one empty open set.
-  await typeValue(mineRow, 'reps', '8');
-  await typeValue(mineRow, 'weightKg', '75');
+  await planFirstSet(mineRow);
   await expect(sets(mineRow)).toHaveCount(1);
 
   // AC-034: Nadja's bell says Enrico planned for her; a tap opens her plan.

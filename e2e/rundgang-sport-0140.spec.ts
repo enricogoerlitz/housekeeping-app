@@ -71,9 +71,17 @@ const card = (page: Page, name: string) =>
     .filter({ has: page.locator('[data-testid^="sets-"]') })
     .filter({ hasText: name })
     .first();
-// Spec 0154, REQ-017 (R-42): no ✓; a set's number tells „gemacht“ or „offen“.
+// Spec 0159: a set is a cell; its accessible name tells „gemacht“ or „offen“.
 const states = (page: Page, name: string) =>
-  card(page, name).locator('[data-testid^="set-state-"]');
+  card(page, name).getByRole('button', { name: /Satz \d+, / });
+
+/** Fills the open sheet „Satz N“ with reps and weight and saves it. */
+async function saveSheet(page: Page, reps: string, kg: string): Promise<void> {
+  await tid(page, 'set-sheet-reps').fill(reps);
+  await tid(page, 'set-sheet-weightKg').fill(kg);
+  await tid(page, 'set-sheet-save').click();
+  await expect(tid(page, 'set-sheet')).toHaveCount(0);
+}
 
 async function openStart(page: Page): Promise<void> {
   await page.goto(`${SPORT}/sport`);
@@ -138,12 +146,19 @@ test('AC-005, AC-006, AC-009, AC-012, AC-023, AC-025, AC-032, AC-034: plan, see,
   await tid(page, 'exercise-picker-create').click();
   await tid(page, 'exercise-picker-add').click();
   await expect(card(page, exercise)).toBeVisible();
-  // Spec 0154, REQ-003: a new exercise comes with one empty open set.
+  // Spec 0154, REQ-003: a new exercise comes with one empty open set. Spec 0159: more open sets
+  // are planned with „Plan ändern“; „+“ in a training would make a set done.
+  const more = card(page, exercise).locator('[data-testid^="exercise-more-"]').first();
+  const moreId = await more.getAttribute('data-testid');
+  await more.click();
+  await tid(page, `${moreId}-editPlan`).click();
   for (let index = 0; index < 2; index += 1) {
     await card(page, exercise).locator('[data-testid^="set-add-"]').click();
+    await saveSheet(page, '8', '20');
   }
+  await card(page, exercise).locator('[data-testid^="set-plan-done-"]').click();
   await expect(states(page, exercise)).toHaveCount(3);
-  await expect(states(page, exercise).first()).toHaveAccessibleName(/, offen$/);
+  await expect(states(page, exercise).first()).toHaveAccessibleName(/, offen/);
   await expect(tid(page, 'workout-page-header-subtitle')).not.toContainText('geplant');
 
   // Spec 0157: the progression fields „Steigern um“ and the rule are gone from „Übung bearbeiten“.
@@ -195,10 +210,10 @@ test('AC-005, AC-006, AC-009, AC-012, AC-023, AC-025, AC-032, AC-034: plan, see,
   await tid(page, `sport-today-open-${plannedId}`).click();
   await expect(tid(page, 'workout-page-header')).toContainText(name);
   await expect(states(page, exercise)).toHaveCount(3);
-  const reps = card(page, exercise).locator('[data-testid^="set-"][data-testid$="-reps"]').first();
-  await reps.fill('8');
-  await reps.blur();
-  await expect(states(page, exercise).first()).toHaveAccessibleName(/, gemacht$/);
+  // Set 1 has no plan, so a tap opens the sheet; saving it makes the set done.
+  await states(page, exercise).first().click();
+  await saveSheet(page, '8', '20');
+  await expect(states(page, exercise).first()).toHaveAccessibleName(/, gemacht/);
   await expect(tid(page, 'workout-page-sync')).toHaveCount(0, { timeout: 30_000 });
 
   // Now it is no longer planned: under its month, not under „Geplant“.

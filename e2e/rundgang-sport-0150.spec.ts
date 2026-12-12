@@ -98,13 +98,15 @@ test('REQ-001 to REQ-011: start, plan and enter from one sheet; calendar, Heute,
     .locator('[data-testid^="exercise-"]:visible')
     .filter({ hasText: 'Bankdrücken' });
   // Spec 0154, REQ-003: a new exercise comes with one empty open set.
-  await bench.locator('[data-testid$="-reps"]').first().fill('8');
-  await bench.locator('[data-testid$="-weightKg"]').first().fill('60');
-  await bench.locator('[data-testid$="-weightKg"]').first().blur();
-  // Spec 0154, REQ-017 (R-42): no ✓; the set's number tells „gemacht“.
-  await expect(bench.locator('[data-testid^="set-state-"]').first()).toHaveAccessibleName(
-    /, gemacht$/,
-  );
+  // Spec 0159: „+“ opens the sheet; saved, the set is done and its cell tells „gemacht“.
+  await bench.locator('[data-testid^="set-add-"]').click();
+  await tid(page, 'set-sheet-reps').fill('8');
+  await tid(page, 'set-sheet-weightKg').fill('60');
+  await tid(page, 'set-sheet-save').click();
+  await expect(tid(page, 'set-sheet')).toHaveCount(0);
+  await expect(
+    bench.getByRole('button', { name: /Satz \d+, gemacht, 8 × 60/ }).first(),
+  ).toBeVisible();
 
   // AC-005, AC-006: today from the earlier training: same values, open.
   await page.goto(`${SPORT}/sport`);
@@ -121,15 +123,10 @@ test('REQ-001 to REQ-011: start, plan and enter from one sheet; calendar, Heute,
   const copied = page
     .locator('[data-testid^="exercise-"]:visible')
     .filter({ hasText: 'Bankdrücken' });
-  // Spec 0157: an open set of today is empty, with no grey placeholder.
-  await expect(copied.locator('[data-testid$="-weightKg"]').first()).toHaveValue('');
-  await expect(copied.locator('[data-testid$="-weightKg"]').first()).not.toHaveAttribute(
-    'placeholder',
-    '60',
-  );
-  await expect(copied.locator('[data-testid^="set-state-"]').first()).toHaveAccessibleName(
-    /, offen$/,
-  );
+  // Spec 0159: an open set of today shows its plan faintly, not as entered.
+  await expect(
+    copied.getByRole('button', { name: /Satz \d+, offen, Plan 8 × 60/ }).first(),
+  ).toBeVisible();
 
   // REQ-008, AC-019: „Nächstes Mal planen“ from ⋯ copies with open sets.
   await tid(page, 'workout-page-more').click();

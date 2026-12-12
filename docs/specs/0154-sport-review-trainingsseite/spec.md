@@ -116,6 +116,8 @@ vollständig.
 „Nadja, Bankdrücken Satz 1, Wiederholungen“), ✓ und ⋯ ebenso mit Übung; „Mitmachen“ heißt „Bei
 Kniebeuge mitmachen“ bzw. „Nadja bei Kniebeuge mitmachen lassen“. Offline: —
 
+> Ersetzt durch 0159 (REQ-001): Zellen statt Felder; der Screenreader liest „Bankdrücken Satz 1, gemacht, 8 × 80 kg“.
+
 - AC-015: Angenommen Bankdrücken mit einem Satz · Wenn der Screenreader das erste Feld liest · Dann
   hört er „Bankdrücken Satz 1, Wiederholungen“
 
@@ -184,6 +186,8 @@ wird gemacht. Ersetzt 0148, REQ-005/REQ-013 (Spalte ✓, „Alle Sätze abhaken�
 vollständig.
 
 > Ersetzt durch 0157 (REQ-001, REQ-003: kein Plan als Platzhalter in den Feldern (sie bleiben leer, der Plan steht in der Spalte) und kein „+2,5 kg“.)
+
+> Ersetzt durch 0159 (REQ-001–REQ-005): keine Spalte „Plan“ und keine Felder; eine offene Zelle zeigt blass ihren Plan, ein Tipp macht sie wie geplant, andere Werte über die Maske (AC-024, AC-025, AC-029).
 
 - AC-024: Angenommen heute Bankdrücken, Satz 3 offen mit Plan 8 × 82,5 · Wenn ich die Übung sehe ·
   Dann gibt es kein ✓, die Spalte heißt „Plan“ und zeigt „8 × 82,5“, die Felder sind leer mit „8“

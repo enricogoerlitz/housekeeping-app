@@ -96,14 +96,22 @@ async function pick(page: Page, trigger: Locator, value: string): Promise<void> 
   await tid(page, `${id}-${value}`).click();
 }
 
-// Spec 0154, REQ-017 (R-42): no ✓; a set's number tells „gemacht“ or „offen“.
-const states = (exercise: Locator) => exercise.locator('[data-testid^="set-state-"]');
+// Spec 0159: a set is a cell; its accessible name tells „gemacht“ or „offen“ and its values.
+const states = (exercise: Locator) => exercise.getByRole('button', { name: /Satz \d+, / });
 const done = (exercise: Locator, row: number) =>
-  expect(states(exercise).nth(row)).toHaveAccessibleName(/, gemacht$/);
+  expect(states(exercise).nth(row)).toHaveAccessibleName(/, gemacht/);
 const open = (exercise: Locator, row: number) =>
-  expect(states(exercise).nth(row)).toHaveAccessibleName(/, offen$/);
-const field = (exercise: Locator, row: number, key: 'reps' | 'weightKg') =>
-  exercise.locator(`[data-testid^="set-"][data-testid$="-${key}"]`).nth(row);
+  expect(states(exercise).nth(row)).toHaveAccessibleName(/, offen/);
+/** The sheet „Satz N“ of a set: a tap on a done cell, a long press on an open one. */
+const openSheet = (exercise: Locator, row: number) =>
+  states(exercise).nth(row).click({ delay: 600 });
+/** Fills fields of the open sheet („reps“, „weightKg“) and saves it. */
+async function saveSheet(page: Page, values: { reps?: string; weightKg?: string }): Promise<void> {
+  if (values.reps !== undefined) await tid(page, 'set-sheet-reps').fill(values.reps);
+  if (values.weightKg !== undefined) await tid(page, 'set-sheet-weightKg').fill(values.weightKg);
+  await tid(page, 'set-sheet-save').click();
+  await expect(tid(page, 'set-sheet')).toHaveCount(0);
+}
 
 test('REQ-004 to REQ-006, REQ-008 to REQ-010, REQ-013: a training as a Trainingsbuch', async ({
   page,
@@ -135,90 +143,96 @@ test('REQ-004 to REQ-006, REQ-008 to REQ-010, REQ-013: a training as a Trainings
   await expect(bench).toBeVisible();
   await expect(card(page, 'Klimmzüge')).toBeVisible();
   // Spec 0154, REQ-003: an exercise comes with last time's sets; on a shared database Bankdrücken
-  // may have some, so the table is emptied first.
+  // may have some, so the cells are emptied first (spec 0159: „Satz löschen“ in the sheet).
   for (let left = await states(bench).count(); left > 0; left -= 1) {
-    await pick(page, bench.locator('[data-testid^="set-more-"]').first(), 'delete');
+    await openSheet(bench, 0);
+    await tid(page, 'set-sheet-delete').click();
     await expect(states(bench)).toHaveCount(left - 1);
   }
 
-  // AC-012: „+ Satz“ without a set before: a row with the cursor in „Wdh.“.
+  // AC-012: „+“ without a set before opens the sheet with empty fields and no reference.
   await bench.locator('[data-testid^="set-add-"]').click();
-  await expect(field(bench, 0, 'reps')).toBeFocused();
-  // AC-031: typed values make the set done at once (today's training).
-  await field(bench, 0, 'reps').fill('12');
-  await field(bench, 0, 'weightKg').fill('22');
-  await field(bench, 0, 'weightKg').blur();
+  await expect(tid(page, 'set-sheet-reps')).toHaveValue('');
+  await expect(tid(page, 'set-sheet-take')).toHaveCount(0);
+  await expect(tid(page, 'set-sheet-save')).toBeDisabled();
+  // AC-031: saved values make the set done at once (today's training).
+  await saveSheet(page, { reps: '12', weightKg: '22' });
   await done(bench, 0);
 
-  // AC-012: the next set is open until a value is typed (spec 0157: no grey placeholder with the
-  // plan any more).
+  // AC-012: the next set starts empty, the set before stands above as „Wie Satz 1“; it is done
+  // with the first value saved (spec 0157: no grey placeholder with the plan).
   await bench.locator('[data-testid^="set-add-"]').click();
-  await expect(field(bench, 1, 'reps')).toHaveValue('');
-  await expect(field(bench, 1, 'reps')).not.toHaveAttribute('placeholder', '12');
-  await expect(field(bench, 1, 'weightKg')).toHaveValue('');
-  await expect(field(bench, 1, 'weightKg')).not.toHaveAttribute('placeholder', '22');
-  await open(bench, 1);
-  // AC-032: leaving the field without typing keeps it open.
-  await field(bench, 1, 'reps').blur();
-  await open(bench, 1);
-  await field(bench, 1, 'reps').fill('8');
-  await field(bench, 1, 'reps').blur();
+  await expect(tid(page, 'set-sheet-take')).toContainText('12');
+  await expect(tid(page, 'set-sheet-reps')).toHaveValue('');
+  await expect(tid(page, 'set-sheet-weightKg')).toHaveValue('');
+  await saveSheet(page, { reps: '8' });
   await done(bench, 1);
-  await field(bench, 1, 'weightKg').fill('50');
-  await field(bench, 1, 'weightKg').blur();
-  await expect(field(bench, 1, 'weightKg')).toHaveValue('50');
+  await openSheet(bench, 1);
+  await saveSheet(page, { weightKg: '50' });
+  await expect(states(bench).nth(1)).toHaveAccessibleName(/8 × 50 kg/);
   await shot(page, 'phone-light-table');
 
-  // AC-013: a weight changed by typing; „abc“ is dropped and 55 stays.
-  await field(bench, 1, 'weightKg').fill('55');
-  await field(bench, 1, 'weightKg').blur();
-  await expect(field(bench, 1, 'weightKg')).toHaveValue('55');
-  await field(bench, 1, 'weightKg').fill('abc');
-  await field(bench, 1, 'weightKg').blur();
-  await expect(field(bench, 1, 'weightKg')).toHaveValue('55');
+  // AC-013: a weight changed in the sheet; „abc“ gives a reason and blocks „Speichern“.
+  await openSheet(bench, 1);
+  await tid(page, 'set-sheet-weightKg').fill('abc');
+  await expect(tid(page, 'set-sheet-save')).toBeDisabled();
+  await saveSheet(page, { weightKg: '55' });
+  await expect(states(bench).nth(1)).toHaveAccessibleName(/8 × 55 kg/);
 
-  // AC-014 (spec 0154, REQ-017, AC-030): emptying a done set opens it again, and nothing starts a
-  // timer or rest.
-  await field(bench, 0, 'reps').fill('');
-  await field(bench, 0, 'reps').blur();
-  await field(bench, 0, 'weightKg').fill('');
-  await field(bench, 0, 'weightKg').blur();
+  // AC-014 (spec 0154, REQ-017, AC-030): emptying a done set's fields opens it again („Wieder
+  // offen“), and nothing starts a timer or rest.
+  await openSheet(bench, 0);
+  await tid(page, 'set-sheet-reps').fill('');
+  await tid(page, 'set-sheet-weightKg').fill('');
+  await expect(tid(page, 'set-sheet-save')).toHaveAccessibleName('Wieder offen');
+  await tid(page, 'set-sheet-save').click();
+  await expect(tid(page, 'set-sheet')).toHaveCount(0);
   await open(bench, 0);
   await expect(tid(page, 'sport-timer-bar')).toHaveCount(0);
-  await field(bench, 0, 'reps').fill('12');
-  await field(bench, 0, 'weightKg').fill('22');
-  await field(bench, 0, 'weightKg').blur();
+  await openSheet(bench, 0);
+  await saveSheet(page, { reps: '12', weightKg: '22' });
   await done(bench, 0);
 
-  // AC-019 (spec 0157): the „+2,5 kg“ step button is gone; a new set stays empty.
+  // AC-019 (spec 0157): the „+2,5 kg“ step button is gone; a new set stays empty in a training.
   await bench.locator('[data-testid^="set-add-"]').click();
-  await expect(field(bench, 2, 'weightKg')).toHaveValue('');
-  await expect(field(bench, 2, 'weightKg')).not.toHaveAttribute('placeholder', '55');
+  await expect(tid(page, 'set-sheet-weightKg')).toHaveValue('');
   await expect(bench.locator('[data-testid^="exercise-raise-"]')).toHaveCount(0);
-  await expect(field(bench, 1, 'weightKg')).toHaveValue('55');
+  await saveSheet(page, { reps: '5', weightKg: '60' });
+  await expect(states(bench).nth(1)).toHaveAccessibleName(/8 × 55 kg/);
 
-  // AC-005: a Notiz at set 2 through ⋯.
-  await pick(page, bench.locator('[data-testid^="set-more-"]').nth(1), 'note');
-  await expect(tid(page, 'note-sheet')).toBeVisible();
-  await tid(page, 'note-sheet-text').fill('Schulter zwickt');
-  await tid(page, 'note-sheet-save').click();
-  await expect(bench.getByText('Schulter zwickt')).toBeVisible();
+  // AC-005: a Notiz at set 2 in its sheet.
+  await openSheet(bench, 1);
+  await tid(page, 'set-sheet-note').fill('Schulter zwickt');
+  await tid(page, 'set-sheet-save').click();
+  await expect(tid(page, 'set-sheet')).toHaveCount(0);
+  await expect(states(bench).nth(1)).toHaveAccessibleName(/Notiz: Schulter zwickt/);
 
-  // AC-017: ⋯ › „Satz löschen“ without a dialog, „Rückgängig“ brings it back.
-  await pick(page, bench.locator('[data-testid^="set-more-"]').nth(2), 'delete');
+  // AC-017: „Satz löschen“ in the sheet without a dialog, „Rückgängig“ brings it back.
+  await openSheet(bench, 2);
+  await tid(page, 'set-sheet-delete').click();
   await expect(states(bench)).toHaveCount(2);
   await page.getByRole('button', { name: 'Rückgängig' }).click();
   await expect(states(bench)).toHaveCount(3);
 
   // AC-020 (spec 0154, AC-028): „Alle wie geplant“; „nach oben“ is off at the first exercise.
+  // Spec 0159, REQ-005: an open set is planned with „Plan ändern“; „+“ there starts with the set
+  // before.
   const benchMore = bench.locator('[data-testid^="exercise-more-"]').first();
   const benchMenu = await benchMore.getAttribute('data-testid');
   await benchMore.click();
+  await tid(page, `${benchMenu}-editPlan`).click();
+  await bench.locator('[data-testid^="set-add-"]').click();
+  await expect(tid(page, 'set-sheet-reps')).toHaveValue('5');
+  await expect(tid(page, 'set-sheet-weightKg')).toHaveValue('60');
+  await tid(page, 'set-sheet-save').click();
+  await expect(tid(page, 'set-sheet')).toHaveCount(0);
+  await bench.locator('[data-testid^="set-plan-done-"]').click();
+  await open(bench, 3);
+  await benchMore.click();
   await expect(tid(page, `${benchMenu}-up`)).toHaveAttribute('aria-disabled', 'true');
   await tid(page, `${benchMenu}-allPlanned`).click();
-  await done(bench, 2);
-  // Spec 0157, REQ-001: no „+2,5 kg“ any more, so the new set's plan is set 2's 55.
-  await expect(field(bench, 2, 'weightKg')).toHaveValue('55');
+  await done(bench, 3);
+  await expect(states(bench).nth(3)).toHaveAccessibleName(/5 × 60 kg/);
 
   // AC-018: „Übung löschen“ asks first; „Abbrechen“ keeps it, „Löschen“ removes it.
   const pullUps = card(page, 'Klimmzüge');
