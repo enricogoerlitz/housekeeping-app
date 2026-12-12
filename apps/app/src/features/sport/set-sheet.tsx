@@ -1,0 +1,150 @@
+import {
+  readSetSheet,
+  setFieldText,
+  WORKOUT_ITEM_NOTE_MAX,
+  type SetFormField,
+  type SetFormTexts,
+  type SetSheetReference,
+  type SetValues,
+} from '@housekeeping/core';
+import { Button, Row, Sheet, Stack, Text, TextField, useTheme } from '@housekeeping/ui';
+import { useState } from 'react';
+import { Pressable, View, type TextInputProps } from 'react-native';
+
+const KEYBOARDS: Record<SetFormField['keyboard'], TextInputProps['keyboardType']> = {
+  number: 'number-pad',
+  decimal: 'decimal-pad',
+  time: 'numbers-and-punctuation',
+};
+
+/** What the sheet „Satz N“ edits (spec 0159, REQ-003, REQ-005). */
+export interface SetSheetRequest {
+  title: string;
+  fields: SetFormField[];
+  /** In a training empty for an open or new set; in a plan the plan. */
+  texts: SetFormTexts;
+  reference: SetSheetReference | undefined;
+  note: string;
+  /** A set that exists: „Satz löschen“. */
+  existing: boolean;
+  /** A done set in a training: emptied, it is open again („Wieder offen“). */
+  reopens: boolean;
+  exercise: Pick<Parameters<typeof readSetSheet>[1], 'logType' | 'addedWeight' | 'sets'>;
+}
+
+/**
+ * Spec 0159, REQ-003: the sheet of one set: above the fields its plan (or „Zuletzt“, „Wie Satz N“)
+ * as a line that fills them with one tap; the fields, the Notiz and „Satz löschen“. The fields
+ * start empty in a training, so nothing looks entered that was not.
+ */
+export function SetSheet(props: {
+  visible: boolean;
+  request: SetSheetRequest;
+  onSave: (values: SetValues, note: string | null) => void;
+  onDelete: () => void;
+  onClose: () => void;
+}) {
+  const { request } = props;
+  const theme = useTheme();
+  const [texts, setTexts] = useState<SetFormTexts>(request.texts);
+  const [note, setNote] = useState(request.note);
+  const read = readSetSheet(texts, request.exercise);
+  const reopening = request.reopens && read.empty;
+  const save = () => {
+    if (read.values && (!read.empty || reopening))
+      props.onSave(read.values, note.trim() === '' ? null : note);
+  };
+  const reference = request.reference;
+  const fill = () => {
+    if (!reference) return;
+    const filled: SetFormTexts = {};
+    for (const field of request.fields) {
+      const value = reference.values[field.key];
+      filled[field.key] = value === undefined ? '' : setFieldText(field.key, value);
+    }
+    setTexts(filled);
+  };
+  return (
+    <Sheet
+      visible={props.visible}
+      onClose={props.onClose}
+      title={request.title}
+      size="s"
+      testID="set-sheet"
+      actions={{
+        primary: {
+          label: reopening ? 'Wieder offen' : 'Speichern',
+          onPress: save,
+          disabled: read.values === undefined || (read.empty && !reopening),
+          hint: read.values === undefined ? 'Bitte die Eingabe prüfen' : undefined,
+          testID: 'set-sheet-save',
+        },
+      }}
+    >
+      <Stack gap={16}>
+        {reference ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`${reference.label}: ${reference.text} übernehmen`}
+            onPress={fill}
+            hitSlop={6}
+            testID="set-sheet-take"
+            style={({ pressed }) => ({
+              minHeight: 44,
+              justifyContent: 'center',
+              paddingHorizontal: 12,
+              borderRadius: theme.shape.radius.control,
+              backgroundColor: theme.colors.surfaceSunken,
+              opacity: pressed ? 0.7 : 1,
+            })}
+          >
+            <Row gap={8}>
+              <Text color="muted" style={{ flex: 1, fontVariant: ['tabular-nums'] }}>
+                {`${reference.label}: ${reference.text}`}
+              </Text>
+              <Text variant="bodyStrong" color="accent">
+                übernehmen
+              </Text>
+            </Row>
+          </Pressable>
+        ) : null}
+        <Row gap={12} align="flex-start">
+          {request.fields.map((field, index) => (
+            <View key={field.key} style={{ flex: 1 }}>
+              <TextField
+                label={field.label}
+                value={texts[field.key] ?? ''}
+                onChangeText={(value) => setTexts((before) => ({ ...before, [field.key]: value }))}
+                keyboardType={KEYBOARDS[field.keyboard]}
+                maxLength={field.keyboard === 'time' ? 8 : 7}
+                autoFocus={index === 0}
+                onSubmitEditing={save}
+                returnKeyType="done"
+                error={read.errors[field.key]}
+                testID={`set-sheet-${field.key}`}
+              />
+            </View>
+          ))}
+        </Row>
+        <TextField
+          label="Notiz (optional)"
+          placeholder="z. B. Schulter zwickt"
+          value={note}
+          onChangeText={setNote}
+          multiline
+          maxLength={WORKOUT_ITEM_NOTE_MAX}
+          testID="set-sheet-note"
+        />
+        {request.existing ? (
+          <Button
+            label="Satz löschen"
+            icon="trash"
+            variant="ghost"
+            onPress={props.onDelete}
+            testID="set-sheet-delete"
+          />
+        ) : null}
+      </Stack>
+    </Sheet>
+  );
+}

@@ -163,6 +163,7 @@ export * from './sport/interval-timer';
 export * from './sport/timer-templates';
 export * from './body';
 export * from './sport/set-form';
+export * from './sport/set-cells';
 export * from './sport/training';
 export * from './sport/exercise-choices';
 export * from './sport/plan';

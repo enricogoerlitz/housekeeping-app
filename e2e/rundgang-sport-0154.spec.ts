@@ -65,11 +65,8 @@ function card(page: Page, name: string): Locator {
     .first();
 }
 
-const reps = (exercise: Locator) => exercise.locator('[data-testid^="set-"][data-testid$="-reps"]');
-const times = (exercise: Locator) =>
-  exercise.locator('[data-testid^="set-"][data-testid$="-durationS"]');
-// REQ-017 (R-42): no ✓; a set's number tells „gemacht“ or „offen“.
-const states = (exercise: Locator) => exercise.locator('[data-testid^="set-state-"]');
+// Spec 0159: a set is a cell; its accessible name tells „gemacht“ or „offen“ and its values.
+const states = (exercise: Locator) => exercise.getByRole('button', { name: /Satz \d+, / });
 
 test('REQ-003, REQ-005, REQ-007, REQ-013 to REQ-016: training page and Mitschrift', async ({
   page,
@@ -100,19 +97,21 @@ test('REQ-003, REQ-005, REQ-007, REQ-013 to REQ-016: training page and Mitschrif
   await capture.fill('Dips 10, 10, 8');
   await enter.click();
   await expect(tid(page, 'toast-message')).toHaveText('3 Sätze eingetragen');
-  await expect(reps(card(page, 'Dips'))).toHaveCount(3);
+  await expect(states(card(page, 'Dips'))).toHaveCount(3);
   // AC-015: the screen reader hears the exercise with the set.
-  await expect(reps(card(page, 'Dips')).first()).toHaveAccessibleName(
-    'Dips Satz 1, Wiederholungen',
+  await expect(states(card(page, 'Dips')).first()).toHaveAccessibleName(
+    /^Dips Satz 1, gemacht, 10/,
   );
 
-  // AC-019: an unsure value: „1 Wert prüfen“ in the toast puts the cursor into it.
+  // AC-019: an unsure value: „1 Wert prüfen“ in the toast puts the focus on its cell.
   await open();
   await capture.fill('Bankdrücken 8x25g');
   await enter.click();
   await expect(tid(page, 'toast-message')).toHaveText('1 Satz eingetragen');
   await tid(page, 'toast-secondary').click();
-  const weight = card(page, 'Bankdrücken').locator('[data-testid$="-weightKg"]').first();
+  const weight = card(page, 'Bankdrücken')
+    .getByRole('button', { name: /unsicher gelesen/ })
+    .first();
   await expect(weight).toBeFocused();
   await expect(weight).toBeInViewport();
   await weight.blur();
@@ -133,16 +132,23 @@ test('REQ-003, REQ-005, REQ-007, REQ-013 to REQ-016: training page and Mitschrif
   await expect(tid(page, 'capture-sheet-problem')).toHaveCount(0);
   await tid(page, 'capture-sheet-cancel').click();
 
-  // AC-005: a Zeitsatz typed in stays open and keeps its ▶.
+  // AC-005: a Zeitsatz with a planned time stays open and keeps its ▶ (spec 0159: the time is
+  // planned with „Plan ändern“; saved in a training's sheet it would make the set done).
   await tid(page, 'training-add-exercise').click();
   await pick(page, 'plank', 'Plank');
   await tid(page, 'exercise-picker-add').click();
   const plank = card(page, 'Plank');
+  const plankMore = plank.locator('[data-testid^="exercise-more-"]').first();
+  const plankMenu = await plankMore.getAttribute('data-testid');
+  await plankMore.click();
+  await tid(page, `${plankMenu}-editPlan`).click();
   await plank.locator('[data-testid^="set-add-"]').click();
-  await times(plank).last().fill('1:00');
-  await times(plank).last().blur();
-  await expect(states(plank).last()).toHaveAccessibleName(/, offen$/);
-  await expect(plank.locator('[data-testid^="set-play-"]').last()).toBeVisible();
+  await tid(page, 'set-sheet-durationS').fill('1:00');
+  await tid(page, 'set-sheet-save').click();
+  await expect(tid(page, 'set-sheet')).toHaveCount(0);
+  await plank.locator('[data-testid^="set-plan-done-"]').click();
+  await expect(states(plank).last()).toHaveAccessibleName(/, offen, Plan 1:00/);
+  await expect(states(plank).last()).toHaveAttribute('aria-description', /Countdown/);
 
   // A second training: Dips come with last time's sets (AC-003); the picker marks what is taken.
   await start(page, `${PREFIX} Zweites`);
@@ -153,16 +159,13 @@ test('REQ-003, REQ-005, REQ-007, REQ-013 to REQ-016: training page and Mitschrif
   await expect(tid(page, 'exercise-picker-chosen')).toContainText('Dips');
   await tid(page, 'exercise-picker-add').click();
   const dips = card(page, 'Dips');
-  await expect(reps(dips)).toHaveCount(3);
-  // AC-024: open sets of today: empty fields (spec 0157: no plan as the placeholder any more).
-  await expect(reps(dips).nth(2)).toHaveValue('');
-  await expect(reps(dips).nth(2)).not.toHaveAttribute('placeholder', '8');
-  await expect(states(dips).first()).toHaveAccessibleName(/, offen$/);
-  await expect(dips.locator('[data-testid$="-reference"]')).toHaveText('Plan');
-  // AC-026: a tap on the plan takes it over as done.
-  await dips.locator('[data-testid^="set-take-"]').first().click();
-  await expect(states(dips).first()).toHaveAccessibleName(/, gemacht$/);
-  await expect(reps(dips).first()).toHaveValue('10');
+  await expect(states(dips)).toHaveCount(3);
+  // AC-024: open sets of today show their plan faintly, captioned „Plan“, not as entered.
+  await expect(states(dips).first()).toHaveAccessibleName(/, offen, Plan 10/);
+  await expect(dips.locator('[data-testid^="set-caption-"]').first()).toHaveText('Plan');
+  // AC-026: a tap on the cell takes the plan over as done.
+  await states(dips).first().click();
+  await expect(states(dips).first()).toHaveAccessibleName(/, gemacht, 10/);
   // AC-010: the line below names only the day.
   await expect(dips.locator('[data-testid^="exercise-last-"]')).toHaveText(/^Zuletzt am /);
   // AC-016: „im Training“ in the picker.

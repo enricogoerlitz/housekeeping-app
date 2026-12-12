@@ -54,6 +54,8 @@ kräftig, sonst grau „Zuletzt“); ein Tipp darauf macht den Satz gemacht, ein
 grün hinterlegt. Gilt auch für Trainings nach heute und Vorlagen: ihre Felder zeigen den Plan als
 echte Werte, ein leeres Feld bleibt leer. Zeitsätze: Entscheidung 5. Offline: offline vollständig.
 
+> Ersetzt durch 0159 (REQ-001, REQ-003): keine Tabellenfelder mehr; die Maske „Satz N“ ist für offene Sätze leer, der Plan steht darüber zum Übernehmen (AC-004–AC-009).
+
 - AC-004: Angenommen heute Bankdrücken, Satz 3 offen mit Plan 8 × 82,5 · Wenn ich die Übung sehe ·
   Dann sind beide Felder leer ohne Platzhalter und die Spalte „Plan“ zeigt „8 × 82,5“
 - AC-005: Angenommen derselbe Satz · Wenn ich auf „8 × 82,5“ tippe · Dann ist er gemacht, grün

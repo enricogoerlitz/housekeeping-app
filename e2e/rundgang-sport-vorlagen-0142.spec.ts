@@ -69,36 +69,34 @@ const card = (page: Page, name: string) =>
     .filter({ has: page.locator('[data-testid^="sets-"]') })
     .filter({ hasText: name })
     .first();
-// Spec 0154, REQ-017 (R-42): no ✓; a set's number tells „gemacht“ or „offen“ (nothing in a
-// Vorlage), and an open set of today shows its plan as the placeholder.
-const states = (page: Page, name: string) =>
-  card(page, name).locator('[data-testid^="set-state-"]');
+// Spec 0159: a set is a cell; its accessible name tells „gemacht“ or „offen“ and its values or plan.
 const rows = (page: Page, name: string) =>
-  card(page, name).locator('[data-testid^="set-"][data-testid$="-reps"]');
-const field = (page: Page, name: string, row: number, key: 'reps' | 'weightKg') =>
-  card(page, name).locator(`[data-testid^="set-"][data-testid$="-${key}"]`).nth(row);
+  card(page, name).getByRole('button', { name: /Satz \d+, / });
+const states = rows;
+/** The sheet „Satz N“ of a set: a long press opens it for any cell. */
+const openSheet = (page: Page, name: string, row: number) =>
+  rows(page, name).nth(row).click({ delay: 600 });
 
 /**
  * Spec 0154, REQ-003: an exercise comes with last time's sets, and on a shared database (or after
- * the other walk-throughs) Bankdrücken has some; its table is emptied through ⋯ › „Satz löschen“.
+ * the other walk-throughs) Bankdrücken has some; its cells are emptied through the sheet's
+ * „Satz löschen“.
  */
 async function clearSets(page: Page, name: string): Promise<void> {
   for (let left = await rows(page, name).count(); left > 0; left -= 1) {
-    const more = card(page, name).locator('[data-testid^="set-more-"]').first();
-    const menu = await more.getAttribute('data-testid');
-    await more.click();
-    await tid(page, `${menu}-delete`).click();
+    await openSheet(page, name, 0);
+    await tid(page, 'set-sheet-delete').click();
     await expect(rows(page, name)).toHaveCount(left - 1);
   }
 }
 
-/** Types 8 × 75 into the first set of an exercise (a typed value makes it done in a training of today). */
+/** Saves 8 × 75 as a new set (saved in a training of today it is done). */
 async function typeFirstSet(page: Page, name: string): Promise<void> {
-  await field(page, name, 0, 'reps').fill('8');
-  // Left first, as a finger does (see rundgang-sport-0132 `typeSet`).
-  await field(page, name, 0, 'reps').blur();
-  await field(page, name, 0, 'weightKg').fill('75');
-  await field(page, name, 0, 'weightKg').blur();
+  await card(page, name).locator('[data-testid^="set-add-"]').click();
+  await tid(page, 'set-sheet-reps').fill('8');
+  await tid(page, 'set-sheet-weightKg').fill('75');
+  await tid(page, 'set-sheet-save').click();
+  await expect(tid(page, 'set-sheet')).toHaveCount(0);
 }
 
 async function openStart(page: Page): Promise<void> {
@@ -127,7 +125,7 @@ async function finish(page: Page): Promise<void> {
   const menuId = await menu.getAttribute('data-testid');
   await menu.click();
   await tid(page, `${menuId}-allPlanned`).click();
-  await expect(states(page, EXERCISE).first()).toHaveAccessibleName(/, gemacht$/);
+  await expect(states(page, EXERCISE).first()).toHaveAccessibleName(/, gemacht/);
   await expect(tid(page, 'workout-page-sync')).toHaveCount(0, { timeout: 30_000 });
 }
 
@@ -155,7 +153,8 @@ test('AC-001 to AC-003, AC-005 to AC-007, AC-009 to AC-014, AC-017, AC-019 to AC
   const named = `${PREFIX} Oberkörper A`;
   const renamed = `${PREFIX} Oberkörper B`;
 
-  // A training with three sets 8 × 75 (a typed set ticks itself, the copies stay open).
+  // A training with three sets 8 × 75 (a saved set is done, the copies planned with „Plan ändern“
+  // stay open).
   await openStart(page);
   // Spec 0150: „Leer“ so that no plan of the shared database is taken up; the name is typed.
   await pickSport(page, 'strength');
@@ -179,10 +178,18 @@ test('AC-001 to AC-003, AC-005 to AC-007, AC-009 to AC-014, AC-017, AC-019 to AC
   await tid(page, 'exercise-picker-add').click();
   await expect(card(page, EXERCISE)).toBeVisible();
   await clearSets(page, EXERCISE);
-  await card(page, EXERCISE).locator('[data-testid^="set-add-"]').click();
   await typeFirstSet(page, EXERCISE);
-  await card(page, EXERCISE).locator('[data-testid^="set-add-"]').click();
-  await card(page, EXERCISE).locator('[data-testid^="set-add-"]').click();
+  const more = card(page, EXERCISE).locator('[data-testid^="exercise-more-"]').first();
+  const moreId = await more.getAttribute('data-testid');
+  await more.click();
+  await tid(page, `${moreId}-editPlan`).click();
+  for (let copy = 0; copy < 2; copy += 1) {
+    // Plan mode: the sheet starts with the set before (8 × 75), saving adds an open set.
+    await card(page, EXERCISE).locator('[data-testid^="set-add-"]').click();
+    await tid(page, 'set-sheet-save').click();
+    await expect(tid(page, 'set-sheet')).toHaveCount(0);
+  }
+  await card(page, EXERCISE).locator('[data-testid^="set-plan-done-"]').click();
   await expect(rows(page, EXERCISE)).toHaveCount(3);
 
   // AC-005: offline „Speichern“ is off with the hint.
@@ -207,12 +214,12 @@ test('AC-001 to AC-003, AC-005 to AC-007, AC-009 to AC-014, AC-017, AC-019 to AC
   await expect(tid(page, 'template-page-header')).toContainText(named);
   await expect(tid(page, 'template-page')).toContainText('Vorlage · Krafttraining · von');
   await expect(rows(page, EXERCISE)).toHaveCount(3);
-  await expect(field(page, EXERCISE, 0, 'reps')).toHaveValue('8');
-  await expect(field(page, EXERCISE, 0, 'weightKg')).toHaveValue('75');
-  await expect(states(page, EXERCISE).first()).toHaveAccessibleName(/Satz 1$/);
+  await expect(states(page, EXERCISE).first()).toHaveAccessibleName(/Plan 8 × 75/);
 
   // AC-009: a fourth set in the editor.
   await card(page, EXERCISE).locator('[data-testid^="set-add-"]').click();
+  await tid(page, 'set-sheet-save').click();
+  await expect(tid(page, 'set-sheet')).toHaveCount(0);
   await expect(rows(page, EXERCISE)).toHaveCount(4);
 
   // AC-012: offline the page reads, the editor and the actions are locked.
@@ -264,9 +271,7 @@ test('AC-001 to AC-003, AC-005 to AC-007, AC-009 to AC-014, AC-017, AC-019 to AC
   await tid(page, 'training-start').click();
   await expect(tid(page, 'workout-page-header')).toContainText(renamed);
   await expect(rows(page, EXERCISE)).toHaveCount(4);
-  await expect(states(page, EXERCISE).first()).toHaveAccessibleName(/, offen$/);
-  await expect(field(page, EXERCISE, 0, 'weightKg')).toHaveValue('');
-  await expect(field(page, EXERCISE, 0, 'weightKg')).not.toHaveAttribute('placeholder', '75');
+  await expect(states(page, EXERCISE).first()).toHaveAccessibleName(/, offen, Plan 8 × 75/);
   await finish(page);
 
   // AC-021: a Sportart without exercises has no Vorlagen.
@@ -295,7 +300,7 @@ test('AC-001 to AC-003, AC-005 to AC-007, AC-009 to AC-014, AC-017, AC-019 to AC
   await tid(page, 'training-start').click();
   await expect(tid(page, 'workout-page-header')).toContainText(renamed);
   await expect(rows(page, EXERCISE)).toHaveCount(4);
-  await expect(states(page, EXERCISE).first()).toHaveAccessibleName(/, offen$/);
+  await expect(states(page, EXERCISE).first()).toHaveAccessibleName(/, offen, Plan 8 × 75/);
   await finish(page);
 
   // AC-022: the chosen Vorlage goes along into „Planen“ (tomorrow).

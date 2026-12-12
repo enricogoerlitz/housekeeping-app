@@ -168,11 +168,12 @@ test("REQ-005, REQ-003, REQ-012: an exercise's page with its history", async ({ 
     .filter({ hasText: 'Bankdrücken' })
     .first();
   // Spec 0154, REQ-003: a new exercise comes with one empty open set.
-  const reps = bench.locator('[data-testid^="set-"][data-testid$="-reps"]').first();
-  const kg = bench.locator('[data-testid^="set-"][data-testid$="-weightKg"]').first();
-  await reps.fill('8');
-  await kg.fill('80');
-  await kg.blur();
+  // Spec 0159: „+“ opens the sheet; saved, the set is done.
+  await bench.locator('[data-testid^="set-add-"]').click();
+  await tid(page, 'set-sheet-reps').fill('8');
+  await tid(page, 'set-sheet-weightKg').fill('80');
+  await tid(page, 'set-sheet-save').click();
+  await expect(tid(page, 'set-sheet')).toHaveCount(0);
 
   // AC-009: „Übungen verwalten“ in „Übung hinzufügen“ leads to „Übungen“.
   await tid(page, 'training-add-exercise').click();

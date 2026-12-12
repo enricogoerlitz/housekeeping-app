@@ -121,11 +121,10 @@ const card = (page: Page, name: string) =>
 /** One person's table of an exercise in „Alle“, by the person's training. */
 const row = (page: Page, name: string, workoutId: string): Locator =>
   card(page, name).locator(`[data-testid^="group-row-${workoutId}-"]`);
-const field = (scope: Locator, key: 'reps' | 'weightKg', index = 0) =>
-  scope.locator(`[data-testid^="set-"][data-testid$="-${key}"]`).nth(index);
-// Spec 0154, REQ-017 (R-42): no ✓; a set's number tells „gemacht“ or „offen“, and an open set of
-// today shows its plan as the placeholder (spec 0157: no placeholder any more, the fields stay empty).
-const states = (scope: Locator) => scope.locator('[data-testid^="set-state-"]');
+// Spec 0159: a set is a cell; its accessible name (with the person's name in a group) tells
+// „gemacht“ or „offen“, its values or its plan. A long press opens the sheet of any cell.
+const states = (scope: Locator) => scope.getByRole('button', { name: /Satz \d+, / });
+const longPress = (scope: Locator, index = 0) => states(scope).nth(index).click({ delay: 600 });
 
 /** Milliseconds until `check` passes. */
 async function timed(check: () => Promise<void>): Promise<number> {
@@ -157,11 +156,10 @@ test('AC-001, AC-006 to AC-009, AC-012, AC-015 to AC-019: gemeinsam auf zwei Ger
   await expect(tid(page, 'workout-page-people-all')).toHaveAttribute('aria-checked', 'true');
   await expect(row(page, BENCH, MINE)).toContainText('Enrico');
   await expect(row(page, BENCH, hers)).toContainText('Nadja');
-  await expect(field(row(page, BENCH, hers), 'reps')).toHaveValue('');
-  await expect(field(row(page, BENCH, hers), 'reps')).not.toHaveAttribute('placeholder', '10');
-  await expect(field(row(page, BENCH, hers), 'weightKg')).toHaveValue('');
-  await expect(field(row(page, BENCH, hers), 'weightKg')).not.toHaveAttribute('placeholder', '30');
-  await expect(states(row(page, BENCH, hers)).first()).toHaveAccessibleName(/, offen$/);
+  // Spec 0159: her open set shows her plan faintly, not as entered.
+  await expect(states(row(page, BENCH, hers)).first()).toHaveAccessibleName(
+    /^Nadja, .*, offen, Plan 10 × 30/,
+  );
 
   // Nadja opens her training: the same view on her phone.
   const nadja = await asNadja(browser, page, hers);
@@ -189,48 +187,42 @@ test('AC-001, AC-006 to AC-009, AC-012, AC-015 to AC-019: gemeinsam auf zwei Ger
 
   // AC-012: „Mitmachen“ gives me Beinpresse with my 10 × 80, 8 × 90, open.
   await card(page, LEGS).locator(`[data-testid^="group-join-${MINE}-"]`).click();
-  await expect(field(row(page, LEGS, MINE), 'weightKg', 0)).toHaveValue('');
-  await expect(field(row(page, LEGS, MINE), 'weightKg', 0)).not.toHaveAttribute(
-    'placeholder',
-    '80',
-  );
-  await expect(field(row(page, LEGS, MINE), 'weightKg', 1)).toHaveValue('');
-  await expect(field(row(page, LEGS, MINE), 'weightKg', 1)).not.toHaveAttribute(
-    'placeholder',
-    '90',
-  );
-  await expect(field(row(page, LEGS, MINE), 'reps', 1)).toHaveValue('');
-  await expect(field(row(page, LEGS, MINE), 'reps', 1)).not.toHaveAttribute('placeholder', '8');
+  await expect(states(row(page, LEGS, MINE)).nth(0)).toHaveAccessibleName(/, offen, Plan 10 × 80/);
+  await expect(states(row(page, LEGS, MINE)).nth(1)).toHaveAccessibleName(/, offen, Plan 8 × 90/);
   latency.join = await timed(() =>
     expect(row(nadja.page, LEGS, MINE)).toBeVisible({ timeout: 30_000 }),
   );
 
-  // AC-015: Enrico types 32,5 into Nadja's set: on her phone without reload, ticked.
-  const herWeight = field(row(page, BENCH, hers), 'weightKg');
-  await herWeight.fill('32,5');
-  await herWeight.blur();
+  // AC-015: Enrico saves 32,5 kg in the sheet of Nadja's set: on her phone without reload, ticked.
+  await longPress(row(page, BENCH, hers));
+  await tid(page, 'set-sheet-weightKg').fill('32,5');
+  await tid(page, 'set-sheet-save').click();
+  await expect(tid(page, 'set-sheet')).toHaveCount(0);
   latency.edit = await timed(() =>
-    expect(field(row(nadja.page, BENCH, hers), 'weightKg')).toHaveValue('32,5', {
+    expect(states(row(nadja.page, BENCH, hers)).first()).toHaveAccessibleName(/, gemacht, .*32,5/, {
       timeout: 30_000,
     }),
   );
-  await expect(states(row(nadja.page, BENCH, hers)).first()).toHaveAccessibleName(/, gemacht$/);
   await expect(tid(nadja.page, 'workout-page-editor')).toContainText('Zuletzt geändert von Enrico');
 
   // AC-016: at the same moment Nadja types her Beinpresse and Enrico his: both stay.
   await row(nadja.page, LEGS, hers).locator('[data-testid^="set-add-"]').click();
-  await expect(row(page, LEGS, hers).locator('[data-testid$="-reps"]')).toHaveCount(1, {
+  await longPress(row(page, LEGS, MINE));
+  await tid(nadja.page, 'set-sheet-reps').fill('15');
+  await tid(page, 'set-sheet-reps').fill('12');
+  await Promise.all([
+    tid(nadja.page, 'set-sheet-save').click(),
+    tid(page, 'set-sheet-save').click(),
+  ]);
+  await expect(states(row(page, LEGS, hers))).toHaveCount(1, { timeout: 30_000 });
+  await expect(states(row(page, LEGS, hers)).first()).toHaveAccessibleName(/, gemacht, 15/, {
     timeout: 30_000,
   });
-  const herReps = field(row(nadja.page, LEGS, hers), 'reps');
-  const myReps = field(row(page, LEGS, MINE), 'reps');
-  await herReps.fill('15');
-  await myReps.fill('12');
-  await Promise.all([herReps.blur(), myReps.blur()]);
-  await expect(field(row(page, LEGS, hers), 'reps')).toHaveValue('15', { timeout: 30_000 });
-  await expect(field(row(nadja.page, LEGS, MINE), 'reps')).toHaveValue('12', { timeout: 30_000 });
-  await expect(field(row(page, LEGS, MINE), 'reps')).toHaveValue('12');
-  await expect(field(row(nadja.page, LEGS, hers), 'reps')).toHaveValue('15');
+  await expect(states(row(nadja.page, LEGS, MINE)).first()).toHaveAccessibleName(/, gemacht, 12/, {
+    timeout: 30_000,
+  });
+  await expect(states(row(page, LEGS, MINE)).first()).toHaveAccessibleName(/, gemacht, 12/);
+  await expect(states(row(nadja.page, LEGS, hers)).first()).toHaveAccessibleName(/, gemacht, 15/);
 
   // AC-007: filter „Nadja“: her exercises alone, as a training of its own with „Nach oben“.
   await tid(page, `workout-page-people-${NADJA}`).click();
@@ -251,12 +243,8 @@ test('AC-001, AC-006 to AC-009, AC-012, AC-015 to AC-019: gemeinsam auf zwei Ger
   await capture.fill(`${BENCH} 1x10 35`);
   await tid(page, 'capture-sheet-submit').click();
   await expect(tid(page, 'capture-sheet')).toHaveCount(0);
-  await expect(
-    herCards.filter({ hasText: BENCH }).locator('[data-testid$="-weightKg"]'),
-  ).toHaveCount(2);
-  await expect(
-    herCards.filter({ hasText: BENCH }).locator('[data-testid$="-weightKg"]').nth(1),
-  ).toHaveValue('35');
+  await expect(states(herCards.filter({ hasText: BENCH }))).toHaveCount(2);
+  await expect(states(herCards.filter({ hasText: BENCH })).nth(1)).toHaveAccessibleName(/35 kg/);
 
   // AC-017, AC-019: „Alle“: my line for me, „Nadja: …“ for her, the toast names both.
   await tid(page, 'workout-page-people-all').click();
@@ -267,10 +255,10 @@ test('AC-001, AC-006 to AC-009, AC-012, AC-015 to AC-019: gemeinsam auf zwei Ger
   await expect(
     page.getByText(/Enrico: 1 Satz eingetragen · Nadja: 1 Satz eingetragen/),
   ).toBeVisible();
-  await expect(field(row(page, BENCH, MINE), 'weightKg', 0)).toHaveValue('80');
-  await expect(field(row(page, BENCH, hers), 'weightKg', 2)).toHaveValue('37,5');
+  await expect(states(row(page, BENCH, MINE)).nth(0)).toHaveAccessibleName(/80 kg/);
+  await expect(states(row(page, BENCH, hers)).nth(2)).toHaveAccessibleName(/37,5 kg/);
   latency.capture = await timed(() =>
-    expect(field(row(nadja.page, BENCH, hers), 'weightKg', 2)).toHaveValue('37,5', {
+    expect(states(row(nadja.page, BENCH, hers)).nth(2)).toHaveAccessibleName(/37,5 kg/, {
       timeout: 30_000,
     }),
   );

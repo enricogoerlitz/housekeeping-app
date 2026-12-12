@@ -130,26 +130,22 @@ const card = (page: Page, name: string) =>
     .filter({ has: page.locator('[data-testid^="sets-"]') })
     .filter({ hasText: name })
     .first();
-// Spec 0154, REQ-017 (R-42): no ✓; a set's number tells „gemacht“ or „offen“.
-const states = (page: Page, name: string) =>
-  card(page, name).locator('[data-testid^="set-state-"]');
-const field = (page: Page, name: string, index: number, key: 'reps' | 'weightKg') =>
-  card(page, name).locator(`[data-testid^="set-"][data-testid$="-${key}"]`).nth(index);
+// Spec 0159: a set is a cell; its accessible name tells „gemacht“ or „offen“ and its values.
+const cell = (page: Page, name: string, state: RegExp) =>
+  card(page, name).getByRole('button', { name: state }).first();
 
-/** Types reps and weight into a set row; a typed value makes a set of a training up to today done. */
-async function typeSet(
-  page: Page,
-  name: string,
-  index: number,
-  reps: string,
-  kg: string,
-): Promise<void> {
-  await field(page, name, index, 'reps').fill(reps);
-  // Left before the next field is typed, as a finger does: `fill` focuses and types in one go, and
-  // the „Wdh.“ that ticks the set must not land while „kg“ is already typed.
-  await field(page, name, index, 'reps').blur();
-  await field(page, name, index, 'weightKg').fill(kg);
-  await field(page, name, index, 'weightKg').blur();
+/** Fills the open sheet „Satz N“ with reps and weight and saves it. */
+async function saveSheet(page: Page, reps: string, kg: string): Promise<void> {
+  await tid(page, 'set-sheet-reps').fill(reps);
+  await tid(page, 'set-sheet-weightKg').fill(kg);
+  await tid(page, 'set-sheet-save').click();
+  await expect(tid(page, 'set-sheet')).toHaveCount(0);
+}
+
+/** „+“ opens the sheet for a new set; saving a set of a training up to today makes it done. */
+async function typeSet(page: Page, name: string, reps: string, kg: string): Promise<void> {
+  await card(page, name).locator('[data-testid^="set-add-"]').click();
+  await saveSheet(page, reps, kg);
 }
 
 async function otherDevice(browser: Browser) {
@@ -173,9 +169,8 @@ test('AC-015, AC-044: „Letztes Mal“, Bestwert and the row in „Trainings“
   await start(page, 'strength', first);
   await addFromCatalog(page, 'bank', 'Bankdrücken');
   await expect(card(page, 'Bankdrücken')).toContainText('Brust');
-  await card(page, 'Bankdrücken').locator('[data-testid^="set-add-"]').click();
-  await typeSet(page, 'Bankdrücken', 0, '8', '75');
-  await expect(states(page, 'Bankdrücken').first()).toHaveAccessibleName(/, gemacht$/);
+  await typeSet(page, 'Bankdrücken', '8', '75');
+  await expect(cell(page, 'Bankdrücken', /, gemacht, 8 × 75/)).toBeVisible();
   await tid(page, 'workout-page-duration').click();
   await tid(page, 'duration-minutes').fill('55');
   await tid(page, 'duration-save').click();
@@ -186,12 +181,11 @@ test('AC-015, AC-044: „Letztes Mal“, Bestwert and the row in „Trainings“
   await expect(tid(page, 'sport-today')).toBeVisible({ timeout: 60_000 });
   await start(page, 'strength', `${PREFIX} Zweites`);
   await addFromCatalog(page, 'bank', 'Bankdrücken');
+  // The new exercise brings last time's set as its plan; „+“ opens the sheet for a heavier one.
+  await expect(cell(page, 'Bankdrücken', /, offen, Plan 8 × 75/)).toBeVisible();
   await card(page, 'Bankdrücken').locator('[data-testid^="set-add-"]').click();
-  await expect(
-    card(page, 'Bankdrücken').locator('[data-testid^="set-last-"]').first(),
-  ).toContainText('75');
   await expect(card(page, 'Bankdrücken').locator('[data-testid^="set-best-"]')).toHaveCount(0);
-  await typeSet(page, 'Bankdrücken', 0, '8', '250'); // heavy: other runs on the shared DB may hold 80+
+  await saveSheet(page, '8', '250'); // heavy: other runs on the shared DB may hold 80+
   await expect(card(page, 'Bankdrücken').locator('[data-testid^="set-best-"]')).toHaveCount(1);
 
   // AC-044: the row in „Trainings“ names the exercise and the minutes.
@@ -223,11 +217,9 @@ test('REQ-001: a plan ahead has no ✓ and keeps its values open', async ({ page
   await expect(tid(page, 'workout-page')).toBeVisible();
   await expect(tid(page, 'workout-page')).toContainText('geplant');
   await addFromCatalog(page, 'bank', 'Bankdrücken');
-  await card(page, 'Bankdrücken').locator('[data-testid^="set-add-"]').click();
-  await typeSet(page, 'Bankdrücken', 0, '8', '70');
-  await expect(field(page, 'Bankdrücken', 0, 'weightKg')).toHaveValue('70');
-  // Neither done nor open: a plan has no state at its sets.
-  await expect(states(page, 'Bankdrücken').first()).toHaveAccessibleName(/Satz 1$/);
+  await typeSet(page, 'Bankdrücken', '8', '70');
+  // A plan ahead: the set stays open and shows its plan, nothing is done.
+  await expect(cell(page, 'Bankdrücken', /, offen, Plan 8 × 70/)).toBeVisible();
   await expect(tid(page, 'workout-page')).toContainText('geplant');
 
   await removeLeftovers(page);
@@ -256,8 +248,7 @@ test('AC-005, AC-013, AC-036, AC-046, AC-048, AC-049: offline in the cellar, the
   await tid(page, 'exercise-picker-add').click();
   await expect(card(page, exercise)).toBeVisible();
 
-  await card(page, exercise).locator('[data-testid^="set-add-"]').click();
-  await typeSet(page, exercise, 0, '8', '40');
+  await typeSet(page, exercise, '8', '40');
   // AC-049: quietly „wird gesendet“.
   await expect(tid(page, 'workout-page-sync')).toHaveText('Wird gesendet');
   await expect(tid(page, 'workout-page-rejected')).toHaveCount(0);
@@ -286,16 +277,15 @@ test('AC-005, AC-013, AC-036, AC-046, AC-048, AC-049: offline in the cellar, the
   await expect(row(nadja.page, name)).toContainText('1 Übung · 45 min', { timeout: 30_000 });
   await expect(row(nadja.page, name)).toContainText(exercise);
   await row(nadja.page, name).click();
-  await expect(field(nadja.page, exercise, 0, 'reps')).toHaveValue('8');
-  await expect(field(nadja.page, exercise, 0, 'weightKg')).toHaveValue('40');
+  await expect(cell(nadja.page, exercise, /, gemacht, 8 × 40/)).toBeVisible();
   await tid(nadja.page, 'workout-page-capture-open').click();
   await expect(tid(nadja.page, 'capture-sheet-text')).toHaveValue('landmine 1x8 40');
   await tid(nadja.page, 'capture-sheet-cancel').click();
 
   // AC-046: Nadja changes a set of Enrico's training; Enrico's page names her.
-  await field(nadja.page, exercise, 0, 'reps').fill('10');
-  await field(nadja.page, exercise, 0, 'reps').blur();
-  await expect(field(nadja.page, exercise, 0, 'reps')).toHaveValue('10');
+  await cell(nadja.page, exercise, /, gemacht, 8 × 40/).click();
+  await saveSheet(nadja.page, '10', '40');
+  await expect(cell(nadja.page, exercise, /, gemacht, 10 × 40/)).toBeVisible();
   await expect(tid(nadja.page, 'workout-page-sync')).toHaveCount(0, { timeout: 30_000 });
   await nadja.context.close();
   await page.bringToFront();
@@ -303,7 +293,7 @@ test('AC-005, AC-013, AC-036, AC-046, AC-048, AC-049: offline in the cellar, the
   await expect(tid(page, 'workout-page-editor')).toContainText('Zuletzt geändert von Nadja', {
     timeout: 30_000,
   });
-  await expect(field(page, exercise, 0, 'reps')).toHaveValue('10');
+  await expect(cell(page, exercise, /, gemacht, 10 × 40/)).toBeVisible();
 
   // Not in the catalogue (AC-013).
   await page.goto(`${SPORT}/sport/uebungen`);
@@ -355,8 +345,7 @@ test('AC-050: a set typed offline that the server refuses shows „Nicht gespeic
   const name = `${PREFIX} Abgelehnt`;
   await start(page, 'strength', name);
   await addFromCatalog(page, 'Bankdr', 'Bankdrücken');
-  await card(page, 'Bankdrücken').locator('[data-testid^="set-add-"]').click();
-  await typeSet(page, 'Bankdrücken', 0, '8', '75');
+  await typeSet(page, 'Bankdrücken', '8', '75');
   await expect(tid(page, 'workout-page-sync')).toHaveText('Wird gesendet');
 
   // The server refuses the document, as save_workout does for an invalid one.
