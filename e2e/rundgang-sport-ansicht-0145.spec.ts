@@ -51,14 +51,22 @@ test('0152 AC-022, AC-024; 0145 AC-002, AC-003, AC-006: Geräte as a list', asyn
   await row.click();
   await expect(tid(page, 'equipment-sheet')).toBeVisible();
   await expect(tid(page, 'equipment-name')).toHaveValue('Beinpresse 45°');
-  const picture = await tid(page, 'equipment-image-photo').boundingBox();
-  const name = await tid(page, 'equipment-name').boundingBox();
-  expect(
-    picture &&
-      name &&
-      picture.height <= 80 &&
-      Math.abs(picture.y + picture.height - (name.y + name.height)) < 40,
-  ).toBe(true);
+  // Measured together and polled: while the sheet slides in, two boxes read one after the other
+  // come from different frames.
+  await expect
+    .poll(async () => {
+      const [picture, name] = await Promise.all([
+        tid(page, 'equipment-image-photo').boundingBox(),
+        tid(page, 'equipment-name').boundingBox(),
+      ]);
+      return (
+        picture !== null &&
+        name !== null &&
+        picture.height <= 80 &&
+        Math.abs(picture.y + picture.height - (name.y + name.height)) < 40
+      );
+    })
+    .toBe(true);
   await tid(page, 'equipment-sheet-close').click();
   await expect(tid(page, 'equipment-sheet')).toHaveCount(0);
 
