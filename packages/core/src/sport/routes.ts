@@ -10,7 +10,9 @@ import type { Workout } from '../workouts';
 import {
   GRADE_PATTERN,
   ROUTE_ATTEMPTS_MAX,
+  NOT_IN_LINE,
   ROUTE_COLORS,
+  ROUTE_NOTE_MAX,
   ROUTE_RESULTS,
   ROUTES_MAX,
   type RouteResult,
@@ -237,7 +239,7 @@ const clampAttempts = (count: number) =>
   Math.min(ROUTE_ATTEMPTS_MAX, Math.max(0, Math.round(count)));
 
 /**
- * AC-009, AC-012: a new open route at the end (shown first); at most 100. A list this version
+ * AC-009, AC-012: a new open route at the end (spec 0161: shown last, as the Verlauf); at most 100. A list this version
  * cannot read (absent) is left alone, so it is not overwritten.
  */
 export function addRoute(workout: Workout, values: Partial<RouteValues>, id: string): Workout {
@@ -259,20 +261,66 @@ function defined(values: Partial<RouteValues>): Partial<RouteValues> {
   return out;
 }
 
-/** AC-010: one more attempt, at most 999. */
-export function routeAttempt(workout: Workout, routeId: string): Workout {
-  return mapRoute(workout, routeId, (route) => ({
-    ...route,
-    attempts: clampAttempts(route.attempts + 1),
-  }));
+/**
+ * Spec 0161, AC-006 – AC-008: one attempt more or less, 0 to 999; more than one makes a Flash a
+ * Top. At a limit the training stays as it is.
+ */
+export function stepRouteAttempts(workout: Workout, routeId: string, delta: 1 | -1): Workout {
+  const route = workout.routes?.find((each) => each.id === routeId);
+  if (!route || clampAttempts(route.attempts + delta) === route.attempts) return workout;
+  return mapRoute(workout, routeId, (current) => {
+    const attempts = clampAttempts(current.attempts + delta);
+    return {
+      ...current,
+      attempts,
+      ...(current.result === 'flash' && attempts > 1 ? { result: 'top' } : {}),
+    };
+  });
 }
 
-/** AC-010: the successful attempt counts too; at the first attempt it is a Flash. */
-export function routeTop(workout: Workout, routeId: string): Workout {
+/**
+ * Spec 0161, AC-009, AC-010 (Entscheidung 3): „Top“ as a switch. It counts no attempt: a route
+ * with more than one is a Top, with 0 or 1 a Flash with one; a topped route is open again.
+ */
+export function toggleRouteTop(workout: Workout, routeId: string): Workout {
   return mapRoute(workout, routeId, (route) => {
-    const attempts = clampAttempts(route.attempts + 1);
-    return { ...route, attempts, result: attempts === 1 ? 'flash' : 'top' };
+    if (isTopped(route)) {
+      const { result: _result, ...open } = route;
+      return open;
+    }
+    return route.attempts > 1
+      ? { ...route, result: 'top' }
+      : { ...route, attempts: 1, result: 'flash' };
   });
+}
+
+/**
+ * Spec 0161, AC-011 – AC-013: the one-line Notiz of a route, trimmed; blank is none. Undefined
+ * when the text is refused (over 120 characters, a line break or an invisible character).
+ */
+export function setRouteNote(workout: Workout, routeId: string, text: string): Workout | undefined {
+  const route = workout.routes?.find((each) => each.id === routeId);
+  if (!route) return workout;
+  const note = text.trim();
+  if (note === '') {
+    if (route.note === undefined) return workout;
+    return mapRoute(workout, routeId, ({ note: _note, ...rest }) => rest);
+  }
+  if ([...note].length > ROUTE_NOTE_MAX || NOT_IN_LINE.test(note)) return undefined;
+  if (route.note === note) return workout;
+  return mapRoute(workout, routeId, (current) => ({ ...current, note }));
+}
+
+/** Spec 0161, AC-003, AC-004: the route at `toIndex` (0-based); outside the list nothing moves. */
+export function moveRoute(workout: Workout, routeId: string, toIndex: number): Workout {
+  const routes = workout.routes;
+  const from = routes?.findIndex((route) => route.id === routeId) ?? -1;
+  if (!routes || from < 0 || toIndex < 0 || toIndex >= routes.length || toIndex === from) {
+    return workout;
+  }
+  const next = routes.filter((route) => route.id !== routeId);
+  next.splice(toIndex, 0, routes[from]!);
+  return { ...workout, routes: next };
 }
 
 /** AC-011: new values; keeps the id and fields of newer versions. */

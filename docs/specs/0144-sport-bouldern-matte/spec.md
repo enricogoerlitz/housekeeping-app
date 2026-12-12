@@ -90,7 +90,7 @@ hat „Versuch“ (+1 Versuch) und „Top“ (+1 Versuch und Ergebnis: „Flash�
 
 - AC-009: Angenommen ein laufendes „Bouldern“ ohne Routen · Wenn ich „6A“ in „Nächste Route“ tippe ·
   Dann steht oben eine offene Route „6A“ mit „0 Versuche“ (Unit + e2e)
-- AC-010: Angenommen die offene Route „6A“ · Wenn ich zweimal „Versuch“ und dann „Top“ tippe · Dann
+- AC-010 (ersetzt durch 0161, Entscheidung 3: − / + und „Top“ als Schalter): Angenommen die offene Route „6A“ · Wenn ich zweimal „Versuch“ und dann „Top“ tippe · Dann
   steht „Top · 3 Versuche“; tippe ich bei einer neuen Route gleich „Top“, steht „Flash“ (Unit + e2e)
 - AC-011: Angenommen die Route „6A · Flash“ · Wenn ich in „Route bearbeiten“ die Versuche auf 3
   stelle · Dann ist das Ergebnis „Top“; wähle ich „Flash“, sind es 1 Versuch (Unit)
@@ -248,7 +248,8 @@ Vorschau-Test prüfen):
    Steuer- und unsichtbare Zeichen (Regel der Notiz), die ganze Liste höchstens 32 KB
    (`ROUTES_MAX_BYTES`); unbekannte Felder nur einfache Werte (0132, Entscheidung 12). Erst die
    Migration, dann die App (0132, Entscheidung 33).
-7. **Neue Route oben:** Die Liste zeigt die neueste Route zuerst, damit „Versuch“ und „Top“ der
+7. **Neue Route oben** (ersetzt durch 0161: Routen in Listenreihenfolge, zuerst geklettert oben):
+   Die Liste zeigt die neueste Route zuerst, damit „Versuch“ und „Top“ der
    aktuellen Route unter dem Daumen liegen; gespeichert wird in der Reihenfolge des Anlegens.
 8. **Grad-Chips rund um den letzten Grad:** zehn Chips, drei Grade darunter bis sechs darüber auf
    der Skala der Sportart (man steigert sich eher, als dass man leichter klettert); ohne Route rund um

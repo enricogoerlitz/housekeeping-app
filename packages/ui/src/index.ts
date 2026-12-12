@@ -13,6 +13,7 @@ export {
   SwitchRow,
   Stars,
   TextField,
+  InlineField,
   keyboardFocusRing,
   type TextFieldProps,
   useKeepFieldFocus,

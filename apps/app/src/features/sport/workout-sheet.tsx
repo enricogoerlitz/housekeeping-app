@@ -12,9 +12,6 @@ import {
   FORMER_MEMBER,
   isSportKey,
   isTrackSport,
-  trackFormErrors,
-  trackFormOf,
-  trackFromForm,
   orderSportKeys,
   recentSportKeys,
   SPORT_TYPES,
@@ -37,7 +34,6 @@ import {
 import { createContext, useContext, useMemo, useState, type ReactNode } from 'react';
 
 import { sportIcon } from './sport-labels';
-import { TrackFields } from './track-fields';
 
 /**
  * What opens the sheet: a training to change. Spec 0150: every new training comes from „Training
@@ -133,11 +129,8 @@ function EditSheet(props: {
   const [memberId, setMemberId] = useState(existing.memberId);
   const [note, setNote] = useState(existing.note ?? '');
   const [error, setError] = useState<string | undefined>();
-  // Spec 0139, REQ-004: a Strecken-Sportart takes distance and time instead of minutes.
-  const [form, setForm] = useState(() => trackFormOf(existing));
+  // Spec 0161, Entscheidung 5: a Strecken-Sportart has its time and values on the page.
   const track = isTrackSport(sportKey, sportTypes);
-  // Spec 0148, Entscheidung 3: the Dauer is optional.
-  const trackErrors = trackFormErrors(form, false);
   // The fixed order of spec 0160 (REQ-004), then the rest of the list (REQ-001, AC-007); a key of a newer app
   // version stays choosable on its own training (AC-011).
   const sportKeys = useMemo(() => {
@@ -145,16 +138,11 @@ function EditSheet(props: {
     if (!isSportKey(existing.sportKey)) keys.unshift(existing.sportKey);
     return keys;
   }, [workouts, existing]);
-  const durationError = track
-    ? Object.values(trackErrors).find(Boolean)
-    : minutes.trim() === ''
-      ? undefined
-      : durationMinutesError(minutes);
+  const durationError = track || minutes.trim() === '' ? undefined : durationMinutesError(minutes);
   const canSave = !readOnly && durationError === undefined;
 
   const save = () => {
     if (!canSave || memberId === null) return;
-    const values = track ? trackFromForm(form, existing.track) : undefined;
     try {
       saveWorkout({
         id: existing.id,
@@ -162,14 +150,14 @@ function EditSheet(props: {
         sportKey,
         name: name.trim() === '' ? null : name.trim(),
         date,
-        durationS: values
-          ? (values.durationS ?? null)
+        durationS: track
+          ? existing.durationS
           : minutes.trim() === ''
             ? null
             : Number(minutes.trim()) * 60,
         note: note.trim() === '' ? null : note.trim(),
-        // AC-019: another Sportart without Strecke drops it.
-        ...(values ? { track: values.track } : existing.track ? { track: null } : {}),
+        // AC-019 (0139): another Sportart without Strecke drops it.
+        ...(!track && existing.track ? { track: null } : {}),
       });
       props.onClose();
     } catch (caught) {
@@ -258,16 +246,7 @@ function EditSheet(props: {
 
         {/* Spec 0158, Entscheidung 11: the day changes with its Termin, in „Termin ändern“. */}
 
-        {track ? (
-          <TrackFields
-            form={form}
-            errors={trackErrors}
-            sportKey={sportKey}
-            onChange={setForm}
-            editable={!readOnly}
-            testID="workout-track"
-          />
-        ) : (
+        {track ? null : (
           <Stack gap={8}>
             <TextField
               label="Dauer in Minuten (optional)"

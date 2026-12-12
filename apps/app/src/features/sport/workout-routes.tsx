@@ -3,17 +3,21 @@ import {
   addRoute,
   gradeChoices,
   isTopped,
+  moveRoute,
   newRouteBests,
   nextRouteGrade,
   removeRoute,
   restoreRoute,
+  ROUTE_ATTEMPTS_MAX,
   ROUTE_COLORS,
-  routeAttempt,
-  routeStatusText,
+  ROUTE_NOTE_MAX,
+  routeResultLabel,
   routeTitle,
-  routeTop,
   ROUTES_MAX,
   routeValuesOf,
+  setRouteNote,
+  stepRouteAttempts,
+  toggleRouteTop,
   updateRoute,
   type Workout,
   type WorkoutRoute,
@@ -21,10 +25,11 @@ import {
 import {
   Button,
   Chip,
-  haptic,
   HoldDot,
   Icon,
+  IconButton,
   keyboardFocusRing,
+  Menu,
   Notice,
   Row,
   Stack,
@@ -32,18 +37,22 @@ import {
   Text,
   toast,
   useTheme,
+  useBreakpoint,
 } from '@housekeeping/ui';
 import { useMemo, useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 
+import { useNoteSheet } from './note-sheet';
 import { RouteEditor, type RouteEditorRequest } from './route-editor';
 import type { TrainingChange } from './workout-exercises';
 
 /**
- * The Routen of a training (spec 0144, REQ-003, REQ-005): in the Trainingsmodus (`live`) „Nächste
- * Route“ with grade and colour chips (one tap adds a route), and per open route „Versuch“ and
- * „Top“; on the page of a training the list with „Route hinzufügen“. A tap on a route opens „Route
- * bearbeiten“. The newest route stands first (Entscheidung 7). `readOnly` for a former member.
+ * The Routen of a training (spec 0144, REQ-003, REQ-005; spec 0161): in the Trainingsmodus (`live`)
+ * „Nächste Route“ with grade and colour chips (one tap adds a route); on the page of a training the
+ * list with „Route hinzufügen“. The routes stand in the order they were climbed, the first on top
+ * (spec 0161, REQ-001), and move by their handle ≡ (REQ-002). Each row: grade and colour (a tap
+ * opens „Route bearbeiten“), its Notiz right in the row (REQ-004), the attempts with − / + and „Top“
+ * as a switch (REQ-003). `readOnly` for a former member.
  */
 export function WorkoutRoutes(props: {
   workout: Workout;
@@ -53,6 +62,8 @@ export function WorkoutRoutes(props: {
 }) {
   const { workout } = props;
   const workouts = useWorkouts();
+  const { isPhone } = useBreakpoint();
+  const notes = useNoteSheet('route-note-sheet');
   const [editing, setEditing] = useState<{ request: RouteEditorRequest; opening: number }>();
   const [editorVisible, setEditorVisible] = useState(false);
   const routes = workout.routes;
@@ -90,8 +101,16 @@ export function WorkoutRoutes(props: {
       onAction: () => props.onChange((current) => restoreRoute(current, restore)),
     });
   };
+  const edit = (route: WorkoutRoute) =>
+    open({ sportKey: workout.sportKey, routeId: route.id, values: routeValuesOf(route) });
+  const note = (route: WorkoutRoute, text: string) => {
+    if (setRouteNote(workout, route.id, text) === undefined) {
+      toast.show({ message: `Notiz: höchstens ${ROUTE_NOTE_MAX} Zeichen in einer Zeile` });
+      return;
+    }
+    props.onChange((current) => setRouteNote(current, route.id, text) ?? current);
+  };
   const live = props.mode === 'live';
-  const shown = routes.map((route, index) => ({ route, index })).reverse();
 
   return (
     <Stack gap={12}>
@@ -109,24 +128,34 @@ export function WorkoutRoutes(props: {
           {live ? 'Tipp auf den Grad oder die Farbe deiner ersten Route.' : 'Keine Routen erfasst'}
         </Text>
       ) : (
-        shown.map(({ route, index }) => (
-          <RouteCard
-            key={route.id}
-            route={route}
-            index={index}
-            live={live}
-            best={bests.has(route.id)}
-            readOnly={props.readOnly}
-            onAttempt={() => props.onChange((current) => routeAttempt(current, route.id))}
-            onTop={() => {
-              haptic('check');
-              props.onChange((current) => routeTop(current, route.id));
-            }}
-            onEdit={() =>
-              open({ sportKey: workout.sportKey, routeId: route.id, values: routeValuesOf(route) })
-            }
-          />
-        ))
+        <Surface padding={0} testID="routes-list">
+          {routes.map((route, index) => (
+            <RouteRow
+              key={route.id}
+              route={route}
+              index={index}
+              last={index === routes.length - 1}
+              best={bests.has(route.id)}
+              readOnly={props.readOnly}
+              phone={isPhone}
+              onEdit={() => edit(route)}
+              onNote={() =>
+                notes.open({
+                  title: `Notiz zu ${routeTitle(route, index)}`,
+                  initial: route.note ?? '',
+                  singleLine: { maxLength: ROUTE_NOTE_MAX },
+                  save: (text) => note(route, text ?? ''),
+                })
+              }
+              onStep={(delta) =>
+                props.onChange((current) => stepRouteAttempts(current, route.id, delta))
+              }
+              onTop={() => props.onChange((current) => toggleRouteTop(current, route.id))}
+              onMove={(to) => props.onChange((current) => moveRoute(current, route.id, to))}
+              onRemove={() => remove(route, index)}
+            />
+          ))}
+        </Surface>
       )}
       {!live && !props.readOnly ? (
         <Button
@@ -140,6 +169,7 @@ export function WorkoutRoutes(props: {
           testID="routes-add"
         />
       ) : null}
+      {notes.sheet}
       {editing ? (
         <RouteEditor
           key={editing.opening}
@@ -245,96 +275,190 @@ function ChipRow(props: { label: string; children: ReactNode }) {
   );
 }
 
-function RouteCard(props: {
+/** The fixed widths of a row's controls, so every row lines up (Enrico 12.12.). */
+const STEP_SIZE = 46;
+const COUNT_WIDTH = 104;
+const TOP_WIDTH = 92;
+
+/**
+ * One route in the list (spec 0161): „6A · Gelb“ (a tap opens „Route bearbeiten“) · its Notiz as
+ * muted text, one line; ⋯ „Notiz hinzufügen“ / „Notiz ändern“ opens the one-line Notiz sheet.
+ * Below the attempts with − / + and „Top“ (or „Flash“) as a
+ * switch of the same height, in fixed columns; ↑ / ↓ and ⋯ on the right. No message after a tap:
+ * the count changes in place (REQ-003).
+ */
+function RouteRow(props: {
   route: WorkoutRoute;
   index: number;
-  live: boolean;
+  last: boolean;
   best: boolean;
   readOnly: boolean;
-  onAttempt: () => void;
-  onTop: () => void;
+  phone: boolean;
   onEdit: () => void;
+  /** ⋯ „Notiz hinzufügen“ / „Notiz ändern“: the one-line Notiz sheet. */
+  onNote: () => void;
+  onStep: (delta: 1 | -1) => void;
+  onTop: () => void;
+  onMove: (toIndex: number) => void;
+  onRemove: () => void;
 }) {
   const theme = useTheme();
-  const { route } = props;
-  const title = routeTitle(route, props.index);
-  const status = routeStatusText(route);
+  const { route, index } = props;
+  const title = routeTitle(route, index);
   const topped = isTopped(route);
+  const other = topped ? undefined : routeResultLabel(route.result);
+  const attempts = `${route.attempts} ${route.attempts === 1 ? 'Versuch' : 'Versuche'}`;
   return (
-    <Surface
+    <View
+      style={{
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 8,
+        paddingVertical: 10,
+        paddingHorizontal: 14,
+        borderTopWidth: index === 0 ? 0 : 1,
+        borderTopColor: theme.colors.border,
+      }}
       testID={`route-${route.id}`}
-      style={props.best ? { borderWidth: 2, borderColor: theme.colors.accent } : undefined}
     >
-      <Stack gap={12}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={`${title}: ${status}${props.best ? ', Bestwert' : ''}`}
-          accessibilityHint={props.readOnly ? undefined : 'Route bearbeiten'}
-          disabled={props.readOnly}
-          onPress={props.onEdit}
-          testID={`route-edit-${route.id}`}
-          style={(state) => {
-            const { focused } = state as { focused?: boolean };
-            return [
-              {
-                flexDirection: 'row',
-                alignItems: 'center',
-                gap: 10,
-                minHeight: 44,
-                opacity: state.pressed ? 0.7 : 1,
-              },
-              keyboardFocusRing(theme, focused),
-            ];
-          }}
-        >
-          <HoldDot color={route.color} size={18} />
-          <Text variant="cardTitle" style={{ flex: 1 }} numberOfLines={2}>
-            {title}
-          </Text>
-          <View style={{ alignItems: 'flex-end' }}>
-            <Text
-              variant="smallStrong"
-              color={topped ? 'accent' : 'muted'}
-              testID={`route-status-${route.id}`}
-            >
-              {status}
+      <View style={{ flex: 1, minWidth: 0, gap: 6 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44 }}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`${title}${props.best ? ', Bestwert' : ''}`}
+            accessibilityHint={props.readOnly ? undefined : 'Route bearbeiten'}
+            disabled={props.readOnly}
+            onPress={props.onEdit}
+            testID={`route-edit-${route.id}`}
+            style={(state) => {
+              const { focused } = state as { focused?: boolean };
+              return [
+                {
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  gap: 8,
+                  minHeight: 44,
+                  flexShrink: 0,
+                  maxWidth: '60%',
+                  opacity: state.pressed ? 0.7 : 1,
+                },
+                keyboardFocusRing(theme, focused),
+              ];
+            }}
+          >
+            <HoldDot color={route.color} size={16} />
+            <Text variant="bodyStrong" numberOfLines={1} style={{ flexShrink: 1 }}>
+              {title}
             </Text>
-            {props.best ? (
-              <Row gap={4}>
-                <Icon name="trophy" size={14} color="accent" />
-                <Text variant="small" color="accent" testID={`route-best-${route.id}`}>
-                  Bestwert
-                </Text>
-              </Row>
-            ) : null}
+            {props.best ? <Icon name="trophy" size={14} color="accent" /> : null}
+          </Pressable>
+          {other ? (
+            <Text color="muted" style={{ flexShrink: 0 }} testID={`route-result-${route.id}`}>
+              {`· ${other}`}
+            </Text>
+          ) : null}
+          {route.note ? (
+            <Text
+              color="muted"
+              numberOfLines={1}
+              style={{ flexShrink: 1 }}
+              testID={`route-note-text-${route.id}`}
+            >
+              {`· ${route.note}`}
+            </Text>
+          ) : null}
+        </View>
+        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+          <IconButton
+            icon="minus"
+            size={STEP_SIZE}
+            label={`Ein Versuch weniger für ${title}`}
+            variant="soft"
+            disabled={props.readOnly || route.attempts <= 0}
+            onPress={() => props.onStep(-1)}
+            testID={`route-less-${route.id}`}
+          />
+          <Text
+            variant="bodyStrong"
+            style={{
+              width: COUNT_WIDTH,
+              flexShrink: 0,
+              textAlign: 'center',
+              fontVariant: ['tabular-nums'],
+            }}
+            testID={`route-status-${route.id}`}
+          >
+            {attempts}
+          </Text>
+          <IconButton
+            icon="plus"
+            size={STEP_SIZE}
+            label={`Ein Versuch mehr für ${title}`}
+            variant="soft"
+            disabled={props.readOnly || route.attempts >= ROUTE_ATTEMPTS_MAX}
+            onPress={() => props.onStep(1)}
+            testID={`route-more-${route.id}`}
+          />
+          <View style={{ width: TOP_WIDTH, flexShrink: 0, marginLeft: 16 }}>
+            <Button
+              label={route.result === 'flash' ? 'Flash' : 'Top'}
+              variant={topped ? 'primary' : 'secondary'}
+              full
+              disabled={props.readOnly}
+              accessibilityLabel={`Top für ${title}${topped ? ', an' : ', aus'}`}
+              onPress={props.onTop}
+              testID={`route-top-${route.id}`}
+            />
           </View>
-        </Pressable>
-        {props.live && !props.readOnly && route.result === undefined ? (
-          <Row gap={10}>
-            <View style={{ flex: 1 }}>
-              <Button
-                label="Versuch"
-                icon="plus"
-                variant="secondary"
-                full
-                accessibilityLabel={`Versuch für ${title}`}
-                onPress={props.onAttempt}
-                testID={`route-attempt-${route.id}`}
+        </View>
+      </View>
+      {props.readOnly ? null : (
+        <View style={{ flexDirection: props.phone ? 'column' : 'row', alignItems: 'center' }}>
+          {props.phone ? null : (
+            <>
+              <IconButton
+                icon="chevron-up"
+                label={`Route „${title}“ nach oben`}
+                disabled={index === 0}
+                onPress={() => props.onMove(index - 1)}
+                testID={`route-up-${route.id}`}
               />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Button
-                label="Top"
-                icon="check"
-                full
-                accessibilityLabel={`Top für ${title}`}
-                onPress={props.onTop}
-                testID={`route-top-${route.id}`}
+              <IconButton
+                icon="chevron-down"
+                label={`Route „${title}“ nach unten`}
+                disabled={props.last}
+                onPress={() => props.onMove(index + 1)}
+                testID={`route-down-${route.id}`}
               />
-            </View>
-          </Row>
-        ) : null}
-      </Stack>
-    </Surface>
+            </>
+          )}
+          <Menu<'note' | 'edit' | 'up' | 'down' | 'remove'>
+            trigger="icon"
+            icon="ellipsis"
+            label="Mehr"
+            accessibilityLabel={`Mehr zu ${title}`}
+            options={[
+              { value: 'note' as const, label: route.note ? 'Notiz ändern' : 'Notiz hinzufügen' },
+              { value: 'edit' as const, label: 'Route bearbeiten' },
+              // On a phone ↑ / ↓ are here, so the row keeps its width for the controls.
+              ...(props.phone
+                ? [
+                    { value: 'up' as const, label: 'Nach oben', disabled: index === 0 },
+                    { value: 'down' as const, label: 'Nach unten', disabled: props.last },
+                  ]
+                : []),
+              { value: 'remove' as const, label: 'Route entfernen' },
+            ]}
+            onChange={(action) => {
+              if (action === 'note') props.onNote();
+              else if (action === 'edit') props.onEdit();
+              else if (action === 'remove') props.onRemove();
+              else props.onMove(index + (action === 'up' ? -1 : 1));
+            }}
+            testID={`route-menu-${route.id}`}
+          />
+        </View>
+      )}
+    </View>
   );
 }

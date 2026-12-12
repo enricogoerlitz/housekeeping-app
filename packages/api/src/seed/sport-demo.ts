@@ -4,9 +4,11 @@ import {
   type ISODate,
   type MealPlanEntry,
   type SportGoal,
+  type TrackSplit,
   type Workout,
   type WorkoutExercise,
   type WorkoutTemplate,
+  type WorkoutTrack,
 } from '@housekeeping/core';
 
 import type { HouseholdData } from '../store';
@@ -230,7 +232,8 @@ export function withSportDemo(data: HouseholdData, today: ISODate): HouseholdDat
           status: 'done',
           durationS: 1800 + step * 120,
           exercises: [],
-          track: { distanceM: 5000 + step * 300, avgHr: 148, intensity: 'easy' },
+          // Spec 0161: every value of the page, with its Kilometerzeiten.
+          track: demoTrack(5000 + step * 300, 1800 + step * 120, step),
         });
         return;
       }
@@ -371,5 +374,28 @@ export function withSportDemo(data: HouseholdData, today: ISODate): HouseholdDat
       createdAt: `${at(-ago)}T07:30:00.000Z`,
     })),
     sportGoals: goals,
+  };
+}
+
+/** Spec 0161: a run with pulse, Watt, Schritte, Schrittlänge, kcal, Ziel and Kilometerzeiten. */
+function demoTrack(distanceM: number, durationS: number, step: number): WorkoutTrack {
+  const pace = durationS / (distanceM / 1000);
+  const splits: TrackSplit[] = [];
+  for (let start = 0; start < distanceM; start += 1000) {
+    const meters = Math.min(1000, distanceM - start);
+    const wobble = ((splits.length % 3) - 1) * 6;
+    splits.push({ distanceM: meters, durationS: Math.round(((pace + wobble) * meters) / 1000) });
+  }
+  return {
+    distanceM,
+    intensity: 'g1',
+    avgHr: 148 + step,
+    maxHr: 168 + step,
+    watts: 210 + step * 4,
+    cadence: 162 + step,
+    strideCm: 102,
+    kcal: Math.round(distanceM / 1000) * 70,
+    goal: 'Locker unter 6:30 /km',
+    splits,
   };
 }

@@ -167,6 +167,7 @@ Ablauf und Regeln: siehe `AGENTS.md`, Abschnitt „Workflow per feature“.
 | [0158](0158-sport-ein-kalender/spec.md)                     | Ein Kalender für Zuhause und Sport                                     | umgesetzt   |
 | [0159](0159-sport-satz-zellen/spec.md)                      | Sport: Sätze als Zellen statt Tabelle                                  | umgesetzt   |
 | [0160](0160-sport-aktivitaet-vorschau/spec.md)              | Sport: jede Aktivität wählen, Training hinzufügen, Demo-Daten          | umgesetzt   |
+| [0161](0161-sport-bouldern-laufen/spec.md)                  | Sport: Bouldern als Verlauf, Laufen auf einen Blick                    | umgesetzt   |
 
 ## Welle 2 (0019–0028): Bau-Reihenfolge und Regeln
 
