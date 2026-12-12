@@ -1,3 +1,7 @@
+/**
+ * Sport demo data for the preview only (spec 0160). Every value here — body heights, birth years,
+ * weights, trainings and goals — is invented for the demo and describes no real person.
+ */
 import {
   addDays,
   type Activity,
