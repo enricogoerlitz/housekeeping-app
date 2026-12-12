@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
 import type { Activity, ActivitySeries, ActivitySeriesException, MealPlanEntry } from '../types';
+import { SPORT_TYPES } from '../sport-types';
 import { WorkoutSchema, type Workout } from '../workouts';
 import {
   activityChoices,
+  sportKeysForTraining,
   calendarTrainingLine,
   entryChoiceDefault,
   entryChoiceProblem,
@@ -21,6 +23,7 @@ import {
   slotForStartTime,
   trainingAtEntryLabel,
   startTimeOfDay,
+  orderSportKeys,
   startSportKeys,
   workoutsAtActivity,
   workoutsAtEntry,
@@ -307,11 +310,27 @@ describe('sport in the calendar (spec 0136, REQ-004)', () => {
     expect(entryTrainingAction(null, '2026-12-08')).toBe('none');
   });
 
-  it('AC-025: the activity’s Sportarten first, then the recent ones, each once', () => {
-    expect(startSportKeys(['strength', 'cardio'], ['running', 'strength', 'yoga'])).toEqual([
-      'strength',
+  it('AC-025 / AC-160-011: the activity’s Sportarten first, then the fixed order, each once', () => {
+    expect(startSportKeys(['cardio'], ['yoga', 'running', 'cardio', 'strength'])).toEqual([
       'cardio',
+      'strength',
       'running',
+      'yoga',
+    ]);
+  });
+
+  it('AC-160-011: Krafttraining, Laufen, Functional, Bouldern, then the rest of the catalogue', () => {
+    const all = SPORT_TYPES.map((sport) => sport.key).reverse();
+    const ordered = orderSportKeys(all);
+    expect(ordered.slice(0, 4)).toEqual(['strength', 'running', 'functional', 'bouldering']);
+    expect(ordered.slice(4)).toEqual(
+      SPORT_TYPES.map((sport) => sport.key).filter(
+        (key) => !ordered.slice(0, 4).includes(key as never),
+      ),
+    );
+    expect(orderSportKeys(['yoga', 'bouldering', 'strength'])).toEqual([
+      'strength',
+      'bouldering',
       'yoga',
     ]);
   });
@@ -337,9 +356,21 @@ describe('„Im Kalender eintragen?“ (spec 0136, REQ-008)', () => {
     expect(candidates.map((item) => item.id)).toEqual([ENTRY]);
   });
 
-  it('AC-027: the activities with this Sportart first, then other sport, never Kino', () => {
+  it('AC-027 / AC-160-001: this Sportart first, then other sport, then every other activity', () => {
     const choices = activityChoices(Object.values(activitiesById), 'cardio');
-    expect(choices.map((item) => item.name)).toEqual(['John Reed', 'McFit']);
+    expect(choices.map((item) => item.name)).toEqual(['John Reed', 'McFit', 'Kino']);
+  });
+
+  it('AC-160-002: the name filter keeps the order and ignores case', () => {
+    const choices = activityChoices(Object.values(activitiesById), 'cardio', 'KIN');
+    expect(choices.map((item) => item.name)).toEqual(['Kino']);
+    expect(activityChoices(Object.values(activitiesById), 'cardio', 'xyz')).toEqual([]);
+  });
+
+  it('AC-160-003: a non-sport activity takes the Sportart, a sport one stays as it is', () => {
+    expect(sportKeysForTraining(activitiesById[KINO], 'cardio')).toEqual(['cardio']);
+    expect(sportKeysForTraining(activitiesById[MCFIT], 'cardio')).toBeUndefined();
+    expect(sportKeysForTraining(activitiesById[KINO], '')).toBeUndefined();
   });
 
   it('AC-027: the Tageszeit from the start time, else the last one', () => {

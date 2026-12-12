@@ -171,7 +171,7 @@ function StartSheet(props: {
     return asked !== undefined && isStartDay(asked, today) ? asked : today;
   });
   const recent = useMemo(() => recentSportKeys(workouts, SPORT_TYPES.length), [workouts]);
-  const sportKeys = atEntry ? startSportKeys(atEntry.sportKeys, recent) : recent;
+  const sportKeys = startSportKeys(atEntry?.sportKeys ?? [], recent);
   // AC-004: the asked Sportart, at a Termin that of its activity, else that of the day's plan (so
   // it stands preselected, AC-005), else the one used last (none without any training).
   const lastUsed = workouts.find((workout) => workout.status === 'done')?.sportKey;
