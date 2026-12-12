@@ -288,7 +288,8 @@ export function ExerciseTools(props: {
                   label: 'Alle wie geplant',
                   disabled: !open.some((set) => setPlan(set) !== undefined),
                 },
-                { value: 'editPlan' as const, label: 'Plan ändern', disabled: open.length === 0 },
+                // REQ-005: „+“ in plan mode adds planned sets, so the plan opens with every set done too.
+                { value: 'editPlan' as const, label: 'Plan ändern' },
               ]
             : []),
           ...(weightOffered

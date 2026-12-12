@@ -28,6 +28,7 @@ import {
   type WorkoutSet,
 } from '@housekeeping/core';
 import {
+  ariaRef,
   Button,
   haptic,
   Icon,
@@ -343,7 +344,11 @@ function SetCell(props: {
   return (
     <Pressable
       testID={`set-${set.id}`}
-      ref={props.unsure ? (node: unknown) => unsureField(`${set.id}:cell`, node) : undefined}
+      ref={(node) => {
+        // react-native-web drops accessibilityHint; the web reads the hint as aria-description.
+        ariaRef({ 'aria-description': props.readOnly ? undefined : props.hint })(node);
+        if (props.unsure) unsureField(`${set.id}:cell`, node);
+      }}
       disabled={props.readOnly}
       accessibilityRole="button"
       accessibilityLabel={spoken}

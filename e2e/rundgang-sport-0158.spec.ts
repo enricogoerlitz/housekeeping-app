@@ -80,6 +80,13 @@ test('REQ-001 to REQ-006, REQ-009: one calendar, a training at a new activity, t
   const nadja = await asNadja(browser, page);
   await planTomorrow(nadja.page, `${PREFIX} Beine`);
   await expect(nadja.page.getByText('Ohne Termin', { exact: true })).toHaveCount(0);
+  // The local stack is shared: other walk-throughs' Termine that day (e.g. „Bouldern“) mean no
+  // single Termin to preselect, so she picks John Reed herself.
+  if (await tid(nadja.page, 'training-start').isDisabled()) {
+    await tid(nadja.page, 'training-start-entry')
+      .getByText(`${PREFIX} John Reed`, { exact: true })
+      .click();
+  }
   await tid(nadja.page, 'training-start').click();
   await expect(tid(nadja.page, 'workout-calendar')).toContainText(`${PREFIX} John Reed`, {
     timeout: 30_000,
