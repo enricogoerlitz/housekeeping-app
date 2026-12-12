@@ -206,7 +206,8 @@ test('AC-001, AC-006 to AC-009, AC-012, AC-015 to AC-019: gemeinsam auf zwei Ger
   await expect(tid(nadja.page, 'workout-page-editor')).toContainText('Zuletzt geändert von Enrico');
 
   // AC-016: at the same moment Nadja types her Beinpresse and Enrico his: both stay.
-  await row(nadja.page, LEGS, hers).locator('[data-testid^="set-add-"]').click();
+  // Her Beinpresse came with one empty open set (spec 0154, REQ-003); she fills that one.
+  await longPress(row(nadja.page, LEGS, hers));
   await longPress(row(page, LEGS, MINE));
   await tid(nadja.page, 'set-sheet-reps').fill('15');
   await tid(page, 'set-sheet-reps').fill('12');
