@@ -1,9 +1,9 @@
 // What the sync engine keeps on the device (spec 0003, AC-003, AC-018): the cache under its
-// version and user, the store queue, and the household and store chosen on this device.
+// version and user, the offline queue, and the household and store chosen on this device.
 import { parseStoredQueue, type HouseholdCache, type SyncCache } from '@housekeeping/core';
 
 import { unsent, WRITE_REJECTED_MESSAGE, type EngineContext } from './engine-context';
-import { dropMediaOutside } from './media-cache';
+import { CAPTURE_IMAGES_KEY, dropMediaOutside } from './media-cache';
 
 interface PersistedMeta {
   version: number;
@@ -86,7 +86,7 @@ export async function persistCache(ctx: EngineContext, next: SyncCache): Promise
   if (removed.length > 0) await dropMediaOutside(storage, new Set(Object.keys(next.households)));
 }
 
-/** Reads store queue, household and store choices of this device into the engine. */
+/** Reads offline queue, household and store choices of this device into the engine. */
 async function readDeviceState(ctx: EngineContext): Promise<void> {
   const { storage } = ctx;
   // Kept across cache versions and app updates, so an entry may no longer parse: it is dropped,
@@ -114,8 +114,10 @@ export async function load(ctx: EngineContext): Promise<void> {
     await storage.clear();
   } else if (stored.version !== cacheVersion) {
     // Another cache version: the cache is loaded again (AC-018), but what waits to be sent and
-    // what was chosen on this device is no cache and stays.
+    // what was chosen on this device is no cache and stays; so do the new pictures of the
+    // Mitschrift (spec 0135).
     await readDeviceState(ctx);
+    const captureImages = await storage.get(CAPTURE_IMAGES_KEY);
     await storage.clear();
     const kept: [string, unknown][] = [
       ['meta', meta(ctx)],
@@ -123,6 +125,7 @@ export async function load(ctx: EngineContext): Promise<void> {
       ['store-choices', ctx.storeChoices],
     ];
     if (ctx.chosenHouseholdId !== undefined) kept.push(['active', ctx.chosenHouseholdId]);
+    if (captureImages !== undefined) kept.push([CAPTURE_IMAGES_KEY, captureImages]);
     await storage.setMany(kept);
   } else {
     const small = (await storage.get('small')) as SyncCache['small'] | undefined;

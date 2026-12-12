@@ -43,7 +43,12 @@ function stubClient(
       ),
     );
   };
-  const channels: { topic: string; options: unknown; handlers: (() => void)[] }[] = [];
+  const channels: {
+    topic: string;
+    options: unknown;
+    handlers: (() => void)[];
+    status?: (status: string) => void;
+  }[] = [];
   const removed: string[] = [];
   const client: SupabaseLike = {
     rpc(fn, args) {
@@ -67,14 +72,15 @@ function stubClient(
       };
     },
     channel(topic, options) {
-      const entry = { topic, options, handlers: [] as (() => void)[] };
+      const entry: (typeof channels)[number] = { topic, options, handlers: [] };
       channels.push(entry);
       const channel = {
         on(_type: 'broadcast', filter: { event: string }, handler: () => void) {
           if (filter.event === 'changed') entry.handlers.push(handler);
           return channel;
         },
-        subscribe() {
+        subscribe(callback?: (status: string) => void) {
+          entry.status = callback;
           return channel;
         },
         topic,
@@ -189,6 +195,101 @@ describe('supabase transport', () => {
       { fn: 'set_packing_items_packed', args: { p_household_id: 'h1', p_changes: changes } },
       { fn: 'set_packing_items_packed', args: { p_household_id: 'h1', p_changes: changes } },
     ]);
+  });
+
+  it('spec 0111: save_workout and delete_workout with the snake case document; a strange answer is refused', async () => {
+    const { client, calls } = stubClient([
+      ok('saved'),
+      ok('stale'),
+      ok('vielleicht'),
+      ok('deleted'),
+    ]);
+    const transport = createSupabaseTransport(client);
+    const workout = {
+      id: 'w1',
+      householdId: 'h1',
+      memberId: 'm1',
+      sportKey: 'strength',
+      name: 'Oberkörper',
+      date: '2026-12-09',
+      status: 'done' as const,
+      durationS: 3480,
+      note: null,
+      capture: null,
+      exercises: [],
+      editedAt: '2026-12-09T18:30:00.000Z',
+      planEntryId: null,
+      seriesId: null,
+      occurrenceDate: null,
+    };
+    const document = {
+      id: 'w1',
+      household_id: 'h1',
+      member_id: 'm1',
+      sport_key: 'strength',
+      name: 'Oberkörper',
+      date: '2026-12-09',
+      status: 'done',
+      duration_s: 3480,
+      note: null,
+      capture: null,
+      exercises: [],
+      edited_at: '2026-12-09T18:30:00.000Z',
+      plan_entry_id: null,
+      series_id: null,
+      occurrence_date: null,
+      // Spec 0143: null keeps the stored group and origin.
+      group_id: null,
+      copied_from_id: null,
+    };
+    expect(await transport.saveWorkout('h1', workout, false)).toBe('saved');
+    expect(await transport.saveWorkout('h1', workout, true)).toBe('stale');
+    await expect(transport.saveWorkout('h1', workout, false)).rejects.toMatchObject({
+      code: 'invalid_response',
+    });
+    expect(await transport.deleteWorkout('h1', 'w1', '2026-12-09T19:00:00.000Z')).toBe('deleted');
+    expect(calls).toEqual([
+      { fn: 'save_workout', args: { p_household_id: 'h1', p_workout: document, p_restore: false } },
+      { fn: 'save_workout', args: { p_household_id: 'h1', p_workout: document, p_restore: true } },
+      { fn: 'save_workout', args: { p_household_id: 'h1', p_workout: document, p_restore: false } },
+      {
+        fn: 'delete_workout',
+        args: { p_household_id: 'h1', p_id: 'w1', p_edited_at: '2026-12-09T19:00:00.000Z' },
+      },
+    ]);
+  });
+
+  it('spec 0111: the refusals of save_workout are permanent', async () => {
+    const { client } = stubClient([
+      { data: null, error: { message: 'workout_member_left', code: 'P0001' }, status: 400 },
+      { data: null, error: { message: 'invalid_member', code: '23503' }, status: 409 },
+    ]);
+    const transport = createSupabaseTransport(client);
+    const workout = {
+      id: 'w1',
+      householdId: 'h1',
+      memberId: null,
+      sportKey: 'strength',
+      name: null,
+      date: '2026-12-09',
+      status: 'done' as const,
+      durationS: 60,
+      note: null,
+      capture: null,
+      exercises: [],
+      editedAt: '2026-12-09T18:30:00.000Z',
+      planEntryId: null,
+      seriesId: null,
+      occurrenceDate: null,
+    };
+    const first = await transport
+      .saveWorkout('h1', workout, false)
+      .catch((error: unknown) => error);
+    expect(first).toMatchObject({ kind: 'permanent', code: 'workout_member_left' });
+    const second = await transport
+      .saveWorkout('h1', workout, false)
+      .catch((error: unknown) => error);
+    expect(second).toMatchObject({ kind: 'permanent', code: 'invalid_member' });
   });
 
   it('spec 0006: adjust_item_count and clear_shopping_list with their parameters and answers', async () => {
@@ -577,6 +678,26 @@ describe('supabase transport', () => {
     expect(onSignal).toHaveBeenCalledTimes(1);
     unsubscribe();
     expect(removed).toEqual(['household:h1']);
+  });
+
+  it('0155 AC-026: once subscribed (again) it signals, so nothing between load and subscribe is missed', async () => {
+    const { client, channels } = stubClient([]);
+    const onSignal = vi.fn();
+    createSupabaseTransport(client).subscribe('h1', onSignal);
+    // setAuth resolves first, then the channel subscribes.
+    await Promise.resolve();
+    await Promise.resolve();
+    const status = channels[0]?.status;
+    expect(status).toBeTypeOf('function');
+    status?.('CHANNEL_ERROR');
+    status?.('TIMED_OUT');
+    status?.('CLOSED');
+    expect(onSignal).not.toHaveBeenCalled();
+    status?.('SUBSCRIBED');
+    expect(onSignal).toHaveBeenCalledTimes(1);
+    // A reconnect subscribes again: one more catch-up.
+    status?.('SUBSCRIBED');
+    expect(onSignal).toHaveBeenCalledTimes(2);
   });
 
   it('resolves a short link through the edge function and classifies its errors', async () => {

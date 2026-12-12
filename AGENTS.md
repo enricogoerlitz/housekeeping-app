@@ -45,8 +45,8 @@ Use `expo install` for anything native so versions match the Expo SDK.
    requirement behind it is scope creep: report it, do not write it.
 3. **Tests first, red first.** Show the failing run before writing the implementation.
 4. **Read offline, write online.** The UI reads only from the local cache. Writes go to Supabase
-   and are disabled offline — except the store-mode actions and packing (ADR-0008 addendum,
-   ADR-0013). Online-only reads: the version check (`/version.json`, `min_app_version`, ADR-0015),
+   and are disabled offline — except the store-mode actions, packing and trainings in Sport (ADR-0008
+   addendum, ADR-0013, ADR-0024). Online-only reads: the version check (`/version.json`, `min_app_version`, ADR-0015),
    KI-Agent chat messages (list cached, ADR-0018), its search by meaning (ADR-0022). Notices behind
    the bell come from the cache (ADR-0017). See `docs/architecture/sync.md`.
 5. **Every table is tenant-scoped and synced.** `household_id`, Row Level Security, explicit
@@ -113,15 +113,15 @@ dependency bumps, typos). Say that you are making one.
 
 ## Skills
 
-| Group            | Skills                                                                                              |
-| ---------------- | --------------------------------------------------------------------------------------------------- |
-| Own              | `spec`, `db-change`, `ui-verify`, `adr`, `glossary`, `security-check`, `recipe-crud`, `sammelzweig` |
-| Process (plugin) | `superpowers`                                                                                       |
-| Expo (plugin)    | `expo-router`, `expo-native-ui`, `expo-design-system`, `expo-animation`, `expo-ui`, `eas-*`         |
-| Design (plugins) | `impeccable`, `ui-ux-pro-max`                                                                       |
-| Motion and feel  | `animate-expo`, `apple-design`, `gestures`, `review-animations`, `mobile-native`                    |
-| Stack            | `supabase`, `supabase-postgres-best-practices`, `vercel-react-native-skills`                        |
-| Quality          | `accessibility-engineering`, `web-design-guidelines`                                                |
+| Group            | Skills                                                                                                                    |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| Own              | `spec`, `db-change`, `ui-verify`, `adr`, `glossary`, `security-check`, `recipe-crud`, `sammelzweig`, `hot-claude-session` |
+| Process (plugin) | `superpowers`                                                                                                             |
+| Expo (plugin)    | `expo-router`, `expo-native-ui`, `expo-design-system`, `expo-animation`, `expo-ui`, `eas-*`                               |
+| Design (plugins) | `impeccable`, `ui-ux-pro-max`                                                                                             |
+| Motion and feel  | `animate-expo`, `apple-design`, `gestures`, `review-animations`, `mobile-native`                                          |
+| Stack            | `supabase`, `supabase-postgres-best-practices`, `vercel-react-native-skills`                                              |
+| Quality          | `accessibility-engineering`, `web-design-guidelines`                                                                      |
 
 Third-party skills in `.claude/skills/` are vendored and pinned in `skills-lock.json`. Update with
 `npx skills update -p`, then read the diff before committing — skills run with full agent

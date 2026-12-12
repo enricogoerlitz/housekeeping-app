@@ -345,6 +345,11 @@ describe('safeReturnPath', () => {
       '/kalender?ansicht=monat&tag=2026-12-09',
     );
   });
+  it('0110 AC-033, AC-035: a Sport path is kept, a foreign one under /sport gives nothing', () => {
+    expect(safeReturnPath('/sport/einstellungen')).toBe('/sport/einstellungen');
+    expect(safeReturnPath('//fremd.example/sport')).toBeUndefined();
+    expect(safeReturnPath('https://fremd.example/sport')).toBeUndefined();
+  });
   it('AC-048: foreign hosts, protocol-relative and odd paths give nothing', () => {
     for (const bad of [
       'https://boese.example',
@@ -437,6 +442,47 @@ describe('sectionOfOrigin', () => {
 });
 
 describe('sectionOfPath', () => {
+  // Spec 0110, REQ-002: Sport is its own section, never "Verwalten".
+  it('0110 AC-005: /sport and every address below it belong to the section "sport"', () => {
+    expect(SECTION_START.sport).toBe('/sport');
+    expect(sectionOfPath('/sport')).toBe('sport');
+    // Spec 0152, AC-003: its settings belong to "verwalten" like Zuhause's.
+    expect(sectionOfPath('/sport/einstellungen')).toBe('verwalten');
+  });
+  it('0111 REQ-002: „Trainings“ is a section of its own, so its tab is the highlighted one', () => {
+    expect(SECTION_START.trainings).toBe('/sport/trainings');
+    expect(sectionOfPath('/sport/trainings')).toBe('trainings');
+    expect(sectionOfPath('/sport/trainingsplan')).toBe('sport');
+  });
+  it('0136 REQ-004: „Kalender“ in Sport is a section of its own, with the activity page in it', () => {
+    expect(SECTION_START.sportkalender).toBe('/sport/kalender');
+    expect(sectionOfPath('/sport/kalender')).toBe('sportkalender');
+    expect(sectionOfPath('/sport/kalender/aktivitaet/x')).toBe('sportkalender');
+    expect(sectionOfPath('/kalender')).toBe('kalender');
+  });
+  it('0136 REQ-005, AC-019: the start at a Termin, eintragen; 0155 REQ-011: no „alle“', () => {
+    expect(readPageParams('kalender', { starten: '1' }).values).toMatchObject({ starten: '1' });
+    expect(readPageParams('kalender', { alle: '1' }).values).not.toHaveProperty('alle');
+    expect(readPageParams('trainingseinheit', { eintragen: '1' }).values).toMatchObject({
+      eintragen: '1',
+    });
+    expect(readPageParams('sport-aktivitaet', { id: 'abc' }).invalid).toEqual(['id']);
+  });
+  it('0130 AC-034: „Übungen“ and „Geräte“ are the section "katalog", no tab of the bar', () => {
+    expect(SECTION_START.katalog).toBe('/sport/uebungen');
+    expect(sectionOfPath('/sport/uebungen')).toBe('katalog');
+    expect(sectionOfPath('/sport/uebungenplan')).toBe('sport');
+    expect(sectionOfPath('/sport/geraetekammer')).toBe('sport');
+  });
+  it('0137 AC-035, AC-036: „Fortschritt“ is the section "fortschritt"', () => {
+    expect(SECTION_START.fortschritt).toBe('/sport/fortschritt');
+    expect(sectionOfPath('/sport/fortschritt')).toBe('fortschritt');
+    expect(sectionOfPath('/sport/fortschrittlich')).toBe('sport');
+  });
+  it('0110 AC-006: an address that only starts with "sport" is not the section "sport"', () => {
+    expect(sectionOfPath('/sportverein')).not.toBe('sport');
+    expect(sectionOfPath('/sport-x/einstellungen')).not.toBe('sport');
+  });
   it('AC-018: a detail page belongs to its own section without `von`', () => {
     expect(sectionOfPath(`/rezept/${LASAGNE}`)).toBe('essen');
     expect(sectionOfPath(`/restaurant/${LASAGNE}`)).toBe('essen');
@@ -566,6 +612,28 @@ describe('"Zeitraum" of "Reisen" as a list (spec 0100, REQ-001)', () => {
       values: {},
       invalid: ['zeitraum'],
     });
+  });
+});
+
+describe('Trainingsmodus and the page of a training (spec 0132, Entscheidung 20)', () => {
+  it('0148 AC-009, AC-023: the old address and „Im Studio“ carry only the id', () => {
+    expect(readPageParams('training', { id: LASAGNE }).values).toEqual({ id: LASAGNE });
+    expect(readPageParams('studio', { id: LASAGNE }).values).toEqual({ id: LASAGNE });
+    expect(readPageParams('studio', { id: 'abc' }).invalid).toEqual(['id']);
+    expect(readPageParams('trainingseinheit', { id: 'abc' }).invalid).toEqual(['id']);
+  });
+
+  it('REQ-012: the page of a training highlights „Trainings“, the Trainingsmodus „Heute“', () => {
+    expect(sectionOfPath(`/sport/trainings/${LASAGNE}`)).toBe('trainings');
+    expect(sectionOfPath('/sport/training')).toBe('sport');
+  });
+});
+
+describe('The page of a Vorlage (spec 0142, Entscheidung 15)', () => {
+  it('AC-009: `/sport/trainings/vorlagen/<id>` takes a uuid and highlights „Trainings“', () => {
+    expect(readPageParams('trainingsvorlage', { id: LASAGNE }).values).toEqual({ id: LASAGNE });
+    expect(readPageParams('trainingsvorlage', { id: 'abc' }).invalid).toEqual(['id']);
+    expect(sectionOfPath(`/sport/trainings/vorlagen/${LASAGNE}`)).toBe('trainings');
   });
 });
 

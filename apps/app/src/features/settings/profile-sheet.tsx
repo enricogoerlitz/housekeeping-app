@@ -35,7 +35,12 @@ const DIETS: { value: DietPreference; label: string }[] = [
   { value: 'vegan', label: 'vegan' },
 ];
 
-export function ProfileSheet(props: { email: string; onClose: () => void }) {
+export function ProfileSheet(props: {
+  email: string;
+  onClose: () => void;
+  /** Spec 0152, REQ-006 (S-18): Sport shows no diet and no dislikes, they belong to Zuhause. */
+  sport?: boolean;
+}) {
   const me = useCurrentMember();
   const online = useOnlineOnly();
   const [draft, setDraft] = useState<ProfileDraft>(() => profileDraftFrom(me));
@@ -141,63 +146,67 @@ export function ProfileSheet(props: { email: string; onClose: () => void }) {
               </Text>
             </Row>
           </Stack>
-          <Stack gap={8}>
-            <Text variant="smallStrong">Ernährung</Text>
-            <ChoiceChips<DietPreference>
-              label="Ernährung"
-              value={draft.dietPreference}
-              onChange={(dietPreference) => update({ dietPreference })}
-              options={DIETS}
-              disabled={online.disabled}
-              testID="profile-diet"
-            />
-          </Stack>
-          <Stack gap={8}>
-            <Text variant="smallStrong">Abneigungen</Text>
-            {draft.dislikes.length > 0 ? (
-              <Row wrap gap={8}>
-                {draft.dislikes.map((item) => (
-                  <Chip
-                    key={item}
-                    label={item}
-                    removable
-                    accessibilityLabel={`${item} entfernen`}
-                    disabled={online.disabled}
-                    onPress={() =>
-                      update({ dislikes: draft.dislikes.filter((other) => other !== item) })
-                    }
-                    testID={`profile-dislike-${item}`}
-                  />
-                ))}
-              </Row>
-            ) : null}
-            <TextField
-              label="Abneigung hinzufügen"
-              placeholder="z. B. Koriander"
-              value={dislike}
-              onChangeText={(value) => {
-                setDislike(value);
-                setDislikeError(undefined);
-              }}
-              onSubmitEditing={add}
-              returnKeyType="done"
-              maxLength={40}
-              editable={!online.disabled && !full}
-              error={dislikeError}
-              hint={full ? DISLIKES_FULL : undefined}
-              testID="profile-dislike-input"
-            />
-            <Button
-              label="Abneigung hinzufügen"
-              icon="plus"
-              variant="secondary"
-              size="sm"
-              disabled={online.disabled || full || !dislike.trim()}
-              hint={full ? DISLIKES_FULL : online.hint}
-              onPress={add}
-              testID="profile-dislike-add"
-            />
-          </Stack>
+          {props.sport ? null : (
+            <>
+              <Stack gap={8}>
+                <Text variant="smallStrong">Ernährung</Text>
+                <ChoiceChips<DietPreference>
+                  label="Ernährung"
+                  value={draft.dietPreference}
+                  onChange={(dietPreference) => update({ dietPreference })}
+                  options={DIETS}
+                  disabled={online.disabled}
+                  testID="profile-diet"
+                />
+              </Stack>
+              <Stack gap={8}>
+                <Text variant="smallStrong">Abneigungen</Text>
+                {draft.dislikes.length > 0 ? (
+                  <Row wrap gap={8}>
+                    {draft.dislikes.map((item) => (
+                      <Chip
+                        key={item}
+                        label={item}
+                        removable
+                        accessibilityLabel={`${item} entfernen`}
+                        disabled={online.disabled}
+                        onPress={() =>
+                          update({ dislikes: draft.dislikes.filter((other) => other !== item) })
+                        }
+                        testID={`profile-dislike-${item}`}
+                      />
+                    ))}
+                  </Row>
+                ) : null}
+                <TextField
+                  label="Abneigung hinzufügen"
+                  placeholder="z. B. Koriander"
+                  value={dislike}
+                  onChangeText={(value) => {
+                    setDislike(value);
+                    setDislikeError(undefined);
+                  }}
+                  onSubmitEditing={add}
+                  returnKeyType="done"
+                  maxLength={40}
+                  editable={!online.disabled && !full}
+                  error={dislikeError}
+                  hint={full ? DISLIKES_FULL : undefined}
+                  testID="profile-dislike-input"
+                />
+                <Button
+                  label="Abneigung hinzufügen"
+                  icon="plus"
+                  variant="secondary"
+                  size="sm"
+                  disabled={online.disabled || full || !dislike.trim()}
+                  hint={full ? DISLIKES_FULL : online.hint}
+                  onPress={add}
+                  testID="profile-dislike-add"
+                />
+              </Stack>
+            </>
+          )}
           <Stack gap={4}>
             <Text variant="smallStrong">Adresse</Text>
             <Text testID="profile-email">{props.email}</Text>

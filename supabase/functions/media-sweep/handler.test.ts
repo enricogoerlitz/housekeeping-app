@@ -98,6 +98,23 @@ describe('media-sweep (spec 0039, REQ-005)', () => {
     expect(d.remove).toHaveBeenCalledWith('household-media', [ORPHAN, preview]);
   });
 
+  it('spec 0134, AC-022: deletes orphan files of a device (Gerätebild, Ausgangsfoto)', async () => {
+    const d = deps();
+    const device = name('dddddddd-0000-4000-8000-000000000007', 'equipment');
+    const preview = device.replace(/\.jpg$/, '.thumb.jpg');
+    const response = await handler(await request({ names: [device, preview] }), d);
+    expect(response.status).toBe(200);
+    expect(d.remove).toHaveBeenCalledWith('household-media', [device, preview]);
+  });
+
+  it('security check 12.12.: deletes orphan Mitschrift photos of a training (workouts)', async () => {
+    const d = deps();
+    const photo = name('dddddddd-0000-4000-8000-000000000008', 'workouts');
+    const response = await handler(await request({ names: [photo, ORPHAN] }), d);
+    expect(response.status).toBe(200);
+    expect(d.remove).toHaveBeenCalledWith('household-media', [photo, ORPHAN]);
+  });
+
   it('removes in chunks of 100', async () => {
     const d = deps();
     const names = Array.from({ length: 250 }, (_, index) =>

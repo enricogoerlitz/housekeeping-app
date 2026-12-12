@@ -186,6 +186,7 @@ function DayBody(props: DayPanelProps) {
               onPress={props.onOpenEntry}
             />
           ))}
+
           <AddLine
             label={`Hinzufügen: ${slot.name}`}
             disabled={online.disabled}
@@ -214,6 +215,7 @@ function DayBody(props: DayPanelProps) {
           testID="day-panel-trip"
           onPress={() => props.onNewTrip(date)}
         />
+
         <Button
           label="Woche anzeigen ›"
           variant="ghost"

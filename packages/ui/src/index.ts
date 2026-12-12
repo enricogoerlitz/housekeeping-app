@@ -13,6 +13,7 @@ export {
   SwitchRow,
   Stars,
   TextField,
+  CellField,
   keyboardFocusRing,
   type TextFieldProps,
   useKeepFieldFocus,
@@ -50,7 +51,12 @@ export { ViewSwitch } from './view-switch';
 export { focusPageHeading } from './return-focus';
 export { ariaRef, useSoftDisabled } from './hint';
 export { WithBadge } from './count-badge';
+export { PersonBadge, PersonDot, personColor } from './person-color';
+export { HoldDot } from './hold-color';
+export { TrendLine } from './trend-line';
+export { GoalBar, LineChart, WeekBars } from './charts';
 export { useWakeLock } from './use-wake-lock';
+export { BigDigits } from './big-digits';
 export { needsPortraitHint } from './portrait-hint';
 export { EDGE_SWIPE_START, nextEdgeSwipe, systemSwipeNavigation } from './edge-swipe';
 export { holdRenderTree } from './render-tree-hold';

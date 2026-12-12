@@ -14,8 +14,9 @@
 // "Abhaken gewinnt" via pack_seq, restore_packing_items), the five-minute times and the
 // time only on restaurant and activity entries (spec 0013, 0021), and the acknowledged notices
 // (spec 0051: one row per member created on joining, readable only by herself, written through
-// acknowledge_notices). Several transports
-// (users, devices) can share one server.
+// acknowledge_notices), and trainings only through save_workout and delete_workout (spec 0111,
+// ADR-0024: last edited wins, deleting wins but for "Rückgängig", a former member's training only
+// deletable). Several transports (users, devices) can share one server.
 import {
   APP_VIEWS,
   acknowledgedAfter,
@@ -28,8 +29,21 @@ import {
   noticeDay,
   isReminderPast,
   MAX_ACKNOWLEDGE_AT_ONCE,
+  isCapturePhotoPath,
+  isSportKey,
+  templateNameProblem,
+  WorkoutTemplateSchema,
+  WORKOUT_CAPTURE_PHOTOS_MAX,
+  isSportColor,
+  aliasesProblem,
+  catalogNameProblem,
+  isBodyPart,
+  isEquipmentKind,
+  isExerciseLogType,
+  SPORT_TYPES,
   isTikTokUrl,
   isWebUrl,
+  isPerDayCount,
   packQuantity,
   PROFILE_COLORS,
   tripDays,
@@ -49,6 +63,10 @@ import {
   type AgentStreamEvent,
   type AiImageReply,
   type AiImageRequest,
+  type EquipmentRecognitionReply,
+  type EquipmentRecognitionRequest,
+  type WorkoutCaptureReply,
+  type WorkoutCaptureRequest,
   type AiSearchRequest,
   type AiSearchResult,
   type AssistantReply,
@@ -66,6 +84,8 @@ import {
   type PlacePreviewReply,
   type WebSearchReply,
   type WebSearchRequest,
+  type Workout,
+  WorkoutSchema,
 } from '@housekeeping/core';
 
 import {
@@ -95,7 +115,9 @@ import {
   type RawPullResult,
   type Transport,
   type VisitTarget,
+  type WorkoutSaveResult,
 } from './transport';
+import { starterSportCatalogRows } from './starter/sport-catalog';
 
 type RpcName =
   | 'apply_changes'
@@ -108,6 +130,8 @@ type RpcName =
   | 'start_shopping_run'
   | 'end_shopping_run'
   | 'set_shopping_item_later'
+  | 'save_workout'
+  | 'delete_workout'
   | 'clear_checked_items'
   | 'clear_shopping_list'
   | 'adjust_item_count'
@@ -141,6 +165,9 @@ type RpcName =
   | 'remove_member'
   | 'withdraw_invitation'
   | 'update_profile'
+  | 'set_sport_color'
+  | 'set_equipment_photos'
+  | 'add_workout_capture_photos'
   | 'begin_household_deletion'
   | 'delete_household'
   | 'acknowledge_notices'
@@ -163,6 +190,8 @@ type RpcName =
   | 'ai-search'
   | 'ai-recipe-draft'
   | 'ai-image'
+  | 'ai-equipment'
+  | 'ai-workout-capture'
   | 'web-search'
   | 'ai-agent'
   | 'search-embeddings'
@@ -177,6 +206,10 @@ export interface FakeAi {
   search?: (request: AiSearchRequest) => AiSearchResult;
   recipeDraft?: (request: RecipeDraftRequest) => RecipeDraftReply;
   image?: (request: AiImageRequest) => AiImageReply;
+  /** Spec 0134: `ai-equipment`; it never stores anything. */
+  equipment?: (request: EquipmentRecognitionRequest) => EquipmentRecognitionReply;
+  /** Spec 0135: `ai-workout-capture`; it never stores anything. */
+  workoutCapture?: (request: WorkoutCaptureRequest) => WorkoutCaptureReply;
   /** Spec 0049; throw a TransportError to play a provider that is down. */
   webSearch?: (request: Extract<WebSearchRequest, { mode: 'search' }>) => WebSearchReply;
   /** Spec 0078; everything current by default. */
@@ -349,6 +382,10 @@ const REFERENCES: {
   },
   { table: 'recurring_items', column: 'article_id', target: 'articles', onDelete: 'cascade' },
   { table: 'chore_events', column: 'chore_id', target: 'chores', onDelete: 'set null' },
+  // Spec 0136, REQ-002: deleting the entry or series leaves the training without its link (the
+  // day of a Termin without its series reads as no link, as the database clears it too).
+  { table: 'workouts', column: 'plan_entry_id', target: 'meal_plan_entries', onDelete: 'set null' },
+  { table: 'workouts', column: 'series_id', target: 'activity_series', onDelete: 'set null' },
   { table: 'articles', column: 'area_id', target: 'areas', onDelete: 'set null' },
   { table: 'packing_bag_items', column: 'bag_id', target: 'packing_bags', onDelete: 'cascade' },
   { table: 'packing_list_bags', column: 'trip_id', target: 'trips', onDelete: 'cascade' },
@@ -366,6 +403,8 @@ const REFERENCES: {
     target: 'packing_list_bags',
     onDelete: 'cascade',
   },
+  // Spec 0130 (AC-017): an exercise stays when its device goes.
+  { table: 'exercises', column: 'equipment_id', target: 'equipment', onDelete: 'set null' },
 ];
 
 /** Columns of the packing tables that point to a member of the household (set null on leave). */
@@ -403,6 +442,9 @@ const inRange = (value: unknown, min: number, max: number) =>
   value === null ||
   value === undefined ||
   (typeof value === 'number' && Number.isInteger(value) && value >= min && value <= max);
+/** packing_items_per_day_quantity_valid (spec 0153): a quarter from 0.25 to 99, or none. */
+const perDayValid = (value: unknown) =>
+  value === null || value === undefined || (typeof value === 'number' && isPerDayCount(value));
 
 /** The check constraints of the packing tables (spec 0012) and of trips (spec 0022). */
 function checkPackingRow(table: string, row: Row, tables: TableRows): void {
@@ -425,7 +467,10 @@ function checkPackingRow(table: string, row: Row, tables: TableRows): void {
     );
     if (clash) throw conflict('23505');
   } else if (table === 'packing_bag_items') {
-    if (!isTrimmedName(row.name, 120) || !inRange(row.quantity, 1, 99)) throw invalid();
+    // packing_bag_items_quantity_valid (spec 0153): quarters with "je Tag", otherwise whole.
+    const quantityValid =
+      row.per_day === true ? perDayValid(row.quantity) : inRange(row.quantity, 1, 99);
+    if (!isTrimmedName(row.name, 120) || !quantityValid) throw invalid();
     if (row.per_day === true && row.quantity == null) throw invalid();
   } else if (table === 'packing_list_bags') {
     if (!isTrimmedName(row.name, 60)) throw invalid();
@@ -440,7 +485,7 @@ function checkPackingRow(table: string, row: Row, tables: TableRows): void {
     if (
       !isTrimmedName(row.name, 120) ||
       !inRange(row.quantity, 1, 9999) ||
-      !inRange(row.per_day_quantity, 1, 99) ||
+      !perDayValid(row.per_day_quantity) ||
       (row.per_day_quantity != null && row.quantity == null)
     ) {
       throw invalid();
@@ -448,7 +493,7 @@ function checkPackingRow(table: string, row: Row, tables: TableRows): void {
   }
 }
 
-/** "Je Tag" like the database: per day × days of the trip of its bag, at most 9999. */
+/** "Je Tag" like the database: per day × days of the trip of its bag rounded up, at most 9999. */
 function perDayQuantity(tables: TableRows, row: Row): unknown {
   if (row.per_day_quantity == null) return row.quantity;
   const listBag = tables.packing_list_bags?.[String(row.list_bag_id)];
@@ -619,8 +664,10 @@ const PHOTO_FOLDERS: Record<string, string> = {
 const PHOTO_FILE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.jpg$/;
 /** A file in household-media: a photo or its preview <uuid>.thumb.jpg (spec 0071). */
 const MEDIA_FILE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(\.thumb)?\.jpg$/;
-/** <household>/<activities|recipes|restaurants>/<row id>/<uuid>.jpg (private.media_household_id). */
-const MEDIA_PATH = /^([^/]+)\/(activities|recipes|restaurants)\/[^/]+\/([^/]+)$/;
+/** <household>/<activities|recipes|restaurants|equipment|workouts>/<row id>/<uuid>.jpg (private.media_household_id). */
+const MEDIA_PATH = /^([^/]+)\/(activities|recipes|restaurants|equipment|workouts)\/[^/]+\/([^/]+)$/;
+/** equipment_image_path_valid, equipment_source_photo_path_valid (spec 0134). */
+const EQUIPMENT_PHOTO_COLUMNS = ['image_path', 'source_photo_path'] as const;
 /** The bucket's limits: image/jpeg only, at most 2 MiB. */
 const MEDIA_MAX_BYTES = 2 * 1024 * 1024;
 /** <household>/recipes/<recipe id>/<uuid>.mp4 (private.video_household_id, spec 0043). */
@@ -821,6 +868,25 @@ function checkRecipeKind(row: Row): void {
 }
 
 /** A contained recipe (spec 0009, E4): servings 1–100, variant 1–64 characters, once each. */
+/** The checks of equipment and exercises (spec 0130, Entscheidung 8). */
+function catalogRowValid(table: 'equipment' | 'exercises', row: Row): boolean {
+  const strings = (value: unknown): value is string[] =>
+    Array.isArray(value) && value.every((entry) => typeof entry === 'string');
+  const aliases = row.aliases ?? [];
+  const bodyParts = row.body_parts ?? [];
+  if (typeof row.name !== 'string' || catalogNameProblem(row.name)) return false;
+  if (typeof row.name_key !== 'string' || row.name_key === '') return false;
+  if (!strings(aliases) || aliasesProblem(aliases)) return false;
+  const bodyPartsValid =
+    strings(bodyParts) &&
+    bodyParts.length <= 8 &&
+    new Set(bodyParts).size === bodyParts.length &&
+    bodyParts.every(isBodyPart);
+  if (!bodyPartsValid) return false;
+  if (table === 'equipment') return row.kind == null || isEquipmentKind(String(row.kind));
+  return isExerciseLogType(String(row.log_type));
+}
+
 function checkCollectionRecipe(row: Row, tables: TableRows): void {
   const servingsOk = row.servings == null || inRange(row.servings, 1, 100);
   const variantOk =
@@ -979,9 +1045,122 @@ function savedPromptValid(row: Row): boolean {
   );
 }
 
+/** Spec 0133: the tables of a person's health data; RLS lets only the person write her rows. */
+const BODY_TABLES: ReadonlySet<string> = new Set(['body_profiles', 'weight_entries']);
+
+const between = (value: unknown, min: number, max: number) =>
+  value == null || (typeof value === 'number' && value >= min && value <= max);
+
+/**
+ * The checks of body_profiles and weight_entries (spec 0133, Entscheidung 6) and their guard
+ * triggers against the future; one profile per person and household.
+ */
+function checkBodyRow(table: string, row: Row, tables: TableRows): void {
+  const utcToday = new Date().toISOString().slice(0, 10);
+  if (table === 'body_profiles') {
+    const valid =
+      between(row.height_cm, 100, 250) &&
+      between(row.birth_year, 1900, 9999) &&
+      between(row.resting_pulse, 25, 120) &&
+      between(row.max_pulse, 100, 230) &&
+      (row.sex == null || ['female', 'male', 'diverse'].includes(String(row.sex))) &&
+      (row.experience == null ||
+        ['beginner', 'intermediate', 'advanced'].includes(String(row.experience)));
+    if (!valid) throw new TransportError('permanent', '23514', 400);
+    if (typeof row.birth_year === 'number' && row.birth_year > Number(utcToday.slice(0, 4))) {
+      throw new TransportError('permanent', 'invalid_body_profile', 400);
+    }
+    const clash = Object.values(tables.body_profiles ?? {}).some(
+      (other) => other.id !== row.id && row.member_id != null && other.member_id === row.member_id,
+    );
+    if (clash) throw new TransportError('permanent', '23505', 409);
+  }
+  if (table === 'weight_entries') {
+    const valid =
+      typeof row.weight_kg === 'number' &&
+      between(row.weight_kg, 20, 300) &&
+      between(row.body_fat_pct, 3, 60) &&
+      between(row.waist_cm, 40, 200) &&
+      String(row.measured_on) >= '1900-01-01';
+    if (!valid) throw new TransportError('permanent', '23514', 400);
+    const tomorrow = new Date(Date.parse(`${utcToday}T00:00:00Z`) + 86_400_000)
+      .toISOString()
+      .slice(0, 10);
+    if (String(row.measured_on) > tomorrow) {
+      throw new TransportError('permanent', 'invalid_weight_entry', 400);
+    }
+  }
+}
+
+/** RLS of sport_goals (spec 0138, Entscheidung 3): an own goal of the caller, or a shared one. */
+const goalWritable = (row: Row, userId: string) =>
+  row.shared === true ? row.member_id == null : row.member_id === userId;
+
+/** The checks of sport_goals (spec 0138, Entscheidung 4): what each kind carries, its limits. */
+function checkGoalRow(table: string, row: Row): void {
+  if (table !== 'sport_goals') return;
+  const target = typeof row.target === 'number' ? row.target : NaN;
+  const whole = Number.isInteger(target);
+  const none = (value: unknown) => value == null;
+  const date = (value: unknown) =>
+    none(value) || (String(value) >= '2000-01-01' && String(value) <= '2100-12-31');
+  let shape = false;
+  if (row.kind === 'frequency') {
+    shape =
+      (row.period === 'week' || row.period === 'month') &&
+      none(row.metric) &&
+      none(row.exercise_id) &&
+      none(row.exercise_name) &&
+      whole &&
+      target >= 1 &&
+      target <= (row.period === 'week' ? 14 : 60);
+  } else if (row.kind === 'amount') {
+    shape =
+      ['week', 'month', 'quarter', 'year'].includes(String(row.period)) &&
+      none(row.exercise_id) &&
+      none(row.exercise_name) &&
+      ((row.metric === 'km' && target >= 1 && target <= 9999) ||
+        (row.metric === 'hours' && target >= 0.5 && target <= 2000));
+  } else if (row.kind === 'performance') {
+    const name = typeof row.exercise_name === 'string' ? row.exercise_name : '';
+    shape =
+      none(row.period) &&
+      !none(row.exercise_id) &&
+      name.trim() !== '' &&
+      [...name].length <= 60 &&
+      !none(row.ends_on) &&
+      ((row.metric === 'weight' && target >= 1 && target <= 1000) ||
+        (row.metric === 'reps' && whole && target >= 1 && target <= 999) ||
+        (row.metric === 'time' && whole && target >= 1 && target <= 86_400));
+  }
+  const valid =
+    shape &&
+    (row.shared !== true || (none(row.member_id) && row.kind !== 'performance')) &&
+    date(row.starts_on) &&
+    !none(row.starts_on) &&
+    date(row.ends_on) &&
+    date(row.archived_on) &&
+    (none(row.ends_on) || String(row.ends_on) >= String(row.starts_on));
+  if (!valid) throw new TransportError('permanent', '23514', 400);
+}
+
+/** workout_templates_name_valid and _exercises_valid (spec 0142, AC-004, AC-029). */
+function checkTemplateRow(table: string, row: Row): void {
+  if (table !== 'workout_templates') return;
+  const valid =
+    typeof row.name === 'string' &&
+    templateNameProblem(row.name) === undefined &&
+    isSportKey(String(row.sport_key)) &&
+    WorkoutTemplateSchema.shape.exercises.safeParse(row.exercises).success;
+  if (!valid) throw new TransportError('permanent', '23514', 400);
+}
+
 /** Row checks of the database that a client bug could break (spec 0004, 0006, 0007). */
 function checkRow(householdId: string, table: string, row: Row, tables: TableRows): void {
   checkNotificationColumns(table, row);
+  checkBodyRow(table, row, tables);
+  checkGoalRow(table, row);
+  checkTemplateRow(table, row);
   // item_comments_one_target, item_comments_text_valid (spec 0098, REQ-003).
   if (table === 'item_comments') {
     const targets = [row.recipe_id, row.restaurant_id, row.activity_id].filter((id) => id != null);
@@ -1008,6 +1187,18 @@ function checkRow(householdId: string, table: string, row: Row, tables: TableRow
   if (table === 'recipes' && !photosValid(householdId, row)) {
     throw new TransportError('permanent', '23514', 400);
   }
+  if (table === 'equipment') {
+    const prefix = `${householdId}/equipment/${row.id}/`;
+    for (const column of EQUIPMENT_PHOTO_COLUMNS) {
+      const path = row[column];
+      if (
+        path != null &&
+        (!String(path).startsWith(prefix) || !PHOTO_FILE.test(String(path).slice(prefix.length)))
+      ) {
+        throw new TransportError('permanent', '23514', 400);
+      }
+    }
+  }
   const folder = PHOTO_FOLDERS[table];
   if (folder && row.photo_path != null) {
     const prefix = `${householdId}/${folder}/${row.id}/`;
@@ -1033,6 +1224,24 @@ function checkRow(householdId: string, table: string, row: Row, tables: TableRow
     if (row.icon != null && !isActivityIcon(String(row.icon))) {
       throw new TransportError('permanent', '23514', 400);
     }
+    // activities_sport_keys_valid (spec 0130, REQ-006).
+    const sportKeys = row.sport_keys ?? [];
+    if (
+      !Array.isArray(sportKeys) ||
+      sportKeys.length > SPORT_TYPES.length ||
+      new Set(sportKeys).size !== sportKeys.length ||
+      !sportKeys.every((key) => isSportKey(key))
+    ) {
+      throw new TransportError('permanent', '23514', 400);
+    }
+  }
+  // equipment_*_valid, exercises_*_valid and the unique name_key per household (spec 0130).
+  if (table === 'equipment' || table === 'exercises') {
+    if (!catalogRowValid(table, row)) throw new TransportError('permanent', '23514', 400);
+    const clash = Object.values(tables[table] ?? {}).some(
+      (other) => other.id !== row.id && other.name_key === row.name_key,
+    );
+    if (clash) throw new TransportError('permanent', '23505', 409);
   }
   // activity_kinds_icon_valid, activity_kinds_household_id_name_key_key (spec 0041).
   if (table === 'activity_kinds') {
@@ -1251,6 +1460,40 @@ export function createFakeServer(): FakeServer {
       }),
       undefined,
     ]);
+  }
+
+  /** households_seed_sport_catalog (spec 0130, REQ-002): Sportarten, Geräte and Übungen. */
+  function seedSportCatalog(householdId: string): void {
+    const catalog = starterSportCatalogRows();
+    const equipmentIds = new Map(
+      catalog.equipment.map((device) => [device.name_key, crypto.randomUUID()]),
+    );
+    transaction(householdId, (tables) => {
+      let next = withRows(
+        tables,
+        'sport_types',
+        catalog.sport_types.map((sport) => ({ id: crypto.randomUUID(), ...sport })),
+      );
+      next = withRows(
+        next,
+        'equipment',
+        catalog.equipment.map((device) => ({
+          id: equipmentIds.get(device.name_key) ?? crypto.randomUUID(),
+          aliases: [],
+          ...device,
+        })),
+      );
+      next = withRows(
+        next,
+        'exercises',
+        catalog.exercises.map(({ equipment_key, ...exercise }) => ({
+          id: crypto.randomUUID(),
+          ...exercise,
+          equipment_id: equipment_key ? (equipmentIds.get(equipment_key) ?? null) : null,
+        })),
+      );
+      return [next, undefined];
+    });
   }
 
   /** `not_authenticated` without a signed-in user. */
@@ -1665,6 +1908,99 @@ export function createFakeServer(): FakeServer {
         });
       }
       return [next, answer];
+    });
+  }
+
+  /**
+   * public.save_workout (spec 0111, ADR-0024, 3): the rule table of the migration. The document is
+   * checked with WorkoutSchema (the database checks the same limits), the sport key against the
+   * list, the date at most tomorrow; edited_at is capped to now().
+   */
+  function saveWorkout(
+    userId: string,
+    householdId: string,
+    workout: Workout,
+    restore: boolean,
+  ): WorkoutSaveResult {
+    memberOf(userId, householdId);
+    // Spec 0140: a plan up to the UTC day + 366, else at most tomorrow.
+    const latest = addDays(
+      new Date(Date.now()).toISOString().slice(0, 10),
+      workout.status === 'planned' ? 366 : 1,
+    );
+    if (
+      !WorkoutSchema.safeParse(workout).success ||
+      workout.householdId !== householdId ||
+      !isSportKey(workout.sportKey) ||
+      workout.date > latest
+    ) {
+      throw reject('invalid_workout');
+    }
+    const time = now();
+    const editedAt = compareTimestamps(workout.editedAt, time) < 0 ? workout.editedAt : time;
+    const isPerson = (memberId: string | null) =>
+      memberId !== null && memberIdsOf(householdId).includes(memberId);
+    const row: Row = {
+      id: workout.id,
+      member_id: workout.memberId,
+      sport_key: workout.sportKey,
+      name: workout.name,
+      date: workout.date,
+      status: workout.status,
+      duration_s: workout.durationS,
+      note: workout.note,
+      capture: workout.capture,
+      exercises: workout.exercises,
+      edited_at: editedAt,
+      // Spec 0132, AC-052: the caller, whatever the document says.
+      updated_by: userId,
+      // Spec 0139, AC-004: without the key the stored Strecke stays.
+      ...(workout.track !== undefined ? { track: workout.track } : {}),
+      // Spec 0144, AC-004: without the key the stored Routen stay; null empties them.
+      ...(workout.routes !== undefined ? { routes: workout.routes ?? [] } : {}),
+    };
+    return transaction(householdId, (tables) => {
+      // Spec 0136, AC-006, AC-007: a link to what is gone or not this household's becomes none.
+      const entryKnown =
+        workout.planEntryId !== null && tables.meal_plan_entries?.[workout.planEntryId];
+      const seriesKnown = workout.seriesId !== null && tables.activity_series?.[workout.seriesId];
+      row.plan_entry_id = entryKnown ? workout.planEntryId : null;
+      row.series_id = seriesKnown ? workout.seriesId : null;
+      row.occurrence_date = seriesKnown ? workout.occurrenceDate : null;
+      const stored = tables.workouts?.[workout.id];
+      // Spec 0143: null keeps the stored group and origin (Entscheidung 2); an origin that is no
+      // training of this household is none (Entscheidung 3).
+      const origin =
+        workout.copiedFromId && tables.workouts?.[workout.copiedFromId]
+          ? workout.copiedFromId
+          : null;
+      row.group_id = workout.groupId ?? stored?.group_id ?? null;
+      row.copied_from_id = origin ?? stored?.copied_from_id ?? null;
+      if (stored) {
+        if (stored.member_id == null) {
+          throw new TransportError('permanent', 'workout_member_left', 400);
+        }
+        if (!isPerson(workout.memberId)) {
+          throw new TransportError('permanent', 'invalid_member', 409);
+        }
+        if (compareTimestamps(String(stored.edited_at), editedAt) >= 0) return [tables, 'stale'];
+        return [withRow(tables, 'workouts', { ...stored, ...row }), 'saved'];
+      }
+      const tombstone = deletedRecords.some(
+        (deletion) =>
+          deletion.householdId === householdId &&
+          deletion.table === 'workouts' &&
+          deletion.id === workout.id,
+      );
+      if (tombstone && !restore) return [tables, 'deleted'];
+      if (!isPerson(workout.memberId)) {
+        throw new TransportError('permanent', 'invalid_member', 409);
+      }
+      const taken = [...data.entries()].some(
+        ([other, rows]) => other !== householdId && rows.workouts?.[workout.id],
+      );
+      if (taken) throw new TransportError('permanent', 'workout_id_taken', 409);
+      return [withRow(tables, 'workouts', { track: null, routes: [], ...row }), 'saved'];
     });
   }
 
@@ -2208,6 +2544,14 @@ export function createFakeServer(): FakeServer {
           }
           if (tables[op.table]?.[op.row.id])
             throw new TransportError('permanent', 'duplicate', 409);
+          // body_profiles_insert, weight_entries_insert (spec 0133, Entscheidung 2).
+          if (BODY_TABLES.has(op.table) && op.row.member_id !== userId) {
+            throw new TransportError('permanent', '42501', 403);
+          }
+          // sport_goals_insert (spec 0138, Entscheidung 3).
+          if (op.table === 'sport_goals' && !goalWritable(op.row, userId)) {
+            throw new TransportError('permanent', '42501', 403);
+          }
           const defaults =
             op.table === 'shopping_items'
               ? {
@@ -2241,7 +2585,31 @@ export function createFakeServer(): FakeServer {
                       ? { due_time: null, remind_at_due_time: true, ...NOT_POSTPONED }
                       : op.table === 'trips'
                         ? { kind: 'trip' }
-                        : {};
+                        : op.table === 'body_profiles'
+                          ? {
+                              height_cm: null,
+                              birth_year: null,
+                              sex: null,
+                              resting_pulse: null,
+                              max_pulse: null,
+                              experience: null,
+                              weight_reminder: true,
+                            }
+                          : op.table === 'weight_entries'
+                            ? { body_fat_pct: null, waist_cm: null }
+                            : op.table === 'workout_templates'
+                              ? { exercises: [] }
+                              : op.table === 'sport_goals'
+                                ? {
+                                    shared: false,
+                                    period: null,
+                                    metric: null,
+                                    exercise_id: null,
+                                    exercise_name: null,
+                                    ends_on: null,
+                                    archived_on: null,
+                                  }
+                                : {};
           if (op.table === 'collection_recipes') checkCollectionRecipeInsert(op.row, tables);
           tables = withRow(
             tables,
@@ -2255,7 +2623,9 @@ export function createFakeServer(): FakeServer {
               op.table === 'item_comments'
                 ? { author_id: userId }
                 : {}),
-              ...(op.table === 'activities' ? { created_by: userId } : {}),
+              ...(op.table === 'activities' || op.table === 'workout_templates'
+                ? { created_by: userId }
+                : {}),
             }),
           );
           // packing_items_before_insert: "je Tag" from the trip, whatever the device sent.
@@ -2296,7 +2666,11 @@ export function createFakeServer(): FakeServer {
           if (
             !row ||
             (op.table === 'notification_settings' && row.member_id !== userId) ||
-            (op.table === 'item_comments' && row.author_id !== userId)
+            (op.table === 'item_comments' && row.author_id !== userId) ||
+            // body_profiles_update, weight_entries_update (spec 0133): only the person herself.
+            (BODY_TABLES.has(op.table) && row.member_id !== userId) ||
+            // sport_goals_update (spec 0138): the own goal, or a shared one.
+            (op.table === 'sport_goals' && !goalWritable(row, userId))
           ) {
             throw new TransportError('permanent', 'row_not_found', 404);
           }
@@ -2343,6 +2717,11 @@ export function createFakeServer(): FakeServer {
           // one of a member who left (author_id null) any member deletes (spec 0109, AC-001).
           const author = tables.item_comments?.[op.id]?.author_id;
           if (op.table === 'item_comments' && author !== userId && author !== null) continue;
+          // body_profiles_delete, weight_entries_delete (spec 0133): own rows and former members'.
+          const person = tables[op.table]?.[op.id]?.member_id;
+          if (BODY_TABLES.has(op.table) && person !== userId && person !== null) continue;
+          // sport_goals_delete (spec 0138): own, shared and former members' goals.
+          if (op.table === 'sport_goals' && person !== userId && person !== null) continue;
           tables = withoutRows(tables, op.table, [op.id]);
         }
       }
@@ -3364,6 +3743,19 @@ export function createFakeServer(): FakeServer {
           setPackingItemsPacked(userId, householdId, changes),
         ),
 
+      saveWorkout: (householdId, workout, restore) =>
+        run(userId, 'save_workout', () => saveWorkout(userId, householdId, workout, restore)),
+
+      // Deleting wins whatever edited_at says; a training already gone changes nothing.
+      deleteWorkout: (requestedHouseholdId, workoutId) =>
+        run(userId, 'delete_workout', () => {
+          const householdId = memberOf(userId, requestedHouseholdId);
+          return transaction(householdId, (tables) => [
+            withoutRows(tables, 'workouts', [workoutId]),
+            'deleted' as const,
+          ]);
+        }),
+
       // Spec 0108: one Einkaufsgang per household; starting joins the running one.
       startShoppingRun: (requestedHouseholdId, runId) =>
         run(userId, 'start_shopping_run', () => {
@@ -3935,6 +4327,7 @@ export function createFakeServer(): FakeServer {
             ),
             undefined,
           ]);
+          seedSportCatalog(id);
           return id;
         }),
 
@@ -4047,6 +4440,22 @@ export function createFakeServer(): FakeServer {
                 next = withRow(next, reference.table, { ...row, [reference.column]: null });
               }
             }
+            // Spec 0111, Entscheidung 5: her trainings stay, without the person; spec 0133,
+            // Entscheidung 3: her Körperprofil and Gewichtseinträge too.
+            // Spec 0138, Entscheidung 16: her goals too.
+            for (const table of ['workouts', 'body_profiles', 'weight_entries', 'sport_goals']) {
+              for (const row of Object.values(next[table] ?? {})) {
+                if (row.member_id === profileId) {
+                  next = withRow(next, table, { ...row, member_id: null });
+                }
+              }
+            }
+            // Spec 0142: her templates stay the household's, without a creator.
+            for (const row of Object.values(next.workout_templates ?? {})) {
+              if (row.created_by === profileId) {
+                next = withRow(next, 'workout_templates', { ...row, created_by: null });
+              }
+            }
             return [next, undefined];
           });
           notify(householdId);
@@ -4095,6 +4504,73 @@ export function createFakeServer(): FakeServer {
             updated_at: now(),
           });
           for (const householdId of householdsOf(userId)) notify(householdId);
+        }),
+
+      setSportColor: (householdId, color) =>
+        run(userId, 'set_sport_color', () => {
+          requireUser(userId);
+          if (color !== null && !isSportColor(color)) throw reject('invalid_color');
+          const own = members.find(
+            (member) => member.household_id === householdId && member.profile_id === userId,
+          );
+          if (!own) throw new TransportError('permanent', 'not_member', 403);
+          members = members.map((member) =>
+            member === own ? { ...member, sport_color: color, updated_at: now() } : member,
+          );
+          notify(householdId);
+        }),
+
+      // Spec 0134: like private.set_equipment_photos — members only, the row locked, both
+      // columns set, the previous paths returned.
+      setEquipmentPhotos: (householdId, equipmentId, imagePath, sourcePhotoPath) =>
+        run(userId, 'set_equipment_photos', () => {
+          requireUser(userId);
+          if (!isMember(userId, householdId)) {
+            throw new TransportError('permanent', 'not_member', 403);
+          }
+          return transaction(householdId, (tables) => {
+            const device = tables.equipment?.[equipmentId];
+            if (!device) throw new TransportError('permanent', 'row_not_found', 404);
+            const row = { ...device, image_path: imagePath, source_photo_path: sourcePhotoPath };
+            checkRow(householdId, 'equipment', row, tables);
+            const previous = {
+              image_path: typeof device.image_path === 'string' ? device.image_path : null,
+              source_photo_path:
+                typeof device.source_photo_path === 'string' ? device.source_photo_path : null,
+            };
+            return [withRow(tables, 'equipment', withDbTimes('equipment', row)), previous];
+          });
+        }),
+
+      // Spec 0135: like private.add_workout_capture_photos — members only, not at a former
+      // member's training, each path once in the training's own folder, at most 10.
+      addWorkoutCapturePhotos: (householdId, workoutId, paths) =>
+        run(userId, 'add_workout_capture_photos', () => {
+          requireUser(userId);
+          if (!isMember(userId, householdId)) {
+            throw new TransportError('permanent', 'not_member', 403);
+          }
+          if (paths.length === 0) throw new TransportError('permanent', 'invalid_paths', 400);
+          return transaction(householdId, (tables) => {
+            const workout = tables.workouts?.[workoutId];
+            if (!workout) throw new TransportError('permanent', 'row_not_found', 404);
+            if (workout.member_id == null) {
+              throw new TransportError('permanent', 'workout_member_left', 400);
+            }
+            const photos = Array.isArray(workout.capture_photos)
+              ? workout.capture_photos.map(String)
+              : [];
+            for (const path of paths) if (!photos.includes(path)) photos.push(path);
+            const owner = { householdId, id: workoutId };
+            if (
+              photos.length > WORKOUT_CAPTURE_PHOTOS_MAX ||
+              !photos.every((path) => isCapturePhotoPath(path, owner))
+            ) {
+              throw new TransportError('permanent', '23514', 400);
+            }
+            const row = { ...workout, capture_photos: photos };
+            return [withRow(tables, 'workouts', withDbTimes('workouts', row)), photos];
+          });
         }),
 
       beginHouseholdDeletion: (householdId) =>
@@ -4276,6 +4752,22 @@ export function createFakeServer(): FakeServer {
             throw new TransportError('permanent', 'forbidden', 403);
           if (!ai.image) throw aiUnavailable();
           return ai.image(request);
+        }),
+      aiEquipment: (request) =>
+        run(userId, 'ai-equipment', () => {
+          requireUser(userId);
+          if (!isMember(userId, request.householdId))
+            throw new TransportError('permanent', 'forbidden', 403);
+          if (!ai.equipment) throw aiUnavailable();
+          return ai.equipment(request);
+        }),
+      aiWorkoutCapture: (request) =>
+        run(userId, 'ai-workout-capture', () => {
+          requireUser(userId);
+          if (!isMember(userId, request.householdId))
+            throw new TransportError('permanent', 'forbidden', 403);
+          if (!ai.workoutCapture) throw aiUnavailable();
+          return ai.workoutCapture(request);
         }),
       searchIndex: (request) =>
         run(userId, 'search-embeddings', () => {

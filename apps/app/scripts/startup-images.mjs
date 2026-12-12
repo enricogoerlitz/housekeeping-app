@@ -3,7 +3,8 @@
 // the screen's pixel size (`apple-touch-startup-image`, decision 7). One plain image in the app's
 // background colour per iPhone size, portrait, light and dark; index.html links them.
 //
-// Usage: node scripts/startup-images.mjs  (writes public/splash/, prints the <link> tags)
+// Usage: node scripts/startup-images.mjs [sport]  (writes public/splash/, or public-sport/splash/ in
+// Volt for the Sport build of spec 0110, and prints the <link> tags)
 import { Buffer } from 'node:buffer';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -28,10 +29,12 @@ const IPHONE_SCREENS = [
 
 /** The `bg` of the default theme (Markthalle), as in index.html and theme-boot.js. */
 const STARTUP_COLORS = { light: '#FAF6EE', dark: '#1B1613' };
+/** Spec 0110: the `bg` of Volt for the Sport build, the same file names. */
+export const SPORT_STARTUP_COLORS = { light: '#F2F2EE', dark: '#0E1013' };
 
-export function startupImages() {
+export function startupImages(colors = STARTUP_COLORS) {
   return IPHONE_SCREENS.flatMap((screen) =>
-    Object.entries(STARTUP_COLORS).map(([mode, color]) => {
+    Object.entries(colors).map(([mode, color]) => {
       const pixels = { width: screen.width * screen.ratio, height: screen.height * screen.ratio };
       return {
         ...pixels,
@@ -74,9 +77,13 @@ function plainPng(width, height, color) {
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const publicDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../public');
+  const sport = process.argv[2] === 'sport';
+  const publicDir = path.resolve(
+    path.dirname(fileURLToPath(import.meta.url)),
+    sport ? '../public-sport' : '../public',
+  );
   mkdirSync(path.join(publicDir, 'splash'), { recursive: true });
-  for (const image of startupImages()) {
+  for (const image of startupImages(sport ? SPORT_STARTUP_COLORS : STARTUP_COLORS)) {
     writeFileSync(
       path.join(publicDir, image.href),
       plainPng(image.width, image.height, image.color),

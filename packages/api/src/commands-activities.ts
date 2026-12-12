@@ -37,6 +37,8 @@ export interface ActivityDraft extends ActivityPlace {
   kindId?: Id;
   icon?: ActivityIcon;
   remembered?: boolean;
+  /** Spec 0130, REQ-006: "Sportarten". */
+  sportKeys?: string[];
 }
 
 export type ActivityLinkReading =
@@ -58,10 +60,15 @@ type ActivityPatch = Partial<
     | 'kindId'
     | 'icon'
     | 'remembered'
+    | 'sportKeys'
   >
 >;
 
 const trimmed = (text: string | undefined) => text?.trim() || undefined;
+
+/** Spec 0130, REQ-006: each key once; none = undefined (the row's empty list). */
+const sportKeysOf = (keys: readonly string[] | undefined) =>
+  keys && keys.length > 0 ? [...new Set(keys)] : undefined;
 
 /** "Name fehlt", or "Gibt es schon: Bouldern" when another activity has the same name. */
 function checkName(name: string, ownId?: Id): string {
@@ -94,6 +101,7 @@ export function createActivity(draft: ActivityDraft): Id {
       kindId: draft.kindId,
       icon: draft.icon,
       remembered: draft.remembered ?? true,
+      sportKeys: sportKeysOf(draft.sportKeys),
       favoriteOf: [],
       ratings: {},
       createdBy: getState().currentMemberId,
@@ -121,6 +129,7 @@ export function updateActivity(id: Id, patch: ActivityPatch): void {
   if ('placeName' in patch) clean.placeName = trimmed(patch.placeName);
   if ('address' in patch) clean.address = trimmed(patch.address);
   if ('websiteUrl' in patch) clean.websiteUrl = checkWebsite(patch.websiteUrl);
+  if ('sportKeys' in patch) clean.sportKeys = sportKeysOf(patch.sportKeys);
   commit({ path: 'diff' }, () => patchActivity(id, (activity) => ({ ...activity, ...clean })));
 }
 

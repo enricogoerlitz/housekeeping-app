@@ -58,7 +58,8 @@ Merge, do not rebase, a branch others are building on.
 When the topic is complete (and, if agreed, after the release):
 
 1. `git merge origin/develop` into the collect branch, `pnpm format:check && pnpm check && pnpm build:web` green.
-2. Full e2e on the collect branch in CI: `gh workflow run e2e.yml --ref feat/<topic>`, then `gh run watch`.
+2. No full e2e suite here. Enrico wants the full suite only right before a production release
+   (`release.yml` runs it anyway). The PR checks and each spec's own e2e files are enough.
 3. `gh pr create --base develop --head feat/<topic>` with a conventional title and every
    `Spec: NNNN` of the topic in the body. Merge with **"Create a merge commit"** (allowed on
    develop) so each spec keeps its own squash commit and trailer.

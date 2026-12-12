@@ -57,6 +57,8 @@ import {
   growHeight,
   GROW_PADDING,
 } from './field-grow';
+import { HoldDot } from './hold-color';
+import { PersonDot } from './person-color';
 import { revealsError } from './reveal-error';
 import { ScrollRowRevealContext } from './scroll-fade';
 import { SheetFocusContext, SheetSubmitContext } from './sheet-focus';
@@ -385,6 +387,10 @@ export interface ChipProps {
   /** A second line under the label, e.g. the date under the weekday ("Mi" over "25.11."). */
   detail?: string;
   icon?: IconName;
+  /** Spec 0130: a Personenfarbe (PERSON_COLORS key) as a dot before the label. */
+  dot?: string;
+  /** Spec 0144: a hold colour (HOLD_COLORS key) as a ringed dot before the label. */
+  hold?: string;
   selected?: boolean;
   onPress?: () => void;
   /** Paints the chip in an area colour instead of the neutral style. */
@@ -432,6 +438,12 @@ export function ChipView(props: ChipProps & { role: 'button' | 'radio' }) {
   const background = props.selected ? c.accent : tone ? tone.bg : c.surface;
   const content = (
     <>
+      {props.dot ? (
+        <PersonDot color={props.dot} testID={props.testID ? `${props.testID}-dot` : undefined} />
+      ) : null}
+      {props.hold ? (
+        <HoldDot color={props.hold} testID={props.testID ? `${props.testID}-hold` : undefined} />
+      ) : null}
       {props.icon ? (
         <ChipIcon name={props.icon} selected={!!props.selected} toneFg={tone?.fg} />
       ) : null}
@@ -980,6 +992,7 @@ export interface TextFieldProps extends Pick<
   | 'autoComplete'
   | 'onSelectionChange'
   | 'onKeyPress'
+  | 'autoCorrect'
 > {
   /** Visible label above the field; also the accessible name. */
   label?: string;
@@ -1207,6 +1220,7 @@ export function TextField(props: TextFieldProps) {
     inputRef,
     autoFocus,
     submitsWindow,
+    autoCorrect,
     ...input
   } = props;
   // Spec 0033, REQ-006: in a window the window focuses the field once it has slid in.
@@ -1290,10 +1304,13 @@ export function TextField(props: TextFieldProps) {
   // Spec 0104, REQ-004: iOS draws the selection handles inside the text box; room around the text
   // (taken back by a negative margin, so nothing moves) keeps their knobs whole.
   const room = layout && Platform.OS === 'web' ? COMPOSER_HANDLE_ROOM : { x: 0, y: 0 };
+  // On the web an empty field is measured with its placeholder (below), so a long example such as
+  // "z. B. Bankdrücken 8x60, 8x70" is not cut off on a narrow phone (spec 0149, REQ-001).
+  const measuresPlaceholder = Platform.OS === 'web' && !!props.placeholder;
   const grownHeight = growHeight({
     contentHeight,
     lineHeight,
-    empty: !props.value,
+    empty: !props.value && !measuresPlaceholder,
     maxLines: growLines,
     ...(layout ? { padding: layout.textPadding + room.y } : {}),
   });
@@ -1324,10 +1341,17 @@ export function TextField(props: TextFieldProps) {
     if (!(node instanceof HTMLElement)) return;
     const height = node.style.height;
     node.style.height = '0px';
+    // The placeholder is not part of the measured text; written in for the moment it is.
+    const example =
+      !props.value && props.placeholder && node instanceof HTMLTextAreaElement
+        ? props.placeholder
+        : undefined;
+    if (example !== undefined && node instanceof HTMLTextAreaElement) node.value = example;
     setContentHeight(node.scrollHeight);
+    if (example !== undefined && node instanceof HTMLTextAreaElement) node.value = '';
     node.style.height = height;
     if (followEnd) node.scrollTop = node.scrollHeight;
-  }, [grow, followEnd, props.value]);
+  }, [grow, followEnd, props.value, props.placeholder]);
   return (
     // Label and field are revealed together above the keyboard (spec 0091, U-17).
     <View style={[{ gap: 6 }, fill ? { flexGrow: 1 } : null, style]} {...FIELD_GROUP}>
@@ -1412,11 +1436,13 @@ export function TextField(props: TextFieldProps) {
           )}
           <TextInput
             autoCapitalize={autofill.autoCapitalize}
-            autoCorrect={composer ? true : autofill.autoCorrect}
+            // A composer corrects like a chat app; off for shorthand (the Mitschrift „Dips 3x12“,
+            // which iOS made „Duos“, spec 0149).
+            autoCorrect={autoCorrect ?? (composer ? true : autofill.autoCorrect)}
             inputMode={autofill.inputMode}
             {...(composer
               ? {
-                  spellCheck: true,
+                  spellCheck: autoCorrect ?? true,
                   textContentType: 'none' as const,
                   importantForAutofill: 'no' as const,
                 }
@@ -1517,5 +1543,113 @@ export function TextField(props: TextFieldProps) {
         </Text>
       ) : null}
     </View>
+  );
+}
+
+/**
+ * A field in a table cell (spec 0148, REQ-005: the set table of a training): compact, the number
+ * centred in tabular digits, saved when the field is left (or with Enter), never while typing. The
+ * text shown follows `value` whenever the field is not being edited, so a refused entry shows the
+ * stored value again.
+ */
+export function CellField({
+  ref,
+  ...props
+}: {
+  /** The stored value as text, e.g. „52,5“; empty for none. */
+  value: string;
+  /** The typed text on leaving the field; only called when it differs from `value`. */
+  onCommit: (text: string) => void;
+  /**
+   * Spec 0149, REQ-005: a value read unsure (yellow); leaving the field unchanged confirms it
+   * (`onConfirm`), a new value goes to `onCommit`.
+   */
+  marked?: boolean;
+  onConfirm?: () => void;
+  /** E.g. „Satz 2, kg“. */
+  accessibilityLabel: string;
+  /** The keyboard: whole numbers, decimals, or a time like 1:30. */
+  keyboard?: 'number' | 'decimal' | 'time';
+  placeholder?: string;
+  /** Bigger for „Im Studio“. */
+  large?: boolean;
+  editable?: boolean;
+  autoFocus?: boolean;
+  ref?: Ref<ComponentRef<typeof TextInput>>;
+  testID?: string;
+}) {
+  const theme = useTheme();
+  const c = theme.colors;
+  const placeholderColor = useColor('muted');
+  // Spec 0033, REQ-005: no „Kontakt autom. ausfüllen“, as in every TextField.
+  const [serial] = useState(nextFieldSerial);
+  const autofill = fieldAutofill({ serial });
+  const own = useRef<ComponentRef<typeof TextInput> | null>(null);
+  useLayoutEffect(() => {
+    const node = own.current as unknown;
+    if (Platform.OS === 'web' && node instanceof HTMLElement)
+      node.setAttribute('name', autofill.name);
+  }, [autofill.name]);
+  const words = onAppleTouch() ? disguiseContactWords : unchanged;
+  const [editing, setEditing] = useState<string>();
+  const [focused, setFocused] = useState(false);
+  const shown = editing ?? props.value;
+  const keyboard = props.keyboard ?? 'number';
+  const commit = () => {
+    if (editing !== undefined && editing.trim() !== props.value.trim()) props.onCommit(editing);
+    else if (props.marked) props.onConfirm?.();
+    setEditing(undefined);
+  };
+  const type = theme.type[props.large ? 'cardTitle' : 'bodyStrong'];
+  return (
+    <TextInput
+      ref={mergeRefs(own, ref)}
+      testID={props.testID}
+      autoComplete={autofill.autoComplete as TextInputProps['autoComplete']}
+      value={shown}
+      editable={props.editable !== false}
+      autoFocus={props.autoFocus}
+      accessibilityLabel={words(props.accessibilityLabel)}
+      placeholder={props.placeholder === undefined ? undefined : words(props.placeholder)}
+      placeholderTextColor={placeholderColor}
+      keyboardType={
+        keyboard === 'decimal'
+          ? 'decimal-pad'
+          : keyboard === 'time'
+            ? 'numbers-and-punctuation'
+            : 'number-pad'
+      }
+      inputMode={keyboard === 'time' ? 'text' : keyboard === 'decimal' ? 'decimal' : 'numeric'}
+      returnKeyType="done"
+      selectTextOnFocus
+      onChangeText={setEditing}
+      onFocus={() => setFocused(true)}
+      onBlur={() => {
+        setFocused(false);
+        commit();
+      }}
+      onSubmitEditing={commit}
+      style={[
+        type,
+        {
+          minWidth: 0,
+          width: '100%',
+          height: props.large ? 56 : 44,
+          paddingHorizontal: 6,
+          textAlign: 'center',
+          fontVariant: ['tabular-nums'],
+          color: props.marked ? c.warnText : c.text,
+          backgroundColor: props.marked ? c.warnBg : c.surfaceSunken,
+          borderRadius: theme.shape.radius.control,
+          borderWidth: 2,
+          borderColor: focused
+            ? c.accent
+            : props.marked
+              ? withAlpha(c.warnText, '80')
+              : 'transparent',
+          ...(Platform.OS === 'web' ? { outlineStyle: 'none' } : {}),
+        } as object,
+      ]}
+    />
   );
 }

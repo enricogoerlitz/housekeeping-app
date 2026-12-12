@@ -78,6 +78,17 @@ export const ORIGINS = [
   'reisen',
   // Spec 0067: the agent, a tab in "KI zuerst".
   'agent',
+  // Spec 0110, REQ-002: Sport, `/sport` and every address below it.
+  'sport',
+  // Spec 0111, REQ-002: „Trainings“ in Sport, its own tab.
+  'trainings',
+  // Spec 0152, REQ-003: „Übungen“ in Sport with the tabs „Übungen“ and „Geräte“, in the sidebar
+  // (no tab of the phone's bar).
+  'katalog',
+  // Spec 0152, REQ-002: „Fortschritt“ in Sport with the tabs „Übungen“, „Körper“ and „Ziele“.
+  'fortschritt',
+  // Spec 0136, REQ-004: „Kalender“ in Sport, its own tab.
+  'sportkalender',
 ] as const;
 export type Origin = (typeof ORIGINS)[number];
 const Von = one(oneOf(ORIGINS));
@@ -175,6 +186,8 @@ export const PAGE_PARAMS = {
     /** The chore window of a chore in the calendar (spec 0021, REQ-016). */
     aufgabe: one(Uuid),
     haushalt: Haushalt,
+    /** Spec 0136, AC-019: Sport's calendar opens „Training starten“ for the entry or Termin. */
+    starten: one(Flag),
   },
   rezepte: {
     // Spec 0070, REQ-001: "Erleben" with four views.
@@ -344,7 +357,8 @@ export const PAGE_PARAMS = {
     aus: one(oneOf(['aktivitaeten'])),
   },
   einstellungen: {
-    abschnitt: one(oneOf(['profil', 'darstellung', 'ki'])),
+    // Spec 0152, REQ-006: „Erinnerung“ only in Sport's settings.
+    abschnitt: one(oneOf(['profil', 'darstellung', 'ki', 'erinnerung'])),
     fenster: one(oneOf(['profil'])),
   },
   mitglieder: {
@@ -361,6 +375,43 @@ export const PAGE_PARAMS = {
     filter: one(oneOf(['neu', 'angenommen', 'abgelehnt', 'erledigt'])),
     feedback: one(Uuid),
     von: Von,
+  },
+  // Spec 0148, AC-009: the address of the former Trainingsmodus leads to the training's page.
+  training: {
+    id: one(Uuid),
+  },
+  /** Spec 0148, REQ-008: „Im Studio“, a training's page dark on the whole screen. */
+  studio: {
+    id: one(Uuid),
+  },
+  /** Spec 0132, REQ-012: one training's page, `/sport/trainings/<id>`. */
+  trainingseinheit: {
+    id: one(Uuid),
+    /** Spec 0136, REQ-008: „Im Kalender eintragen?“ after „Fertig“. */
+    eintragen: one(Flag),
+  },
+  /** Spec 0142, Entscheidung 15: one Vorlage's page, `/sport/trainings/vorlagen/<id>`. */
+  trainingsvorlage: {
+    id: one(Uuid),
+  },
+  /** Spec 0152, REQ-002: the tabs of „Fortschritt“, `/sport/fortschritt`. */
+  fortschritt: {
+    reiter: one(oneOf(['uebungen', 'koerper', 'ziele']), 'uebungen'),
+  },
+  /** Spec 0152, REQ-003: the tabs of „Übungen“, `/sport/uebungen`. */
+  uebungen: {
+    reiter: one(oneOf(['uebungen', 'geraete']), 'uebungen'),
+    // Phones open it from „Fortschritt“ or a training; „Zurück“ leads there.
+    von: Von,
+  },
+  /** Spec 0152, REQ-005: one exercise's page with its history, `/sport/uebungen/<id>`. */
+  uebung: {
+    id: one(Uuid),
+    von: Von,
+  },
+  /** Spec 0136, REQ-009: an activity in Sport, `/sport/kalender/aktivitaet/<id>`. */
+  'sport-aktivitaet': {
+    id: one(Uuid),
   },
   /** The Web Share target keeps the names the manifest gives it. */
   teilen: {
@@ -725,6 +776,11 @@ export const SECTION_START: Record<Origin, string> = {
   verwalten: '/verwalten',
   reisen: '/reisen',
   agent: '/ki-agent',
+  sport: '/sport',
+  trainings: '/sport/trainings',
+  katalog: '/sport/uebungen',
+  fortschritt: '/sport/fortschritt',
+  sportkalender: '/sport/kalender',
 };
 
 export function sectionOfStartPath(pathname: string): Origin | undefined {
@@ -744,6 +800,17 @@ const OWN_SECTION: readonly [prefix: string, section: Origin][] = [
   ['/einkaufen', 'liste'],
   ['/haushalt', 'haushalt'],
   ['/reisen', 'reisen'],
+  // Only below `/sport/` (its start page is exact above): `/sportverein` is no Sport page.
+  ['/sport/trainings/', 'trainings'],
+  ['/sport/uebungen/', 'katalog'],
+  ['/sport/fortschritt/', 'fortschritt'],
+  ['/sport/kalender/', 'sportkalender'],
+  // Spec 0152, AC-003: Sport's settings highlight no tab, like Zuhause's (below "Verwalten").
+  ['/sport/einstellungen', 'verwalten'],
+  // Spec 0156, AC-010 (R-24): the circuit timer and „Im Studio“ are no part of „Heute“.
+  ['/sport/timer', 'verwalten'],
+  ['/sport/studio', 'verwalten'],
+  ['/sport/', 'sport'],
 ];
 
 /**

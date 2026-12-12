@@ -8,6 +8,7 @@ import { Button, Notice, Screen, Stack, Surface, Text, useBreakpoint } from '@ho
 import { useState, type ReactNode } from 'react';
 import { Platform, View } from 'react-native';
 
+import { IS_SPORT } from '@/lib/app-variant';
 import { authConfig } from '@/lib/auth-config';
 
 import { rememberReturnPath } from './return-path';
@@ -15,6 +16,19 @@ import { rememberReturnPath } from './return-path';
 const GOOGLE_SIGN_IN_AVAILABLE = Platform.OS === 'web';
 const NATIVE_HINT =
   'In der iPhone- und Android-App kommt die Google-Anmeldung später. Öffne die App bis dahin im Browser.';
+
+// Spec 0110, REQ-011: Sport is its own address, so one signs in there once more (decision 3).
+const INTRO = IS_SPORT
+  ? {
+      title: 'Sport',
+      text: 'Trainings eures Haushalts – dieselben Daten wie in Housekeeping.',
+      note: 'Sport hat eine eigene Adresse: Du meldest dich hier einmal extra an, auch wenn du in Housekeeping schon angemeldet bist.',
+    }
+  : {
+      title: 'Housekeeping',
+      text: 'Rezepte, Wochenplan und Einkaufsliste – für euren Haushalt.',
+      note: undefined,
+    };
 
 const DEV_LABELS: Record<TestAccountKey, string> = {
   enrico: 'Als Test-Enrico anmelden',
@@ -36,9 +50,9 @@ export function LoginScreen(props: { error?: string }) {
     <Stack gap={24}>
       <Stack gap={8}>
         <Text variant="display" heading>
-          Housekeeping
+          {INTRO.title}
         </Text>
-        <Text color="muted">Rezepte, Wochenplan und Einkaufsliste – für euren Haushalt.</Text>
+        <Text color="muted">{INTRO.text}</Text>
       </Stack>
       {props.error ? <Notice text={props.error} testID="login-error" /> : null}
       <Stack gap={10}>
@@ -58,6 +72,11 @@ export function LoginScreen(props: { error?: string }) {
         <Text variant="small" color="muted">
           Anmelden kann sich, wer von jemandem aus dem Haushalt eingeladen wurde.
         </Text>
+        {INTRO.note ? (
+          <Text variant="small" color="muted" testID="login-sport-note">
+            {INTRO.note}
+          </Text>
+        ) : null}
       </Stack>
       {authConfig.devLogin ? (
         <DevLogin>

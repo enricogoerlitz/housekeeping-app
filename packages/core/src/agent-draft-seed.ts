@@ -248,6 +248,11 @@ export function draftRow(resolved: ResolvedDraft): DraftRow {
     preview('Notiz', entry.notes),
     preview('Adresse', create?.address),
     preview('Beschreibung', create?.description),
+    resolved.people.length > 0
+      ? `Personen: ${resolved.people.map((member) => member.name).join(', ')}`
+      : undefined,
+    entry.guests ? `${entry.guests} ${entry.guests === 1 ? 'Gast' : 'Gäste'}` : undefined,
+    resolved.cook ? `Wer kocht: ${resolved.cook.name}` : undefined,
   ].filter(Boolean);
   return {
     title,

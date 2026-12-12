@@ -1,5 +1,5 @@
 // Spec 0108 "Einkaufsgang gemeinsam und gespeichert": the Einkaufsgang of the household through
-// the store queue (start with a client id, "ein andermal" and back, "Fertig"), offline and online,
+// the offline queue (start with a client id, "ein andermal" and back, "Fertig"), offline and online,
 // two devices, the fake server's rules and its failures.
 import { currentShoppingRun, type ShoppingItem } from '@housekeeping/core';
 import { describe, expect, it } from 'vitest';

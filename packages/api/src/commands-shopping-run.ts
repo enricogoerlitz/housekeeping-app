@@ -1,5 +1,5 @@
 // Spec 0108: the household's shared Einkaufsgang. Starting, "ein andermal" and "Fertig" are store
-// actions (ADR-0008 addendum of 2026-12-10): they work offline and wait in the store queue.
+// actions (ADR-0008 addendum of 2026-12-10): they work offline and wait in the offline queue.
 import { currentShoppingRun, endRunPrompt, type EndRunPrompt, type Id } from '@housekeeping/core';
 
 import { clearCheckedItems } from './commands-shopping';

@@ -4,6 +4,7 @@ import {
   applyMemberships,
   applyPull,
   createSyncCache,
+  dropRejectedOutside,
   dropSettled,
   needsFullLoad,
   pullRequestFor,
@@ -157,6 +158,8 @@ async function pullOnce(ctx: EngineContext): Promise<void> {
   ctx.networkFailed = false;
   ctx.lastPullFailed = false;
   settle(ctx);
+  // Refused trainings of a household the user lost go with it (ADR-0024, 5).
+  ctx.queue = dropRejectedOutside(ctx.queue, next.householdIds);
   ctx.rebuild();
   updateChannels(ctx);
   await persistCache(ctx, next);

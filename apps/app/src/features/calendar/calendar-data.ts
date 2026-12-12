@@ -15,9 +15,18 @@ import {
   useRecipesById,
   useRestaurantsById,
   useToday,
+  useCurrentMemberId,
+  useSportColors,
+  useSportTypes,
+  useWorkouts,
+  type WorkoutListItem,
 } from '@housekeeping/api';
 import {
   activityIconOf,
+  calendarTrainingLine,
+  togetherRows,
+  trainingIndex,
+  type TogetherRow,
   peopleLabel,
   plannedDays,
   seriesPlanEntries,
@@ -44,6 +53,16 @@ import {
 import { useMemo } from 'react';
 
 import { entryEndTime, entryTime, entryTitle } from '@/features/meal-plan/labels';
+import { firstName } from '@/features/sport/sport-labels';
+
+/** Spec 0158, REQ-003: one line of trainings under an entry, a group as one. */
+export interface CalendarTraining {
+  row: TogetherRow<WorkoutListItem>;
+  /** „Enrico · Push“, „Enrico + Nadja · Push“. */
+  label: string;
+  /** The person colours, a ring while the training is planned. */
+  dots: { id: string; color: string | undefined; planned: boolean }[];
+}
 
 /** Everything the three views read, resolved once per render of the calendar (spec 0010). */
 export function useCalendarData() {
@@ -63,6 +82,10 @@ export function useCalendarData() {
   const kindsById = useActivityKindsById();
   const seriesList = useActivitySeries();
   const exceptions = useActivitySeriesExceptions();
+  const workouts = useWorkouts();
+  const me = useCurrentMemberId();
+  const sportColors = useSportColors();
+  const sportTypes = useSportTypes();
 
   const slots = household.mealSlots;
   const slotOrder = useMemo(() => slots.map((slot) => slot.id), [slots]);
@@ -81,6 +104,21 @@ export function useCalendarData() {
   // date checks per series and day).
   const seriesOn = (date: ISODate): MealPlanEntry[] =>
     seriesList.length === 0 ? [] : seriesPlanEntries(seriesList, exceptions, date, date);
+  // Spec 0158, REQ-003: the trainings of each entry, grouped by link once per render.
+  const trainingsAt = useMemo(
+    () => trainingIndex(workouts, { series: seriesList, exceptions }),
+    [workouts, seriesList, exceptions],
+  );
+  const firstNames = useMemo(
+    () =>
+      Object.fromEntries(
+        Object.values(membersById).map((member) => [member.id, firstName(member.name)]),
+      ),
+    [membersById],
+  );
+  const allMemberIds = useMemo(() => members.map((member) => member.id), [members]);
+  const dayEntries = (date: ISODate) =>
+    entriesForDay([...(byDate.get(date) ?? []), ...seriesOn(date)], date, slotOrder);
 
   return {
     today,
@@ -100,8 +138,7 @@ export function useCalendarData() {
      * The entries of a day, by Tageszeit and kind (spec 0004, AC-002), with the Termine of the
      * series on that day (spec 0041, REQ-003).
      */
-    dayEntries: (date: ISODate) =>
-      entriesForDay([...(byDate.get(date) ?? []), ...seriesOn(date)], date, slotOrder),
+    dayEntries,
     /** The days from…to with an entry or a Termin of a series: the dots of the year (spec 0084). */
     plannedDays: (from: ISODate, to: ISODate) =>
       plannedDays(entries, seriesList, exceptions, from, to),
@@ -133,6 +170,23 @@ export function useCalendarData() {
         entryTime(entry),
         entryEndTime(entry),
       ),
+    /**
+     * Spec 0158, REQ-003: the trainings at an entry or Termin, one line per group, everyone's (no
+     * person filter); empty for an entry without any.
+     */
+    trainingsOf: (entry: MealPlanEntry): CalendarTraining[] => {
+      const at = trainingsAt(entry);
+      if (at.length === 0) return [];
+      return togetherRows(at, workouts, me, allMemberIds).map((row) => ({
+        row,
+        label: calendarTrainingLine(row, firstNames, sportTypes),
+        dots: row.members.map((workout) => ({
+          id: workout.id,
+          color: workout.memberId === null ? undefined : sportColors[workout.memberId],
+          planned: workout.status === 'planned',
+        })),
+      }));
+    },
     /** The stripe carries the bag icon: its trip has a packing list (spec 0012, AC-046). */
     hasPackingList: (stripe: TripStripe) => stripeHasPackingList(stripe, listBags),
     /** Names of the members away on that day, for the day's screen-reader text (spec 0016). */

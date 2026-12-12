@@ -8,8 +8,12 @@ import {
   useTrips,
 } from '@housekeeping/api';
 import {
+  formatPackingCount,
   MAX_PACKING_COUNT,
+  PER_DAY_STEP,
   packingItemLabel,
+  perDayDescription,
+  perDaySwitchCount,
   sourceBag,
   tripDays,
   type Id,
@@ -24,11 +28,12 @@ import { useOnlineOnly } from '@/features/shell/offline';
 import { messageOf } from './packing-labels';
 
 const countText = (count: number, perDay: boolean) =>
-  count === 0 ? 'ohne Anzahl' : perDay ? `${count} je Tag` : `${count}×`;
+  count === 0 ? 'ohne Anzahl' : perDay ? `${formatPackingCount(count)} je Tag` : `${count}×`;
 
 /**
  * A Packstück of the packing list (spec 0022, REQ-009, AC-028 to AC-030): "Name", "Anzahl" (none
- * or 1–99), "je Tag" with the trip's duration, "Entfernen", "Speichern"; it stays packed. From an
+ * or 1–99; with "je Tag" 0,25–99 in quarters and the rounded total below, spec 0153), "je Tag"
+ * with the trip's duration, "Entfernen", "Speichern"; it stays packed. From an
  * existing Reisetasche the switch "Auch in der Reisetasche „Strand“ ändern" changes the template
  * too, one added by hand "… speichern" adds it there. Online only; packing goes on offline.
  */
@@ -142,8 +147,9 @@ export function TripItemSheet(props: { itemId: Id; onClose: () => void }) {
           </Text>
           <Stepper
             value={count}
-            min={perDay ? 1 : 0}
+            min={perDay ? PER_DAY_STEP : 0}
             max={MAX_PACKING_COUNT}
+            step={perDay ? PER_DAY_STEP : 1}
             onChange={(value) => {
               setCount(value);
               setError(undefined);
@@ -155,12 +161,16 @@ export function TripItemSheet(props: { itemId: Id; onClose: () => void }) {
         </Stack>
         <SwitchRow
           label="je Tag"
-          description={`Die Anzahl gilt für jeden der ${days} Tage der Reise.`}
+          description={
+            perDay
+              ? perDayDescription(days, count)
+              : `Die Anzahl gilt für jeden der ${days} Tage der Reise.`
+          }
           value={perDay}
           disabled={online.disabled}
           onValueChange={(value) => {
             setPerDay(value);
-            if (value && count === 0) setCount(1);
+            setCount(perDaySwitchCount(count, value));
             setError(undefined);
           }}
           testID="trip-item-per-day"

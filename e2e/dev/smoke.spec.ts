@@ -233,6 +233,7 @@ test('dev smoke: every screen renders without a React warning or error', async (
   // The bell with the notices (spec 0051).
   await tid(page, 'notices-bell').click();
   await expect(tid(page, 'notices-sheet')).toBeVisible();
+  // The seed has notices today, so „Schließen“ stands in the head (spec 0152, AC-027).
   await tid(page, 'notices-close').click();
   // "Artikel" (spec 0007): search, "Artikel bearbeiten" with its area step, "+ Neu".
   await openManaged(page, 'articles');
@@ -317,7 +318,7 @@ test('dev smoke: every screen renders without a React warning or error', async (
   await expect(tid(page, 'trip-window-title')).toHaveText('Urlaub Mallorca');
   await tid(page, `${strand}-add`).click();
   await expect(tid(page, 'trip-add-item-also')).toBeVisible();
-  await tid(page, 'trip-add-item-sheet-close').click();
+  await tid(page, 'trip-add-item-done').click();
   await tid(page, `trip-add-bag-open-${seedIds['trip-mallorca']}`).click();
   await expect(tid(page, 'trip-add-bag-list')).toBeVisible();
   await tid(page, 'trip-add-bag-sheet-close').click();

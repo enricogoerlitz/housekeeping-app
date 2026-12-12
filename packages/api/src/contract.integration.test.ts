@@ -6,7 +6,15 @@
 //
 //   set -a; . ./.env; set +a; SUPABASE_LOCAL=1 \
 //     pnpm --filter @housekeeping/api exec vitest run src/contract.integration.test.ts
-import { addDays, type Chore, type Row } from '@housekeeping/core';
+import {
+  addDays,
+  applyPull,
+  createSyncCache,
+  pullRequestFor,
+  type Chore,
+  type Row,
+  type SyncCache,
+} from '@housekeeping/core';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { describe, expect, it } from 'vitest';
 
@@ -463,3 +471,77 @@ describe.skipIf(!enabled)(
     });
   },
 );
+
+// Spec 0111, AC-036 and AC-021: trainings are written only through save_workout and delete_workout
+// (the offline queue, ADR-0024), which the fake does not serve yet; this checks the database side
+// of the contract: a second device of the same person follows every state, the deletion and the
+// restore ("Rückgängig") through sync_pull and core applyPull.
+describe.skipIf(!enabled)('workouts through the delta sync (spec 0111)', () => {
+  it('AC-036, AC-021: a second device gets each state, the deletion and the restore', async () => {
+    const enrico = await signedIn(0);
+    const nadja = await signedIn(1);
+    const me = createSupabaseTransport(fromSupabaseClient(enrico.client));
+    const householdId = await me.createHousehold('Sport Vertrag', EMPTY_STARTER);
+    const id = crypto.randomUUID();
+    const minutesAgo = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
+    const doc = (durationS: number, editedAt: string) => ({
+      id,
+      household_id: householdId,
+      member_id: enrico.userId,
+      sport_key: 'strength',
+      name: 'Oberkörper',
+      date: TODAY,
+      duration_s: durationS,
+      note: null,
+      exercises: [],
+      edited_at: editedAt,
+    });
+    const call = async (client: SupabaseClient, fn: string, args: Record<string, unknown>) => {
+      const { data, error } = await client.rpc(fn, args);
+      return error ? { error: error.message } : { ok: data as unknown };
+    };
+    const save = (workout: object, restore = false, client = enrico.client) =>
+      call(client, 'save_workout', {
+        p_household_id: householdId,
+        p_workout: workout,
+        p_restore: restore,
+      });
+    // The second device: its own cache, pulled as the engine does.
+    let cache: SyncCache = { ...createSyncCache(0), householdIds: [householdId] };
+    const secondDevice = async () => {
+      cache = applyPull(cache, await me.syncPull(pullRequestFor(cache)));
+      const row = cache.households[householdId]?.tables.workouts?.[id];
+      return row ? { id: row.id, duration_s: row.duration_s } : null;
+    };
+    try {
+      await secondDevice();
+      expect(await save(doc(3480, minutesAgo(10)))).toEqual({ ok: 'saved' });
+      expect(await secondDevice()).toEqual({ id, duration_s: 3480 });
+      expect(await save(doc(3720, minutesAgo(5)))).toEqual({ ok: 'saved' });
+      expect(await save(doc(3000, minutesAgo(8)))).toEqual({ ok: 'stale' });
+      expect(await secondDevice()).toEqual({ id, duration_s: 3720 });
+
+      const deleted = await call(enrico.client, 'delete_workout', {
+        p_household_id: householdId,
+        p_id: id,
+        p_edited_at: minutesAgo(1),
+      });
+      expect(deleted).toEqual({ ok: 'deleted' });
+      expect(await secondDevice()).toBeNull();
+      expect(await save(doc(3720, minutesAgo(0)))).toEqual({ ok: 'deleted' });
+      expect(await secondDevice()).toBeNull();
+
+      expect(await save(doc(3720, minutesAgo(5)), true)).toEqual({ ok: 'saved' });
+      expect(await secondDevice()).toEqual({ id, duration_s: 3720 });
+
+      expect(await save(doc(60, minutesAgo(0)), false, nadja.client)).toEqual({
+        error: 'not_member',
+      });
+    } finally {
+      await me.beginHouseholdDeletion(householdId);
+      await me.deleteHousehold(householdId);
+      await enrico.client.auth.signOut();
+      await nadja.client.auth.signOut();
+    }
+  });
+});

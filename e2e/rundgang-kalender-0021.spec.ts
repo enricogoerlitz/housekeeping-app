@@ -85,6 +85,15 @@ async function slotHeights(page: Page, date: ISODate): Promise<number[]> {
   return heights;
 }
 
+/** How much taller a Tageszeit is than its name and entries with their 4 px gaps. */
+async function slotSlack(page: Page, date: ISODate, slot: string): Promise<number> {
+  return tid(page, `week-slot-${date}-${slot}`).evaluate((node) => {
+    const children = Array.from(node.children);
+    const content = children.reduce((sum, child) => sum + child.getBoundingClientRect().height, 0);
+    return node.getBoundingClientRect().height - content - 4 * (children.length - 1);
+  });
+}
+
 /** Whether the page's scroll area can scroll at all. */
 async function pageScrolls(page: Page): Promise<boolean> {
   return tid(page, 'calendar-screen').evaluate((screen) =>
@@ -335,8 +344,10 @@ test.describe('tablet', () => {
   }) => {
     await page.setViewportSize({ width: 1024, height: 1366 });
     await open(page, '/kalender');
-    // Below desktop width the week is the list: today's three Tageszeiten, one entry each.
-    for (const height of await slotHeights(page, TODAY)) expect(height).toBeLessThan(110);
+    // Below desktop width the week is the list: each of today's Tageszeiten is exactly as tall as
+    // its name and entries (no stretching). Not a fixed bound: on a Saturday the seed's Grillabend
+    // stands in the Abend beside the Lasagne.
+    for (const slot of SLOTS) expect(await slotSlack(page, TODAY, slot)).toBeLessThan(2);
     expect(await pageScrolls(page)).toBe(true);
   });
 

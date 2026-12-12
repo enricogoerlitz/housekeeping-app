@@ -65,7 +65,7 @@ select is(
   tests.affected(format('update public.packing_items set quantity = 1, per_day_quantity = 2 where id = %L', tests.fx('socken'))), 1,
   'AC-028 packing_items: a member sets "Socken" to 2 je Tag');
 select results_eq(
-  format('select quantity, per_day_quantity::int, packed, pack_seq from public.packing_items where id = %L', tests.fx('socken')),
+  format('select quantity::int, per_day_quantity::int, packed, pack_seq from public.packing_items where id = %L', tests.fx('socken')),
   $$ values (14, 2, true, 1) $$,
   'AC-028 packing_items: "Socken 14×", still packed, pack_seq unchanged');
 select lives_ok(
@@ -144,7 +144,7 @@ select is((select r from adopted), '{"inserted": 1, "updated": 1, "deleted": 1}'
   'AC-037 adopt_bag_changes: one new, one changed, one deleted (the packed one is skipped twice)');
 select is((tests.item('badehose') ->> 'quantity')::int, 3, 'AC-037: "Badehose 3×"');
 select results_eq(
-  format('select quantity, per_day_quantity::int, packed from public.packing_items where id = %L', tests.fx('socken')),
+  format('select quantity::int, per_day_quantity::int, packed from public.packing_items where id = %L', tests.fx('socken')),
   $$ values (7, 1, true) $$,
   'AC-037: "Socken 7×" stays packed and unchanged ("Bleibt, weil gepackt")');
 select is(tests.item('schnorchel'), null, 'AC-037: "Schnorchel" is gone');

@@ -260,6 +260,7 @@ function WeekGrid(props: WeekViewProps) {
             </View>
           </View>
         ) : null}
+
         <View style={{ flexDirection: 'row', gap: 4 }} testID="household-row">
           <RowLabel>Haushalt</RowLabel>
           {dates.map((date) => (
@@ -460,6 +461,7 @@ function WeekList(props: WeekViewProps) {
                   </SlotTarget>
                 );
               })}
+
               <AddToDay date={date} slotId={presetSlotId} onAdd={props.onAdd} />
             </View>
           </View>

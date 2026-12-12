@@ -9,6 +9,7 @@ import {
   nextSort,
   packAllEntries,
   packEntry,
+  packingCountProblem,
   packingLineProblem,
   parsePackingLine,
   planAddBagToList,
@@ -41,7 +42,7 @@ import {
 
 // Reisetaschen and Packlisten (spec 0012). Rules live in core (packing.ts, packing-actions.ts);
 // here each action is one change: apply_changes for everything that adds, changes or removes
-// (online only), the store queue for packing (works offline, ADR-0013). Removing a Packstück or a
+// (online only), the offline queue for packing (works offline, ADR-0013). Removing a Packstück or a
 // bag of a packing list sends only that delete and undoes with restore_packing_items, which brings
 // back the packed state that members cannot write.
 
@@ -177,8 +178,8 @@ export function addPackingBagItem(bagId: Id, text: string): Id | undefined {
 }
 
 /**
- * Name, quantity (1–99, null = none) and "je Tag" of a Packstück of a bag (AC-004). "Je Tag"
- * needs a quantity: switching it on without one sets 1.
+ * Name, quantity (1–99, null = none; with "je Tag" 0.25–99 in quarters, spec 0153) and "je Tag"
+ * of a Packstück of a bag (AC-004). "Je Tag" needs a quantity: switching it on without one sets 1.
  */
 export function updatePackingBagItem(
   itemId: Id,
@@ -192,9 +193,8 @@ export function updatePackingBagItem(
   let quantity = changes.quantity === undefined ? item.quantity : (changes.quantity ?? undefined);
   const perDay = changes.perDay ?? item.perDay;
   if (perDay && quantity === undefined) quantity = 1;
-  if (quantity !== undefined && (!Number.isInteger(quantity) || quantity < 1 || quantity > 99)) {
-    throw new Error('Anzahl 1 bis 99');
-  }
+  const countProblem = quantity === undefined ? undefined : packingCountProblem(quantity, perDay);
+  if (countProblem) throw new Error(countProblem);
   commit({ path: 'diff' }, () =>
     updateData((data) => ({
       ...data,
@@ -398,7 +398,7 @@ export function removePackingItem(itemId: Id): void {
   );
 }
 
-// ---------- Packen (REQ-004 to REQ-006): store queue, also offline ----------
+// ---------- Packen (REQ-004 to REQ-006): offline queue, also offline ----------
 
 function queuePack(entry: PackEntry): void {
   queueStoreAction({
@@ -409,7 +409,7 @@ function queuePack(entry: PackEntry): void {
   });
 }
 
-/** Packs or unpacks one Packstück (AC-020, AC-021); offline it waits in the store queue. */
+/** Packs or unpacks one Packstück (AC-020, AC-021); offline it waits in the offline queue. */
 export function setPacked(itemId: Id, packed: boolean): void {
   const item = requirePackingItem(itemId);
   queuePack(packEntry(getState().activeHouseholdId, item, packed));

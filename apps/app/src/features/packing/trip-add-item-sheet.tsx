@@ -1,7 +1,8 @@
 import { addPackingItem, usePackingBags } from '@housekeeping/api';
 import { sourceBag, type PackingListBag } from '@housekeeping/core';
-import { Sheet, Stack, SwitchRow, TextField } from '@housekeeping/ui';
-import { useState } from 'react';
+import { focusAfterChange, Sheet, Stack, SwitchRow, Text, TextField } from '@housekeeping/ui';
+import { useRef, useState, type ComponentRef } from 'react';
+import type { TextInput } from 'react-native';
 
 import { useOnlineOnly } from '@/features/shell/offline';
 
@@ -10,7 +11,9 @@ import { messageOf } from './packing-labels';
 /**
  * "+ Packstück" at a bag of the packing list (AC-031, AC-032): a name with an optional count
  * ("2 Badehose"), open at the end of the bag. While its Reisetasche exists, the switch also adds it
- * at the end of that template (decision 18); other packing lists stay as they are (D35).
+ * at the end of that template (decision 18); other packing lists stay as they are (D35). It stays
+ * open for the next one, the field empty and focused, „Abbrechen“ then „Fertig“; Return in the
+ * empty field closes it (spec 0156, REQ-009, R-19: packing lists are typed one after another).
  */
 export function TripAddItemSheet(props: { listBag: PackingListBag; onClose: () => void }) {
   const online = useOnlineOnly();
@@ -19,9 +22,15 @@ export function TripAddItemSheet(props: { listBag: PackingListBag; onClose: () =
   const [text, setText] = useState('');
   const [alsoInBag, setAlsoInBag] = useState(false);
   const [error, setError] = useState<string | undefined>();
+  const [added, setAdded] = useState<string[]>([]);
+  const field = useRef<ComponentRef<typeof TextInput>>(null);
 
-  const save = () => {
+  const add = () => {
     if (online.disabled) return;
+    if (text.trim() === '' && added.length > 0) {
+      props.onClose();
+      return;
+    }
     try {
       const id = addPackingItem(props.listBag.id, text, {
         alsoInBag: template !== undefined && alsoInBag,
@@ -34,8 +43,13 @@ export function TripAddItemSheet(props: { listBag: PackingListBag; onClose: () =
       setError(messageOf(failure));
       return;
     }
-    props.onClose();
+    setAdded((before) => [...before, text.trim()]);
+    setText('');
+    setError(undefined);
   };
+  // A tap on „Anlegen“ gives the cursor back to the field within the tap, so the iPhone's keyboard
+  // stays (as at a Reisetasche, spec 0055, REQ-001).
+  const save = () => focusAfterChange(add, () => field.current);
 
   return (
     <Sheet
@@ -45,6 +59,11 @@ export function TripAddItemSheet(props: { listBag: PackingListBag; onClose: () =
       onClose={props.onClose}
       testID="trip-add-item-sheet"
       actions={{
+        cancel: {
+          label: added.length > 0 ? 'Fertig' : 'Abbrechen',
+          onPress: props.onClose,
+          testID: 'trip-add-item-done',
+        },
         primary: {
           label: 'Anlegen',
           icon: 'check',
@@ -57,6 +76,7 @@ export function TripAddItemSheet(props: { listBag: PackingListBag; onClose: () =
     >
       <Stack gap={12}>
         <TextField
+          inputRef={field}
           label="Packstück"
           value={text}
           onChangeText={(value) => {
@@ -69,9 +89,15 @@ export function TripAddItemSheet(props: { listBag: PackingListBag; onClose: () =
           editable={!online.disabled}
           autoFocus
           returnKeyType="done"
-          onSubmitEditing={save}
+          blurOnSubmit={false}
+          onSubmitEditing={add}
           testID="trip-add-item-name"
         />
+        {added.length > 0 ? (
+          <Text variant="small" color="muted" testID="trip-add-item-added">
+            {`Angelegt: ${added.join(', ')}`}
+          </Text>
+        ) : null}
         {template ? (
           <SwitchRow
             label={`Auch in der Reisetasche „${template.name}“ speichern`}

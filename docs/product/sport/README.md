@@ -129,21 +129,21 @@ Vorlagen) bleiben Tabellen. Die Zeilen `workout_exercises` und `workout_sets` un
 mehr**, sondern beschreiben die Felder im JSON. Jede Übung im Training trägt ihren Namen als Kopie, damit ein
 gelöschter Katalogeintrag nichts zerstört.
 
-| Tabelle                                       | Wichtigste Spalten                                                                                                                                                                                                          | Bemerkung                                                                                                                            |
-| --------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| `sport_types` (Phase 0: feste Liste im Code)  | `key`, `name`, `name_key`, `icon`, `log_form` (`exercises` · `distance` · `routes` · `simple`), `sort`                                                                                                                      | Startwerte je Haushalt wie `activity_kinds`                                                                                          |
-| `activity_sport_types`                        | `activity_id`, `sport_type_id`                                                                                                                                                                                              | **n : m** – McFit → Kraft; John Reed → Kraft + Kardio                                                                                |
-| `equipment`                                   | `name`, `name_key`, `aliases[]`, `kind`, `body_parts[]`, `image_path`, `source_photo_path`                                                                                                                                  | Gerätekatalog; KI-Gerätebild + eigenes Ausgangsfoto; **kein Studio-Bezug**                                                           |
-| `exercises`                                   | `name`, `name_key`, `aliases[]`, `body_parts[]`, `log_type`, `equipment_id`, `progression_step`                                                                                                                             | Übungskatalog; Gerät optional (Matte, Körpergewicht)                                                                                 |
-| `workouts`                                    | `member_id`, `sport_type_id`, `status` (geplant · läuft · fertig), `name`, `date`, `started_at`, `duration_s`, Kalender-Bezug, `template_id`, `copied_from_id`, `group_id`, `note`, Lauf-Werte, `feeling`                   | ein Training gehört genau einer Person; `copied_from_id` = übernommen von, `group_id` = gemeinsam durchgegangen; Pace wird berechnet |
-| `workout_exercises` (JSON in `workouts`)      | `workout_id`, `exercise_id`, `sort`, `category` (G1, „Blau“ …), `planned`, `skipped`                                                                                                                                        | Übung im Training; `planned` = aus dem Plan, sonst „extra“                                                                           |
-| `workout_sets` (JSON in `workouts`)           | `workout_exercise_id`, `sort`, Soll (`target_reps`, `target_weight_kg`, `target_duration_s`, `target_distance_m`, `target_pace_s`), Ist (`reps`, `weight_kg`, `duration_s`, `distance_m`, `outcome`, `attempts`), `done_at` | Soll und Ist in einer Zeile – der Unterschied ist die Grundlage für Diff und Fortschreibung                                          |
-| `workout_capture`                             | `workout_id`, `text`, `applied_upto`                                                                                                                                                                                        | Mitschrift (Text) mit Stand der Übernahme                                                                                            |
-| `workout_media`                               | `workout_id`, `path`, `thumb_path`, `sort`, `applied_at`                                                                                                                                                                    | Bilder der Mitschrift, vorhandenes Bildmodell (ADR-0016, Spec 0071)                                                                  |
-| `workout_templates`, `workout_template_items` | Name, Sportart; Übung mit Soll-Sätzen                                                                                                                                                                                       | Vorlagen                                                                                                                             |
-| `sport_goals`                                 | `member_id` (leer = gemeinsam), Art, Zielwert, Zeitraum, Bezug                                                                                                                                                              | Ziele                                                                                                                                |
-| `sport_profiles`                              | `member_id`, `height_cm`, `birth_year`, `sex`, `resting_hr`, `max_hr`, `experience`                                                                                                                                         | Körperdaten                                                                                                                          |
-| `body_measurements`                           | `member_id`, `date`, `weight_kg`, optional `body_fat_pct`, `waist_cm`                                                                                                                                                       | Gewichtsverlauf                                                                                                                      |
+| Tabelle                                      | Wichtigste Spalten                                                                                                                                                                                                          | Bemerkung                                                                                                                            |
+| -------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `sport_types` (Phase 0: feste Liste im Code) | `key`, `name`, `name_key`, `icon`, `log_form` (`exercises` · `distance` · `routes` · `simple`), `sort`                                                                                                                      | Startwerte je Haushalt wie `activity_kinds`                                                                                          |
+| `activity_sport_types`                       | `activity_id`, `sport_type_id`                                                                                                                                                                                              | **n : m** – McFit → Kraft; John Reed → Kraft + Kardio                                                                                |
+| `equipment`                                  | `name`, `name_key`, `aliases[]`, `kind`, `body_parts[]`, `image_path`, `source_photo_path`                                                                                                                                  | Gerätekatalog; KI-Gerätebild + eigenes Ausgangsfoto; **kein Studio-Bezug**                                                           |
+| `exercises`                                  | `name`, `name_key`, `aliases[]`, `body_parts[]`, `log_type`, `equipment_id`, `progression_step`, `progression_rule`                                                                                                         | Übungskatalog; Gerät optional (Matte, Körpergewicht)                                                                                 |
+| `workouts`                                   | `member_id`, `sport_type_id`, `status` (geplant · läuft · fertig), `name`, `date`, `started_at`, `duration_s`, Kalender-Bezug, `template_id`, `copied_from_id`, `group_id`, `note`, Lauf-Werte, `feeling`                   | ein Training gehört genau einer Person; `copied_from_id` = übernommen von, `group_id` = gemeinsam durchgegangen; Pace wird berechnet |
+| `workout_exercises` (JSON in `workouts`)     | `workout_id`, `exercise_id`, `sort`, `category` (G1, „Blau“ …), `planned`, `skipped`                                                                                                                                        | Übung im Training; `planned` = aus dem Plan, sonst „extra“                                                                           |
+| `workout_sets` (JSON in `workouts`)          | `workout_exercise_id`, `sort`, Soll (`target_reps`, `target_weight_kg`, `target_duration_s`, `target_distance_m`, `target_pace_s`), Ist (`reps`, `weight_kg`, `duration_s`, `distance_m`, `outcome`, `attempts`), `done_at` | Soll und Ist in einer Zeile – der Unterschied ist die Grundlage für Diff und Fortschreibung                                          |
+| `workout_capture`                            | `workout_id`, `text`, `applied_upto`                                                                                                                                                                                        | Mitschrift (Text) mit Stand der Übernahme                                                                                            |
+| `workout_media`                              | `workout_id`, `path`, `thumb_path`, `sort`, `applied_at`                                                                                                                                                                    | Bilder der Mitschrift, vorhandenes Bildmodell (ADR-0016, Spec 0071)                                                                  |
+| `workout_templates`                          | `created_by`, `name`, `sport_key`, `exercises` (JSON wie im Training, nur Soll)                                                                                                                                             | Vorlagen des Haushalts (gebaut in Spec 0142); kein `template_id` am Training: „zuletzt benutzt“ über Sportart und Name               |
+| `sport_goals`                                | `member_id` (leer = gemeinsam), Art, Zielwert, Zeitraum, Bezug                                                                                                                                                              | Ziele                                                                                                                                |
+| `sport_profiles`                             | `member_id`, `height_cm`, `birth_year`, `sex`, `resting_hr`, `max_hr`, `experience`                                                                                                                                         | Körperdaten                                                                                                                          |
+| `body_measurements`                          | `member_id`, `date`, `weight_kg`, optional `body_fat_pct`, `waist_cm`                                                                                                                                                       | Gewichtsverlauf                                                                                                                      |
 
 **Kalender-Bezug:** entweder `plan_entry_id` (einzelner Eintrag) oder `series_id` + `occurrence_date` (Termin einer
 Serie, die es nur virtuell gibt) – derselbe Weg wie bei den Besuchsbewertungen.
@@ -230,7 +230,8 @@ auf dem Desktop.
 
 Distanz und Zeit → live **Pace** und km/h, Vergleich mit den letzten Läufen; optional Puls, Schritte/min, Schritte,
 daraus **Schrittlänge**. Kategorie G1, G2, Intervalle, Wettkampf; Abschnitte optional. Am schnellsten: Screenshots in
-die Mitschrift, „Übernehmen“, prüfen.
+die Mitschrift, „Übernehmen“, prüfen. Gebaut in [Spec 0139](../../specs/0139-sport-strecke/spec.md): die Werte heißen
+dort „Strecke“, die Abschnitte „Teilstrecken“, die Kategorie „Belastung“.
 
 ![Laufen mit Screenshots](bilder/phone-lauf.png)
 
@@ -241,6 +242,11 @@ die Mitschrift, „Übernehmen“, prüfen.
 - **Bouldern:** je Route Farbe oder Grad (optional Wand-Foto) und Ergebnis **Top · Flash · nicht geschafft**, dazu
   Versuche. Mitschrift: „blau 3 versuche top, schwarz nicht“. Auswertung: Tops je Farbe, schwerste geschaffte Farbe.
 - **Einfach** (Tennis, Tischtennis): Dauer, Notiz, fertig.
+
+Gebaut in [Spec 0144](../../specs/0144-sport-bouldern-matte/spec.md): Routen mit Grad (Fontainebleau, UIAA,
+französisch), Farbe, Name, Versuchen und Ergebnis (Top, Flash, Projekt, Nicht geschafft), Bestwerte und Auswertung nur
+über den Grad (Farben sind je Halle anders schwer); kein Wand-Foto. Matte: „Wiederholungen“ ohne Gewichtsfeld (mit
+„Zusatzgewicht“), „Zeit“ mit Satz-Countdown.
 
 ## 7. Geräte und Übungen
 
@@ -274,13 +280,13 @@ sie „laufend“, bei „Fertig“ „fertig“.
 
 ### Woher ein Plan kommt
 
-| Weg                       | Wie                                                                                        |
-| ------------------------- | ------------------------------------------------------------------------------------------ |
-| **Nächstes Mal** (häufig) | am Ende eines Trainings aus der Fortschreibung (unten)                                     |
-| **Vorlage**               | „Oberkörper A“ einplanen; Vorlagen entstehen per „Als Vorlage speichern“ an einem Training |
-| **Wie letztes Mal**       | letzte Einheit derselben Sportart/Aktivität kopieren, Ist wird Soll                        |
-| **Von Hand**              | Übungen per Suchen oder Galerie, Soll-Werte eintragen                                      |
-| **Am Kalendereintrag**    | Termin (auch einer Serie) → „Training planen“                                              |
+| Weg                       | Wie                                                                                                                 |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| **Nächstes Mal** (häufig) | am Ende eines Trainings aus der Fortschreibung (unten)                                                              |
+| **Vorlage**               | „Oberkörper A“ einplanen oder starten; Vorlagen entstehen per „Als Vorlage speichern“ an einem Training (Spec 0142) |
+| **Wie letztes Mal**       | letzte Einheit derselben Sportart/Aktivität kopieren, Ist wird Soll; die Fortschreibung gewinnt (Spec 0142)         |
+| **Von Hand**              | Übungen per Suchen oder Galerie, Soll-Werte eintragen                                                               |
+| **Am Kalendereintrag**    | Termin (auch einer Serie) → „Training planen“                                                                       |
 
 Jeder plant **sein eigenes** Training (Nadja ihres, Enrico seins) – oder übernimmt eins (unten). Die Entscheidung
 „Training entsteht beim Start“ gilt weiter für das _automatische_ Anlegen bei Serien – bewusstes Planen legt natürlich vorher an.
@@ -293,11 +299,14 @@ Kalendereintrag:
 | Fall                     | Wie                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | **Jeder sein eigenes**   | Enrico hängt „Oberkörper“ an, Nadja „Beine“. Beide stehen am Eintrag, jeder trainiert für sich.                                                                                                                                                                                                                                                                                                                                                                                                                                      |
-| **Für mich übernehmen**  | Nadja sieht Enricos (geplantes oder fertiges) Training und tippt „Für mich übernehmen“: Sie bekommt eine **eigene Kopie** mit denselben Übungen und Sätzen. Gewichte kommen aus **ihrem** Verlauf je Übung („Letztes Mal Nadja: 35 kg“); hat sie die Übung noch nie gemacht, bleibt das Gewicht leer. Danach ändert sie frei – Enricos Training bleibt unberührt.                                                                                                                                                                    |
+| **Für mich kopieren**    | Nadja sieht Enricos (geplantes oder fertiges) Training und tippt „Für mich kopieren“: Sie bekommt eine **eigene Kopie** mit denselben Übungen und Sätzen. Gewichte kommen aus **ihrem** Verlauf je Übung („Letztes Mal Nadja: 35 kg“); hat sie die Übung noch nie gemacht, bleibt das Gewicht leer. Danach ändert sie frei – Enricos Training bleibt unberührt.                                                                                                                                                                      |
 | **Gemeinsam trainieren** | Aus einem Training (oder beim Übernehmen) „Gemeinsam trainieren“: Beide haben weiter **ihr eigenes** Training mit eigenen Gewichten, sie werden aber zusammen durchgegangen (`group_id`). Der Trainingsmodus zeigt je Übung eine Zeile pro Person; jeder kann auf seinem Handy erfassen (live über den Sync) oder einer erfasst auf einem Handy für beide (Tipp auf die Zeile der Person). Übungen, die nur einer macht, stehen mit „nur Nadja“ dabei. Der Pausen-Timer läuft je Person („Pause Nadja 0:48 – dann ist Enrico dran“). |
 
 - Bei „Fertig“ bekommt jeder **sein eigenes** geplant ↔ gemacht und seine eigene Fortschreibung; beim Einplanen
   fürs nächste Mal kann man „wieder gemeinsam“ anhaken.
+- Gebaut in [Spec 0143](../../specs/0143-sport-gemeinsam/spec.md): „Für mich kopieren“, „Auch für Nadja“ beim
+  Planen (der mitgeplante Plan folgt), „Gemeinsam trainieren“ mit Pause je Person und „Nadjas Training auch beenden“;
+  „wieder gemeinsam“ beim Einplanen ist dort ein Nicht-Ziel.
 - Jeder kann alles sehen und – weil alle im Haushalt alles dürfen – auch für den anderen erfassen; die App merkt
   sich, wer zuletzt geändert hat.
 
@@ -342,7 +351,7 @@ Später möglich: mehrwöchige Pläne („10 km in 8 Wochen“) und „KI, bau m
 - **Aktivität bekommt Sportarten** (n : m). Daran erkennt die App, dass „McFit“ Sport ist, und schlägt beim Start die
   Sportart vor; mehrere → Auswahl (John Reed: Kraft oder Kardio).
 - **Kalendereintrag** (Zuhause _und_ Sport): Abschnitt „Öffnen“ mit „Aktivität“, „Mein Training starten / öffnen /
-  planen“ und **allen** Trainings daran („Nadjas Training · Beine · läuft“) mit „Für mich übernehmen“ und „Gemeinsam trainieren“; bei Serien eine kleine Liste, wer wann war.
+  planen“ und **allen** Trainings daran („Nadjas Training · Beine · läuft“) mit „Für mich kopieren“ und „Gemeinsam trainieren“; bei Serien eine kleine Liste, wer wann war.
   Geplante Trainings sieht man am Eintrag.
 - **Training entsteht beim Start** (entschieden), automatisch nichts auf Vorrat; Zuhause zeigt am Tag „Training
   starten“ („Heute geplant“, Kalender) und springt nach Sport.
@@ -558,20 +567,20 @@ der Reihe nach; nur Phase 0 hat schon welche.
 
 ### Entschieden (09.12.)
 
-| Thema                       | Entscheidung                                                                                                                                     |
-| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Begriffe                    | Sportart + Trainingseinheit                                                                                                                      |
-| Domain                      | `/sport` reicht; `sport.kuschel-nest.de` als Weiterleitung bei wint.global, wenn möglich                                                         |
-| Wechsel Zuhause/Sport       | kein präsenter Umschalter, nur Link-Knopf in den Einstellungen                                                                                   |
-| Training entsteht           | beim Start; bewusstes Planen legt vorher an                                                                                                      |
-| Offline im Training         | gleich vollständig (ADR vor Phase 1)                                                                                                             |
-| Sichtbarkeit                | alle im Haushalt sehen alles, auch Körperdaten; Filter „Nur ich“ überall, startet auf „Alle“                                                     |
-| Wettbewerb                  | Duell, Bestwerte, Serien; keine Punkte, keine Wochensieger                                                                                       |
-| Geräte                      | großer Startkatalog; Foto-Erkennung, anlegen, KI-Gerätebild; **ein Bild je Gerät, kein Studio**                                                  |
-| Mehrere Trainings je Termin | ja: jeder sein eigenes, „Für mich übernehmen“ (eigene Kopie, eigene Gewichte), „Gemeinsam trainieren“ (eigene Trainings, zusammen durchgegangen) |
-| Für beide planen            | ja: Option „auch für Nadja“ beim Planen – Nadja bekommt automatisch eine übernommene Kopie mit ihren Gewichten                                   |
-| Screenshots nach Übernahme  | behalten, nur als kleine Fassung                                                                                                                 |
-| Ideen                       | Diktat, Pausen-Timer, „Wie letztes Mal“, Jahresrückblick: ja; AI Agent: nein                                                                     |
+| Thema                       | Entscheidung                                                                                                                                   |
+| --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| Begriffe                    | Sportart + Trainingseinheit                                                                                                                    |
+| Domain                      | `/sport` reicht; `sport.kuschel-nest.de` als Weiterleitung bei wint.global, wenn möglich                                                       |
+| Wechsel Zuhause/Sport       | kein präsenter Umschalter, nur Link-Knopf in den Einstellungen                                                                                 |
+| Training entsteht           | beim Start; bewusstes Planen legt vorher an                                                                                                    |
+| Offline im Training         | gleich vollständig (ADR vor Phase 1)                                                                                                           |
+| Sichtbarkeit                | alle im Haushalt sehen alles, auch Körperdaten; Filter „Nur ich“ überall, startet auf „Alle“                                                   |
+| Wettbewerb                  | Duell, Bestwerte, Serien; keine Punkte, keine Wochensieger                                                                                     |
+| Geräte                      | großer Startkatalog; Foto-Erkennung, anlegen, KI-Gerätebild; **ein Bild je Gerät, kein Studio**                                                |
+| Mehrere Trainings je Termin | ja: jeder sein eigenes, „Für mich kopieren“ (eigene Kopie, eigene Gewichte), „Gemeinsam trainieren“ (eigene Trainings, zusammen durchgegangen) |
+| Für beide planen            | ja: Option „auch für Nadja“ beim Planen – Nadja bekommt automatisch eine übernommene Kopie mit ihren Gewichten                                 |
+| Screenshots nach Übernahme  | behalten, nur als kleine Fassung                                                                                                               |
+| Ideen                       | Diktat, Pausen-Timer, „Wie letztes Mal“, Jahresrückblick: ja; AI Agent: nein                                                                   |
 
 ### Entschieden (10.12.)
 
@@ -593,14 +602,14 @@ Die Zeile „Domain“ vom 09.12. (Weiterleitung beim Anbieter) ist damit überh
 
 ### Noch offen
 
-| #   | Frage                                                                                                  | Empfehlung                |
-| --- | ------------------------------------------------------------------------------------------------------ | ------------------------- |
-| 1   | Name des Eingabefelds: „Mitschrift“? (Alternativen „Logbuch“, „Zettel“)                                | Mitschrift                |
-| 2   | Startkatalog ([startkatalog.md](startkatalog.md)): streichen, ergänzen?                                | durchsehen                |
-| 3   | Fortschreibungs-Regeln (2,5 / 5 / 1 kg, halten, −10 % nach zweimal verfehlt) so als Standard?          | ja, je Übung änderbar     |
-| 4   | Kurzbefehl-Brücke: erst Zwischenablage (ohne Schlüssel), dann Edge Function mit Import-Schlüssel?      | ja, in dieser Reihenfolge |
-| 5   | Stil der KI-Gerätebilder: freigestellt auf neutralem Grund, einheitlich hell/dunkel passend zum Theme? | ja                        |
-| 6   | „Übernehmen“ doppelt belegt: Training kopieren heißt „Für mich kopieren“, Mitschrift „Eintragen“?      | ja                        |
-| 7   | Wann zählt eine Aktivität als Sport: hat Sportart **oder** Aktivitätsart „Sport“?                      | hat Sportart              |
-| 8   | Körperdaten (Phase 9) beim Austritt: bleiben wie die Trainings oder gehen mit?                         | wie Trainings: bleiben    |
-| 9   | Vergessenes laufendes Training (ab Trainingsmodus): nach 6 h „fertig“ vorschlagen, je Person eins?     | ja                        |
+| #   | Frage                                                                                                  | Empfehlung                                                                         |
+| --- | ------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------- |
+| 1   | Name des Eingabefelds: „Mitschrift“? (Alternativen „Logbuch“, „Zettel“)                                | Mitschrift                                                                         |
+| 2   | Startkatalog ([startkatalog.md](startkatalog.md)): streichen, ergänzen?                                | durchsehen                                                                         |
+| 3   | Fortschreibungs-Regeln (2,5 / 5 / 1 kg, halten, −10 % nach zweimal verfehlt) so als Standard?          | entschieden 11.12. (Spec 0140): ja, je Übung „Steigern um“ und „Halten“ im Katalog |
+| 4   | Kurzbefehl-Brücke: erst Zwischenablage (ohne Schlüssel), dann Edge Function mit Import-Schlüssel?      | ja, in dieser Reihenfolge                                                          |
+| 5   | Stil der KI-Gerätebilder: freigestellt auf neutralem Grund, einheitlich hell/dunkel passend zum Theme? | ja                                                                                 |
+| 6   | „Übernehmen“ doppelt belegt: Training kopieren heißt „Für mich kopieren“, Mitschrift „Eintragen“?      | entschieden 11.12. (Spec 0143): ja                                                 |
+| 7   | Wann zählt eine Aktivität als Sport: hat Sportart **oder** Aktivitätsart „Sport“?                      | hat Sportart                                                                       |
+| 8   | Körperdaten (Phase 9) beim Austritt: bleiben wie die Trainings oder gehen mit?                         | wie Trainings: bleiben                                                             |
+| 9   | Vergessenes laufendes Training (ab Trainingsmodus): nach 6 h „fertig“ vorschlagen, je Person eins?     | ja                                                                                 |

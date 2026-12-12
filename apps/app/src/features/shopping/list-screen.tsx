@@ -19,6 +19,7 @@ import {
   groupItems,
   itemCount,
   listHeadline,
+  originLine,
   runProgress,
   summarizeItem,
   weekDates,
@@ -70,6 +71,7 @@ import { useActiveShopper } from './active-shopper';
 import { CountStepper, removeAfterAsking } from './item-controls';
 import { checkOnList, ItemSheet } from './item-sheet';
 import { ClearListSheet, DishesSheet } from './list-sheets';
+import { OriginLine } from './origin-line';
 import { PantryCheckSheet } from './pantry-check-sheet';
 import { askToEndRun } from './shopping-run';
 import { SmartComposer } from './smart-composer';
@@ -89,7 +91,8 @@ function PendingDot(props: { itemId: string }) {
 /**
  * An open item on "Liste" (D24): no checkbox; "− 2× +" for pure counts, "500 g ›" for
  * quantities. A tap opens "Posten bearbeiten"; on phones a swipe to the left removes it (online)
- * and a swipe to the right marks it as done, offline too (spec 0025, REQ-006).
+ * and a swipe to the right marks it as done, offline too (spec 0025, REQ-006). Under the name the
+ * origins as in "Einkaufen" (spec 0147, REQ-001).
  */
 function ItemRow(props: {
   item: ShoppingItem;
@@ -112,7 +115,10 @@ function ItemRow(props: {
     <ListRow
       title={name}
       note={note || undefined}
+      subtitle={<OriginLine item={item} testID={`item-${item.id}-origins`} />}
       accessibilityLabel={label}
+      // The name stays the article (helpers and screen readers find it by it); the origins are its description.
+      hint={originLine(item)}
       onPress={() => props.onOpen(item.id, name)}
       trailing={
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>

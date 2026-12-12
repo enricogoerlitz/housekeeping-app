@@ -10,7 +10,18 @@ import type { ReactNode } from 'react';
 import { View } from 'react-native';
 
 /** Cooking and store mode cover the tab bar on phones; the sidebar stays (spec 0005, D5). */
-export const FULL_SCREEN_PAGES = new Set(['kochen', 'einkaufen', 'ki-agent']);
+export const FULL_SCREEN_PAGES = new Set(['kochen', 'einkaufen', 'ki-agent', 'timer', 'studio']);
+/**
+ * Pages named by their last two segments that cover the tab bar on phones: the page of a training,
+ * with the Mitschrift at its bottom like the agent (spec 0154, REQ-005, R-07).
+ */
+const FULL_SCREEN_ROUTES = new Set(['trainings/[id]']);
+
+/** Whether the page shown (`segments` of the router) covers the tab bar on phones. */
+export function coversBar(segments: readonly string[]): boolean {
+  const last = segments[segments.length - 1] ?? '';
+  return FULL_SCREEN_PAGES.has(last) || FULL_SCREEN_ROUTES.has(segments.slice(-2).join('/'));
+}
 
 /** Whether the route `name` (a stack's route, e.g. "rezept/[id]/kochen") covers the tab bar. */
 function coversTabBar(name: string): boolean {
@@ -51,9 +62,12 @@ export function StackCardRoom(props: { route: { name: string }; children: ReactN
   // Only under a page of a stack ("Einkaufen", "Kochen"): the agent as a tab of its own slides in
   // over the whole tab, whose bar already leaves with it (spec 0088, AC-005); a second copy here
   // stood above that one and shrank the page by its height (spec 0069, AC-002).
+  // The page of a training is the page itself by its name „[id]“ (spec 0154, REQ-005).
+  const itself = props.route.name === segments[segments.length - 1];
   const under =
     !coversTabBar(props.route.name) &&
-    FULL_SCREEN_PAGES.has(segments[segments.length - 1] ?? '') &&
+    !itself &&
+    coversBar(segments) &&
     segments[segments.length - 2] !== '(tabs)';
   // One tree whatever `under` is: the page must not mount anew.
   return (

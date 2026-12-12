@@ -395,6 +395,106 @@ const REMOTE_REF = '--remote="$SUPABASE_PROJECT_REF"';
 const REMOTE_POOLER = '--remote="$SUPABASE_POOLER_URL"';
 const DATABASE_COMMAND = /^\s*supabase (db (reset|push|dump)|migration (list|repair))\b/;
 
+/** Deploy steps of a job: [{ index, step }]. */
+const deploySteps = (job) =>
+  steps(job)
+    .map((step, index) => ({ index, step }))
+    .filter(({ step }) => step.uses?.startsWith('Azure/static-web-apps-deploy@'));
+
+/**
+ * Spec 0110, REQ-010, AC-030: a build job builds Housekeeping, then Sport, from the same checkout,
+ * with both addresses of its environment, and uploads both exports; nothing is delivered from it.
+ */
+function assertBothVariantsBuilt(build, prefix) {
+  assert.equal(build.environment, undefined);
+  assert.equal(build.env.EXPO_PUBLIC_HOME_WEB_ORIGIN, `\${{ vars.${prefix}_WEB_ORIGIN }}`);
+  assert.equal(build.env.EXPO_PUBLIC_SPORT_WEB_ORIGIN, `\${{ vars.${prefix}_SPORT_WEB_ORIGIN }}`);
+  assert.equal(build.env.EXPO_PUBLIC_APP_VARIANT, undefined, 'home is the default variant');
+  const check = steps(build)[stepIndex(build, /for name in EXPO_PUBLIC_SUPABASE_URL/)].run;
+  for (const name of ['EXPO_PUBLIC_HOME_WEB_ORIGIN', 'EXPO_PUBLIC_SPORT_WEB_ORIGIN'])
+    assert.match(check, new RegExp(name), name);
+  const builds = steps(build)
+    .map((step, index) => ({ index, step }))
+    .filter(({ step }) => step.run === 'pnpm build:web');
+  assert.equal(builds.length, 2, 'two builds');
+  assert.equal(builds[0].step.env, undefined, 'the first build is Housekeeping');
+  assert.deepEqual(builds[1].step.env, { EXPO_PUBLIC_APP_VARIANT: 'sport' });
+  const upload = (name) =>
+    steps(build).findIndex(
+      (step) => step.uses?.startsWith('actions/upload-artifact@') && step.with?.name === name,
+    );
+  const home = upload('web-dist');
+  const sport = upload('web-sport-dist');
+  assert.equal(steps(build)[home]?.with.path, 'apps/app/dist');
+  assert.equal(steps(build)[sport]?.with.path, 'apps/app/dist-sport');
+  for (const at of [home, sport]) {
+    assert.ok(at > builds[1].index, 'uploaded only after both builds succeeded');
+    assert.equal(steps(build)[at].with['if-no-files-found'], 'error');
+  }
+  // AC-029: both exports name the same version and commit before anything is uploaded.
+  const same = stepIndex(build, /dist-sport\/version\.json/);
+  assert.ok(same > builds[1].index && same < home, 'same version and commit checked');
+  assert.match(steps(build)[same].run, /\.version/);
+  assert.match(steps(build)[same].run, /\.commit/);
+  assert.match(steps(build)[same].run, /exit 1/);
+  assert.equal(deploySteps(build).length, 0);
+}
+
+/**
+ * Spec 0110, REQ-010: a delivery job delivers Housekeeping (dist, SWA_NAME) and Sport (dist-sport,
+ * SPORT_SWA_NAME) with the token of their own app, and reads both tokens before the first upload.
+ */
+function assertBothVariantsDelivered(job, label) {
+  assert.equal(job.env.SWA_NAME, '${{ vars.SWA_NAME }}', label);
+  assert.equal(job.env.SPORT_SWA_NAME, '${{ vars.SPORT_SWA_NAME }}', label);
+  const deploys = deploySteps(job);
+  assert.deepEqual(
+    deploys.map(({ step }) => step.with.app_location),
+    ['dist', 'dist-sport'],
+    label,
+  );
+  const tokenFor = (name) =>
+    steps(job).findIndex((step) =>
+      new RegExp(`secrets list -n "\\$${name}" .*--query properties\\.apiKey`).test(step.run ?? ''),
+    );
+  const homeToken = tokenFor('SWA_NAME');
+  const sportToken = tokenFor('SPORT_SWA_NAME');
+  assert.ok(homeToken !== -1 && sportToken !== -1, `${label}: both tokens`);
+  assert.ok(Math.max(homeToken, sportToken) < deploys[0].index, `${label}: tokens first`);
+  assert.equal(
+    deploys[0].step.with.azure_static_web_apps_api_token,
+    `\${{ steps.${steps(job)[homeToken].id}.outputs.token }}`,
+  );
+  assert.equal(
+    deploys[1].step.with.azure_static_web_apps_api_token,
+    `\${{ steps.${steps(job)[sportToken].id}.outputs.token }}`,
+  );
+  assert.notEqual(steps(job)[homeToken].id, steps(job)[sportToken].id);
+}
+
+/** Spec 0110, AC-029, AC-038, AC-028: the verification runs once per address. */
+function assertVerifiesBoth(job, prefix, { version, commit }) {
+  const run = runs(job).join('\n');
+  for (const [origin, old] of [
+    [`${prefix}_WEB_ORIGIN`, `${prefix}_OLD_WEB_ORIGIN`],
+    [`${prefix}_SPORT_WEB_ORIGIN`, `${prefix}_SPORT_OLD_WEB_ORIGIN`],
+  ]) {
+    const line = run
+      .split('\n')
+      .find((l) => l.startsWith(`node scripts/release/verify.mjs "$${origin}" `));
+    assert.ok(line, `verify.mjs for ${origin}`);
+    assert.ok(
+      line.includes(
+        `"$${prefix}_SUPABASE_URL" --environment ${prefix.toLowerCase()} --version ${version} --commit ${commit}`,
+      ),
+      line,
+    );
+    assert.ok(line.endsWith('${' + old + ':+--old-origin "$' + old + '"}'), line);
+    assert.equal(job.env[origin], `\${{ vars.${origin} }}`);
+    assert.equal(job.env[old], `\${{ vars.${old} }}`);
+  }
+}
+
 describe('all delivery workflows', () => {
   test('AC-006, decision 3: a job without an environment never reads a secret', () => {
     for (const { workflow, id, job } of allJobs) {
@@ -502,6 +602,17 @@ describe('all delivery workflows', () => {
           '${{ vars.SUPABASE_PROJECT_REF }}',
           `${file} ${id}`,
         );
+        // Spec 0110, AC-034: the sport address and its /** join the redirects of the project.
+        assert.equal(
+          job.env?.[`${prefix}_SPORT_WEB_ORIGIN`],
+          `\${{ vars.${prefix}_SPORT_WEB_ORIGIN }}`,
+          `${file} ${id}`,
+        );
+        assert.equal(
+          job.env?.[`${prefix}_SPORT_WEB_ORIGIN_WILDCARD`],
+          `\${{ vars.${prefix}_SPORT_WEB_ORIGIN }}/**`,
+          `${file} ${id}`,
+        );
       }
     }
   });
@@ -509,32 +620,29 @@ describe('all delivery workflows', () => {
   test('AC-059: the deployment token is read at run time, masked before anything else, and never printed', () => {
     let deploys = 0;
     for (const { workflow, id, job } of allJobs) {
-      const deploy = steps(job).findIndex((step) =>
-        step.uses?.startsWith('Azure/static-web-apps-deploy@'),
-      );
-      if (deploy === -1) continue;
-      deploys += 1;
-      assert.ok(envName(job), `${workflow} ${id}: deploy without environment`);
-      assert.equal(job.permissions?.['id-token'], 'write', `${workflow} ${id}`);
-      const token = stepIndex(job, /--query properties\.apiKey/);
-      assert.ok(token !== -1 && token < deploy, `${workflow} ${id}`);
-      const script = steps(job)[token].run;
-      assert.ok(
-        script.indexOf('::add-mask::$token') < script.indexOf('GITHUB_OUTPUT'),
-        `${workflow} ${id}`,
-      );
-      const login = steps(job).findIndex((step) => step.uses?.startsWith('azure/login@'));
-      assert.ok(login !== -1 && login < token, `${workflow} ${id}`);
-      const { with: input } = steps(job)[deploy];
-      assert.equal(
-        input.azure_static_web_apps_api_token,
-        `\${{ steps.${steps(job)[token].id}.outputs.token }}`,
-      );
-      assert.equal(input.skip_app_build, true);
-      assert.equal(input.app_location, 'dist');
-      assert.equal(input.action, 'upload');
+      for (const { index: deploy, step } of deploySteps(job)) {
+        deploys += 1;
+        assert.ok(envName(job), `${workflow} ${id}: deploy without environment`);
+        assert.equal(job.permissions?.['id-token'], 'write', `${workflow} ${id}`);
+        const tokenId = /^\$\{\{ steps\.([\w-]+)\.outputs\.token \}\}$/.exec(
+          step.with.azure_static_web_apps_api_token,
+        )?.[1];
+        const token = steps(job).findIndex((s) => s.id === tokenId);
+        assert.ok(token !== -1 && token < deploy, `${workflow} ${id}`);
+        const script = steps(job)[token].run;
+        assert.match(script, /--query properties\.apiKey/);
+        assert.ok(
+          script.indexOf('::add-mask::$token') < script.indexOf('GITHUB_OUTPUT'),
+          `${workflow} ${id}`,
+        );
+        const login = steps(job).findIndex((s) => s.uses?.startsWith('azure/login@'));
+        assert.ok(login !== -1 && login < token, `${workflow} ${id}`);
+        assert.equal(step.with.skip_app_build, true);
+        assert.ok(['dist', 'dist-sport'].includes(step.with.app_location));
+        assert.equal(step.with.action, 'upload');
+      }
     }
-    assert.equal(deploys, 3, 'preview, release, redeploy');
+    assert.equal(deploys, 6, 'Housekeeping and Sport in preview, release, redeploy');
   });
 });
 
@@ -585,6 +693,23 @@ describe('preview.yml (Task 7)', () => {
     assert.ok(stepIndex(build, /pnpm build:web/) !== -1);
   });
 
+  test('spec 0110, AC-029, AC-030: Housekeeping and Sport are built from the same commit before anything is delivered', () => {
+    assertBothVariantsBuilt(jobs['web-bauen'], 'PREVIEW');
+    assert.ok(needsOf(jobs['web-vorschau']).includes('web-bauen'));
+    assert.ok(needsOf(jobs['supabase-vorschau']).includes('web-bauen'));
+  });
+
+  test('spec 0110, REQ-010: the web job delivers both exports, each to its own Static Web App', () => {
+    assertBothVariantsDelivered(jobs['web-vorschau'], 'preview.yml web-vorschau');
+    const names = steps(jobs['web-vorschau'])
+      .filter((step) => step.uses?.startsWith('actions/download-artifact@'))
+      .map((step) => [step.with.name, step.with.path]);
+    assert.deepEqual(names, [
+      ['web-dist', 'dist'],
+      ['web-sport-dist', 'dist-sport'],
+    ]);
+  });
+
   test('AC-071: every job that touches the preview uses the environment preview', () => {
     for (const id of ['supabase-vorschau', 'web-vorschau', 'pruefen'])
       assert.equal(envName(jobs[id]), 'preview', id);
@@ -625,7 +750,7 @@ describe('preview.yml (Task 7)', () => {
     const job = jobs['supabase-vorschau'];
     assert.equal(
       steps(job)[stepIndex(job, /supabase secrets set/)].run,
-      `supabase secrets set ${REMOTE_REF} --yes "ALLOWED_ORIGINS=$PREVIEW_WEB_ORIGIN" ${AGENT_SECRETS}`,
+      `supabase secrets set ${REMOTE_REF} --yes "ALLOWED_ORIGINS=$PREVIEW_WEB_ORIGIN,$PREVIEW_SPORT_WEB_ORIGIN" ${AGENT_SECRETS}`,
     );
     assert.doesNotMatch(
       JSON.stringify(preview.doc),
@@ -652,14 +777,16 @@ describe('preview.yml (Task 7)', () => {
     assert.doesNotMatch(steps(job)[purgeAt].run, /set -x|echo|az account get-access-token/);
   });
 
-  test('AC-013: before it reads its own token, the web job proves it cannot read the production one', () => {
+  test('AC-013, spec 0110 AC-032: before it reads its own tokens, the web job proves it cannot read either production one', () => {
     const job = jobs['web-vorschau'];
-    const check = stepIndex(job, /secrets list -n "\$PRODUCTION_SWA_NAME"/);
+    const check = stepIndex(job, /secrets list -n "\$name"/);
     assert.ok(check !== -1 && check < stepIndex(job, /--query properties\.apiKey/));
     const script = steps(job)[check].run;
+    assert.match(script, /for name in "\$PRODUCTION_SWA_NAME" "\$PRODUCTION_SPORT_SWA_NAME"; do/);
     assert.match(script, /> \/dev\/null/, 'a token must never reach the log');
     assert.match(script, /AuthorizationFailed/);
     assert.equal(job.env.PRODUCTION_SWA_NAME, 'swa-housekeeping-app-prd');
+    assert.equal(job.env.PRODUCTION_SPORT_SWA_NAME, 'swa-housekeeping-sport-prd');
   });
 
   test('AC-013, AC-069: the verification checks the preview and the commit of develop', () => {
@@ -672,6 +799,10 @@ describe('preview.yml (Task 7)', () => {
       jobs.pruefen.env.SUPABASE_PUBLISHABLE_KEY,
       '${{ vars.PREVIEW_SUPABASE_PUBLISHABLE_KEY }}',
     );
+  });
+
+  test('spec 0110, AC-029, AC-038, AC-028: both addresses are verified with the same commit', () => {
+    assertVerifiesBoth(jobs.pruefen, 'PREVIEW', { version: 'vorschau', commit: '"$GITHUB_SHA"' });
   });
 });
 
@@ -851,6 +982,40 @@ describe('release.yml (Task 8)', () => {
     assert.match(runs(build).join('\n'), /zip -qr "\$RUNNER_TEMP\/web-\$VERSION\.zip"/);
   });
 
+  test('spec 0110, AC-029, AC-030: Housekeeping and Sport are built and packed from the same commit', () => {
+    const build = jobs['web-bauen'];
+    assertBothVariantsBuilt(build, 'PRODUCTION');
+    const script = runs(build).join('\n');
+    assert.match(
+      script,
+      /cd apps\/app\/dist-sport && zip -qr "\$RUNNER_TEMP\/web-sport-\$VERSION\.zip"/,
+    );
+    const zip = steps(build).find((step) => step.with?.name === 'web-zip');
+    assert.deepEqual(zip.with.path.trim().split('\n'), [
+      '${{ runner.temp }}/web-${{ needs.version.outputs.version }}.zip',
+      '${{ runner.temp }}/web-sport-${{ needs.version.outputs.version }}.zip',
+    ]);
+  });
+
+  test('spec 0110: the package scan covers both exports', () => {
+    const job = jobs['pakete-pruefen'];
+    const scan = runs(job).join('\n');
+    assert.match(scan, /check-web-export\.mjs --scan "\$RUNNER_TEMP\/dist" --names/);
+    assert.match(scan, /check-web-export\.mjs --scan "\$RUNNER_TEMP\/dist-sport" --names/);
+    assert.ok(steps(job).some((step) => step.with?.name === 'web-sport-dist'));
+  });
+
+  test('spec 0110, REQ-010: the web delivery delivers both exports, each to its own Static Web App', () => {
+    assertBothVariantsDelivered(jobs['web-ausliefern'], 'release.yml web-ausliefern');
+  });
+
+  test('spec 0110, AC-029, AC-038, AC-028: both addresses are verified with the version and commit', () => {
+    assertVerifiesBoth(jobs.pruefen, 'PRODUCTION', {
+      version: '"$VERSION"',
+      commit: '"$GITHUB_SHA"',
+    });
+  });
+
   test('guard: history of production checked, pending migrations listed, nothing applied', () => {
     const job = jobs['supabase-pruefen'];
     assertOrder(
@@ -873,7 +1038,7 @@ describe('release.yml (Task 8)', () => {
     const step = steps(jobs['pakete-pruefen'])[
       stepIndex(jobs['pakete-pruefen'], /check-web-export\.mjs --scan/)
     ];
-    assert.match(step.run, /--names SUPABASE_ACCESS_TOKEN,GOOGLE_CLIENT_SECRET$/);
+    assert.match(step.run, /--names SUPABASE_ACCESS_TOKEN,GOOGLE_CLIENT_SECRET$/m);
     assert.equal(step.env.SUPABASE_ACCESS_TOKEN, '${{ secrets.SUPABASE_ACCESS_TOKEN }}');
     assert.equal(step.env.GOOGLE_CLIENT_SECRET, '${{ secrets.GOOGLE_CLIENT_SECRET }}');
   });
@@ -894,7 +1059,7 @@ describe('release.yml (Task 8)', () => {
     assert.doesNotMatch(runs(job).join('\n'), /--dry-run|--include-seed|--include-all/);
     assert.equal(
       steps(job)[stepIndex(job, /supabase secrets set/)].run,
-      `supabase secrets set ${REMOTE_REF} --yes "ALLOWED_ORIGINS=$PRODUCTION_WEB_ORIGIN" ${AGENT_SECRETS}`,
+      `supabase secrets set ${REMOTE_REF} --yes "ALLOWED_ORIGINS=$PRODUCTION_WEB_ORIGIN,$PRODUCTION_SPORT_WEB_ORIGIN" ${AGENT_SECRETS}`,
     );
     assert.doesNotMatch(
       JSON.stringify(release.doc),
@@ -912,7 +1077,10 @@ describe('release.yml (Task 8)', () => {
       /verify\.mjs "\$PRODUCTION_WEB_ORIGIN" "\$PRODUCTION_SUPABASE_URL" --environment production --version "\$VERSION" --commit "\$GITHUB_SHA"/,
     );
     const publish = runs(jobs.veroeffentlichen).join('\n');
-    assert.match(publish, /gh release create "\$TAG" "\$RUNNER_TEMP\/release\/web-\$VERSION\.zip"/);
+    assert.match(
+      publish,
+      /gh release create "\$TAG" "\$RUNNER_TEMP\/release\/web-\$VERSION\.zip" "\$RUNNER_TEMP\/release\/web-sport-\$VERSION\.zip"/,
+    );
     assert.match(publish, /--target "\$GITHUB_SHA"/);
     assert.match(publish, /--notes-file "\$RUNNER_TEMP\/release\/changelog\.md"/);
   });
@@ -1002,6 +1170,34 @@ describe('redeploy-web.yml (Task 8)', () => {
     assert.match(script, /jq -r \.version dist\/version\.json/);
   });
 
+  test('spec 0110: the Sport package of that release is delivered too; a release before Sport delivers Housekeeping only', () => {
+    const job = jobs['web-ausliefern'];
+    const load = steps(job)[stepIndex(job, /gh release download/)];
+    assert.equal(load.id, 'paket');
+    assert.match(load.run, /gh release download "\$TAG" --pattern "web-sport-\$VERSION\.zip"/);
+    assert.match(load.run, /jq -r \.version dist-sport\/version\.json/);
+    assert.match(load.run, /echo "sport=true" >> "\$GITHUB_OUTPUT"/);
+    assert.match(load.run, /::warning::/);
+    // Both packages are loaded and checked before any token is read or anything delivered.
+    assert.ok(stepIndex(job, /gh release download/) < stepIndex(job, /--query properties\.apiKey/));
+    assertBothVariantsDelivered(job, 'redeploy-web.yml web-ausliefern');
+    const sportToken = steps(job).find((step) =>
+      /secrets list -n "\$SPORT_SWA_NAME"/.test(step.run ?? ''),
+    );
+    const sportDeploy = deploySteps(job)[1].step;
+    for (const step of [sportToken, sportDeploy])
+      assert.equal(step.if, "steps.paket.outputs.sport == 'true'");
+    assert.equal(job.outputs.sport, '${{ steps.paket.outputs.sport }}');
+  });
+
+  test('spec 0110: the Sport address is verified only when its package was delivered', () => {
+    assertVerifiesBoth(jobs.pruefen, 'PRODUCTION', { version: '"$VERSION"', commit: '"$COMMIT"' });
+    const sport = steps(jobs.pruefen).find((step) =>
+      /verify\.mjs "\$PRODUCTION_SPORT_WEB_ORIGIN"/.test(step.run ?? ''),
+    );
+    assert.equal(sport.if, "needs.web-ausliefern.outputs.sport == 'true'");
+  });
+
   test('AC-033: Supabase stays unchanged', () => {
     assert.doesNotMatch(
       redeploy.text,
@@ -1025,6 +1221,10 @@ describe('spec 0027, AC-043: every delivery checks the old address once its vari
     ['release.yml', 'PRODUCTION_OLD_WEB_ORIGIN'],
     ['redeploy-web.yml', 'PRODUCTION_OLD_WEB_ORIGIN'],
     ['preview.yml', 'PREVIEW_OLD_WEB_ORIGIN'],
+    // Spec 0110, AC-028: the old addresses of the Sport apps, once their variables are set.
+    ['release.yml', 'PRODUCTION_SPORT_OLD_WEB_ORIGIN'],
+    ['redeploy-web.yml', 'PRODUCTION_SPORT_OLD_WEB_ORIGIN'],
+    ['preview.yml', 'PREVIEW_SPORT_OLD_WEB_ORIGIN'],
   ]) {
     test(`${file} passes --old-origin from the variable ${variable} only when it is set`, () => {
       const jobs = Object.values(byFile(file).doc.jobs);
@@ -1039,4 +1239,11 @@ describe('spec 0027, AC-043: every delivery checks the old address once its vari
       }
     });
   }
+});
+
+test('spec 0110: turbo caches both web exports of build:web', () => {
+  const turbo = JSON.parse(readFileSync(path.join(root, 'turbo.json'), 'utf8'));
+  const task = turbo.tasks['build:web'];
+  assert.deepEqual([...task.outputs].sort(), ['dist-sport/**', 'dist/**']);
+  assert.ok(task.env.includes('EXPO_PUBLIC_*'), 'the variant is part of the hash');
 });

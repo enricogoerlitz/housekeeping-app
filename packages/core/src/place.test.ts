@@ -328,6 +328,15 @@ describe('tabPressAction (spec 0057, REQ-002)', () => {
   });
 });
 
+describe("tabPressAction in Sport's calendar (spec 0136, REQ-004)", () => {
+  it("AC-011: „Kalender“ in Sport, away from today, goes to today like Zuhause's", () => {
+    const at = placeAfter(EMPTY_PLACE, '/sport/kalender', { tag: '2026-12-24' });
+    expect(tabPressAction(at, 'sportkalender', '2026-12-10')).toEqual({ kind: 'today' });
+    const now = placeAfter(EMPTY_PLACE, '/sport/kalender', {});
+    expect(tabPressAction(now, 'sportkalender', '2026-12-10')).toEqual({ kind: 'top' });
+  });
+});
+
 describe('tabPressAction in the calendar (spec 0114, REQ-015)', () => {
   const TODAY = '2026-12-10';
   const at = (params: Record<string, string>) => placeAfter(EMPTY_PLACE, '/kalender', params);

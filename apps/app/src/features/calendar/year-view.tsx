@@ -153,6 +153,7 @@ export function YearView(props: YearViewProps) {
           ))}
         </View>
         {props.belowGrid}
+
         <View style={{ marginTop: 24 }}>
           <Section title={`Urlaub & Reisen ${props.year}`} testID="year-trips">
             {stripes.length === 0 ? (

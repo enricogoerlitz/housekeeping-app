@@ -1,5 +1,5 @@
 ---
-status: entwurf
+status: umgesetzt
 datum: 2026-12-10
 ---
 
@@ -237,6 +237,29 @@ offline vollständig (Löschen); die Person-Leerung macht der Server.
 9. **Begriffe:** Die Seite heißt „Trainings“, nicht „Verlauf“ (belegt: Haushaltsplan); die Notiz am
    Training ist dieselbe [Notiz](../../../.agents/glossary.md#notiz) wie an Rezept oder Reise.
 
+Beim Bauen entschieden (11.12.2026, Enrico schlief; Empfehlungen des Agenten, im Vorschau-Test prüfen):
+
+10. **Tag wie überall in der App:** „Fr 4.12.“ (`choreDayLabel`) statt „Fr 04.12.“ in den Kriterien.
+11. **Hauptknopf nach DESIGN.md „Wörter“:** „Eintragen“ für ein neues Training, „Speichern“ beim
+    Ändern; Titel „Training eintragen“ bzw. „Training bearbeiten“.
+12. **Löschen als letzter Knopf im Fenster** („Training löschen“) statt „⋯“ (DESIGN.md: Löschen im
+    Fenster eines Eintrags ist dessen letzter Knopf). Ein Training eines ehemaligen Mitglieds öffnet
+    schreibgeschützt mit „Ehemaliges Mitglied – das Training lässt sich nur noch löschen“ und nur
+    diesem Knopf (AC-038 sinngemäß).
+13. **„Training eintragen“ am Desktop** oben rechts auf „Heute“ und auf „Trainings“, nicht zusätzlich
+    in der Seitenleiste (ein Knopf je Bildschirm). Ohne Trainings bietet der leere Zustand denselben
+    Knopf. Am Handy öffnet ⊕ in der Tab-Leiste das Blatt (`NavItem.action`, Seitenleisten lassen
+    es aus).
+14. **„Trainings“ ist ein eigener Bereich** (`trainings`, Start `/sport/trainings`), damit sein Tab
+    markiert ist; `/sport/einstellungen` bleibt im Bereich `sport`.
+15. **Abgelehntes Löschen bleibt sichtbar** als „Nicht gespeichert“; „Verwerfen“ nimmt das Löschen
+    zurück. Ein abgelehnter Stand (z. B. AC-040) zeigt bis „Verwerfen“ die lokal gewählte Person.
+16. **„Rückgängig“ einer nie gesendeten Löschung ist ein normales Speichern** (ohne `restore`): Das
+    Gerät hat auf dem Server nichts gelöscht, ein Grabstein dort stammt von jemand anderem, und
+    dessen Löschen gewinnt (Security-Check). Nur wenn das Löschen schon unterwegs war, bleibt es beim
+    Wiederherstellen.
+17. **Offline-Hinweis in Sport:** „Offline – Trainings eintragen geht, sie werden später gesendet“.
+
 ## Daten
 
 - **Sportarten:** keine Tabelle; feste Liste `SPORT_TYPES` in `packages/core` (Entscheidung 6).
@@ -258,49 +281,91 @@ p_edited_at)` (`security invoker`).
 
 ## Risiken
 
-| Risiko                                                                | Gegenmaßnahme                                                                                   | Test                                                              |
-| --------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
-| Mitglied eines fremden Haushalts liest oder ändert Trainings          | RLS je Operation; RPCs `security invoker` prüfen Mitgliedschaft                                 | pgTAP (AC-030)                                                    |
-| Abgemeldet erreicht Tabellen oder RPCs                                | keine Grants für `anon`                                                                         | pgTAP (AC-031)                                                    |
-| Geräte-ID trifft fremdes Training und überschreibt es                 | Upsert nur bei passendem Haushalt, sonst abgelehnt                                              | pgTAP (AC-032)                                                    |
-| Person aus anderem Haushalt, unbekannter Sportart-Schlüssel           | Fremdschlüssel `(household_id, member_id)`; Check auf die Liste                                 | pgTAP (AC-012, AC-033)                                            |
-| Trainingsdaten (gesundheitsnah) bleiben nach dem Austritt im Haushalt | bewusst entschieden (Enrico, 10.12.); ohne Personenbezug, jedes Mitglied kann sie löschen       | pgTAP + Unit (AC-037 bis AC-039)                                  |
-| Austritt bricht Sync oder lässt Person sichtbar                       | Leeren per Fremdschlüssel ändert `updated_at`; Anzeige „Ehemaliges Mitglied“                    | pgTAP + Unit (AC-037)                                             |
-| Veralteter Eintrag ändert Training eines ehemaligen Mitglieds         | `save_workout` lehnt ab, wenn die gespeicherte Person leer ist oder die gesendete kein Mitglied | pgTAP (AC-040, AC-041)                                            |
-| Liste im Code und Check in der Datenbank laufen auseinander           | Test vergleicht beide; Schlüssel nie umbenennen                                                 | Unit + pgTAP (AC-011, AC-012)                                     |
-| Ungültiges oder riesiges Dokument                                     | Zod im Gerät; Prüfungen und Größengrenze in der Datenbank                                       | Unit + pgTAP (AC-034)                                             |
-| Veralteter Offline-Stand überschreibt neueren                         | Vergleich `edited_at`, gekappt auf `now()`                                                      | pgTAP + Unit (AC-018, AC-019, AC-035)                             |
-| Gelöschtes Training kommt durch alten Eintrag zurück                  | Grabstein sperrt, nur `restore` legt wieder an                                                  | pgTAP (AC-022), Unit (AC-021, AC-023)                             |
-| Abgelehntes Training geht still verloren                              | bleibt als „Nicht gespeichert“ mit „Verwerfen“                                                  | Unit `core` (AC-026)                                              |
-| Umbenennung bricht Einkaufen oder Packen                              | eigener PR ohne Verhaltensänderung, Schlüssel `queue` bleibt                                    | alle bisherigen Tests grün; gespeicherte Einträge lesbar (AC-029) |
-| Ungesendetes geht beim Abmelden verloren                              | Warnung mit Anzahl                                                                              | Unit (AC-027)                                                     |
-| Sync verpasst Änderungen oder Löschungen                              | `updated_at`-Trigger, Lösch-Trigger, `sync_pull`, Vertragstest                                  | pgTAP + `contract.integration.test.ts` (AC-036)                   |
+| Risiko                                                                                                     | Gegenmaßnahme                                                                                               | Test                                                              |
+| ---------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
+| Mitglied eines fremden Haushalts liest oder ändert Trainings                                               | RLS je Operation; RPCs `security invoker` prüfen Mitgliedschaft                                             | pgTAP (AC-030)                                                    |
+| Abgemeldet erreicht Tabellen oder RPCs                                                                     | keine Grants für `anon`                                                                                     | pgTAP (AC-031)                                                    |
+| Geräte-ID trifft fremdes Training und überschreibt es                                                      | Upsert nur bei passendem Haushalt, sonst abgelehnt                                                          | pgTAP (AC-032)                                                    |
+| Person aus anderem Haushalt, unbekannter Sportart-Schlüssel                                                | Fremdschlüssel `(household_id, member_id)`; Check auf die Liste                                             | pgTAP (AC-012, AC-033)                                            |
+| Trainingsdaten (gesundheitsnah) bleiben nach dem Austritt im Haushalt                                      | bewusst entschieden (Enrico, 10.12.); ohne Personenbezug, jedes Mitglied kann sie löschen                   | pgTAP + Unit (AC-037 bis AC-039)                                  |
+| Austritt bricht Sync oder lässt Person sichtbar                                                            | Leeren per Fremdschlüssel ändert `updated_at`; Anzeige „Ehemaliges Mitglied“                                | pgTAP + Unit (AC-037)                                             |
+| Veralteter Eintrag ändert Training eines ehemaligen Mitglieds                                              | `save_workout` lehnt ab, wenn die gespeicherte Person leer ist oder die gesendete kein Mitglied             | pgTAP (AC-040, AC-041)                                            |
+| Liste im Code und Check in der Datenbank laufen auseinander                                                | Test vergleicht beide; Schlüssel nie umbenennen                                                             | Unit + pgTAP (AC-011, AC-012)                                     |
+| Ungültiges oder riesiges Dokument                                                                          | Zod im Gerät; Prüfungen und Größengrenze in der Datenbank                                                   | Unit + pgTAP (AC-034)                                             |
+| Veralteter Offline-Stand überschreibt neueren                                                              | Vergleich `edited_at`, gekappt auf `now()`                                                                  | pgTAP + Unit (AC-018, AC-019, AC-035)                             |
+| Gelöschtes Training kommt durch alten Eintrag zurück                                                       | Grabstein sperrt, nur `restore` legt wieder an                                                              | pgTAP (AC-022), Unit (AC-021, AC-023)                             |
+| Abgelehntes Training geht still verloren                                                                   | bleibt als „Nicht gespeichert“ mit „Verwerfen“                                                              | Unit `core` (AC-026)                                              |
+| Umbenennung bricht Einkaufen oder Packen                                                                   | eigener PR ohne Verhaltensänderung, Schlüssel `queue` bleibt                                                | alle bisherigen Tests grün; gespeicherte Einträge lesbar (AC-029) |
+| Ungesendetes geht beim Abmelden verloren                                                                   | Warnung mit Anzahl                                                                                          | Unit (AC-027)                                                     |
+| Sync verpasst Änderungen oder Löschungen                                                                   | `updated_at`-Trigger, Lösch-Trigger, `sync_pull`, Vertragstest                                              | pgTAP + `contract.integration.test.ts` (AC-036)                   |
+| „Rückgängig“ einer ungesendeten Löschung holt fremdes Löschen zurück (Security-Check, behoben)             | ohne `restore`, außer das Löschen war schon unterwegs (Entscheidung 16)                                     | Unit `offline-queue.test.ts`, `commands-workouts.backend.test.ts` |
+| Direktes Schreiben über PostgREST in einen fremden Haushalt (Security-Check)                               | RLS je Operation; Grants nur `authenticated`                                                                | pgTAP: Einfügen, Ändern, Löschen als Ben (AC-030)                 |
+| Tief verschachteltes `exercises` (bis 64 KB) belastet Abgleich der Geräte (Security-Check, niedrig, offen) | nur Mitglieder desselben Haushalts; Mapping fällt auf `[]` zurück; Tiefenprüfung kommt mit der Übungs-Phase | —                                                                 |
+| Mitglied umgeht `edited_at`-Regel oder belebt einen Grabstein direkt (Security-Check, Hinweis)             | im Haushalt vertraut (ADR-0011); Haushaltsgrenze, Person und Grenzen hält auch der Direktweg                | pgTAP                                                             |
+| Ältere App überschreibt Übungen, die sie nicht lesen kann (Security-Check, Hinweis)                        | in dieser Phase gibt es keine Übungen; mit der Übungs-Phase rohe `exercises` zurücksenden                   | —                                                                 |
 
 ## Umsetzung
 
-- [ ] 0. Voraussetzung: Spec 0110; ADR-0024 von Enrico angenommen
-- [ ] 1. PR ohne Verhaltensänderung: Laden-Warteschlange → Offline-Warteschlange
+- [x] 0. Voraussetzung: Spec 0110; ADR-0024 von Enrico angenommen
+- [x] 1. PR ohne Verhaltensänderung: Laden-Warteschlange → Offline-Warteschlange
       (`offline-queue.ts`, `OfflineQueueEntry`, Engine), Schlüssel `queue` bleibt; alle Tests grün
       (AC-029)
-- [ ] 2. Migration (Skill `db-change`): `workouts` mit Check auf die Sportart-Schlüssel, Fremdschlüssel
+- [x] 2. Migration (Skill `db-change`): `workouts` mit Check auf die Sportart-Schlüssel, Fremdschlüssel
       zur Mitgliedschaft mit `on delete set null (member_id)`, RLS, Grants, Trigger, `sync_pull`;
       pgTAP rot zuerst (AC-012, AC-030 bis AC-037, AC-040, AC-041)
-- [ ] 3. RPCs `save_workout`/`delete_workout` mit der Regeltabelle aus ADR-0024; pgTAP je Zeile
+- [x] 3. RPCs `save_workout`/`delete_workout` mit der Regeltabelle aus ADR-0024; pgTAP je Zeile
       (AC-018 bis AC-022, AC-032, AC-035)
-- [ ] 4. `packages/core`: `SPORT_TYPES` mit Test gegen den Check der Migration, `WorkoutSchema`, Eintragsarten, Zusammenfassen, Überlagerung, „abgelehnt“,
+- [x] 4. `packages/core`: `SPORT_TYPES` mit Test gegen den Check der Migration, `WorkoutSchema`, Eintragsarten, Zusammenfassen, Überlagerung, „abgelehnt“,
       `unsentChangeCount`; Unit-Tests rot zuerst (AC-021, AC-023, AC-026, AC-027, AC-034)
-- [ ] 5. `packages/api`: Senden, Antworten `saved`/`stale`/`deleted`, Hooks; Cache-Version (AC-024,
+- [x] 5. `packages/api`: Senden, Antworten `saved`/`stale`/`deleted`, Hooks; Cache-Version (AC-024,
       AC-025, AC-028)
-- [ ] 6. Blatt „Training eintragen“ mit Sportart, Name, Datum, Dauer, Person, Notiz (AC-001 bis
+- [x] 6. Blatt „Training eintragen“ mit Sportart, Name, Datum, Dauer, Person, Notiz (AC-001 bis
       AC-007, AC-010, AC-011, AC-013)
-- [ ] 7. Tab-Leiste mit Mittelknopf ⊕ (kleine Erweiterung von `TabBar` in `packages/ui`), Seitenleiste,
+- [x] 7. Tab-Leiste mit Mittelknopf ⊕ (kleine Erweiterung von `TabBar` in `packages/ui`), Seitenleiste,
       Schnellstart-Chips (AC-008, AC-009)
-- [ ] 8. „Zuletzt“ auf „Heute“, Seite „Trainings“, Ändern, Löschen mit „Rückgängig“, ehemalige
+- [x] 8. „Zuletzt“ auf „Heute“, Seite „Trainings“, Ändern, Löschen mit „Rückgängig“, ehemalige
       Mitglieder (AC-014 bis AC-017, AC-020, AC-037 bis AC-039)
-- [ ] 9. `docs/architecture/sync.md` Nachtrag, `AGENTS.md` Regel 4, `.claude/rules/31-sync.md`,
+- [x] 9. `docs/architecture/sync.md` Nachtrag, `AGENTS.md` Regel 4, `.claude/rules/31-sync.md`,
       Glossar „Offline-Warteschlange“; ADR-0024 auf `angenommen`
-- [ ] 10. `/security-check` und `spec-auditor`; Funde beheben oder unter „Risiken“
-- [ ] 11. Selbsttest: Desktop (Playwright) und iPhone-Simulator, hell und dunkel; zwei Browser, einer
+- [x] 10. `/security-check` und `spec-auditor`; Funde beheben oder unter „Risiken“
+- [x] 11. Selbsttest: Desktop (Playwright) und iPhone-Simulator, hell und dunkel; zwei Browser, einer
       offline (AC-018, AC-022, AC-024)
-- [ ] Nachweis: `pnpm format:check && pnpm check && pnpm build:web` und `pnpm exec supabase test db`
+- [x] Nachweis: `pnpm format:check && pnpm check && pnpm build:web` und `pnpm exec supabase test db`
       grün
+
+## Nachweis
+
+- Datenbank (Aufgaben 2, 3): pgTAP `workouts.test.sql` erst rot („function does not exist“, 91/91;
+  dann 25/104 an der Größenprüfung), dann grün; nach dem Security-Check drei Fälle für direktes
+  Schreiben als Mitglied eines fremden Haushalts dazu (grün ohne Rot: die Policies stimmten schon),
+  jetzt 107 Tests. Ganze Suite `pnpm exec supabase test db`: 77 Dateien, 3391 Tests, PASS.
+  Vertragstest `contract.integration.test.ts` (Trainings) gegen den lokalen Stack grün. Migration
+  lokal mit `supabase migration up --local`, ohne Reset.
+- Warteschlange und Senden (Aufgaben 4, 5): core `offline-queue.test.ts` (18 neue, rot: Funktionen
+  fehlten, z. B. AC-023) und `workouts.test.ts`; api `commands-workouts.backend.test.ts` (24 von 26
+  rot gegen einen Platzhalter, dann grün; jetzt 28), `transport-supabase.test.ts` (2 rot). Die
+  Regeltabelle des Fake-Servers (`transport-fake.test.ts`, 6 Tests) lief nicht rot. Entscheidung 16:
+  `offline-queue.test.ts` AC-021 rot („restore: true“), dann grün; der Fall „Nadja löscht
+  dazwischen“ in `commands-workouts.backend.test.ts` danach geschrieben.
+- Oberfläche (Aufgaben 6–8): core `workout-labels.test.ts` (rot: Modul fehlte), `url-params.test.ts`
+  Bereich `trainings` (rot), ui `shell.test.tsx` Aktions-Eintrag der Tab-Leiste (rot), Seitenleiste
+  ohne ihn (nach der Umsetzung). e2e `rundgang-sport-0111.spec.ts` 3/3 und `rundgang-sport-0110` 2/2
+  (`E2E_SKIP_RESET=1`, Projekt `phone`, Daten „Sport …“ danach gelöscht): AC-001, AC-003, AC-004,
+  AC-005, AC-008, AC-009, AC-013, AC-014, AC-016, AC-002, AC-017, AC-020, AC-023, AC-024 mit
+  zweitem Gerät (Nadja). Erst nach der Umsetzung geschrieben, nicht rot gezeigt.
+- Selbsttest Playwright gegen den Dev-Server: Handy hell/dunkel (Eintragen, offline eintragen,
+  ändern, löschen, nie Gesendetes löschen, nach dem Netz sieht Nadja auf einem zweiten Gerät genau
+  den letzten Stand; „Rückgängig“), Desktop hell/dunkel (Seitenleiste „Heute“/„Trainings“, Knopf
+  oben rechts, Monatsüberschrift). Befunde behoben: doppelter Knopf „Training eintragen“ in der
+  Seitenleiste, Link „Alle“ ohne Anforderung, Fenster wurde beim Schließen hart entfernt.
+- iPhone-Simulator (iPhone 17, Safari, statischer Sport-Build): „Heute“ hell mit Tab-Leiste und ⊕,
+  Blatt mit allen 18 Sportarten, eingetragen, „Zuletzt“ dunkel, „Training bearbeiten“ dunkel,
+  gelöscht mit „Rückgängig“ im Hinweis. Flugmodus gibt es im Simulator nicht (er teilt das Netz des
+  Macs, das Abschalten träfe die geteilte lokale Datenbank); offline ist mit Playwright
+  (`setOffline`) und in den Backend-Tests belegt. Gerätetest im Flugmodus: in der Vorschau.
+- `pnpm format:check && pnpm check && pnpm build:web` (beide Varianten) grün: Tasks 20/20, Abdeckung
+  core 96,5 %, api 93,9 %, ui 96,2 %; `check-web-export: home …` und `sport …`.
+- Security-Check (`security-auditor`): 0 kritisch/hoch/mittel, 3 niedrig (Entscheidung 16 behoben,
+  pgTAP für direktes Schreiben ergänzt, Tiefe von `exercises` unter „Risiken“), 3 Hinweise unter
+  „Risiken“. `spec-auditor`: Server, Sync und Warteschlange durch Tests gedeckt; die Bedienung im
+  Blatt danach mit dem e2e-Rundgang belegt; Abweichungen siehe Entscheidungen 10–17.

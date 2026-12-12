@@ -39,7 +39,14 @@ export function ManageScreen() {
     <Screen
       testID="manage-screen"
       clearFab={false}
-      header={<ScreenHeader title="Verwalten" onBack={back.back} backLabel={back.label} />}
+      header={
+        <ScreenHeader
+          title="Verwalten"
+          onBack={back.back}
+          backLabel={back.label}
+          // Spec 0157, REQ-007: „Zu Sport“ is only in the settings, beside the version.
+        />
+      }
     >
       <View style={isWide ? { flexDirection: 'row', gap: 32, flexWrap: 'wrap' } : undefined}>
         {groups.map((group) => (

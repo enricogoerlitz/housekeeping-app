@@ -1,7 +1,10 @@
 import type { Id } from '@housekeeping/core';
 import { useRouter } from 'expo-router';
 
+import { homePageUrl } from '@/features/sport/sport-links';
+import { IS_SPORT } from '@/lib/app-variant';
 import { rememberBrowseOrder } from '@/lib/browse-order';
+import { openOtherApp } from '@/lib/open-link';
 import { originFor } from '@/lib/url-state';
 
 /**
@@ -13,6 +16,11 @@ import { originFor } from '@/lib/url-state';
 export function useOpenRecipe(): (recipeId: Id, order?: readonly Id[]) => void {
   const router = useRouter();
   return (recipeId: Id, order?: readonly Id[]) => {
+    // Spec 0158, REQ-002: Sport has no recipe page; Zuhause opens it.
+    if (IS_SPORT) {
+      openOtherApp(homePageUrl(`/rezept/${recipeId}`));
+      return;
+    }
     const von = originFor('essen');
     rememberBrowseOrder('recipes', von ? undefined : order);
     router.push(

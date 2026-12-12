@@ -226,7 +226,7 @@ export interface AuthControllerOptions {
   redirectError?: string;
   /** Loads this user's cache and starts the sync. */
   startData(userId: string): Promise<void>;
-  /** Clears cache, store queue and outbox on this device. */
+  /** Clears cache, offline queue and outbox on this device. */
   resetData(): Promise<void>;
   /** The user of the session in storage, when it cannot be refreshed for lack of network. */
   storedUser(): Promise<AuthUser | undefined>;
@@ -638,7 +638,7 @@ export function startAuth(
 
   const supabase = createSupabaseClient(config, sessionStorage);
   if (options.appVersion !== undefined) {
-    // Before the backend starts, so its store queue waits for the first answer (AC-025).
+    // Before the backend starts, so its offline queue waits for the first answer (AC-025).
     const origin = (globalThis as { location?: { origin?: string } }).location?.origin;
     startAppVersionCheck({
       own: options.appVersion,

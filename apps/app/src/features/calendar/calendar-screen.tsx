@@ -61,6 +61,8 @@ import { EntrySheet } from '@/features/meal-plan/entry-sheet';
 import { PantryCheckSheet } from '@/features/shopping/pantry-check-sheet';
 import { SelectionFab } from '@/features/selection/selection-fab';
 import { StartPageActions } from '@/features/shell/profile-button';
+import { SportHeaderActions } from '@/features/sport/sport-header-actions';
+import { IS_SPORT } from '@/lib/app-variant';
 import { useOnlineOnly } from '@/features/shell/offline';
 import { useAddressedId, useHandedHousehold, useMissingObject } from '@/lib/addressed';
 import { useHideAssistantButton } from '@/lib/assistant';
@@ -115,7 +117,8 @@ function FocusedHooks(props: { hideAssistant: boolean; toToday: () => void; focu
   // The floating assistant button would cover the lower part of the day window.
   useHideAssistantButton(props.hideAssistant);
   // Spec 0114, REQ-015: "Kalender" in the tab bar, tapped here away from today, does the same.
-  useTabToday('kalender', props.toToday, props.focused);
+  // Spec 0158, REQ-001: in Sport the tab is „sportkalender“.
+  useTabToday(IS_SPORT ? 'sportkalender' : 'kalender', props.toToday, props.focused);
   return null;
 }
 
@@ -395,7 +398,8 @@ export function CalendarScreen() {
         onPress={() => openWindow('aus-kalender')}
         testID="plan-to-list"
       />
-      <StartPageActions />
+      {/* Spec 0158, REQ-001: Sport's bell and profile on phones. */}
+      {IS_SPORT ? isPhone ? <SportHeaderActions /> : null : <StartPageActions />}
     </>
   );
 

@@ -30,11 +30,14 @@ import { useState } from 'react';
 import { View } from 'react-native';
 
 import { SearchIndexSettings } from '@/features/ai-agent/search-index';
+import { SportColorChoice, SportReminderSection } from '@/features/sport/sport-settings';
 import { useSignedInEmail } from '@/features/household/household-forms';
 import { useOnlineOnly } from '@/features/shell/offline';
 import { ScrollColumn } from '@/features/shell/scroll-column';
+import { OTHER_EXPERIENCE } from '@/lib/app-variant';
 import { ownAppVersion } from '@/lib/app-version';
 import { features } from '@/lib/features';
+import { openOtherApp } from '@/lib/open-link';
 import { useOpenerBack, usePageParams } from '@/lib/url-state';
 import { useSettings, type AppearancePreference } from '@/lib/settings';
 
@@ -43,18 +46,21 @@ import { useSignOut } from './sign-out';
 import { ThemePicker } from './theme-picker';
 import { errorMessage } from '@/features/shell/error-message';
 
-export type SettingsSection = 'profile' | 'appearance' | 'ai';
+export type SettingsSection = 'profile' | 'appearance' | 'ai' | 'reminder';
 
 /** The section in the address, `?abschnitt=…` (spec 0019, REQ-014). */
 const SECTION_OF_SLUG = {
   profil: 'profile',
   darstellung: 'appearance',
   ki: 'ai',
+  // Spec 0152, REQ-006: Sport only.
+  erinnerung: 'reminder',
 } as const satisfies Record<string, SettingsSection>;
 const SLUG_OF_SECTION = {
   profile: 'profil',
   appearance: 'darstellung',
   ai: 'ki',
+  reminder: 'erinnerung',
 } as const satisfies Record<SettingsSection, keyof typeof SECTION_OF_SLUG>;
 
 /** Spec 0078: the section is there for the agent's search too; the switches only with `ai`. */
@@ -64,6 +70,7 @@ const SECTION_TITLES: Record<SettingsSection, string> = {
   profile: 'Profil',
   appearance: 'Darstellung',
   ai: 'KI',
+  reminder: 'Erinnerung',
 };
 
 /**
@@ -72,7 +79,12 @@ const SECTION_TITLES: Record<SettingsSection, string> = {
  * other; from tablet width the settings are a list with the chosen section beside it. Spec 0051:
  * "Benachrichtigungen" is gone with Web Push; notices live behind the bell.
  */
-export function SettingsScreen() {
+export function SettingsScreen(props: { experience?: 'home' | 'sport' }) {
+  // Spec 0110, REQ-005; spec 0152, REQ-006 (S-18): Sport's settings hold only what is personal —
+  // profile without diet, colour and appearance, the weight reminder, sign-out and „Zu Zuhause“;
+  // nothing of Zuhause (view, theme, AI) and no content pages.
+  const sport = props.experience === 'sport';
+  const withAi = hasAiSection && !sport;
   const { isPhone } = useBreakpoint();
   const address = usePageParams('einstellungen');
   const slug = address.params.abschnitt;
@@ -81,23 +93,30 @@ export function SettingsScreen() {
     address.replace({ abschnitt: next === 'profile' ? undefined : SLUG_OF_SECTION[next] });
 
   // Named like every other page, back where it was opened from (review 03.12., finding 44).
-  const back = useOpenerBack('verwalten');
+  const back = useOpenerBack(sport ? 'sport' : 'verwalten');
   const header = <ScreenHeader title="Einstellungen" onBack={back.back} backLabel={back.label} />;
 
   if (isPhone) {
     return (
       <Screen testID="settings" clearFab={false} header={header}>
-        <ProfileSection withSignOut />
-        <AppearanceSection />
-        {hasAiSection ? <AiSection /> : null}
+        <ProfileSection withSignOut sport={sport} />
+        <AppearanceSection sport={sport} />
+        {sport ? <SportReminderSection /> : null}
+        {withAi ? <AiSection /> : null}
+        <ExperienceLink />
         <VersionLine />
       </Screen>
     );
   }
 
-  const sections: SettingsSection[] = hasAiSection
-    ? ['profile', 'appearance', 'ai']
-    : ['profile', 'appearance'];
+  const sections: SettingsSection[] = [
+    'profile',
+    'appearance',
+    ...(sport ? (['reminder'] as const) : []),
+    ...(withAi ? (['ai'] as const) : []),
+  ];
+  // A section this app does not have (e.g. „KI“ in Sport) shows the profile.
+  const shown = sections.includes(chosen) ? chosen : 'profile';
   return (
     <Screen
       testID="settings"
@@ -107,20 +126,23 @@ export function SettingsScreen() {
       style={{ flex: 1, paddingBottom: 0 }}
     >
       <ListDetail
-        detailKey={chosen}
+        detailKey={shown}
         list={
           <ScrollColumn>
             <Stack gap={16}>
-              <SettingsList sections={sections} chosen={chosen} onChoose={setChosen} />
+              <SettingsList sections={sections} chosen={shown} onChoose={setChosen} />
+              <ExperienceLink />
               <VersionLine />
             </Stack>
           </ScrollColumn>
         }
         detail={
-          chosen === 'profile' ? (
-            <ProfileSection />
-          ) : chosen === 'appearance' ? (
-            <AppearanceSection />
+          shown === 'profile' ? (
+            <ProfileSection sport={sport} />
+          ) : shown === 'appearance' ? (
+            <AppearanceSection sport={sport} />
+          ) : shown === 'reminder' ? (
+            <SportReminderSection />
           ) : (
             <AiSection />
           )
@@ -164,7 +186,7 @@ function SettingsList(props: {
   );
 }
 
-function ProfileSection(props: { withSignOut?: boolean }) {
+function ProfileSection(props: { withSignOut?: boolean; sport?: boolean }) {
   const me = useCurrentMember();
   const email = useSignedInEmail();
   const signOut = useSignOut();
@@ -177,7 +199,11 @@ function ProfileSection(props: { withSignOut?: boolean }) {
         <List>
           <ListRow
             title={me.name}
-            subtitle={[email, `Ernährung: ${dietPreferenceLabel(me.dietPreference)}`]
+            // Spec 0152, AC-018: no diet in Sport.
+            subtitle={[
+              email,
+              props.sport ? undefined : `Ernährung: ${dietPreferenceLabel(me.dietPreference)}`,
+            ]
               .filter(Boolean)
               .join(' · ')}
             leading={<Avatar name={me.name} color={me.color} size="m" />}
@@ -195,7 +221,11 @@ function ProfileSection(props: { withSignOut?: boolean }) {
           />
         </List>
         {editing ? (
-          <ProfileSheet email={email} onClose={() => address.close({ fenster: undefined })} />
+          <ProfileSheet
+            email={email}
+            sport={props.sport}
+            onClose={() => address.close({ fenster: undefined })}
+          />
         ) : null}
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
           {/* From tablet width "Abmelden" is the last row of the list on the left. */}
@@ -215,6 +245,26 @@ function ProfileSection(props: { withSignOut?: boolean }) {
         {signOut.dialog}
       </Stack>
     </Section>
+  );
+}
+
+/**
+ * „Zu Sport“ in Housekeeping, „Zu Zuhause“ in Sport (spec 0110, REQ-004): the other build's address
+ * of this environment. The only switch between the two; from an installed web app it opens the
+ * browser or the other installed app.
+ */
+function ExperienceLink() {
+  return (
+    <View style={{ alignItems: 'flex-start' }}>
+      <Button
+        label={OTHER_EXPERIENCE.label}
+        icon={OTHER_EXPERIENCE.icon}
+        variant="secondary"
+        size="sm"
+        onPress={() => openOtherApp(OTHER_EXPERIENCE.url)}
+        testID="settings-other-experience"
+      />
+    </View>
   );
 }
 
@@ -339,13 +389,13 @@ const VIEW_HINTS: Record<AppView, string> = {
   ai_second_2: '„AI Agent“ steht rechts in der Leiste. „Liste“ findest du unter ⊞.',
 };
 
-function AppearanceSection() {
+function AppearanceSection(props: { sport?: boolean }) {
   const settings = useSettings();
   return (
     <Section title="Darstellung" testID="settings-appearance">
       <Stack gap={14}>
-        {features.aiAgent ? <ViewChoice /> : null}
-        <ThemePicker />
+        {features.aiAgent && !props.sport ? <ViewChoice /> : null}
+        {props.sport ? <SportColorChoice /> : <ThemePicker />}
         <Stack gap={8}>
           <Text variant="smallStrong">Erscheinungsbild</Text>
           <ChoiceChips<AppearancePreference>

@@ -31,8 +31,10 @@ import { ChoreSheet } from '@/features/chores/chore-sheet';
 import { EntrySheet } from '@/features/meal-plan/entry-sheet';
 import { errorMessage, FAILED_MESSAGE } from '@/features/shell/error-message';
 import { useOnlineOnly } from '@/features/shell/offline';
+import { WeightSheet } from '@/features/sport/weight-sheet';
 
 import { useDueNotices } from './use-due-notices';
+import { useSportNotices } from './use-sport-notices';
 
 // Spec 0051 "Mitteilungen": the bell with the red number (REQ-003) and the window with what is
 // due now (REQ-004). Reading works offline; acknowledging is an online write.
@@ -68,15 +70,29 @@ const KIND_ICON: Record<NoticeKind, IconName> = {
   activity: 'calendar-days',
   deadline: 'timer',
   packing: 'luggage',
+  weight: 'weight',
+  goalReached: 'trophy',
+  goalEnding: 'target',
+  plannedForMe: 'calendar-plus',
 };
+
+/** Zuhause's bell (spec 0051): its notices, without Sport's (spec 0141, REQ-002). */
+export function NoticeBell() {
+  return <Bell notices={useDueNotices()} />;
+}
+
+/** Sport's own bell (spec 0141, REQ-001): the same bell with Sport's notices, in Volt. */
+export function SportNoticeBell() {
+  return <Bell notices={useSportNotices()} />;
+}
 
 /**
  * The bell in a header or the sidebar; a tap opens "Mitteilungen". On phones it shows only while
  * something is due, the header has little room (spec 0070, AC-043); "Alle bestätigen" closes the
  * window (spec 0095, REQ-004).
  */
-export function NoticeBell() {
-  const notices = useDueNotices();
+function Bell(props: { notices: Notice[] }) {
+  const { notices } = props;
   const [open, setOpen] = useState(false);
   // Spec 0088, REQ-007: an entry or a chore opens its window over the page the bell is on.
   const [shown, setShown] = useState<NotificationTarget | undefined>();
@@ -116,6 +132,9 @@ function TargetSheet(props: { target: NotificationTarget; onClose: () => void })
   // it, hidden while that page is on top (spec 0106, REQ-002).
   const focused = useIsFocused();
   const { target } = props;
+  // Spec 0133, REQ-006: „Gewicht nachtragen?“ opens the input right over the page.
+  if (target.screen === 'weight')
+    return <WeightSheet onClose={props.onClose} testID="notice-weight-sheet" />;
   if (target.screen === 'calendar' && target.entryId !== undefined)
     return (
       <EntrySheet
@@ -142,7 +161,9 @@ function TargetSheet(props: { target: NotificationTarget; onClose: () => void })
 /** Whether a notice opens its own window over the page instead of leading to another page. */
 function opensWindow(target: NotificationTarget): boolean {
   return (
-    target.screen === 'chore' || (target.screen === 'calendar' && target.entryId !== undefined)
+    target.screen === 'chore' ||
+    target.screen === 'weight' ||
+    (target.screen === 'calendar' && target.entryId !== undefined)
   );
 }
 
@@ -175,22 +196,27 @@ function NoticesSheet(props: {
       title="Mitteilungen"
       size="s"
       testID="notices-sheet"
-      actions={{
-        primary: {
-          label: 'Alle bestätigen',
-          icon: 'list-checks',
-          // Acknowledging all leaves nothing to look at: the window closes (spec 0095, REQ-004).
-          onPress: () => {
-            acknowledge(notices.map((notice) => notice.key));
-            props.onClose();
-          },
-          disabled: online.disabled || notices.length === 0,
-          hint: online.hint,
-          testID: 'notices-ack-all',
-        },
-        // A visible way out on phones too, without acknowledging anything (spec 0054, AC-019).
-        cancel: { label: 'Schließen', onPress: props.onClose, testID: 'notices-close' },
-      }}
+      // Spec 0152, REQ-010 (AC-027): nothing due, then only the sheet's ✕ closes it.
+      actions={
+        notices.length === 0
+          ? undefined
+          : {
+              primary: {
+                label: 'Alle bestätigen',
+                icon: 'list-checks',
+                // Acknowledging all leaves nothing to look at: the window closes (spec 0095, REQ-004).
+                onPress: () => {
+                  acknowledge(notices.map((notice) => notice.key));
+                  props.onClose();
+                },
+                disabled: online.disabled,
+                hint: online.hint,
+                testID: 'notices-ack-all',
+              },
+              // A visible way out on phones too, without acknowledging anything (spec 0054, AC-019).
+              cancel: { label: 'Schließen', onPress: props.onClose, testID: 'notices-close' },
+            }
+      }
     >
       <Stack gap={8}>
         {online.hint ? (

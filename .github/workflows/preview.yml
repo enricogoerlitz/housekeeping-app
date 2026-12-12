@@ -1,6 +1,7 @@
 # Preview of develop (spec 0014, REQ-003, plan Task 7, decisions 3, 6, 7, 8, 20). Started by hand
 # only (since 22.11.2026; develop collects merged work), it delivers the state of develop to the
-# Static Web App "Vorschau" and to the Supabase project "Vorschau" — never to production.
+# Static Web Apps "Vorschau" (Housekeeping and, since spec 0110, Sport) and to the Supabase project
+# "Vorschau" — never to production.
 #
 #   web-bauen → supabase-vorschau → web-vorschau → pruefen
 #
@@ -14,6 +15,8 @@
 #   the invitations of PREVIEW_INVITE_EMAILS (AC-014).
 # - Jobs with an environment install no packages; the build job, which does, has no environment
 #   and no secret (decision 3).
+# - Spec 0110 (ADR-0025): the build job builds Housekeeping and Sport from the same commit; nothing
+#   is reset or delivered unless both built (AC-030). Each export goes to its own Static Web App.
 name: Vorschau
 
 on:
@@ -45,6 +48,10 @@ jobs:
       EXPO_PUBLIC_SUPABASE_URL: ${{ vars.PREVIEW_SUPABASE_URL }}
       EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ vars.PREVIEW_SUPABASE_PUBLISHABLE_KEY }}
       EXPO_PUBLIC_APP_VERSION: vorschau
+      # Spec 0110, decision 5: both addresses of the environment, for the links and redirects
+      # between Housekeeping and Sport. Repository variables: this job has no environment.
+      EXPO_PUBLIC_HOME_WEB_ORIGIN: ${{ vars.PREVIEW_WEB_ORIGIN }}
+      EXPO_PUBLIC_SPORT_WEB_ORIGIN: ${{ vars.PREVIEW_SPORT_WEB_ORIGIN }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -56,19 +63,41 @@ jobs:
           cache: pnpm
       - name: Variablen vorhanden
         run: |
-          for name in EXPO_PUBLIC_SUPABASE_URL EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY; do
+          for name in EXPO_PUBLIC_SUPABASE_URL EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY EXPO_PUBLIC_HOME_WEB_ORIGIN EXPO_PUBLIC_SPORT_WEB_ORIGIN; do
             if [ -z "${!name}" ]; then
-              echo "::error::Variable für $name fehlt (PREVIEW_SUPABASE_URL, PREVIEW_SUPABASE_PUBLISHABLE_KEY)"
+              echo "::error::Variable für $name fehlt (Repository-Variablen PREVIEW_SUPABASE_URL, PREVIEW_SUPABASE_PUBLISHABLE_KEY, PREVIEW_WEB_ORIGIN, PREVIEW_SPORT_WEB_ORIGIN)"
               exit 1
             fi
           done
       - run: pnpm install --frozen-lockfile
-      # Export, version.json with the commit (GITHUB_SHA), CSP and SWA configuration check.
+      # Export, version.json with the commit (GITHUB_SHA), CSP and SWA configuration check:
+      # Housekeeping into apps/app/dist.
       - run: pnpm build:web
+      - name: Sport bauen
+        # Spec 0110, REQ-010: the same commit as Sport into apps/app/dist-sport. A red build stops
+        # the run before anything is reset or delivered (AC-030).
+        env:
+          EXPO_PUBLIC_APP_VARIANT: sport
+        run: pnpm build:web
+      - name: Beide Builds aus demselben Commit
+        # AC-029: both version.json name the same version and commit.
+        run: |
+          home="$(jq -r '.version + " " + .commit' apps/app/dist/version.json)"
+          sport="$(jq -r '.version + " " + .commit' apps/app/dist-sport/version.json)"
+          if [ -z "$home" ] || [ "$home" != "$sport" ]; then
+            echo "::error::Housekeeping und Sport nennen nicht dieselbe Version und denselben Commit (version.json)"
+            exit 1
+          fi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: web-dist
           path: apps/app/dist
+          if-no-files-found: error
+          retention-days: 7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: web-sport-dist
+          path: apps/app/dist-sport
           if-no-files-found: error
           retention-days: 7
       - name: Foundry-Agenten bauen
@@ -102,6 +131,9 @@ jobs:
       PREVIEW_SUPABASE_URL: ${{ vars.PREVIEW_SUPABASE_URL }}
       PREVIEW_WEB_ORIGIN: ${{ vars.PREVIEW_WEB_ORIGIN }}
       PREVIEW_WEB_ORIGIN_WILDCARD: ${{ vars.PREVIEW_WEB_ORIGIN }}/**
+      # Spec 0110, decision 7: the Sport address joins the redirects and ALLOWED_ORIGINS.
+      PREVIEW_SPORT_WEB_ORIGIN: ${{ vars.PREVIEW_SPORT_WEB_ORIGIN }}
+      PREVIEW_SPORT_WEB_ORIGIN_WILDCARD: ${{ vars.PREVIEW_SPORT_WEB_ORIGIN }}/**
       GOOGLE_CLIENT_ID: ${{ vars.GOOGLE_CLIENT_ID }}
       GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
     steps:
@@ -185,12 +217,13 @@ jobs:
         # Docker bundling (no --use-api), as the deploy of every function.
         run: supabase functions deploy --remote="$SUPABASE_PROJECT_REF" --prune --yes
       - name: Secrets der Functions
-        # The allowed origin and, since spec 0066, the agent of this run (name, pinned version,
-        # project); never a key (decision 8: FOUNDRY_API_KEY and SERPER_API_KEY stay Enrico's).
+        # The allowed origins (Housekeeping and Sport, spec 0110, AC-036; both checked by
+        # supabase-remote.mjs above) and, since spec 0066, the agent of this run (name, pinned
+        # version, project); never a key (decision 8: FOUNDRY_API_KEY and SERPER_API_KEY stay Enrico's).
         env:
           FOUNDRY_HOUSEHOLD_AGENT: ${{ steps.foundry.outputs.household_agent_name }}
           FOUNDRY_HOUSEHOLD_AGENT_VERSION: ${{ steps.foundry.outputs.household_agent_version }}
-        run: supabase secrets set --remote="$SUPABASE_PROJECT_REF" --yes "ALLOWED_ORIGINS=$PREVIEW_WEB_ORIGIN" "FOUNDRY_PROJECT_ENDPOINT=$FOUNDRY_PROJECT_ENDPOINT" "FOUNDRY_HOUSEHOLD_AGENT=$FOUNDRY_HOUSEHOLD_AGENT" "FOUNDRY_HOUSEHOLD_AGENT_VERSION=$FOUNDRY_HOUSEHOLD_AGENT_VERSION"
+        run: supabase secrets set --remote="$SUPABASE_PROJECT_REF" --yes "ALLOWED_ORIGINS=$PREVIEW_WEB_ORIGIN,$PREVIEW_SPORT_WEB_ORIGIN" "FOUNDRY_PROJECT_ENDPOINT=$FOUNDRY_PROJECT_ENDPOINT" "FOUNDRY_HOUSEHOLD_AGENT=$FOUNDRY_HOUSEHOLD_AGENT" "FOUNDRY_HOUSEHOLD_AGENT_VERSION=$FOUNDRY_HOUSEHOLD_AGENT_VERSION"
 
   web-vorschau:
     name: Web Vorschau
@@ -205,33 +238,42 @@ jobs:
       id-token: write
     env:
       SWA_NAME: ${{ vars.SWA_NAME }}
+      SPORT_SWA_NAME: ${{ vars.SPORT_SWA_NAME }}
       SWA_RESOURCE_GROUP: ${{ vars.SWA_RESOURCE_GROUP }}
-      # The production app, for the self-check only (runbook B3); its identity is bound to the
-      # environment production, so this job must not be able to read its deployment token.
+      # The production apps, for the self-check only (runbook B3, spec 0110 AC-032); their identity
+      # is bound to the environment production, so this job must not be able to read their tokens.
       PRODUCTION_SWA_NAME: swa-housekeeping-app-prd
+      PRODUCTION_SPORT_SWA_NAME: swa-housekeeping-sport-prd
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: web-dist
           path: dist
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: web-sport-dist
+          path: dist-sport
       - uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
         with:
           client-id: ${{ vars.AZURE_CLIENT_ID }}
           tenant-id: ${{ vars.AZURE_TENANT_ID }}
           subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
       - name: Selbstprüfung „kein Zugriff auf die Produktion“
-        # AC-013. Output dropped: should the call ever succeed, it would print the token.
+        # AC-013, spec 0110 AC-032: Housekeeping and Sport of production. Output dropped: should
+        # a call ever succeed, it would print the token.
         run: |
-          if az staticwebapp secrets list -n "$PRODUCTION_SWA_NAME" -g "$SWA_RESOURCE_GROUP" > /dev/null 2> "$RUNNER_TEMP/selfcheck.txt"; then
-            echo "::error::Die Vorschau kann das Deployment-Token der Produktion lesen – Rolle der Identität prüfen (AC-013)"
-            exit 1
-          fi
-          if ! grep -q 'AuthorizationFailed' "$RUNNER_TEMP/selfcheck.txt"; then
-            echo "::error::Selbstprüfung unklar: der Zugriff auf die Produktion scheiterte nicht an fehlenden Rechten"
-            exit 1
-          fi
+          for name in "$PRODUCTION_SWA_NAME" "$PRODUCTION_SPORT_SWA_NAME"; do
+            if az staticwebapp secrets list -n "$name" -g "$SWA_RESOURCE_GROUP" > /dev/null 2> "$RUNNER_TEMP/selfcheck.txt"; then
+              echo "::error::Die Vorschau kann das Deployment-Token von $name lesen – Rolle der Identität prüfen (AC-013)"
+              exit 1
+            fi
+            if ! grep -q 'AuthorizationFailed' "$RUNNER_TEMP/selfcheck.txt"; then
+              echo "::error::Selbstprüfung unklar: der Zugriff auf $name scheiterte nicht an fehlenden Rechten"
+              exit 1
+            fi
+          done
           rm -f "$RUNNER_TEMP/selfcheck.txt"
-          echo "Zugriff auf die Produktion abgewiesen."
+          echo "Zugriff auf die Produktion (Housekeeping und Sport) abgewiesen."
       - id: token
         name: Deployment-Token holen
         run: |
@@ -242,11 +284,31 @@ jobs:
           fi
           echo "::add-mask::$token"
           echo "token=$token" >> "$GITHUB_OUTPUT"
-      - uses: Azure/static-web-apps-deploy@4d27395796ac319302594769cfe812bd207490b1 # v1
+      - id: sport-token
+        name: Deployment-Token Sport holen
+        # Spec 0110: read before the first upload, so a missing Sport app delivers nothing.
+        run: |
+          token="$(az staticwebapp secrets list -n "$SPORT_SWA_NAME" -g "$SWA_RESOURCE_GROUP" --query properties.apiKey -o tsv)"
+          if [ -z "$token" ]; then
+            echo "::error::Deployment-Token der Static Web App Sport nicht lesbar (Variable SPORT_SWA_NAME)"
+            exit 1
+          fi
+          echo "::add-mask::$token"
+          echo "token=$token" >> "$GITHUB_OUTPUT"
+      - name: Housekeeping ausliefern
+        uses: Azure/static-web-apps-deploy@4d27395796ac319302594769cfe812bd207490b1 # v1
         with:
           azure_static_web_apps_api_token: ${{ steps.token.outputs.token }}
           action: upload
           app_location: dist
+          skip_app_build: true
+          skip_api_build: true
+      - name: Sport ausliefern
+        uses: Azure/static-web-apps-deploy@4d27395796ac319302594769cfe812bd207490b1 # v1
+        with:
+          azure_static_web_apps_api_token: ${{ steps.sport-token.outputs.token }}
+          action: upload
+          app_location: dist-sport
           skip_app_build: true
           skip_api_build: true
 
@@ -263,8 +325,12 @@ jobs:
       PREVIEW_SUPABASE_URL: ${{ vars.PREVIEW_SUPABASE_URL }}
       PREVIEW_WEB_ORIGIN: ${{ vars.PREVIEW_WEB_ORIGIN }}
       PREVIEW_WEB_ORIGIN_WILDCARD: ${{ vars.PREVIEW_WEB_ORIGIN }}/**
-      # Spec 0027, AC-043: the azurestaticapps.net address that must redirect to the own domain.
+      PREVIEW_SPORT_WEB_ORIGIN: ${{ vars.PREVIEW_SPORT_WEB_ORIGIN }}
+      PREVIEW_SPORT_WEB_ORIGIN_WILDCARD: ${{ vars.PREVIEW_SPORT_WEB_ORIGIN }}/**
+      # Spec 0027, AC-043: the azurestaticapps.net addresses that must redirect to the own domain
+      # (Sport: spec 0110, AC-028); each check is skipped while its variable is unset.
       PREVIEW_OLD_WEB_ORIGIN: ${{ vars.PREVIEW_OLD_WEB_ORIGIN }}
+      PREVIEW_SPORT_OLD_WEB_ORIGIN: ${{ vars.PREVIEW_SPORT_OLD_WEB_ORIGIN }}
       GOOGLE_CLIENT_ID: ${{ vars.GOOGLE_CLIENT_ID }}
       # For `supabase config diff` inside verify.mjs, which compares the hashed secret.
       GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
@@ -283,3 +349,7 @@ jobs:
       - name: Vorschau von außen prüfen
         # AC-013 (CSP names only the preview project), AC-069 (version.json names this commit).
         run: node scripts/release/verify.mjs "$PREVIEW_WEB_ORIGIN" "$PREVIEW_SUPABASE_URL" --environment preview --version vorschau --commit "$GITHUB_SHA" ${PREVIEW_OLD_WEB_ORIGIN:+--old-origin "$PREVIEW_OLD_WEB_ORIGIN"}
+      - name: Sport-Vorschau von außen prüfen
+        # Spec 0110, AC-029 (same commit as Housekeeping), AC-038 (CSP names the preview project),
+        # AC-028 (old address, once PREVIEW_SPORT_OLD_WEB_ORIGIN is set).
+        run: node scripts/release/verify.mjs "$PREVIEW_SPORT_WEB_ORIGIN" "$PREVIEW_SUPABASE_URL" --environment preview --version vorschau --commit "$GITHUB_SHA" ${PREVIEW_SPORT_OLD_WEB_ORIGIN:+--old-origin "$PREVIEW_SPORT_OLD_WEB_ORIGIN"}

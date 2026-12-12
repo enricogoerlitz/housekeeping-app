@@ -1,5 +1,5 @@
 // Shopping commands (spec 0003): which write path each one takes, what is shown
-// before and after the server answered, rejection, undo, and the store queue offline and online.
+// before and after the server answered, rejection, undo, and the offline queue offline and online.
 import {
   addDays,
   entryIdsOnList,
@@ -132,7 +132,7 @@ describe('adding to the list', () => {
     stop();
   });
 
-  it('offline: adding goes into the store queue, is shown as pending and sent once online', async () => {
+  it('offline: adding goes into the offline queue, is shown as pending and sent once online', async () => {
     const engine = await fx.startEnrico();
     engine.setSimulatedOffline(true);
     const added = addShoppingItemFromText('Mangochutney');
@@ -673,7 +673,7 @@ describe("the household's shopping list (spec 0006, ADR-0012)", () => {
     if (!milk) throw new Error('fixture');
     engine.setSimulatedOffline(true);
     const before = getData();
-    // Spec 0019: "+" goes through the store queue offline (AC-030); "−" stays online (AC-031).
+    // Spec 0019: "+" goes through the offline queue offline (AC-030); "−" stays online (AC-031).
     expect(() => adjustItemCount(milk.id, -1)).toThrow(OfflineError);
     expect(() => adjustItemCount(milk.id, -1)).toThrow('Offline – zum Bearbeiten brauchst du Netz');
     expect(() => setItemNote(milk.id, 'laktosefrei')).toThrow(OfflineError);

@@ -12,6 +12,10 @@ import {
   type AiImageReply,
   type AiImageRequest,
   type AiSearchRequest,
+  type EquipmentRecognitionReply,
+  type EquipmentRecognitionRequest,
+  type WorkoutCaptureReply,
+  type WorkoutCaptureRequest,
   type AiSearchResult,
   type AssistantReply,
   type AssistantRequest,
@@ -27,6 +31,7 @@ import {
   type PlacePreviewReply,
   type WebSearchReply,
   type WebSearchRequest,
+  type Workout,
 } from '@housekeeping/core';
 import { z } from 'zod';
 
@@ -255,6 +260,52 @@ export type PackResult = z.infer<typeof PackResultSchema>;
 export const StartRunResultSchema = z.object({ run_id: z.string(), started_at: z.string() });
 export type StartRunResult = z.infer<typeof StartRunResultSchema>;
 
+/**
+ * save_workout (spec 0111, ADR-0024, 3): created or replaced (saved), an equal or newer stored
+ * state kept (stale), or deleted meanwhile without "Rückgängig" (deleted). All three complete the
+ * entry; the next pull brings the valid state.
+ */
+export const WorkoutSaveResultSchema = z.enum(['saved', 'stale', 'deleted']);
+export type WorkoutSaveResult = z.infer<typeof WorkoutSaveResultSchema>;
+
+/** set_equipment_photos (spec 0134): the paths of a device before the call. */
+export const EquipmentPhotoPathsSchema = z.object({
+  image_path: z.string().nullable(),
+  source_photo_path: z.string().nullable(),
+});
+export type EquipmentPhotoPaths = z.infer<typeof EquipmentPhotoPathsSchema>;
+
+/**
+ * The training as the document save_workout takes (the database's snake_case keys). Spec 0132:
+ * with status, start and Mitschrift; never `updated_by`, which the server sets.
+ */
+export function workoutDocument(workout: Workout): Record<string, unknown> {
+  return {
+    id: workout.id,
+    household_id: workout.householdId,
+    member_id: workout.memberId,
+    sport_key: workout.sportKey,
+    name: workout.name,
+    date: workout.date,
+    status: workout.status,
+    duration_s: workout.durationS,
+    note: workout.note,
+    capture: workout.capture,
+    exercises: workout.exercises,
+    edited_at: workout.editedAt,
+    plan_entry_id: workout.planEntryId,
+    series_id: workout.seriesId,
+    occurrence_date: workout.occurrenceDate,
+    // Spec 0139, AC-004: unknown (absent) is not sent, so the server keeps the stored Strecke.
+    ...(workout.track !== undefined ? { track: workout.track } : {}),
+    // Spec 0144, AC-004: unknown Routen (absent) are not sent, so the server keeps the stored ones.
+    ...(workout.routes !== undefined ? { routes: workout.routes } : {}),
+    // Spec 0143: null keeps the stored group and origin (Entscheidung 2).
+    group_id: workout.groupId ?? null,
+    copied_from_id: workout.copiedFromId ?? null,
+  };
+}
+
 /** set_shopping_item_later (spec 0108): the item's mark; null when the item or gang is gone. */
 export const LaterResultSchema = z
   .object({ item_id: z.string(), later_run_id: z.string().nullable() })
@@ -430,7 +481,7 @@ export interface Transport {
     seenUpdatedAt: string | undefined,
     ops: readonly ChangeOp[],
   ): Promise<SavedRecipePage>;
-  // Store queue and list
+  // Offline queue and list
   /** `onList`: checked on "Liste", not in "Einkaufen" (spec 0025, REQ-006). */
   setItemChecked(
     itemId: string,
@@ -456,6 +507,14 @@ export interface Transport {
   endShoppingRun(householdId: string, runId: string): Promise<boolean>;
   /** "Ein andermal" (later) or back for one item in one gang (spec 0108). */
   setItemLater(itemId: string, runId: string, later: boolean): Promise<LaterResult>;
+  /**
+   * Spec 0111: a training as a whole document, last edited wins, deleting wins but for `restore`
+   * ("Rückgängig"). Permanent refusals: not_member, invalid_workout, invalid_member,
+   * workout_id_taken, workout_member_left.
+   */
+  saveWorkout(householdId: string, workout: Workout, restore: boolean): Promise<WorkoutSaveResult>;
+  /** Spec 0111: deletes a training (also one already gone); `not_member` for a foreign household. */
+  deleteWorkout(householdId: string, id: string, editedAt: string): Promise<'deleted'>;
   clearCheckedItems(householdId: string): Promise<ClearedItems>;
   /** "Liste leeren": every item, open and checked, returned for the undo. */
   clearShoppingList(householdId: string): Promise<ClearedItems>;
@@ -626,6 +685,32 @@ export interface Transport {
     dislikes: readonly string[];
   }): Promise<void>;
   /**
+   * Spec 0130 (REQ-007): the caller's own Personenfarbe in a household, null = Standard;
+   * `not_member`, `invalid_color`.
+   */
+  setSportColor(householdId: string, color: string | null): Promise<void>;
+  /**
+   * Spec 0134 (REQ-003, REQ-005): sets the Gerätebild and Ausgangsfoto of a device together (null
+   * clears one) and returns the paths they had before; `not_member`, `row_not_found`, `23514`
+   * (a path outside `<household>/equipment/<device>/`).
+   */
+  setEquipmentPhotos(
+    householdId: string,
+    equipmentId: string,
+    imagePath: string | null,
+    sourcePhotoPath: string | null,
+  ): Promise<EquipmentPhotoPaths>;
+  /**
+   * Spec 0135 (REQ-006): appends stored pictures of the Mitschrift to a training (each once, at
+   * most 10) and returns its list; `not_member`, `row_not_found`, `workout_member_left`,
+   * `invalid_paths`, `23514` (a path outside `<household>/workouts/<training>/`).
+   */
+  addWorkoutCapturePhotos(
+    householdId: string,
+    workoutId: string,
+    paths: readonly string[],
+  ): Promise<string[]>;
+  /**
    * Spec 0027, 0031 (D-12): the last member starts deleting the household: it is closed to new
    * members, and the names of its photos come back for the app to delete. `not_last_member`.
    */
@@ -667,6 +752,10 @@ export interface Transport {
   aiRecipeDraft(request: RecipeDraftRequest): Promise<RecipeDraftReply>;
   /** Three image variants (`ai-image`, spec 0040): never stored by the server. */
   aiImage(request: AiImageRequest): Promise<AiImageReply>;
+  /** "Gerät per Foto" (`ai-equipment`, spec 0134): suggestions from the catalogue; nothing is stored. */
+  aiEquipment(request: EquipmentRecognitionRequest): Promise<EquipmentRecognitionReply>;
+  /** „Eintragen“ (`ai-workout-capture`, spec 0135): exercises, run, note; nothing is stored. */
+  aiWorkoutCapture(request: WorkoutCaptureRequest): Promise<WorkoutCaptureReply>;
   /** "Websuche" (`web-search`, spec 0049): 3–5 cards; `search_unavailable` when no provider answers. */
   webSearch(request: Extract<WebSearchRequest, { mode: 'search' }>): Promise<WebSearchReply>;
   /** The agent's search (`search-embeddings`, spec 0078): one pass of embedding and the counts. */
@@ -746,6 +835,8 @@ export function switchable(inner: Transport): SwitchableTransport {
     startShoppingRun: guard(inner.startShoppingRun.bind(inner)),
     endShoppingRun: guard(inner.endShoppingRun.bind(inner)),
     setItemLater: guard(inner.setItemLater.bind(inner)),
+    saveWorkout: guard(inner.saveWorkout.bind(inner)),
+    deleteWorkout: guard(inner.deleteWorkout.bind(inner)),
     clearCheckedItems: guard(inner.clearCheckedItems.bind(inner)),
     clearShoppingList: guard(inner.clearShoppingList.bind(inner)),
     adjustItemCount: guard(inner.adjustItemCount.bind(inner)),
@@ -790,6 +881,9 @@ export function switchable(inner: Transport): SwitchableTransport {
     removeMember: guard(inner.removeMember.bind(inner)),
     withdrawInvitation: guard(inner.withdrawInvitation.bind(inner)),
     updateProfile: guard(inner.updateProfile.bind(inner)),
+    setSportColor: guard(inner.setSportColor.bind(inner)),
+    setEquipmentPhotos: guard(inner.setEquipmentPhotos.bind(inner)),
+    addWorkoutCapturePhotos: guard(inner.addWorkoutCapturePhotos.bind(inner)),
     beginHouseholdDeletion: guard(inner.beginHouseholdDeletion.bind(inner)),
     deleteHousehold: guard(inner.deleteHousehold.bind(inner)),
     acknowledgeNotices: guard(inner.acknowledgeNotices.bind(inner)),
@@ -801,6 +895,8 @@ export function switchable(inner: Transport): SwitchableTransport {
     aiSearch: guard(inner.aiSearch.bind(inner)),
     aiRecipeDraft: guard(inner.aiRecipeDraft.bind(inner)),
     aiImage: guard(inner.aiImage.bind(inner)),
+    aiEquipment: guard(inner.aiEquipment.bind(inner)),
+    aiWorkoutCapture: guard(inner.aiWorkoutCapture.bind(inner)),
     webSearch: guard(inner.webSearch.bind(inner)),
     searchIndex: guard(inner.searchIndex.bind(inner)),
     placePreview: guard(inner.placePreview.bind(inner)),

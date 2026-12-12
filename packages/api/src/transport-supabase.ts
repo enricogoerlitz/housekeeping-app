@@ -9,6 +9,8 @@ import {
   AgentStatusReplySchema,
   AgentStopReplySchema,
   AiImageReplySchema,
+  EquipmentRecognitionReplySchema,
+  WorkoutCaptureReplySchema,
   PlacePreviewReplySchema,
   WebSearchReplySchema,
   AiSearchResultSchema,
@@ -39,6 +41,9 @@ import {
   PackResultSchema,
   LaterResultSchema,
   StartRunResultSchema,
+  WorkoutSaveResultSchema,
+  EquipmentPhotoPathsSchema,
+  workoutDocument,
   RawPullResultSchema,
   RemovedRecipeVideoSchema,
   RestoredRecipeSchema,
@@ -103,7 +108,7 @@ function classifyStorageError(error: unknown): TransportError {
 
 interface ChannelLike {
   on(type: 'broadcast', filter: { event: string }, handler: () => void): ChannelLike;
-  subscribe(): unknown;
+  subscribe(callback?: (status: string) => void): unknown;
 }
 
 /** The part of supabase-js the transport uses. */
@@ -152,6 +157,10 @@ export interface SupabaseTransportOptions {
  */
 const AI_DRAFT_TIMEOUT_MS = 80_000;
 const AI_IMAGE_TIMEOUT_MS = 55_000;
+/** Spec 0134, Entscheidung 11: ai-equipment gives Foundry 30 s for both tries together. */
+const AI_EQUIPMENT_TIMEOUT_MS = 40_000;
+/** Spec 0135: ai-workout-capture gives Foundry 45 s for both tries together (up to 4 pictures). */
+const AI_WORKOUT_CAPTURE_TIMEOUT_MS = 55_000;
 /**
  * Spec 0049: a search asks Serper and maybe Brave (8 s each) and reads up to six recipe pages
  * (6 s); a place preview reads the website (6 s) and gives the model 30 s.
@@ -364,6 +373,18 @@ export function createSupabaseTransport(
         p_run_id: runId,
         p_later: later,
       }),
+    saveWorkout: (householdId, workout, restore) =>
+      parsed(WorkoutSaveResultSchema, 'save_workout', {
+        p_household_id: householdId,
+        p_workout: workoutDocument(workout),
+        p_restore: restore,
+      }),
+    deleteWorkout: (householdId, workoutId, editedAt) =>
+      parsed(z.literal('deleted'), 'delete_workout', {
+        p_household_id: householdId,
+        p_id: workoutId,
+        p_edited_at: editedAt,
+      }),
     addShoppingContributions: (householdId, entries) =>
       parsed(AddResultSchema, 'add_shopping_contributions', {
         p_household_id: householdId,
@@ -546,6 +567,21 @@ export function createSupabaseTransport(
         diet_preference: profile.dietPreference,
         dislikes: [...profile.dislikes],
       }),
+    setSportColor: (householdId, color) =>
+      nothing('set_sport_color', { p_household_id: householdId, p_color: color }),
+    setEquipmentPhotos: (householdId, equipmentId, imagePath, sourcePhotoPath) =>
+      parsed(EquipmentPhotoPathsSchema, 'set_equipment_photos', {
+        p_household_id: householdId,
+        p_equipment_id: equipmentId,
+        p_image_path: imagePath,
+        p_source_photo_path: sourcePhotoPath,
+      }),
+    addWorkoutCapturePhotos: (householdId, workoutId, paths) =>
+      parsed(z.array(z.string()), 'add_workout_capture_photos', {
+        p_household_id: householdId,
+        p_workout_id: workoutId,
+        p_paths: [...paths],
+      }),
     beginHouseholdDeletion: (householdId) =>
       parsed(z.array(z.string()), 'begin_household_deletion', { household_id: householdId }),
     deleteHousehold: (householdId) => nothing('delete_household', { household_id: householdId }),
@@ -566,6 +602,20 @@ export function createSupabaseTransport(
       invokeParsed(RecipeDraftReplySchema, 'ai-recipe-draft', request, AI_DRAFT_TIMEOUT_MS),
     aiImage: (request) =>
       invokeParsed(AiImageReplySchema, 'ai-image', request, AI_IMAGE_TIMEOUT_MS),
+    aiEquipment: (request) =>
+      invokeParsed(
+        EquipmentRecognitionReplySchema,
+        'ai-equipment',
+        request,
+        AI_EQUIPMENT_TIMEOUT_MS,
+      ),
+    aiWorkoutCapture: (request) =>
+      invokeParsed(
+        WorkoutCaptureReplySchema,
+        'ai-workout-capture',
+        request,
+        AI_WORKOUT_CAPTURE_TIMEOUT_MS,
+      ),
     webSearch: (request) =>
       invokeParsed(WebSearchReplySchema, 'web-search', request, WEB_SEARCH_TIMEOUT_MS),
     searchIndex: (request) =>
@@ -710,7 +760,13 @@ export function createSupabaseTransport(
         .channel(`household:${householdId}`, { config: { private: true } })
         .on('broadcast', { event: 'changed' }, () => onSignal());
       // Private channels authorise with the session's access token (RLS on realtime.messages).
-      void client.realtime.setAuth().then(() => channel.subscribe());
+      // Spec 0155, REQ-010: once subscribed (also after a reconnect) one catch-up signal, so a
+      // change between loading and subscribing is not missed until the next interval.
+      void client.realtime.setAuth().then(() =>
+        channel.subscribe((status) => {
+          if (status === 'SUBSCRIBED') onSignal();
+        }),
+      );
       return () => {
         void client.removeChannel(channel);
       };

@@ -1,7 +1,8 @@
 import type { Id } from '@housekeeping/core';
-import { useRouter } from 'expo-router';
+import { useRouter, type Href } from 'expo-router';
 
 import { useListView } from '@/features/shell/list-view';
+import { IS_SPORT } from '@/lib/app-variant';
 import { rememberBrowseOrder } from '@/lib/browse-order';
 import { originFor } from '@/lib/url-state';
 
@@ -15,6 +16,11 @@ export function useOpenActivity(): (activityId: Id) => void {
   const router = useRouter();
   const { quick } = useListView('activities');
   return (activityId: Id) => {
+    // Spec 0158, REQ-002: in Sport its own page with „Trainings hier“ (spec 0136, REQ-009).
+    if (IS_SPORT) {
+      router.push(`/sport/kalender/aktivitaet/${activityId}` as Href);
+      return;
+    }
     const von = originFor('essen');
     const origin = von ? { von } : {};
     // Not opened from the activity list: its page has nothing to swipe to (spec 0034, AC-019).

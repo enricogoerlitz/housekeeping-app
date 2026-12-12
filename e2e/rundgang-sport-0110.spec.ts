@@ -1,0 +1,66 @@
+import { E2E_PORT, E2E_SPORT_PORT } from './global-setup';
+import { expect, test, tid } from './helpers';
+
+// Spec 0110, AC-031: smoke test of the Sport build (global-setup.ts serves `dist-sport` on its own
+// port). Signed in as "Enrico (Test)", the start page is "Heute" in Volt, and "Zu Zuhause" in the
+// settings opens the Housekeeping address of the suite in the same tab.
+
+const SPORT = `http://127.0.0.1:${E2E_SPORT_PORT}`;
+const HOME = `http://127.0.0.1:${E2E_PORT}`;
+
+test('AC-031: the Sport build shows "Heute" in Volt and links to Zuhause', async ({ page }) => {
+  await page.goto(`${SPORT}/`);
+  await tid(page, 'login-dev-enrico').click();
+  await expect(tid(page, 'sport-today')).toBeVisible({ timeout: 30_000 });
+  await expect(page).toHaveURL(`${SPORT}/sport`);
+  await expect(tid(page, 'sport-today').getByText('Heute', { exact: true }).first()).toBeVisible();
+
+  // Volt, light: the page background of the Sport build.
+  const background = await page.evaluate(
+    () => getComputedStyle(document.documentElement).backgroundColor,
+  );
+  expect(background).toBe('rgb(242, 242, 238)');
+
+  await tid(page, 'profile-button').click();
+  await expect(page).toHaveURL(`${SPORT}/sport/einstellungen`);
+  const link = tid(page, 'settings-other-experience');
+  await expect(link).toHaveText(/Zu Zuhause/);
+  // Spec 0156, REQ-006 (R-25): in the browser the other app opens in the same tab.
+  await link.click();
+  await expect(page).toHaveURL(new RegExp(`^${HOME}/`));
+
+  // Spec 0157: the app switch lives only in the settings, not in the head or the sidebar.
+  await page.goto(`${SPORT}/sport`);
+  await expect(tid(page, 'sport-today')).toBeVisible({ timeout: 30_000 });
+  await expect(tid(page, 'experience-switch')).toHaveCount(0);
+});
+
+test('spec 0152, AC-021: „Zu Sport“ in Zuhause', async ({ page }) => {
+  await page.goto(`${HOME}/`);
+  await tid(page, 'login-dev-enrico').click();
+  await expect(tid(page, 'today-screen')).toBeVisible({ timeout: 30_000 });
+  // Spec 0157: no switch in the header, sidebar or Verwalten; it stands in the settings.
+  await expect(tid(page, 'experience-switch')).toHaveCount(0);
+  await page.goto(`${HOME}/einstellungen`);
+  const link = tid(page, 'settings-other-experience');
+  await expect(link).toHaveText(/Zu Sport/);
+  // Spec 0156, REQ-006 (R-25): in the browser the other app opens in the same tab.
+  await link.click();
+  await expect(page).toHaveURL(`${SPORT}/sport`);
+});
+
+test('AC-016: signing out of Sport keeps Housekeeping signed in', async ({ page }) => {
+  await page.goto(`${HOME}/`);
+  await tid(page, 'login-dev-enrico').click();
+  await expect(tid(page, 'today-screen')).toBeVisible({ timeout: 30_000 });
+
+  await page.goto(`${SPORT}/`);
+  await tid(page, 'login-dev-enrico').click();
+  await expect(tid(page, 'sport-today')).toBeVisible({ timeout: 30_000 });
+  await tid(page, 'profile-button').click();
+  await tid(page, 'settings-sign-out').click();
+  await expect(tid(page, 'login-dev-enrico')).toBeVisible({ timeout: 30_000 });
+
+  await page.goto(`${HOME}/`);
+  await expect(tid(page, 'today-screen')).toBeVisible({ timeout: 30_000 });
+});

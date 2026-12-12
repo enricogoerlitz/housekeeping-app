@@ -18,7 +18,7 @@
     "build:web": {
       "dependsOn": ["^typecheck"],
       "env": ["EXPO_PUBLIC_*", "GITHUB_SHA"],
-      "outputs": ["dist/**"]
+      "outputs": ["dist/**", "dist-sport/**"]
     }
   }
 }

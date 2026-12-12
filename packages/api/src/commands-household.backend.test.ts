@@ -1,5 +1,5 @@
 // Household commands (spec 0003): feedback and articles on the diff path (trips are in
-// commands-trips.backend.test.ts), votes per member over their RPC, assigning an area through the store queue, and the household,
+// commands-trips.backend.test.ts), votes per member over their RPC, assigning an area through the offline queue, and the household,
 // invitation and membership calls that wait for the server.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -60,7 +60,7 @@ describe('per member (rpc path)', () => {
   });
 });
 
-describe('store queue: assign an area', () => {
+describe('offline queue: assign an area', () => {
   it('offline it applies locally and waits; online it is sent', async () => {
     const engine = await fx.startEnrico();
     const article = getData().articles.find((candidate) => candidate.name === 'Milch');

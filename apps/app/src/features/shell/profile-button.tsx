@@ -6,8 +6,8 @@ import { Pressable } from 'react-native';
 import { MANAGE_ICON } from '@/features/manage/manage-entries';
 import { NoticeBell } from '@/features/notices/notice-bell';
 
-/** The avatar in a screen header: opens the personal settings. */
-function ProfileButton() {
+/** The avatar in a screen header: opens the personal settings (Sport's own, spec 0110). */
+export function ProfileButton(props: { href?: '/sport/einstellungen' }) {
   const member = useCurrentMember();
   const router = useRouter();
   return (
@@ -15,7 +15,7 @@ function ProfileButton() {
       testID="profile-button"
       accessibilityRole="button"
       accessibilityLabel="Profil und Einstellungen"
-      onPress={() => router.navigate('/einstellungen')}
+      onPress={() => router.navigate(props.href ?? '/einstellungen')}
       hitSlop={6}
     >
       <Avatar name={member.name} color={member.color} size="m" />

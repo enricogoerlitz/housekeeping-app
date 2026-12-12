@@ -1,7 +1,8 @@
 // Data interface of the app. Screens import hooks and commands from here and nothing else from
 // this package. The data is the local cache of Supabase, kept current by the delta sync
 // (spec 0003); it exists once `startBackend` ran for the signed-in user.
-import './zod-config';
+// First: core sets Zod jitless before any schema exists (spec 0148, REQ-012).
+import '@housekeeping/core';
 
 export * from './queries';
 export * from './commands-household';
@@ -25,6 +26,9 @@ export * from './saved-prompts';
 export * from './commands-recurring';
 export * from './commands-places';
 export * from './commands-packing';
+export * from './commands-training';
+export * from './commands-together';
+export * from './commands-workouts';
 export * from './commands-notices';
 export * from './commands-view';
 export * from './assistant';
@@ -82,7 +86,19 @@ export {
   useAuth,
 } from './auth';
 export { TEST_ACCOUNTS, type TestAccountKey } from './dev-accounts';
-export { useHouseholdInvitations, useHouseholdOwnerId, useMyInvitations } from './households';
+export {
+  useHouseholdInvitations,
+  useHouseholdOwnerId,
+  useMyInvitations,
+  useOwnSportColor,
+  useSportColors,
+} from './households';
+export * from './commands-sport-catalog';
+export * from './commands-body';
+export * from './commands-goals';
+export * from './commands-templates';
 export { starterCatalogEntries } from './starter/entries';
 export * from './ai-recipes';
+export * from './capture';
+export * from './equipment-photos';
 export * from './web-search';

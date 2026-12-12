@@ -1,6 +1,12 @@
 // The outbox of the sync engine (ADR-0011): changesets of the commands in one FIFO with the store
 // queue, shown on top of the cache until a pull contains them, and their undo.
-import { packBatch, rejectFrom, type RowOp, type StoreQueueEntry } from '@housekeeping/core';
+import {
+  packBatch,
+  rejectFrom,
+  sendableEntries,
+  type RowOp,
+  type OfflineQueueEntry,
+} from '@housekeeping/core';
 
 import { diffHousehold, sendable, withoutPassedReminders } from './changes';
 import {
@@ -11,7 +17,7 @@ import {
   type EngineContext,
   type OutboxCommit,
 } from './engine-context';
-import { noteFailure, noteSuccess, sendEntry } from './engine-store-queue';
+import { noteFailure, noteSuccess, sendEntry } from './engine-offline-queue';
 import { OfflineError, type AppState, type CommitOutcome, type CommitSpec } from './store';
 import { isTransient } from './transport';
 
@@ -60,9 +66,11 @@ async function sendCommit(ctx: EngineContext, entry: OutboxCommit): Promise<void
 async function step(ctx: EngineContext): Promise<boolean> {
   if (!ctx.running || !canReachServer(ctx)) return false;
   const next = ctx.commits.find((entry) => entry.changeset.status === 'pending');
-  const head = ctx.queue[0];
+  // Refused trainings wait on the device until changed or discarded (spec 0111, AC-026).
+  const waiting = sendableEntries(ctx.queue);
+  const head = waiting[0];
   if (!next && !head) return false;
-  const seqOf = (entry: StoreQueueEntry) => ctx.entrySeq.get(entry) ?? Number.POSITIVE_INFINITY;
+  const seqOf = (entry: OfflineQueueEntry) => ctx.entrySeq.get(entry) ?? Number.POSITIVE_INFINITY;
   if (next && (!head || next.seq < seqOf(head))) {
     await sendCommit(ctx, next);
     return true;
@@ -70,13 +78,13 @@ async function step(ctx: EngineContext): Promise<boolean> {
   // A held queue also holds the changes queued after its head (FIFO); releasing drains.
   if (!head || ctx.versionGate.queueHeld()) return false;
   // A run of pack entries never overtakes a change queued after its first entry (FIFO).
-  const run = packBatch(ctx.queue).filter((_, index, all) =>
+  const run = packBatch(waiting).filter((_, index, all) =>
     all.slice(0, index + 1).every((entry) => !next || seqOf(entry) < next.seq),
   );
   return sendEntry(ctx, head, run);
 }
 
-/** Sends outbox and store queue in order until both wait or are empty. */
+/** Sends outbox and offline queue in order until both wait or are empty. */
 export function drain(ctx: EngineContext): Promise<void> {
   if (ctx.drainPromise) {
     ctx.drainAgain = true;

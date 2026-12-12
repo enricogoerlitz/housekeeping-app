@@ -140,7 +140,7 @@ test.describe('version without network and below the minimum (spec 0014)', () =>
     expect(counter.reads).toBeGreaterThan(0);
   });
 
-  test('AC-025: below the minimum version reading and checking go on, editing is locked, the store queue waits until the reload', async ({
+  test('AC-025: below the minimum version reading and checking go on, editing is locked, the offline queue waits until the reload', async ({
     page,
   }) => {
     await requireMinimum(page, NEWER);
@@ -154,7 +154,7 @@ test.describe('version without network and below the minimum (spec 0014)', () =>
     await nav(page, 'rezepte');
     await expect(tid(page, 'recipe-offline-hint')).toHaveText('Bitte neu laden, um zu bearbeiten');
 
-    // Checking in store mode works on the device, but waits in the store queue.
+    // Checking in store mode works on the device, but waits in the offline queue.
     await nav(page, 'liste');
     expect(await openItemsOnServer('Milch')).toBe(1);
     await tid(page, 'start-shopping').click();
