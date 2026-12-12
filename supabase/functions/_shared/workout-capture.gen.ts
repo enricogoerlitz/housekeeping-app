@@ -90,6 +90,10 @@ export const CaptureRunSchema = z.strictObject({
   cadence: z.int().min(0).max(400).optional(),
   elevationGainM: z.int().min(0).max(10_000).optional(),
   kcal: z.int().min(0).max(20_000).optional(),
+  /** Spec 0161: average power in watts. */
+  avgPowerW: z.int().min(0).max(2000).optional(),
+  /** Spec 0161: average stride length in metres. */
+  strideLengthM: z.number().min(0).max(3).optional(),
   /**
    * Spec 0139, Entscheidung 15: the Teilstrecken of a splits screen, in order (at most 100, as
    * TRACK_SPLITS_MAX); the app leaves out unusable ones (0 m, 0 s, over 100 km), so one bad

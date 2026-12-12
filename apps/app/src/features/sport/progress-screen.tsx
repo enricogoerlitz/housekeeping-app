@@ -26,6 +26,8 @@ import {
   routeProgress,
   routeProgressText,
   routeSessions,
+  runComparison,
+  runRanges,
   sessionBestText,
   sessionSetsLabel,
   sessionSetsText,
@@ -35,10 +37,12 @@ import {
   weeklyExerciseVolume,
   weightHistory,
   weightText,
+  type DistanceRangeKey,
   type ExerciseSession,
   type Id,
   type ProgressExercise,
   type ProgressMetric,
+  type RunRow,
 } from '@housekeeping/core';
 import {
   Button,
@@ -181,6 +185,7 @@ export function ProgressScreen() {
           )}
         </Section>
         <RoutesPart shown={people.shown} names={names} from={from} />
+        <RunsPart shown={people.shown} names={names} from={from} />
         <View
           style={{
             flexDirection: isPhone ? 'column' : 'row',
@@ -648,6 +653,142 @@ function RoutesPart(props: { shown: Id[]; names: Record<string, string>; from: s
           </Surface>
         </View>
       </View>
+    </Section>
+  );
+}
+
+/** Spec 0161, Entscheidung 11: the newest runs in the list. */
+const RUN_ROWS = 30;
+
+/**
+ * Spec 0161, REQ-008: „Läufe“ when the shown people ran in the range: newest first, each with day,
+ * Zeit, Strecke, Pace, Puls Ø, Schritte/min and kcal, filtered by Distanzbereich. Two lines per
+ * run on a phone, columns on wide screens. None without runs.
+ */
+function RunsPart(props: { shown: Id[]; names: Record<string, string>; from: string }) {
+  const router = useRouter();
+  const theme = useTheme();
+  const { isPhone } = useBreakpoint();
+  const workouts = useWorkouts();
+  const colors = useSportColors();
+  const [chosen, setChosen] = useState<'all' | DistanceRangeKey>('all');
+  const rows = useMemo(
+    () => runComparison(workouts, props.shown, props.from),
+    [workouts, props.shown, props.from],
+  );
+  if (rows.length === 0) return null;
+  const ranges = runRanges(rows);
+  const filter = ranges.some((range) => range.key === chosen) ? chosen : 'all';
+  const shown = rows.filter((row) => filter === 'all' || row.range === filter).slice(0, RUN_ROWS);
+  const many = props.shown.length > 1;
+  const values = (row: RunRow) =>
+    [
+      row.time,
+      row.distance,
+      row.pace,
+      row.avgHr ? `${row.avgHr} bpm` : undefined,
+      row.cadence ? `${row.cadence} spm` : undefined,
+      row.kcal ? `${row.kcal} kcal` : undefined,
+    ].filter(Boolean) as string[];
+  return (
+    <Section title="Läufe" testID="progress-runs">
+      <Stack gap={12}>
+        <ScrollRow>
+          <ChoiceChips
+            options={[
+              { value: 'all', label: 'Alle' },
+              ...ranges.map((range) => ({ value: range.key, label: range.label })),
+            ]}
+            value={filter}
+            onChange={(value) => setChosen(value as 'all' | DistanceRangeKey)}
+            label="Distanzbereich"
+            testID="progress-runs-range"
+          />
+        </ScrollRow>
+        <Surface padding={isPhone ? 14 : 18}>
+          {isPhone ? null : (
+            <View style={{ flexDirection: 'row', gap: 12, paddingBottom: 8 }}>
+              {['Tag', 'Zeit', 'Strecke', 'Pace', 'Puls Ø', 'Schritte/min', 'kcal'].map(
+                (label, index) => (
+                  <Text
+                    key={label}
+                    variant="small"
+                    color="muted"
+                    style={{
+                      flex: index === 0 ? 1.6 : 1,
+                      textAlign: index === 0 ? 'left' : 'right',
+                    }}
+                  >
+                    {label}
+                  </Text>
+                ),
+              )}
+            </View>
+          )}
+          {shown.map((row) => {
+            const date = `${weekdayShort(row.workout.date)} ${formatShortDate(row.workout.date)}`;
+            const person = many ? ` · ${firstName(props.names[row.memberId] ?? '')}` : '';
+            const text = `${date}${person}: ${values(row).join(', ')}`;
+            return (
+              <Pressable
+                key={row.workout.id}
+                accessibilityRole="button"
+                accessibilityLabel={text}
+                onPress={() => router.push(workoutHref(row.workout.id))}
+                style={(state) => ({
+                  minHeight: 44,
+                  justifyContent: 'center',
+                  paddingVertical: 6,
+                  borderTopWidth: 1,
+                  borderTopColor: theme.colors.border,
+                  opacity: state.pressed ? 0.7 : 1,
+                })}
+                testID={`progress-run-${row.workout.id}`}
+              >
+                {isPhone ? (
+                  // Two lines: day and Strecke · Zeit, then Pace, pulse, steps and kcal.
+                  <Stack gap={2}>
+                    <Row gap={8} justify="space-between" align="center">
+                      <Row gap={6} align="center" style={{ flexShrink: 1 }}>
+                        {many ? <PersonDot color={colors[row.memberId] ?? ''} /> : null}
+                        <Text variant="small" color="muted" numberOfLines={1}>
+                          {`${date}${person}`}
+                        </Text>
+                      </Row>
+                      <Text variant="bodyStrong" style={{ fontVariant: ['tabular-nums'] }}>
+                        {[row.distance, row.time].filter(Boolean).join(' · ')}
+                      </Text>
+                    </Row>
+                    <Text variant="small" style={{ fontVariant: ['tabular-nums'] }}>
+                      {values(row)
+                        .slice(row.time ? 2 : 1)
+                        .join(' · ')}
+                    </Text>
+                  </Stack>
+                ) : (
+                  <View style={{ flexDirection: 'row', gap: 12, alignItems: 'center' }}>
+                    <Row gap={6} align="center" style={{ flex: 1.6 }}>
+                      {many ? <PersonDot color={colors[row.memberId] ?? ''} /> : null}
+                      <Text>{`${date}${person}`}</Text>
+                    </Row>
+                    {[row.time, row.distance, row.pace, row.avgHr, row.cadence, row.kcal].map(
+                      (value, index) => (
+                        <Text
+                          key={index}
+                          variant={index === 2 ? 'bodyStrong' : 'body'}
+                          style={{ flex: 1, textAlign: 'right', fontVariant: ['tabular-nums'] }}
+                        >
+                          {value ?? '–'}
+                        </Text>
+                      ),
+                    )}
+                  </View>
+                )}
+              </Pressable>
+            );
+          })}
+        </Surface>
+      </Stack>
     </Section>
   );
 }

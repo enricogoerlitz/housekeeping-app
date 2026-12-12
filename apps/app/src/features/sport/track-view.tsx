@@ -1,83 +1,149 @@
-import { useWeightEntries, useWorkouts } from '@housekeeping/api';
+import { useWorkouts } from '@housekeeping/api';
 import {
+  canAddSplit,
+  distanceRange,
+  enterSplitTime,
+  enterTrackCell,
   formatDuration,
-  formatKm,
-  intensityLabel,
+  intermediateTimes,
+  kmSplitLabel,
   newTrackBests,
   recentAverageRate,
-  splitText,
-  trackDetails,
+  setTrackIntensity,
+  strideHint,
+  TRACK_INTENSITIES,
+  trackCellText,
   workoutRate,
+  type TrackCell,
+  type TrackEntry,
   type Workout,
 } from '@housekeeping/core';
-import { Button, Icon, Row, Stack, Surface, Text, useTheme } from '@housekeeping/ui';
+import {
+  Chip,
+  Icon,
+  InlineField,
+  Row,
+  Stack,
+  Surface,
+  Text,
+  toast,
+  useBreakpoint,
+  useTheme,
+} from '@housekeeping/ui';
+import type { ReactNode } from 'react';
 import { View } from 'react-native';
 
+import type { TrainingChange } from './workout-exercises';
+
+interface CellSpec {
+  cell: TrackCell;
+  label: string;
+  keyboard: 'number' | 'decimal' | 'time' | 'text';
+}
+
+/** The order of Enrico's table (spec 0161, REQ-005); Pace stands third, computed. */
+const FIRST: CellSpec[] = [
+  { cell: 'time', label: 'Zeit', keyboard: 'time' },
+  { cell: 'distance', label: 'Strecke (km)', keyboard: 'decimal' },
+];
+const MORE: CellSpec[] = [
+  { cell: 'avgHr', label: 'Puls Ø', keyboard: 'number' },
+  { cell: 'maxHr', label: 'Puls max', keyboard: 'number' },
+  { cell: 'watts', label: 'Watt', keyboard: 'number' },
+  { cell: 'cadence', label: 'Schritte/min', keyboard: 'number' },
+  { cell: 'stride', label: 'Schrittlänge (m)', keyboard: 'decimal' },
+  { cell: 'kcal', label: 'kcal aktiv', keyboard: 'number' },
+  { cell: 'elevation', label: 'Höhenmeter', keyboard: 'number' },
+];
+
 /**
- * The Strecke on the page of a training (spec 0139, REQ-009; design phone-lauf.png): „Distanz“ and
- * „Zeit“ as tiles, the accent card „Pace · berechnet“ (or „Tempo“) with km/h and „Ø letzte 4“, the
- * further values with what is computed or estimated, and the Teilstrecken. Without a Strecke:
- * „Noch keine Strecke“ with „Bearbeiten“ (AC-033).
+ * The Strecke on the page of a training (spec 0139, REQ-009; spec 0161, REQ-005 – REQ-007): every
+ * value of a run as a cell right on the page, saved when the cell is left – Zeit, Strecke, Pace
+ * (computed), pulse, Watt, Schritte/min, Schrittlänge, kcal, Höhenmeter and Ziel –, the Belastung
+ * and the Distanzbereich as chips, then the Kilometerzeiten with the Zwischenzeiten computed from
+ * them. No dialog. A refused value says why and the cell shows the stored one again.
  */
-export function TrackView(props: { workout: Workout; onEdit?: () => void }) {
-  const { workout } = props;
+export function TrackView(props: {
+  workout: Workout;
+  readOnly: boolean;
+  onChange: TrainingChange;
+}) {
+  const { workout, readOnly } = props;
   const theme = useTheme();
+  const { isPhone } = useBreakpoint();
   const workouts = useWorkouts();
-  const entries = useWeightEntries();
   const track = workout.track;
-  const distanceM = track?.distanceM;
-
-  if (!distanceM) {
-    return (
-      <Surface testID="track-empty">
-        <Row justify="space-between" gap={12} wrap>
-          <Stack gap={2} style={{ flexShrink: 1 }}>
-            <Text variant="bodyStrong">Noch keine Strecke</Text>
-            <Text variant="small" color="muted">
-              Trag Distanz und Zeit ein – oder leg Screenshots in die Mitschrift.
-            </Text>
-          </Stack>
-          {props.onEdit ? (
-            <Button
-              label="Bearbeiten"
-              icon="pencil"
-              variant="secondary"
-              size="sm"
-              onPress={props.onEdit}
-              testID="track-empty-edit"
-            />
-          ) : null}
-        </Row>
-      </Surface>
-    );
-  }
-
   const rate = workoutRate(workout);
   const average = recentAverageRate(workouts, workout);
-  const details = trackDetails(workout, entries);
   const bests = newTrackBests(workouts, workout);
-  const intensity = intensityLabel(track.intensity);
-  const splits = track.splits ?? [];
+  const range = distanceRange(track?.distanceM);
+  const splits = track?.splits ?? [];
+  const marks = intermediateTimes(track);
+  const basis = isPhone ? '30%' : '18%';
+
+  const enter = (entry: (current: Workout) => TrackEntry) => {
+    const tried = entry(workout);
+    if ('error' in tried) {
+      toast.show({ message: tried.error });
+      return;
+    }
+    props.onChange((current) => {
+      const result = entry(current);
+      return 'error' in result ? current : result.workout;
+    });
+  };
+  // Spec 0157: no grey example numbers in empty cells; they would look entered.
+  const field = (spec: CellSpec) => (
+    <InlineField
+      value={trackCellText(workout, spec.cell)}
+      onCommit={(text) => enter((current) => enterTrackCell(current, spec.cell, text))}
+      keyboard={spec.keyboard}
+      strong
+      editable={!readOnly}
+      accessibilityLabel={spec.label}
+      testID={`track-${spec.cell}`}
+    />
+  );
 
   return (
     <View style={{ gap: 12 }} testID="track">
-      {intensity || bests.length > 0 ? (
-        <Row gap={8} wrap>
-          {intensity ? (
-            <View
-              style={{
-                paddingHorizontal: 12,
-                minHeight: 30,
-                justifyContent: 'center',
-                borderRadius: theme.shape.radius.chip,
-                backgroundColor: theme.colors.accent,
-              }}
-            >
-              <Text variant="smallStrong" color="onAccent" testID="track-intensity">
-                {intensity}
-              </Text>
-            </View>
-          ) : null}
+      <Row gap={8} wrap>
+        {TRACK_INTENSITIES.map((intensity) => (
+          <Chip
+            key={intensity.key}
+            label={intensity.label}
+            selected={track?.intensity === intensity.key}
+            disabled={readOnly}
+            onPress={() =>
+              props.onChange((current) =>
+                setTrackIntensity(
+                  current,
+                  current.track?.intensity === intensity.key ? undefined : intensity.key,
+                ),
+              )
+            }
+            testID={`track-intensity-${intensity.key}`}
+          />
+        ))}
+        {range ? (
+          <View
+            style={{
+              paddingHorizontal: 12,
+              minHeight: 32,
+              justifyContent: 'center',
+              borderRadius: theme.shape.radius.chip,
+              backgroundColor: theme.colors.surfaceSunken,
+            }}
+            testID="track-range"
+          >
+            <Text variant="smallStrong" color="muted">
+              {range.label}
+            </Text>
+          </View>
+        ) : null}
+      </Row>
+      {bests.length > 0 ? (
+        <Row gap={12} wrap>
           {bests.map((best) => (
             <View
               key={best.kind}
@@ -92,132 +158,109 @@ export function TrackView(props: { workout: Workout; onEdit?: () => void }) {
           ))}
         </Row>
       ) : null}
-      <Row gap={12} align="stretch">
-        <Tile
-          label="Distanz"
-          value={formatKm(distanceM).replace(' km', '')}
-          unit="km"
-          testID="track-distance"
-        />
-        <Tile
-          label="Zeit"
-          value={workout.durationS ? formatDuration(workout.durationS) : '–'}
-          testID="track-time"
-        />
-      </Row>
-      {rate ? (
-        <View
-          testID="track-rate"
-          style={{
-            padding: 16,
-            borderRadius: theme.shape.radius.card,
-            borderWidth: 1,
-            borderColor: theme.colors.accent,
-            backgroundColor: theme.colors.accentSoft,
-          }}
-        >
-          <Row justify="space-between" align="flex-end" gap={12} wrap>
-            <Stack gap={2}>
-              <Text variant="smallStrong" color="accent">
-                {`${rate.label.toUpperCase()} · BERECHNET`}
+      <Surface padding={14} testID="track-values">
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12 }}>
+          {FIRST.map((spec) => (
+            <Cell key={spec.cell} label={spec.label} basis={basis}>
+              {field(spec)}
+            </Cell>
+          ))}
+          <Cell
+            label={rate ? `${rate.label} · berechnet` : 'Pace · berechnet'}
+            basis={basis}
+            accent
+          >
+            <View style={{ minHeight: 44, justifyContent: 'center' }} testID="track-rate">
+              <Text
+                variant="bodyStrong"
+                color={rate ? 'accent' : 'muted'}
+                style={{ fontVariant: ['tabular-nums'] }}
+                testID="track-rate-value"
+              >
+                {rate ? `${rate.value} ${rate.unit}` : '–'}
               </Text>
-              <Row gap={4} align="baseline">
-                <Text
-                  variant="display"
-                  color="accent"
-                  style={{ fontVariant: ['tabular-nums'] }}
-                  testID="track-rate-value"
-                >
-                  {rate.value}
-                </Text>
-                <Text variant="bodyStrong" color="accent">
-                  {rate.unit}
-                </Text>
-              </Row>
-            </Stack>
-            <Stack gap={2} style={{ alignItems: 'flex-end' }}>
-              {rate.secondary ? (
-                <Text variant="small" color="accent" testID="track-rate-secondary">
-                  {rate.secondary}
-                </Text>
-              ) : null}
               {average ? (
-                <Text variant="small" color="accent" testID="track-rate-average">
+                <Text variant="small" color="muted" testID="track-rate-average">
                   {average}
                 </Text>
               ) : null}
-            </Stack>
-          </Row>
-        </View>
-      ) : null}
-      {details.length > 0 ? (
-        <Surface testID="track-details">
-          <Stack gap={10}>
-            <Text variant="smallStrong" color="muted">
-              WEITERE WERTE
-            </Text>
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', rowGap: 12 }}>
-              {details.map((detail) => (
-                <View
-                  key={detail.key}
-                  style={{ width: '33%', minWidth: 96 }}
-                  testID={`track-${detail.key}`}
-                >
-                  <Text variant="small" color="muted">
-                    {detail.label}
-                  </Text>
-                  <Text variant="bodyStrong" style={{ fontVariant: ['tabular-nums'] }}>
-                    {detail.value}
-                  </Text>
-                  {detail.note ? (
-                    <Text variant="small" color="accent">
-                      {detail.note}
-                    </Text>
-                  ) : null}
-                </View>
-              ))}
             </View>
-          </Stack>
-        </Surface>
-      ) : null}
-      {splits.length > 0 ? (
-        <Surface testID="track-splits">
-          <Stack gap={6}>
-            <Text variant="smallStrong" color="muted">
-              TEILSTRECKEN
-            </Text>
-            {splits.map((split, index) => (
-              <Text
-                key={index}
-                style={{ fontVariant: ['tabular-nums'] }}
-                testID={`track-split-${index}`}
+          </Cell>
+          {MORE.map((spec) => {
+            const hint = spec.cell === 'stride' ? strideHint(workout) : undefined;
+            return (
+              <Cell
+                key={spec.cell}
+                label={hint ? `${spec.label} ≈ ${hint}` : spec.label}
+                basis={basis}
               >
-                {splitText(split, index)}
-              </Text>
-            ))}
-          </Stack>
-        </Surface>
-      ) : null}
+                {field(spec)}
+              </Cell>
+            );
+          })}
+          <Cell label="Ziel" basis={isPhone ? '100%' : '38%'} grow>
+            <InlineField
+              value={trackCellText(workout, 'goal')}
+              onCommit={(text) => enter((current) => enterTrackCell(current, 'goal', text))}
+              placeholder="Was hattest du vor?"
+              maxLength={80}
+              editable={!readOnly}
+              accessibilityLabel="Ziel"
+              testID="track-goal"
+            />
+          </Cell>
+        </View>
+      </Surface>
+      <Surface padding={14} testID="track-splits">
+        <Stack gap={10}>
+          <Text variant="smallStrong" color="muted">
+            KILOMETERZEITEN
+          </Text>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12 }}>
+            {[...splits, undefined].map((split, index) => {
+              const label = split ? kmSplitLabel(split, index) : `${index + 1}. km`;
+              if (!split && (readOnly || !canAddSplit(track))) return null;
+              return (
+                <Cell key={index} label={label} basis={isPhone ? '30%' : '13%'}>
+                  <InlineField
+                    value={split ? formatDuration(split.durationS) : ''}
+                    onCommit={(text) => enter((current) => enterSplitTime(current, index, text))}
+                    keyboard="time"
+                    placeholder={split ? '' : '+ Zeit'}
+                    strong
+                    editable={!readOnly}
+                    accessibilityLabel={`Zeit ${index + 1}. Kilometer`}
+                    testID={`track-split-${index}`}
+                  />
+                </Cell>
+              );
+            })}
+          </View>
+          {marks.length > 0 ? (
+            <Text variant="small" color="muted" testID="track-marks">
+              {`Zwischenzeiten: ${marks.map((mark) => `${mark.label} ${mark.text}`).join(' · ')}`}
+            </Text>
+          ) : null}
+        </Stack>
+      </Surface>
     </View>
   );
 }
 
-function Tile(props: { label: string; value: string; unit?: string; testID: string }) {
+function Cell(props: {
+  label: string;
+  basis: string;
+  accent?: boolean;
+  grow?: boolean;
+  children: ReactNode;
+}) {
+  // Same widths in every row, so the columns stand under each other; only the Ziel fills its row.
   return (
-    <Surface style={{ flex: 1 }} testID={props.testID}>
-      <Text variant="smallStrong" color="muted">
-        {props.label.toUpperCase()}
+    <View style={{ flexGrow: props.grow ? 1 : 0, flexBasis: props.basis, minWidth: 88, gap: 4 }}>
+      <Text variant="small" color={props.accent ? 'accent' : 'muted'} numberOfLines={1}>
+        {props.label}
       </Text>
-      <Row gap={4} align="baseline">
-        <Text variant="display" style={{ fontVariant: ['tabular-nums'] }}>
-          {props.value}
-        </Text>
-        {props.unit ? (
-          <Text variant="bodyStrong" color="muted">
-            {props.unit}
-          </Text>
-        ) : null}
-      </Row>
-    </Surface>
+      {props.children}
+    </View>
   );
 }

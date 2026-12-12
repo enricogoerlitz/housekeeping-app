@@ -1,13 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
-import type { WeightEntry } from '../body';
 import type { SportType } from '../sport-catalog';
 import { WorkoutSchema, type Workout } from '../workouts';
 import {
-  emptyTrackForm,
-  estimatedKcal,
   formatKm,
-  formRate,
   intensityLabel,
   isTrackSport,
   kmError,
@@ -15,21 +11,15 @@ import {
   parseKm,
   parseTrackTime,
   rateKind,
-  splitText,
   recentAverageRate,
   recentTrackBests,
   strideLengthText,
-  trackDetails,
-  trackFormErrors,
-  trackFormOf,
-  trackFromForm,
   trackRate,
   trackSummary,
   trackTimeError,
   trainingDistanceM,
   usesTrack,
   workoutRate,
-  type TrackForm,
 } from './track';
 import { WorkoutTrackSchema } from './track-schema';
 
@@ -196,34 +186,7 @@ describe('Pace oder Tempo (REQ-002)', () => {
     expect(strideLengthText(8200, 2790, 0)).toBeUndefined();
   });
 
-  it('AC-012: calories estimated from weight and distance', () => {
-    const entries: WeightEntry[] = [
-      { id: id(), memberId: ENRICO, date: '2026-12-08', weightKg: 80 },
-      { id: id(), memberId: NADJA, date: '2026-12-08', weightKg: 60 },
-    ];
-    expect(estimatedKcal(training(), entries)).toBe(656);
-    expect(estimatedKcal(training(), [])).toBeUndefined();
-    // Cycling: MET 8 × 80 kg × 1,66 h
-    expect(
-      estimatedKcal(
-        training({ sportKey: 'cycling', track: { distanceM: 42_000 }, durationS: 5976 }),
-        entries,
-      ),
-    ).toBe(1062);
-    const details = trackDetails(training({ track: { distanceM: 8200 } }), entries);
-    expect(details.find((item) => item.key === 'kcal')).toEqual({
-      key: 'kcal',
-      label: 'Kalorien',
-      value: '≈ 656 kcal',
-      note: 'geschätzt',
-    });
-    const measured = trackDetails(training({ track: { distanceM: 8200, kcal: 612 } }), entries);
-    expect(measured.find((item) => item.key === 'kcal')).toEqual({
-      key: 'kcal',
-      label: 'Kalorien',
-      value: '612 kcal',
-    });
-  });
+  // AC-012 (estimated calories) is gone: spec 0161, Entscheidung 13.
 
   it('AC-013: no rate without distance or duration', () => {
     expect(trackRate(0, 2790, 'pace')).toBeUndefined();
@@ -280,100 +243,11 @@ describe('Anzeige der Strecke (REQ-009, REQ-010)', () => {
     expect(workoutRate(run)).toMatchObject({ value: '5:40', unit: '/km' });
     expect(intensityLabel(run.track?.intensity)).toBe('G2');
     expect(intensityLabel('tempo')).toBeUndefined();
-    expect(splitText({ distanceM: 1000, durationS: 352 }, 0)).toBe('1 · 1 km · 5:52');
-    expect(splitText({ distanceM: 400, durationS: 95 }, 2)).toBe('3 · 0,4 km · 1:35');
   });
 });
 
-describe('Felder von „Fertig“ und Blatt (REQ-003, REQ-004)', () => {
-  const form = (values: Partial<TrackForm>): TrackForm => ({
-    ...emptyTrackForm('28:30'),
-    ...values,
-  });
-
-  it('AC-014: prefilled with the time, distance empty, fine to save', () => {
-    expect(emptyTrackForm('28:30').time).toBe('28:30');
-    expect(trackFormErrors(form({}))).toEqual({});
-  });
-
-  it('AC-015: the rate shows while typing', () => {
-    expect(formRate(form({ distance: '5,2' }), 'running')).toMatchObject({
-      value: '5:29',
-      unit: '/km',
-    });
-    expect(formRate(form({ distance: '' }), 'running')).toBeUndefined();
-  });
-
-  it('AC-015: 5,2 km in 28:30', () => {
-    expect(trackFromForm(form({ distance: '5,2' }), null)).toEqual({
-      track: { distanceM: 5200 },
-      durationS: 1710,
-    });
-  });
-
-  it('AC-016: what is wrong, per field', () => {
-    expect(
-      trackFormErrors(form({ distance: '5,2,1', time: '0:30', avgHr: '300', maxHr: 'x' })),
-    ).toEqual({
-      distance: 'Nur Kilometer, z. B. 5,2',
-      time: 'Mindestens 1:00',
-      avgHr: 'Puls 20 bis 250',
-      maxHr: 'Puls 20 bis 250',
-    });
-    expect(trackFormErrors(form({ time: '' }))).toEqual({ time: 'Zeit fehlt' });
-    expect(trackFormErrors(form({ elevation: '10001', kcal: '-1', cadence: '401' }))).toEqual({
-      elevation: 'Höchstens 10 000 m',
-      kcal: 'Nur ganze Zahlen bis 20 000',
-      cadence: 'Höchstens 400',
-    });
-    expect(
-      trackFormErrors(
-        form({
-          splits: [
-            { distance: '1', time: '' },
-            { distance: '', time: '5:00' },
-          ],
-        }),
-      ),
-    ).toEqual({ splits: 'Jede Teilstrecke braucht Distanz und Zeit' });
-  });
-
-  it('AC-017: without distance only the duration', () => {
-    expect(trackFromForm(form({}), null)).toEqual({ track: null, durationS: 1710 });
-  });
-
-  it('keeps fields it does not show and reads a training back', () => {
-    const existing = {
-      distanceM: 8200,
-      intensity: 'g1',
-      steps: 5400,
-      splits: [{ distanceM: 1000, durationS: 352 }],
-    };
-    const shown = trackFormOf(training({ track: existing }));
-    expect(shown).toMatchObject({
-      distance: '8,2',
-      time: '46:30',
-      intensity: 'g1',
-      splits: [{ distance: '1', time: '5:52' }],
-    });
-    expect(trackFromForm({ ...shown, avgHr: '148' }, existing)).toEqual({
-      track: { ...existing, avgHr: 148 },
-      durationS: 2790,
-    });
-    expect(trackFromForm({ ...shown, intensity: undefined }, existing).track).not.toHaveProperty(
-      'intensity',
-    );
-  });
-
-  it('AC-020: a split typed in the form', () => {
-    expect(
-      trackFromForm(form({ distance: '1', splits: [{ distance: '1', time: '5:52' }] }), null),
-    ).toEqual({
-      track: { distanceM: 1000, splits: [{ distanceM: 1000, durationS: 352 }] },
-      durationS: 1710,
-    });
-  });
-});
+// The form of „Fertig“ and the sheet (REQ-003, REQ-004) is gone: spec 0161, Entscheidung 5 puts
+// the cells on the page (bouldern-laufen-0161.test.ts).
 
 describe('Welche Trainings eine Strecke haben (REQ-003)', () => {
   const sportTypes: SportType[] = [

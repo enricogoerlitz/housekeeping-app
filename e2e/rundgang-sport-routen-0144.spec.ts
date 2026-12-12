@@ -48,15 +48,14 @@ async function start(page: Page, sport: string, name: string): Promise<void> {
   await expect(tid(page, 'workout-page')).toBeVisible();
 }
 
-// One status per route card; the newest route stands first.
+// One attempt count per route row; spec 0161: the newest route stands last (the Verlauf).
 const routeCards = (page: Page) => page.locator('[data-testid^="route-status-"]:visible');
-const status = (page: Page) => routeCards(page).first();
-const newest = (page: Page) =>
-  page
-    .locator('[data-testid^="route-"]:visible')
-    .filter({ has: status(page) })
-    .filter({ has: page.locator('[data-testid^="route-edit-"]') })
-    .first();
+const rows = (page: Page) =>
+  tid(page, 'routes-list').locator('> div[data-testid^="route-"]:visible');
+const newest = (page: Page) => rows(page).last();
+const status = (page: Page) => newest(page).locator('[data-testid^="route-status-"]');
+const top = (page: Page) => newest(page).locator('[data-testid^="route-top-"]');
+const more = (page: Page) => newest(page).locator('[data-testid^="route-more-"]');
 
 test.afterEach(async ({ page, context }) => {
   await setNetwork(context, true);
@@ -71,30 +70,42 @@ test('AC-009, AC-010, AC-024, AC-017, AC-022: Bouldern live, row and Fortschritt
   await removeLeftovers(page);
   await start(page, 'bouldering', `${PREFIX} Bouldern`);
 
-  // AC-009: a tap on „6A“ adds an open route on top.
+  // AC-009: a tap on „6A“ adds an open route (spec 0161: at the end).
   await expect(tid(page, 'routes-empty')).toBeVisible();
   await tid(page, 'routes-grade-6A').click();
   await expect(routeCards(page)).toHaveCount(1);
   await expect(newest(page)).toContainText('6A');
   await expect(status(page)).toHaveText('0 Versuche');
 
-  // AC-010: two attempts and „Top“ → „Top · 3 Versuche“; a new route with „Top“ at once → „Flash“.
-  await newest(page).locator('[data-testid^="route-attempt-"]').click();
-  await newest(page).locator('[data-testid^="route-attempt-"]').click();
-  await newest(page).locator('[data-testid^="route-top-"]').click();
-  await expect(status(page)).toHaveText('Top · 3 Versuche');
+  // Spec 0161, AC-006, AC-009: two attempts with „+“ and „Top“ → Top with 2; a new route with
+  // „Top“ at once → „Flash“. AC-011: a Notiz right in the row.
+  await more(page).click();
+  await more(page).click();
+  await top(page).click();
+  await expect(status(page)).toHaveText('2 Versuche');
+  await expect(top(page)).toHaveText('Top');
+  await newest(page).locator('[data-testid^="route-menu-"]').click();
+  await page.getByRole('menuitem', { name: 'Notiz hinzufügen' }).click();
+  await tid(page, 'route-note-sheet-text').fill('Überhang links');
+  await tid(page, 'route-note-sheet-save').click();
   await tid(page, 'routes-grade-6B+').click();
   await expect(routeCards(page)).toHaveCount(2);
-  await newest(page).locator('[data-testid^="route-top-"]').click();
-  await expect(status(page)).toHaveText('Flash');
+  await top(page).click();
+  await expect(top(page)).toHaveText('Flash');
+  await expect(status(page)).toHaveText('1 Versuch');
+  await expect(rows(page).first().locator('[data-testid^="route-note-text-"]')).toHaveText(
+    '· Überhang links',
+  );
 
   // AC-024: offline a route by colour and „Top“ waits as „wird gesendet“.
   await setNetwork(context, false);
   await tid(page, 'routes-color-yellow').click();
   await expect(routeCards(page)).toHaveCount(3);
-  await newest(page).locator('[data-testid^="route-attempt-"]').click();
-  await newest(page).locator('[data-testid^="route-top-"]').click();
-  await expect(status(page)).toHaveText('Top · 2 Versuche');
+  await more(page).click();
+  await more(page).click();
+  await top(page).click();
+  await expect(status(page)).toHaveText('2 Versuche');
+  await expect(top(page)).toHaveText('Top');
   await expect(tid(page, 'workout-page-sync')).toBeVisible();
   await setNetwork(context, true);
   await expect(tid(page, 'workout-page-sync')).toHaveCount(0, { timeout: 30_000 });
@@ -138,7 +149,7 @@ test('AC-013, AC-016, AC-029: Klettern with the Mitschrift, edit a route, delete
   await expect(tid(page, 'toast-message')).toHaveText('1 Route eingetragen');
   await expect(routeCards(page)).toHaveCount(1);
   await expect(newest(page)).toContainText('Gelb');
-  await expect(status(page)).toHaveText('Top');
+  await expect(top(page)).toHaveText('Top');
 
   // AC-016: a route is changed in its editor: grade „7-“, two attempts.
   await newest(page).locator('[data-testid^="route-edit-"]').click();

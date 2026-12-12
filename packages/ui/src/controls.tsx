@@ -1545,3 +1545,110 @@ export function TextField(props: TextFieldProps) {
     </View>
   );
 }
+
+/**
+ * A compact field inside a row or a grid (spec 0161: a route's Notiz, the values of a run): plain
+ * text or a number left-aligned, saved when the field is left (or with Enter), never while typing;
+ * Escape (`onCancel`) drops what was typed. The text follows `value` whenever the field is not being
+ * edited, so a refused entry shows the stored value again.
+ */
+export function InlineField(props: {
+  /** The stored value as text; empty for none. */
+  value: string;
+  /** The typed text on leaving the field; only called when it differs from `value`. */
+  onCommit: (text: string) => void;
+  /** Escape: nothing is saved; e.g. the row shows its text again. */
+  onCancel?: () => void;
+  /** Called after the field was left, saved or not. */
+  onDone?: () => void;
+  accessibilityLabel: string;
+  keyboard?: 'text' | 'number' | 'decimal' | 'time';
+  placeholder?: string;
+  maxLength?: number;
+  editable?: boolean;
+  autoFocus?: boolean;
+  /** Bold digits for values, normal text for a note. */
+  strong?: boolean;
+  testID?: string;
+}) {
+  const theme = useTheme();
+  const c = theme.colors;
+  const placeholderColor = useColor('muted');
+  const [serial] = useState(nextFieldSerial);
+  const autofill = fieldAutofill({ serial });
+  const own = useRef<ComponentRef<typeof TextInput> | null>(null);
+  useLayoutEffect(() => {
+    const node = own.current as unknown;
+    if (Platform.OS === 'web' && node instanceof HTMLElement)
+      node.setAttribute('name', autofill.name);
+  }, [autofill.name]);
+  const words = onAppleTouch() ? disguiseContactWords : unchanged;
+  const [editing, setEditing] = useState<string>();
+  const [focused, setFocused] = useState(false);
+  // Escape blurs the field as well; the blur after it must not save.
+  const cancelled = useRef(false);
+  const keyboard = props.keyboard ?? 'text';
+  const commit = () => {
+    if (!cancelled.current && editing !== undefined && editing.trim() !== props.value.trim()) {
+      props.onCommit(editing);
+    }
+    cancelled.current = false;
+    setEditing(undefined);
+  };
+  const editable = props.editable !== false;
+  return (
+    <TextInput
+      ref={own}
+      testID={props.testID}
+      autoComplete={autofill.autoComplete as TextInputProps['autoComplete']}
+      value={editing ?? props.value}
+      editable={editable}
+      autoFocus={props.autoFocus}
+      accessibilityLabel={words(props.accessibilityLabel)}
+      placeholder={props.placeholder === undefined ? undefined : words(props.placeholder)}
+      placeholderTextColor={placeholderColor}
+      maxLength={props.maxLength}
+      keyboardType={
+        keyboard === 'decimal'
+          ? 'decimal-pad'
+          : keyboard === 'time'
+            ? 'numbers-and-punctuation'
+            : keyboard === 'number'
+              ? 'number-pad'
+              : 'default'
+      }
+      inputMode={keyboard === 'decimal' ? 'decimal' : keyboard === 'number' ? 'numeric' : 'text'}
+      returnKeyType="done"
+      onChangeText={setEditing}
+      onKeyPress={(event) => {
+        if (event.nativeEvent.key !== 'Escape') return;
+        cancelled.current = true;
+        setEditing(undefined);
+        props.onCancel?.();
+      }}
+      onFocus={() => setFocused(true)}
+      onBlur={() => {
+        setFocused(false);
+        commit();
+        props.onDone?.();
+      }}
+      onSubmitEditing={() => own.current?.blur()}
+      style={[
+        theme.type[props.strong ? 'bodyStrong' : 'body'],
+        {
+          minWidth: 0,
+          width: '100%',
+          height: 44,
+          paddingHorizontal: 10,
+          fontVariant: keyboard === 'text' ? undefined : ['tabular-nums'],
+          color: c.text,
+          backgroundColor: editable ? c.surfaceSunken : 'transparent',
+          borderRadius: theme.shape.radius.control,
+          borderWidth: 2,
+          borderColor: focused ? c.accent : 'transparent',
+          ...(Platform.OS === 'web' ? { outlineStyle: 'none' } : {}),
+        } as object,
+      ]}
+    />
+  );
+}

@@ -99,7 +99,7 @@ Schritte/min, Teilstrecken) einklappbar und die Notiz. Offline: offline vollstä
 - AC-017: Angenommen „Fertig“ eines Laufs ohne Distanz · Wenn ich speichere · Dann hat das Training
   nur seine Dauer und keine Strecke
 
-**REQ-004 — Nachträglich eintragen und bearbeiten.** Das Blatt „Training eintragen“ bzw. „Training
+**REQ-004 — Nachträglich eintragen und bearbeiten.** (Ersetzt durch 0161: die Felder stehen auf der Trainingsseite.) Das Blatt „Training eintragen“ bzw. „Training
 bearbeiten“ zeigt bei einer Strecken-Sportart dieselben Felder wie „Fertig“ (REQ-003) statt „Dauer
 in Minuten“; Teilstrecken lassen sich anfügen, ändern und entfernen. Wechselt die Sportart zu einer
 ohne Strecke, entfällt die Strecke beim Speichern. Offline: offline vollständig.
@@ -166,7 +166,7 @@ lokale Funktion. Offline: entfällt.
 
 ### Anzeige und Auswertung
 
-**REQ-009 — Seite des Trainings.** Die Seite eines Trainings mit Strecke zeigt wie im Entwurf zwei
+**REQ-009 — Seite des Trainings.** (Ersetzt durch 0161, REQ-005: alle Werte als Zellen auf der Seite, kein Dialog.) Die Seite eines Trainings mit Strecke zeigt wie im Entwurf zwei
 Kacheln „Distanz“ und „Zeit“, eine Akzent-Karte „Pace · berechnet“ (bzw. „Tempo · berechnet“) mit
 km/h und „Ø letzte 4“, eine Karte mit den weiteren Werten, die Belastung und die Teilstrecken als
 Liste „1 · 1 km · 5:52“. Ein neuer Bestwert steht als „Bestwert: Schnellste 5 km“. Offline: offline
@@ -254,7 +254,7 @@ Vorschau-Test prüfen):
 6. **Zeit-Eingabe der Strecke:** „28:30“, „1:28:30“; eine Zahl allein sind Minuten („45“ = 45:00),
    weil ein Training Minuten dauert (anders als ein Zeit-Satz, 0132 Entscheidung 14). Mindestens 1:00,
    höchstens 24:00:00.
-7. **Kalorien-Schätzung nur angezeigt, nie gespeichert** (sie hinge sonst an einem veralteten
+7. (Ersetzt durch 0161, Entscheidung 13: keine Schätzung mehr.) **Kalorien-Schätzung nur angezeigt, nie gespeichert** (sie hinge sonst an einem veralteten
    Gewicht): Laufen 1,0 kcal je kg und km; Radfahren, Schwimmen, Wandern, Spaziergang über MET × kg
    × Stunden mit MET 8 / 7 / 6 / 3,5; Gewicht wie 0137 (am Tag oder davor, sonst der erste danach).
    Immer mit „≈“ und „geschätzt“.

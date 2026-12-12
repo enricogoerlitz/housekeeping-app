@@ -555,19 +555,22 @@ function TrainingBook(props: { workout: WorkoutListItem; group: TrainingGroup; s
             onPress={openSheet}
             testID="workout-page-sport"
           />
-          <Chip
-            label={minutes === undefined ? 'Dauer –' : `Dauer ${minutes} min`}
-            icon="clock"
-            onPress={() => {
-              // Spec 0154, AC-001: on the iPhone the keyboard comes with the tap.
-              openKeyboardNow();
-              setDurationShown((before) => ({
-                visible: true,
-                opening: (before?.opening ?? 0) + 1,
-              }));
-            }}
-            testID="workout-page-duration"
-          />
+          {/* Spec 0161, Entscheidung 5: a Strecke has its Zeit in its cells. */}
+          {usesTrack(workout, sportTypes) ? null : (
+            <Chip
+              label={minutes === undefined ? 'Dauer –' : `Dauer ${minutes} min`}
+              icon="clock"
+              onPress={() => {
+                // Spec 0154, AC-001: on the iPhone the keyboard comes with the tap.
+                openKeyboardNow();
+                setDurationShown((before) => ({
+                  visible: true,
+                  opening: (before?.opening ?? 0) + 1,
+                }));
+              }}
+              testID="workout-page-duration"
+            />
+          )}
           {workout.note ? null : (
             <Chip
               label="Notiz"
@@ -606,10 +609,10 @@ function TrainingBook(props: { workout: WorkoutListItem; group: TrainingGroup; s
           ) : null}
         </>
       )}
-      {/* REQ-007, AC-022: a Strecken-Sportart shows its Strecke; a tap changes it. */}
+      {/* Spec 0161, REQ-005: a Strecken-Sportart shows and changes its values right here. */}
       {usesTrack(workout, sportTypes) ? (
         <Section title="Strecke">
-          <TrackView workout={workout} onEdit={readOnly ? undefined : openSheet} />
+          <TrackView workout={workout} readOnly={readOnly} onChange={change} />
         </Section>
       ) : null}
       {usesExercises(workout, sportTypes) ? (

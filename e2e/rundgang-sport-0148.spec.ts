@@ -287,7 +287,9 @@ test('REQ-004 to REQ-006, REQ-008 to REQ-010, REQ-013: a training as a Trainings
 test('AC-022: a run shows Dauer, Strecke and Notiz, no table', async ({ page }) => {
   await signIn(page);
   await start(page, 'running', `${PREFIX} Lauf`);
-  await expect(tid(page, 'workout-page-duration')).toBeVisible();
+  // Spec 0161, REQ-005: the Zeit is a cell of the Strecke, no Dauer chip.
+  await expect(tid(page, 'workout-page-duration')).toHaveCount(0);
+  await expect(tid(page, 'track-time')).toBeVisible();
   await expect(tid(page, 'workout-page-add-note')).toBeVisible();
   await expect(page.getByText('Strecke', { exact: true }).first()).toBeVisible();
   await expect(tid(page, 'training-add-exercise')).toHaveCount(0);

@@ -1,7 +1,6 @@
 // Strecke und Laufen (spec 0139) as pure logic: which trainings have a Strecke, pace or speed per
 // Sportart, the input of „Fertig“ and the sheet, the Bestwerte of a Strecke and the kilometres of a
 // training. The Strecke's time is the training's duration (Entscheidung 2).
-import type { WeightEntry } from '../body';
 import { addDays } from '../dates';
 import type { SportType } from '../sport-catalog';
 import type { ISODate } from '../types';
@@ -12,14 +11,18 @@ import {
   HEART_RATE_MAX,
   HEART_RATE_MIN,
   KCAL_MAX,
-  SPLIT_DISTANCE_MAX_M,
   SPLIT_DURATION_MAX_S,
+  STRIDE_MAX_CM,
+  STRIDE_MIN_CM,
   TRACK_DISTANCE_MAX_M,
+  TRACK_GOAL_MAX,
   TRACK_INTENSITIES,
   TRACK_SPLITS_MAX,
+  WATTS_MAX,
   type TrackSplit,
   type WorkoutTrack,
 } from './track-schema';
+import { NOT_IN_LINE } from './route-schema';
 import { exerciseLogType, isEarlier } from './training';
 import { formatDuration } from './units';
 
@@ -231,226 +234,9 @@ export function strideLengthText(
   return `${meters.toFixed(2).replace('.', ',')} m`;
 }
 
-/** Entscheidung 7: MET of the Sportarten without the distance rule of running. */
-const MET: Record<string, number> = { cycling: 8, swimming: 7, hiking: 6, walking: 3.5 };
-
-/** The weight on or before the day, else the first one after it (as spec 0137). */
-function weightOn(entries: readonly WeightEntry[], memberId: string, date: ISODate) {
-  let before: WeightEntry | undefined;
-  let after: WeightEntry | undefined;
-  for (const entry of entries) {
-    if (entry.memberId !== memberId) continue;
-    if (entry.date <= date) {
-      if (!before || entry.date >= before.date) before = entry;
-    } else if (!after || entry.date < after.date) {
-      after = entry;
-    }
-  }
-  return (before ?? after)?.weightKg;
-}
-
-/** AC-012 (Entscheidung 7): kcal estimated from weight and Strecke; never stored. */
-export function estimatedKcal(
-  workout: Workout,
-  entries: readonly WeightEntry[],
-): number | undefined {
-  const distanceM = workout.track?.distanceM;
-  if (!distanceM || workout.memberId === null) return undefined;
-  const weight = weightOn(entries, workout.memberId, workout.date);
-  if (!weight) return undefined;
-  const met = MET[workout.sportKey];
-  if (met === undefined) return Math.round(weight * (distanceM / 1000));
-  if (!workout.durationS) return undefined;
-  return Math.round(met * weight * (workout.durationS / 3600));
-}
-
-export interface TrackDetail {
-  key: 'avgHr' | 'maxHr' | 'cadence' | 'stride' | 'elevation' | 'kcal';
-  label: string;
-  value: string;
-  /** „berechnet“ or „geschätzt“. */
-  note?: string;
-}
-
-/** REQ-009: the further values of a Strecke, as the card „Weitere Werte“ shows them. */
-export function trackDetails(workout: Workout, entries: readonly WeightEntry[]): TrackDetail[] {
-  const track = workout.track;
-  if (!track) return [];
-  const details: TrackDetail[] = [];
-  if (track.avgHr !== undefined)
-    details.push({ key: 'avgHr', label: 'Puls Ø', value: String(track.avgHr) });
-  if (track.maxHr !== undefined)
-    details.push({ key: 'maxHr', label: 'Puls max', value: String(track.maxHr) });
-  if (track.cadence !== undefined) {
-    details.push({ key: 'cadence', label: 'Schritte/min', value: String(track.cadence) });
-    const stride =
-      track.distanceM && workout.durationS
-        ? strideLengthText(track.distanceM, workout.durationS, track.cadence)
-        : undefined;
-    if (stride)
-      details.push({ key: 'stride', label: 'Schrittlänge', value: stride, note: 'berechnet' });
-  }
-  if (track.elevationM !== undefined) {
-    details.push({ key: 'elevation', label: 'Höhenmeter', value: `${track.elevationM} m` });
-  }
-  if (track.kcal !== undefined) {
-    details.push({ key: 'kcal', label: 'Kalorien', value: `${track.kcal} kcal` });
-  } else {
-    const estimate = estimatedKcal(workout, entries);
-    if (estimate !== undefined) {
-      details.push({
-        key: 'kcal',
-        label: 'Kalorien',
-        value: `≈ ${estimate} kcal`,
-        note: 'geschätzt',
-      });
-    }
-  }
-  return details;
-}
-
 /** „G1“; nothing for a Belastung of a newer version. */
 export function intensityLabel(key: string | undefined): string | undefined {
   return TRACK_INTENSITIES.find((intensity) => intensity.key === key)?.label;
-}
-
-/** „1 · 1 km · 5:52“ per Teilstrecke (AC-032). */
-export function splitText(split: TrackSplit, index: number): string {
-  return `${index + 1} · ${formatKm(split.distanceM)} · ${formatDuration(split.durationS)}`;
-}
-
-// --- The fields of „Fertig“ and the sheet (REQ-003, REQ-004) -------------------------------------
-
-export interface TrackForm {
-  distance: string;
-  time: string;
-  intensity: string | undefined;
-  avgHr: string;
-  maxHr: string;
-  elevation: string;
-  kcal: string;
-  cadence: string;
-  splits: { distance: string; time: string }[];
-}
-
-export type TrackFormErrors = Partial<Record<Exclude<keyof TrackForm, 'intensity'>, string>>;
-
-/** AC-014: empty, with the proposed time. */
-export function emptyTrackForm(time: string): TrackForm {
-  return {
-    distance: '',
-    time,
-    intensity: undefined,
-    avgHr: '',
-    maxHr: '',
-    elevation: '',
-    kcal: '',
-    cadence: '',
-    splits: [],
-  };
-}
-
-const numberText = (value: number | undefined) => (value === undefined ? '' : String(value));
-
-/** The fields of a training, its time „46:30“ (empty while it runs). */
-export function trackFormOf(workout: Workout, time?: string): TrackForm {
-  const track = workout.track;
-  return {
-    distance: track?.distanceM ? kmInput(track.distanceM) : '',
-    time: time ?? (workout.durationS ? formatDuration(workout.durationS) : ''),
-    intensity: track?.intensity,
-    avgHr: numberText(track?.avgHr),
-    maxHr: numberText(track?.maxHr),
-    elevation: numberText(track?.elevationM),
-    kcal: numberText(track?.kcal),
-    cadence: numberText(track?.cadence),
-    splits: (track?.splits ?? []).map((split) => ({
-      distance: kmInput(split.distanceM),
-      time: formatDuration(split.durationS),
-    })),
-  };
-}
-
-function wholeIn(text: string, min: number, max: number): number | undefined {
-  const value = text.trim();
-  if (!/^\d{1,6}$/.test(value)) return undefined;
-  const number = Number(value);
-  return number >= min && number <= max ? number : undefined;
-}
-
-function wholeError(text: string, min: number, max: number, message: string) {
-  return text.trim() === '' || wholeIn(text, min, max) !== undefined ? undefined : message;
-}
-
-function splitOf(split: { distance: string; time: string }): TrackSplit | undefined {
-  const distanceM = parseKm(split.distance);
-  const durationS = parseSplitTime(split.time);
-  return distanceM !== undefined && distanceM <= SPLIT_DISTANCE_MAX_M && durationS !== undefined
-    ? { distanceM, durationS }
-    : undefined;
-}
-
-/** AC-016: what is wrong, per field; the time is needed for a finished training. */
-export function trackFormErrors(form: TrackForm, timeRequired = true): TrackFormErrors {
-  const errors: TrackFormErrors = {};
-  const set = (key: keyof TrackFormErrors, message: string | undefined) => {
-    if (message) errors[key] = message;
-  };
-  set('distance', kmError(form.distance));
-  set('time', timeRequired && form.time.trim() === '' ? 'Zeit fehlt' : trackTimeError(form.time));
-  const pulse = 'Puls 20 bis 250';
-  set('avgHr', wholeError(form.avgHr, HEART_RATE_MIN, HEART_RATE_MAX, pulse));
-  set('maxHr', wholeError(form.maxHr, HEART_RATE_MIN, HEART_RATE_MAX, pulse));
-  set('elevation', wholeError(form.elevation, 0, ELEVATION_MAX_M, 'Höchstens 10 000 m'));
-  set('kcal', wholeError(form.kcal, 0, KCAL_MAX, 'Nur ganze Zahlen bis 20 000'));
-  set('cadence', wholeError(form.cadence, 0, CADENCE_MAX, 'Höchstens 400'));
-  if (form.splits.length > TRACK_SPLITS_MAX) set('splits', 'Höchstens 100 Teilstrecken');
-  else if (form.splits.some((split) => !splitOf(split))) {
-    set('splits', 'Jede Teilstrecke braucht Distanz und Zeit');
-  }
-  return errors;
-}
-
-/**
- * AC-015, AC-017, AC-020: the Strecke (null when nothing is set) and the duration from valid
- * fields; fields the form does not show (of newer versions) stay.
- */
-export function trackFromForm(
-  form: TrackForm,
-  existing: WorkoutTrack | null | undefined,
-): { track: WorkoutTrack | null; durationS: number | undefined } {
-  const {
-    distanceM: _distance,
-    intensity: _intensity,
-    avgHr: _avgHr,
-    maxHr: _maxHr,
-    elevationM: _elevation,
-    kcal: _kcal,
-    cadence: _cadence,
-    splits: _splits,
-    ...kept
-  } = existing ?? {};
-  const track: WorkoutTrack = { ...kept };
-  const distanceM = parseKm(form.distance);
-  if (distanceM !== undefined) track.distanceM = distanceM;
-  if (form.intensity) track.intensity = form.intensity;
-  const whole = (text: string, min: number, max: number) => wholeIn(text, min, max);
-  const avgHr = whole(form.avgHr, HEART_RATE_MIN, HEART_RATE_MAX);
-  if (avgHr !== undefined) track.avgHr = avgHr;
-  const maxHr = whole(form.maxHr, HEART_RATE_MIN, HEART_RATE_MAX);
-  if (maxHr !== undefined) track.maxHr = maxHr;
-  const elevationM = whole(form.elevation, 0, ELEVATION_MAX_M);
-  if (elevationM !== undefined) track.elevationM = elevationM;
-  const kcal = whole(form.kcal, 0, KCAL_MAX);
-  if (kcal !== undefined) track.kcal = kcal;
-  const cadence = whole(form.cadence, 0, CADENCE_MAX);
-  if (cadence !== undefined) track.cadence = cadence;
-  const splits = form.splits
-    .map(splitOf)
-    .filter((split): split is TrackSplit => split !== undefined)
-    .slice(0, TRACK_SPLITS_MAX);
-  if (splits.length > 0) track.splits = splits;
-  return { track: normalizeTrack(track), durationS: parseTrackTime(form.time) };
 }
 
 /** Entscheidung 3: a Strecke without any value is none. */
@@ -463,9 +249,297 @@ export function normalizeTrack(track: WorkoutTrack | null | undefined): WorkoutT
   return meaningful ? track : null;
 }
 
-/** The live rate of the form, while typing (AC-015). */
-export function formRate(form: TrackForm, sportKey: string): TrackRate | undefined {
-  return trackRate(parseKm(form.distance), parseTrackTime(form.time), rateKind(sportKey));
+// --- The cells of the page (spec 0161, REQ-005) --------------------------------------------------
+
+/** The values of a Strecke on the page of a training, each a cell of its own. */
+export type TrackCell =
+  | 'time'
+  | 'distance'
+  | 'avgHr'
+  | 'maxHr'
+  | 'watts'
+  | 'cadence'
+  | 'stride'
+  | 'kcal'
+  | 'elevation'
+  | 'goal';
+
+type WholeKey = 'avgHr' | 'maxHr' | 'watts' | 'cadence' | 'kcal' | 'elevationM';
+
+const WHOLE: Record<
+  Exclude<TrackCell, 'time' | 'distance' | 'stride' | 'goal'>,
+  { key: WholeKey; min: number; max: number; error: string }
+> = {
+  avgHr: { key: 'avgHr', min: HEART_RATE_MIN, max: HEART_RATE_MAX, error: 'Puls 20 bis 250' },
+  maxHr: { key: 'maxHr', min: HEART_RATE_MIN, max: HEART_RATE_MAX, error: 'Puls 20 bis 250' },
+  watts: { key: 'watts', min: 0, max: WATTS_MAX, error: 'Watt 0 bis 2 000' },
+  cadence: { key: 'cadence', min: 0, max: CADENCE_MAX, error: 'Schritte/min 0 bis 400' },
+  kcal: { key: 'kcal', min: 0, max: KCAL_MAX, error: 'kcal 0 bis 20 000' },
+  elevation: {
+    key: 'elevationM',
+    min: 0,
+    max: ELEVATION_MAX_M,
+    error: 'Höhenmeter 0 bis 10 000',
+  },
+};
+
+/** „1,05“ from 105 cm. */
+const metersText = (centimetres: number) => (centimetres / 100).toFixed(2).replace('.', ',');
+
+/** AC-015: what a cell shows; empty for no value. */
+export function trackCellText(workout: Workout, cell: TrackCell): string {
+  const track = workout.track;
+  switch (cell) {
+    case 'time':
+      return workout.durationS ? formatDuration(workout.durationS) : '';
+    case 'distance':
+      return track?.distanceM ? kmInput(track.distanceM) : '';
+    case 'stride':
+      return track?.strideCm ? metersText(track.strideCm) : '';
+    case 'goal':
+      return track?.goal ?? '';
+    default: {
+      const value = track?.[WHOLE[cell].key];
+      return value === undefined ? '' : String(value);
+    }
+  }
+}
+
+/** The Strecke with one value set (or removed, `undefined`); none without any value. */
+function withTrackValue<K extends keyof WorkoutTrack>(
+  workout: Workout,
+  key: K,
+  value: WorkoutTrack[K] | undefined,
+): Workout {
+  const track: WorkoutTrack = { ...workout.track };
+  if (value === undefined) delete track[key];
+  else track[key] = value;
+  return { ...workout, track: normalizeTrack(track) };
+}
+
+const STRIDE = /^(\d)(?:[.,](\d{1,2}))?(?:\s*m)?$/i;
+
+export type TrackEntry = { workout: Workout } | { error: string };
+
+/**
+ * AC-016 – AC-019: a typed cell; empty removes the value (the time: no duration). A value the
+ * database would refuse comes back as the reason, and the training stays as it is.
+ */
+export function enterTrackCell(workout: Workout, cell: TrackCell, text: string): TrackEntry {
+  const value = text.trim();
+  switch (cell) {
+    case 'time': {
+      if (value === '') return { workout: { ...workout, durationS: null } };
+      const durationS = parseTrackTime(value);
+      return durationS === undefined
+        ? { error: trackTimeError(value) ?? 'Zeit wie 28:30' }
+        : { workout: { ...workout, durationS } };
+    }
+    case 'distance': {
+      if (value === '') return { workout: withTrackValue(workout, 'distanceM', undefined) };
+      const distanceM = parseKm(value);
+      return distanceM === undefined
+        ? { error: kmError(value) ?? 'Nur Kilometer, z. B. 5,2' }
+        : { workout: withTrackValue(workout, 'distanceM', distanceM) };
+    }
+    case 'stride': {
+      if (value === '') return { workout: withTrackValue(workout, 'strideCm', undefined) };
+      const match = STRIDE.exec(value);
+      const centimetres = match ? Math.round(Number(`${match[1]}.${match[2] ?? '0'}`) * 100) : NaN;
+      return centimetres >= STRIDE_MIN_CM && centimetres <= STRIDE_MAX_CM
+        ? { workout: withTrackValue(workout, 'strideCm', centimetres) }
+        : { error: 'Schrittlänge 0,30 bis 3,00 m' };
+    }
+    case 'goal': {
+      if (value === '') return { workout: withTrackValue(workout, 'goal', undefined) };
+      return [...value].length <= TRACK_GOAL_MAX && !NOT_IN_LINE.test(value)
+        ? { workout: withTrackValue(workout, 'goal', value) }
+        : { error: 'Höchstens 80 Zeichen in einer Zeile' };
+    }
+    default: {
+      const rule = WHOLE[cell];
+      if (value === '') return { workout: withTrackValue(workout, rule.key, undefined) };
+      const number = wholeIn(value, rule.min, rule.max);
+      return number === undefined
+        ? { error: rule.error }
+        : { workout: withTrackValue(workout, rule.key, number) };
+    }
+  }
+}
+
+function wholeIn(text: string, min: number, max: number): number | undefined {
+  if (!/^\d{1,6}$/.test(text)) return undefined;
+  const number = Number(text);
+  return number >= min && number <= max ? number : undefined;
+}
+
+/** The Belastung as a chip: the same one again removes it. */
+export function setTrackIntensity(workout: Workout, key: string | undefined): Workout {
+  return withTrackValue(workout, 'intensity', key);
+}
+
+/** AC-020 (Entscheidung 7): without a measured one, the stride from pace and steps per minute. */
+export function strideHint(workout: Workout): string | undefined {
+  const track = workout.track;
+  if (!track?.distanceM || !track.cadence || !workout.durationS || track.strideCm) return undefined;
+  return strideLengthText(track.distanceM, workout.durationS, track.cadence)?.replace(' m', '');
+}
+
+// --- Kilometerzeiten and Zwischenzeiten (REQ-006) ---------------------------------------------
+
+const KM_M = 1000;
+
+/**
+ * AC-021, AC-024 (Entscheidung 8): the time of the kilometre at `index` (one after the last adds
+ * one). A new kilometre is a whole one, the one past the Strecke its rest; empty removes it.
+ */
+export function enterSplitTime(workout: Workout, index: number, text: string): TrackEntry {
+  const splits = workout.track?.splits ?? [];
+  if (!Number.isInteger(index) || index < 0 || index > splits.length) {
+    return { error: 'Erst den Kilometer davor' };
+  }
+  const value = text.trim();
+  if (value === '') {
+    if (index === splits.length) return { workout };
+    const rest = splits.filter((_, at) => at !== index);
+    return { workout: withTrackValue(workout, 'splits', rest.length > 0 ? rest : undefined) };
+  }
+  if (index >= TRACK_SPLITS_MAX) return { error: 'Höchstens 100 Kilometer' };
+  const durationS = parseSplitTime(value);
+  if (durationS === undefined) return { error: 'Zeit wie 5:52' };
+  const total = workout.track?.distanceM;
+  const left = total === undefined ? 0 : total - index * KM_M;
+  const distanceM = splits[index]?.distanceM ?? (left > 0 && left < KM_M ? left : KM_M);
+  const next = [...splits];
+  next[index] = { distanceM, durationS };
+  return { workout: withTrackValue(workout, 'splits', next) };
+}
+
+/** AC-021: one more kilometre fits while the Teilstrecken do not cover the Strecke yet. */
+export function canAddSplit(track: WorkoutTrack | null | undefined): boolean {
+  const splits = track?.splits ?? [];
+  if (splits.length >= TRACK_SPLITS_MAX) return false;
+  const covered = splits.reduce((sum, split) => sum + split.distanceM, 0);
+  return !track?.distanceM || covered < track.distanceM;
+}
+
+/** „1. km“; a kilometre of another length with it: „4. km · 0,55 km“. */
+export function kmSplitLabel(split: TrackSplit, index: number): string {
+  const label = `${index + 1}. km`;
+  return split.distanceM === KM_M ? label : `${label} · ${formatKm(split.distanceM)}`;
+}
+
+/** The marks of Enrico's table (3 km to the half marathon). */
+const MARKS_M = [3000, 5000, 7000, 10_000, 15_000, 20_000, 21_100];
+
+export interface IntermediateTime {
+  label: string;
+  meters: number;
+  durationS: number;
+  text: string;
+}
+
+/**
+ * AC-022, AC-023 (Entscheidung 9): the time at 3, 5, 7, 10, 15, 20 and 21,1 km from the
+ * Teilstrecken, linear inside the one that holds the mark; only as far as they reach.
+ */
+export function intermediateTimes(track: WorkoutTrack | null | undefined): IntermediateTime[] {
+  const marks: IntermediateTime[] = [];
+  let before = 0;
+  let elapsed = 0;
+  for (const split of track?.splits ?? []) {
+    const after = before + split.distanceM;
+    for (const meters of MARKS_M) {
+      if (meters <= before || meters > after) continue;
+      const durationS = Math.round(
+        elapsed + (split.durationS * (meters - before)) / split.distanceM,
+      );
+      marks.push({ label: formatKm(meters), meters, durationS, text: formatDuration(durationS) });
+    }
+    before = after;
+    elapsed += split.durationS;
+  }
+  return marks;
+}
+
+// --- Distanzbereich and „Läufe“ (REQ-007, REQ-008) ------------------------------------------
+
+/** Entscheidung 10: the ranges of Enrico's table, „unter 3 km“ for shorter runs. */
+export const DISTANCE_RANGES = [
+  { key: 'under3', label: 'unter 3 km', from: 0 },
+  { key: '3to7', label: '3–7 km', from: 3000 },
+  { key: '7to12', label: '7–12 km', from: 7000 },
+  { key: 'over12', label: 'über 12 km', from: 12_001 },
+] as const;
+export type DistanceRange = (typeof DISTANCE_RANGES)[number];
+export type DistanceRangeKey = DistanceRange['key'];
+
+/** AC-025: 7 km and 12 km are „7–12 km“; nothing without a distance. */
+export function distanceRange(distanceM: number | undefined): DistanceRange | undefined {
+  if (!distanceM || distanceM <= 0) return undefined;
+  return [...DISTANCE_RANGES].reverse().find((range) => distanceM >= range.from);
+}
+
+export interface RunRow {
+  workout: Workout;
+  memberId: string;
+  range: DistanceRangeKey;
+  distance: string;
+  time?: string;
+  pace?: string;
+  avgHr?: string;
+  cadence?: string;
+  kcal?: string;
+}
+
+/**
+ * AC-026, AC-028 (Entscheidung 11): the done runs with a Strecke of the people in the range,
+ * newest first, with the values of the comparison.
+ */
+export function runComparison(
+  workouts: readonly Workout[],
+  memberIds: readonly string[],
+  from: ISODate,
+): RunRow[] {
+  const rows: RunRow[] = [];
+  for (const workout of workouts) {
+    const distanceM = workout.track?.distanceM;
+    const range = distanceRange(distanceM);
+    const memberId = workout.memberId;
+    if (
+      workout.sportKey !== 'running' ||
+      workout.status !== 'done' ||
+      memberId === null ||
+      !memberIds.includes(memberId) ||
+      workout.date < from ||
+      !distanceM ||
+      !range
+    ) {
+      continue;
+    }
+    const rate = workoutRate(workout);
+    const track = workout.track;
+    const text = (value: number | undefined) => (value === undefined ? undefined : String(value));
+    rows.push({
+      workout,
+      memberId,
+      range: range.key,
+      distance: formatKm(distanceM),
+      time: workout.durationS ? formatDuration(workout.durationS) : undefined,
+      pace: rate ? `${rate.value} ${rate.unit}` : undefined,
+      avgHr: text(track?.avgHr),
+      cadence: text(track?.cadence),
+      kcal: text(track?.kcal),
+    });
+  }
+  return rows.sort((a, b) =>
+    isEarlier(a.workout, b.workout) ? 1 : isEarlier(b.workout, a.workout) ? -1 : 0,
+  );
+}
+
+/** AC-027: the ranges the rows have, in their order. */
+export function runRanges(rows: readonly RunRow[]): DistanceRange[] {
+  return DISTANCE_RANGES.filter((range) => rows.some((row) => row.range === range.key));
 }
 
 // --- Bestwerte (REQ-011) -------------------------------------------------------------------------

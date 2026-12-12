@@ -6,6 +6,8 @@ import { z } from 'zod';
 
 export const ROUTES_MAX = 100;
 export const ROUTE_NAME_MAX = 40;
+/** Spec 0161, Entscheidung 4: the one-line Notiz of a route. */
+export const ROUTE_NOTE_MAX = 120;
 export const ROUTE_ATTEMPTS_MAX = 999;
 /** The list as the database measures it (UTF-8 bytes of its jsonb text). */
 export const ROUTES_MAX_BYTES = 32_768;
@@ -41,10 +43,10 @@ export type RouteResult = (typeof ROUTE_RESULTS)[number]['key'];
 
 // The Notiz rule of the database (control and invisible or direction-changing characters), here
 // without the line break: a name is one line.
-const NOT_IN_NAME =
+export const NOT_IN_LINE =
   /[\u0000-\u001f\u007f-\u009f\u00ad\u061c\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/;
 
-const ROUTE_KEYS = ['id', 'grade', 'color', 'name', 'attempts', 'result'];
+const ROUTE_KEYS = ['id', 'grade', 'color', 'name', 'note', 'attempts', 'result'];
 
 /** Fields of newer versions keep only scalar values, as the database allows (spec 0132, 12). */
 const scalarExtras = (value: Record<string, unknown>): boolean =>
@@ -62,7 +64,15 @@ export const WorkoutRouteSchema = z
       // Not blank as Postgres' btrim sees it, 1 to 40 characters (code points), one line.
       .refine(
         (name) =>
-          /[^ ]/.test(name) && [...name].length <= ROUTE_NAME_MAX && !NOT_IN_NAME.test(name),
+          /[^ ]/.test(name) && [...name].length <= ROUTE_NAME_MAX && !NOT_IN_LINE.test(name),
+      )
+      .optional(),
+    /** Spec 0161, REQ-004: one line, 1 to 120 characters. */
+    note: z
+      .string()
+      .refine(
+        (note) =>
+          /[^ ]/.test(note) && [...note].length <= ROUTE_NOTE_MAX && !NOT_IN_LINE.test(note),
       )
       .optional(),
     attempts: z.int().min(0).max(ROUTE_ATTEMPTS_MAX),

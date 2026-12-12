@@ -37,8 +37,11 @@ import {
   KCAL_MAX,
   SPLIT_DISTANCE_MAX_M,
   SPLIT_DURATION_MAX_S,
+  STRIDE_MAX_CM,
+  STRIDE_MIN_CM,
   TRACK_DISTANCE_MAX_M,
   TRACK_SPLITS_MAX,
+  WATTS_MAX,
   type TrackSplit,
   type WorkoutTrack,
 } from './track-schema';
@@ -851,6 +854,16 @@ function trackOfRun(run: WorkoutCaptureRun): WorkoutTrack | null {
   put('elevationM', inRange(run.elevationGainM, 0, ELEVATION_MAX_M));
   put('kcal', inRange(run.kcal, 0, KCAL_MAX));
   put('cadence', inRange(run.cadence, 0, CADENCE_MAX));
+  // Spec 0161, AC-029, AC-030.
+  put('watts', inRange(run.avgPowerW, 0, WATTS_MAX));
+  put(
+    'strideCm',
+    inRange(
+      run.strideLengthM === undefined ? undefined : run.strideLengthM * 100,
+      STRIDE_MIN_CM,
+      STRIDE_MAX_CM,
+    ),
+  );
   const splits: TrackSplit[] = [];
   for (const split of run.splits ?? []) {
     const distanceM = inRange(split.distanceM, 1, SPLIT_DISTANCE_MAX_M);
