@@ -5,8 +5,7 @@ import { Button, List, Row, Section, Stack, Text } from '@housekeeping/ui';
 import { openOtherApp } from '@/lib/open-link';
 
 import { useMemberNames } from './sport-labels';
-import { sportUrl } from './sport-links';
-import { workoutHref } from './training-start';
+import { sportUrl, workoutHref } from './sport-links';
 import { WorkoutRow } from './workout-row';
 
 /** AC-030: the newest ten, then „Alle n“ on Sport's page of the activity. */

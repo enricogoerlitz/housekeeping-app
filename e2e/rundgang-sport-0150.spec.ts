@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test';
 
 import { E2E_SPORT_PORT } from './global-setup';
-import { expect, sql, test, tid } from './helpers';
+import { expect, nameNewActivity, removeActivities, sql, test, tid } from './helpers';
 
 // Spec 0150 on the Sport build: one sheet „Training starten“ for today, ahead and a past day, the
 // calendar with trainings and a tap on a day, „Nächstes Mal planen“, „Nicht gemacht“, Heute and
@@ -11,6 +11,9 @@ import { expect, sql, test, tid } from './helpers';
 const SPORT = process.env.E2E_SPORT_URL ?? `http://127.0.0.1:${E2E_SPORT_PORT}`;
 const PREFIX = 'Sport2-0150';
 const SHOTS = process.env.E2E_SHOTS;
+
+// Spec 0158: a training on a day without a sport Termin gets a new one at „Sport2-0150 Studio“.
+test.afterAll(() => removeActivities(PREFIX));
 
 async function signIn(page: Page): Promise<void> {
   await page.goto(`${SPORT}/`);
@@ -78,6 +81,8 @@ test('REQ-001 to REQ-011: start, plan and enter from one sheet; calendar, Heute,
   await tid(page, `training-start-day-${day(-1)}`).click();
   await tid(page, 'training-start-sport-strength').click();
   await tid(page, 'training-start-name').fill(`${PREFIX} Push`);
+  // Spec 0158, REQ-006: yesterday has no sport Termin, so the sheet makes one.
+  await nameNewActivity(page, 'training-start', `${PREFIX} Studio`);
   await shot(page, 'start-sheet');
   await tid(page, 'training-start').click();
   await expect(tid(page, 'workout-page')).toBeVisible();
@@ -131,6 +136,7 @@ test('REQ-001 to REQ-011: start, plan and enter from one sheet; calendar, Heute,
   await tid(page, 'workout-page-more-next').click();
   await expect(tid(page, 'next-time-sheet')).toBeVisible();
   await tid(page, `next-time-day-${day(1)}`).click();
+  await nameNewActivity(page, 'next-time', `${PREFIX} Studio`);
   await shot(page, 'next-time');
   await tid(page, 'next-time-plan').click();
   await expect(page).not.toHaveURL(new RegExp(todayId));
@@ -140,7 +146,8 @@ test('REQ-001 to REQ-011: start, plan and enter from one sheet; calendar, Heute,
 
   // REQ-011, AC-026: „Geplant“ once, „Vorlagen“ with „Vorlage anlegen“.
   await page.goto(`${SPORT}/sport/trainings`);
-  await expect(tid(page, 'sport-planned')).toContainText(`${PREFIX} Beine`);
+  // The plan of „Nächstes Mal planen“ (spec 0158 took the one planned in Sport's calendar).
+  await expect(tid(page, 'sport-planned')).toContainText(`${PREFIX} Push`);
   await expect(tid(page, 'sport-plans')).toHaveCount(0);
   await expect(tid(page, 'sport-templates-add')).toBeVisible();
   // AC-027: an empty Vorlage opens.
@@ -159,6 +166,7 @@ test('REQ-001 to REQ-011: start, plan and enter from one sheet; calendar, Heute,
   await tid(page, 'training-start-sport-strength').click();
   await tid(page, 'training-start-empty').click();
   await tid(page, 'training-start-name').fill(`${PREFIX} Alt`);
+  await nameNewActivity(page, 'training-start', `${PREFIX} Studio`);
   await tid(page, 'training-start').click();
   await expect(tid(page, 'workout-page')).toBeVisible();
   const missedId = idOf(page);
@@ -176,6 +184,10 @@ test('REQ-001 to REQ-011: start, plan and enter from one sheet; calendar, Heute,
   await tid(page, `sport-missed-delete-${missedId}-cancel`).click();
   await expect(missed).toContainText(`${PREFIX} Alt`);
   await tid(page, `sport-missed-move-${missedId}`).click();
+  // Spec 0158, REQ-009: today needs a Termin of today too.
+  await expect(tid(page, 'workout-calendar-sheet')).toBeVisible();
+  await nameNewActivity(page, 'workout-calendar', `${PREFIX} Studio`);
+  await tid(page, 'workout-calendar-apply').click();
   // Spec 0155, REQ-002: moved to today it stands under „Training heute“; „Los“ opens it (AC-025).
   await expect(tid(page, 'sport-today-now')).toContainText(`${PREFIX} Alt`);
   await tid(page, `sport-today-open-${missedId}`).click();

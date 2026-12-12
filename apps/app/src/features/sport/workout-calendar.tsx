@@ -1,64 +1,22 @@
 import {
   moveTraining,
-  useActivitiesById,
   useActivitySeries,
   useActivitySeriesExceptions,
-  useHousehold,
   usePlanEntries,
-  useRecipesById,
-  useRestaurantsById,
   useToday,
   type WorkoutListItem,
 } from '@housekeeping/api';
-import {
-  addDays,
-  choreDayLabel,
-  entriesForDay,
-  hasLink,
-  linkedEntry,
-  seriesPlanEntries,
-  type ISODate,
-  type MealPlanEntry,
-} from '@housekeeping/core';
+import { addDays, choreDayLabel, hasLink, linkedEntry, type ISODate } from '@housekeeping/core';
 import { Button, GroupLabel, Icon, ListRow, Row, Sheet, Stack, Text } from '@housekeeping/ui';
 import { useRouter } from 'expo-router';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 
-import { entryTitle } from '@/features/meal-plan/labels';
 import { usePageParams } from '@/lib/url-state';
 
 import { DayChoice } from './day-choice';
+import { useEntryName } from './day-entries';
 import { EntryChoice, useEntryChoice } from './plan-choice';
 import { entryParams } from './sport-links';
-
-/** The entries and Termine of a day, as the calendar orders them. */
-export function useDayEntries(date: ISODate): MealPlanEntry[] {
-  const entries = usePlanEntries();
-  const series = useActivitySeries();
-  const exceptions = useActivitySeriesExceptions();
-  const household = useHousehold();
-  return useMemo(
-    () =>
-      entriesForDay(
-        [
-          ...entries.filter((entry) => entry.date === date),
-          ...seriesPlanEntries(series, exceptions, date, date),
-        ],
-        date,
-        household.mealSlots.map((slot) => slot.id),
-      ),
-    [entries, series, exceptions, household.mealSlots, date],
-  );
-}
-
-/** „McFit“: what an entry is called (with its Zusatz). */
-export function useEntryName(): (entry: MealPlanEntry) => string {
-  const recipesById = useRecipesById();
-  const restaurantsById = useRestaurantsById();
-  const activitiesById = useActivitiesById();
-  const entries = usePlanEntries();
-  return (entry) => entryTitle(entry, recipesById, entries, restaurantsById, activitiesById);
-}
 
 /**
  * The calendar on a training's page (spec 0136, REQ-008; spec 0158, REQ-009): „Kalender: McFit ·

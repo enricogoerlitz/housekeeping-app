@@ -1,7 +1,7 @@
 import type { Browser, Page } from '@playwright/test';
 
 import { E2E_SPORT_PORT } from './global-setup';
-import { expect, sql, test, tid } from './helpers';
+import { expect, isPhone, sql, test, tid, TODAY } from './helpers';
 import { seedIds } from './seed-ids';
 
 // Spec 0158 „Ein Kalender“ on the Sport build, Enrico and Nadja in two sessions: Sport's calendar is
@@ -34,7 +34,8 @@ async function asNadja(browser: Browser, page: Page) {
 /** Opens „Training planen“ for tomorrow with Krafttraining from Heute. */
 async function planTomorrow(page: Page, name: string): Promise<void> {
   await page.goto(`${SPORT}/sport`);
-  await tid(page, 'sport-add').click();
+  // The ⊕ of the tab bar on the phone, the button in the head of Heute on wider screens.
+  await tid(page, isPhone(page) ? 'tab-starten' : 'sport-add').click();
   await expect(tid(page, 'training-start-sheet')).toBeVisible();
   await page.getByText('Morgen', { exact: true }).first().click();
   await tid(page, 'training-start-sport-strength').click();
@@ -100,7 +101,15 @@ test('REQ-001 to REQ-006, REQ-009: one calendar, a training at a new activity, t
   await expect(tid(page, 'workout-calendar-sheet')).toBeVisible();
   await page.getByText('Heute', { exact: true }).last().click();
   await tid(page, 'workout-calendar-entry-new').click();
-  await page.getByText(`${PREFIX} John Reed`, { exact: true }).last().click();
+  // The chip itself: on the phone its enlarged hit area lies over its label.
+  await tid(page, 'workout-calendar-activity')
+    .getByRole('radio', { name: new RegExp(`${PREFIX} John Reed`) })
+    .click();
   await tid(page, 'workout-calendar-apply').click();
-  await expect(tid(page, 'workout-calendar')).toContainText('heute', { timeout: 30_000 });
+  // The line names the Termin with its date, the day chip says „heute“.
+  await expect(tid(page, 'workout-calendar')).toContainText(
+    new RegExp(`${PREFIX} John Reed · \\S+ ${TODAY.slice(8, 10)}\\.${TODAY.slice(5, 7)}\\.`),
+    { timeout: 30_000 },
+  );
+  await expect(tid(page, 'workout-page-day')).toContainText('heute');
 });

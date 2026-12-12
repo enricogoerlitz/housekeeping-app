@@ -28,7 +28,7 @@ import { useRouter } from 'expo-router';
 import { View } from 'react-native';
 
 import { firstName } from './sport-labels';
-import { workoutHref } from './training-start';
+import { workoutHref } from './sport-links';
 
 /** The size of a day of the grid. */
 const DAY_HEIGHT = 26;

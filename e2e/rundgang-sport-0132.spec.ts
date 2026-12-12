@@ -1,7 +1,16 @@
 import type { Browser, Page } from '@playwright/test';
 
 import { E2E_SPORT_PORT } from './global-setup';
-import { day, expect, isPhone, setNetwork, test, tid } from './helpers';
+import {
+  day,
+  expect,
+  isPhone,
+  nameNewActivity,
+  removeActivities,
+  setNetwork,
+  test,
+  tid,
+} from './helpers';
 
 // Spec 0132 on the Sport build, what spec 0148 left of it: exercises and sets on the one page of a
 // training, „Letztes Mal“ and Bestwert, offline and a second device, a plan ahead without ✓, a new
@@ -32,6 +41,9 @@ async function openStart(page: Page): Promise<void> {
   await expect(tid(page, 'training-start-sheet')).toBeVisible();
 }
 const PREFIX = 'Sport0132';
+
+// Spec 0158: a training on a day without a sport Termin gets a new one at „Sport0132 Studio“.
+test.afterAll(() => removeActivities(PREFIX));
 
 async function signIn(page: Page, who: 'enrico' | 'nadja'): Promise<void> {
   await page.goto(`${SPORT}/`);
@@ -97,6 +109,7 @@ async function start(page: Page, sport: string, name: string): Promise<void> {
   if (await tid(page, 'training-start-empty').count())
     await tid(page, 'training-start-empty').click();
   await tid(page, 'training-start-name').fill(name);
+  await nameNewActivity(page, 'training-start', `${PREFIX} Studio`);
   await tid(page, 'training-start').click();
   await expect(tid(page, 'workout-page')).toBeVisible();
   await expect(tid(page, 'workout-page-header')).toContainText(name);
@@ -132,6 +145,9 @@ async function typeSet(
   kg: string,
 ): Promise<void> {
   await field(page, name, index, 'reps').fill(reps);
+  // Left before the next field is typed, as a finger does: `fill` focuses and types in one go, and
+  // the „Wdh.“ that ticks the set must not land while „kg“ is already typed.
+  await field(page, name, index, 'reps').blur();
   await field(page, name, index, 'weightKg').fill(kg);
   await field(page, name, index, 'weightKg').blur();
 }
@@ -201,6 +217,8 @@ test('REQ-001: a plan ahead has no ✓ and keeps its values open', async ({ page
   if (await tid(page, 'training-start-empty').count())
     await tid(page, 'training-start-empty').click();
   await tid(page, 'training-start-name').fill(name);
+  // Spec 0158, REQ-006: tomorrow has no sport Termin, so the sheet makes a new one.
+  await nameNewActivity(page, 'training-start', `${PREFIX} Studio`);
   await tid(page, 'training-start').click();
   await expect(tid(page, 'workout-page')).toBeVisible();
   await expect(tid(page, 'workout-page')).toContainText('geplant');
@@ -243,16 +261,23 @@ test('AC-005, AC-013, AC-036, AC-046, AC-048, AC-049: offline in the cellar, the
   // AC-049: quietly „wird gesendet“.
   await expect(tid(page, 'workout-page-sync')).toHaveText('Wird gesendet');
   await expect(tid(page, 'workout-page-rejected')).toHaveCount(0);
-  // AC-036: the Mitschrift offline waits quietly too (spec 0149: a draft without a status line;
-  // spec 0157: the text is typed in the capture sheet, which is closed again without submitting).
-  await tid(page, 'workout-page-capture-open').click();
-  await tid(page, 'capture-sheet-text').fill('landmine 1x8 40');
-  await tid(page, 'capture-sheet-cancel').click();
+  // Spec 0157, AC-011 (replaces AC-036, the Mitschrift offline): „Mit KI ausfüllen“ is off offline
+  // and says why.
+  await expect(tid(page, 'workout-page-capture-open')).toBeDisabled();
+  await expect(tid(page, 'workout-page-capture-open')).toHaveAttribute(
+    'aria-description',
+    'Offline – zum Bearbeiten brauchst du Netz',
+  );
   await tid(page, 'workout-page-duration').click();
   await tid(page, 'duration-minutes').fill('45');
   await tid(page, 'duration-save').click();
 
   await setNetwork(page.context(), true);
+  await expect(tid(page, 'workout-page-sync')).toHaveCount(0, { timeout: 30_000 });
+  // Spec 0157, REQ-006: the text of the closed sheet stays at the training as its draft.
+  await tid(page, 'workout-page-capture-open').click();
+  await tid(page, 'capture-sheet-text').fill('landmine 1x8 40');
+  await tid(page, 'capture-sheet-cancel').click();
   await expect(tid(page, 'workout-page-sync')).toHaveCount(0, { timeout: 30_000 });
 
   // AC-048: the other device sees exactly this state.

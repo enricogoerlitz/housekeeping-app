@@ -1,7 +1,7 @@
 import type { Browser, Page } from '@playwright/test';
 
 import { E2E_SPORT_PORT } from './global-setup';
-import { expect, test, tid } from './helpers';
+import { expect, nameNewActivity, removeActivities, test, tid } from './helpers';
 import { seedIds } from './seed-ids';
 
 // Spec 0142 on the Sport build: „Als Vorlage speichern“ on a planned training, the page of the
@@ -14,6 +14,9 @@ import { seedIds } from './seed-ids';
 const SPORT = process.env.E2E_SPORT_URL ?? `http://127.0.0.1:${E2E_SPORT_PORT}`;
 const PREFIX = 'Sport0142';
 const EXERCISE = 'Bankdrücken';
+
+// Spec 0158: a training on a day without a sport Termin gets a new one at „Sport0142 Studio“.
+test.afterAll(() => removeActivities(PREFIX));
 
 async function signIn(page: Page, who: 'enrico' | 'nadja'): Promise<void> {
   await page.goto(`${SPORT}/`);
@@ -75,9 +78,25 @@ const rows = (page: Page, name: string) =>
 const field = (page: Page, name: string, row: number, key: 'reps' | 'weightKg') =>
   card(page, name).locator(`[data-testid^="set-"][data-testid$="-${key}"]`).nth(row);
 
+/**
+ * Spec 0154, REQ-003: an exercise comes with last time's sets, and on a shared database (or after
+ * the other walk-throughs) Bankdrücken has some; its table is emptied through ⋯ › „Satz löschen“.
+ */
+async function clearSets(page: Page, name: string): Promise<void> {
+  for (let left = await rows(page, name).count(); left > 0; left -= 1) {
+    const more = card(page, name).locator('[data-testid^="set-more-"]').first();
+    const menu = await more.getAttribute('data-testid');
+    await more.click();
+    await tid(page, `${menu}-delete`).click();
+    await expect(rows(page, name)).toHaveCount(left - 1);
+  }
+}
+
 /** Types 8 × 75 into the first set of an exercise (a typed value makes it done in a training of today). */
 async function typeFirstSet(page: Page, name: string): Promise<void> {
   await field(page, name, 0, 'reps').fill('8');
+  // Left first, as a finger does (see rundgang-sport-0132 `typeSet`).
+  await field(page, name, 0, 'reps').blur();
   await field(page, name, 0, 'weightKg').fill('75');
   await field(page, name, 0, 'weightKg').blur();
 }
@@ -144,6 +163,8 @@ test('AC-001 to AC-003, AC-005 to AC-007, AC-009 to AC-014, AC-017, AC-019 to AC
   if (await tid(page, 'training-start-empty').isVisible())
     await tid(page, 'training-start-empty').click();
   await tid(page, 'training-start-name').fill(planned);
+  // Spec 0158, REQ-006: without a sport Termin today the sheet makes one.
+  await nameNewActivity(page, 'training-start', `${PREFIX} Studio`);
   await tid(page, 'training-start').click();
   await expect(tid(page, 'workout-page')).toBeVisible();
   // AC-003: no exercise yet, so no „Als Vorlage speichern“.
@@ -156,7 +177,9 @@ test('AC-001 to AC-003, AC-005 to AC-007, AC-009 to AC-014, AC-017, AC-019 to AC
   await tid(page, 'exercise-picker-search-input').fill('bank');
   await tid(page, 'exercise-picker').getByText(EXERCISE, { exact: true }).first().click();
   await tid(page, 'exercise-picker-add').click();
-  // Spec 0154, REQ-003: a new exercise comes with one empty open set.
+  await expect(card(page, EXERCISE)).toBeVisible();
+  await clearSets(page, EXERCISE);
+  await card(page, EXERCISE).locator('[data-testid^="set-add-"]').click();
   await typeFirstSet(page, EXERCISE);
   await card(page, EXERCISE).locator('[data-testid^="set-add-"]').click();
   await card(page, EXERCISE).locator('[data-testid^="set-add-"]').click();
@@ -232,8 +255,13 @@ test('AC-001 to AC-003, AC-005 to AC-007, AC-009 to AC-014, AC-017, AC-019 to AC
   await tid(nadja.page, 'sport-person-filter-all').click();
   await nadja.context.close();
 
-  // AC-017: „Jetzt starten“ (▶ in the row) opens the page with the sets open, nothing runs.
+  // AC-017: „Jetzt starten“ (▶ in the row) opens the page with the sets open, nothing runs. Spec
+  // 0158, REQ-008 (AC-025): through „Training starten“ with the Vorlage and a Termin of today.
   await tid(page, 'sport-templates').locator('[data-testid^="template-start-"]').first().click();
+  await expect(tid(page, 'training-start-sheet')).toBeVisible();
+  await expect(tid(page, 'training-start-name')).toHaveValue(renamed);
+  await nameNewActivity(page, 'training-start', `${PREFIX} Studio`);
+  await tid(page, 'training-start').click();
   await expect(tid(page, 'workout-page-header')).toContainText(renamed);
   await expect(rows(page, EXERCISE)).toHaveCount(4);
   await expect(states(page, EXERCISE).first()).toHaveAccessibleName(/, offen$/);
@@ -278,6 +306,7 @@ test('AC-001 to AC-003, AC-005 to AC-007, AC-009 to AC-014, AC-017, AC-019 to AC
   await tid(page, `training-start-day-${day(1)}`).click();
   await expect(tid(page, 'training-start')).toContainText('Planen');
   await expect(tid(page, 'training-start-name')).toHaveValue(renamed);
+  await nameNewActivity(page, 'training-start', `${PREFIX} Studio`);
   await tid(page, 'training-start').click();
   await expect(tid(page, 'workout-page')).toBeVisible();
   await expect(tid(page, 'workout-page')).toContainText('geplant');
@@ -294,6 +323,7 @@ test('AC-001 to AC-003, AC-005 to AC-007, AC-009 to AC-014, AC-017, AC-019 to AC
   await expect(tid(page, 'training-start-name')).toHaveValue(renamed);
   await tid(page, `training-start-day-${day(1)}`).click();
   await expect(tid(page, 'training-start')).toContainText('Planen');
+  await nameNewActivity(page, 'training-start', `${PREFIX} Studio`);
   await tid(page, 'training-start').click();
   await expect(tid(page, 'workout-page')).toBeVisible();
   await expect(tid(page, 'workout-page')).toContainText('geplant');

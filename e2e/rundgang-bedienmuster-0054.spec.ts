@@ -189,12 +189,15 @@ test.describe('phone', () => {
     await expect(tid(page, 'trip-window')).toBeVisible();
   });
 
-  // Spec 0152, REQ-010 (AC-027): without notices only the sheet's x closes it.
-  test('AC-019: "Mitteilungen" without notices closes with the x only', async ({ page }) => {
+  // Spec 0152, REQ-010 (AC-027): with notices (the seed has some today) „Alle bestätigen“ and
+  // „Schließen“ are both there. The empty bell (only ✕) cannot be opened on a phone: there the bell
+  // shows only while something is due (spec 0070, AC-043).
+  test('AC-019, AC-027 (0152): "Mitteilungen" closes with "Schließen" on top', async ({ page }) => {
     await open(page, '/');
     await tid(page, 'notices-bell').click();
-    await expect(tid(page, 'notices-close')).toHaveCount(0);
-    await tid(page, 'notices-sheet-close').click();
+    await expect(tid(page, 'notices-ack-all')).toBeVisible();
+    await expect(tid(page, 'notices-close')).toHaveText('Schließen');
+    await tid(page, 'notices-close').click();
     await expect(tid(page, 'notices-sheet')).toBeHidden();
   });
 });

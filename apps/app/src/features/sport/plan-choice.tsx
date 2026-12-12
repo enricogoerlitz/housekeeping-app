@@ -27,7 +27,7 @@ import { useState } from 'react';
 import { ActivitySportField } from '@/features/activities/activity-sport-field';
 import { useOnlineOnly } from '@/features/shell/offline';
 
-import { useDayEntries, useEntryName } from './workout-calendar';
+import { useDayEntries, useEntryName } from './day-entries';
 
 /** „Neue Aktivität“ among the activities of „Neuer Termin“. */
 const NEW_ACTIVITY = 'new';

@@ -44,7 +44,7 @@ import { ExerciseSheet } from './exercise-sheet';
 import { ExerciseChart } from './progress-screen';
 import { firstName, useMemberNames } from './sport-labels';
 import { SportPersonFilterControl, useSportPeople } from './sport-person-filter';
-import { workoutHref } from './training-start';
+import { workoutHref } from './sport-links';
 
 /** The chart needs at least this many weeks, as the shortest range of „Fortschritt“. */
 const MIN_WEEKS = 4;

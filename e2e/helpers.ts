@@ -1046,6 +1046,33 @@ export function sql(statement: string): string {
 
 const literal = (value: string) => `'${value.replaceAll("'", "''")}'`;
 
+// ---------- Sport: the Termin of a training (spec 0158) ----------
+
+/**
+ * Spec 0158, REQ-005/REQ-006: on a day without a sport Termin a sheet that creates a training
+ * („Training starten“, „Nächstes Mal planen“, „Für mich kopieren“) offers „Neuer Termin“; while the
+ * household has no sport activity, „Neue Aktivität“ is preselected and needs a name. Fills it with
+ * `name` when asked; an existing Termin or activity stays as the sheet chose it.
+ */
+export async function nameNewActivity(
+  page: Page,
+  testIDPrefix: string,
+  name: string,
+): Promise<void> {
+  await expect(tid(page, `${testIDPrefix}-entry`)).toBeVisible();
+  const field = tid(page, `${testIDPrefix}-activity-name`);
+  if (await field.isVisible()) await field.fill(name);
+}
+
+/** Deletes the activities named `prefix …` a walk-through created, with their calendar entries. */
+export function removeActivities(prefix: string): void {
+  sql(
+    `delete from public.meal_plan_entries where activity_id in
+       (select id from public.activities where name like ${literal(`${prefix}%`)});
+     delete from public.activities where name like ${literal(`${prefix}%`)};`,
+  );
+}
+
 /**
  * A new account as right after its first sign-in (the auth trigger creates the profile), with the
  * test password so the test can sign in. Like the seed it bypasses the sign-up hook, which pgTAP
