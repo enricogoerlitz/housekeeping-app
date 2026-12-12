@@ -37,12 +37,13 @@ import {
   TextField,
   toast,
 } from '@housekeeping/ui';
-import { useRouter, type Href } from 'expo-router';
+import { useRouter } from 'expo-router';
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react';
 
 import { DayChoice } from './day-choice';
 import { EntryChoice, useEntryChoice } from './plan-choice';
 import { firstName, sportIcon, useMemberNames } from './sport-labels';
+import { workoutHref } from './sport-links';
 import { useSportPeople } from './sport-person-filter';
 import { StartSourceList, useStartSources } from './template-choice';
 import { WorkoutRow } from './workout-row';
@@ -50,16 +51,6 @@ import { WorkoutRow } from './workout-row';
 // „Training starten“ (spec 0150, REQ-001 to REQ-005): one sheet for every new training. ⊕, the
 // buttons on Heute and Trainings, a day in the calendar and a Termin open it; its button starts
 // today, plans ahead or enters a past day, and the new training's page opens at once (S-04).
-
-/** The page of one training (spec 0148, REQ-004): today's, planned and past ones alike. */
-export function workoutHref(id: string): Href {
-  return `/sport/trainings/${id}` as Href;
-}
-
-/** Spec 0148, REQ-008: „Im Studio“, the same page dark on the whole screen. */
-export function studioHref(id: string): Href {
-  return `/sport/studio?id=${id}` as Href;
-}
 
 /**
  * Spec 0136, REQ-007: starting at a Termin: its day and link, the Sportarten of its activity first.

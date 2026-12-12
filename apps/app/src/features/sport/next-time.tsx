@@ -22,7 +22,7 @@ import { useState, type ReactNode } from 'react';
 
 import { DayChoice } from './day-choice';
 import { EntryChoice, useEntryChoice } from './plan-choice';
-import { workoutHref } from './training-start';
+import { workoutHref } from './sport-links';
 
 /**
  * „Nächstes Mal planen“ (spec 0150, REQ-008): opened from ⋯ and the end of a training's page.

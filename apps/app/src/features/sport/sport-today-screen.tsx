@@ -52,7 +52,8 @@ import {
 } from './sport-person-filter';
 import { useTogetherRows, WorkoutRow } from './workout-row';
 import { TrainingWeeksCard } from './training-weeks-card';
-import { useTrainingStart, workoutHref } from './training-start';
+import { workoutHref } from './sport-links';
+import { useTrainingStart } from './training-start';
 import { SportHeaderActions } from './sport-header-actions';
 import { TerminSheet } from './workout-calendar';
 

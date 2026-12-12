@@ -1,7 +1,7 @@
 import type { Locator, Page } from '@playwright/test';
 
 import { E2E_SPORT_PORT } from './global-setup';
-import { expect, isPhone, test, tid } from './helpers';
+import { expect, isPhone, nameNewActivity, removeActivities, test, tid } from './helpers';
 
 // Spec 0148 on the Sport build: the training as a Trainingsbuch. One page for every training, sets
 // as a table with fields typed straight in („Eintippen = gemacht“), ✓ that starts nothing, ⋯ at set
@@ -29,6 +29,8 @@ async function openStart(page: Page): Promise<void> {
   await expect(tid(page, 'training-start-sheet')).toBeVisible();
 }
 const PREFIX = 'Sport0148';
+
+test.afterAll(() => removeActivities(PREFIX));
 const SHOTS = process.env.E2E_SHOTS;
 
 async function signIn(page: Page): Promise<void> {
@@ -71,6 +73,8 @@ async function start(page: Page, sport: string, name: string): Promise<void> {
   const empty = tid(page, 'training-start-empty');
   if (await empty.isVisible()) await empty.click();
   await tid(page, 'training-start-name').fill(name);
+  // Spec 0158, REQ-006: without a sport Termin today the sheet makes one.
+  await nameNewActivity(page, 'training-start', `${PREFIX} Studio`);
   await tid(page, 'training-start').click();
   await expect(tid(page, 'workout-page')).toBeVisible();
   await expect(page).toHaveURL(/\/sport\/trainings\/[0-9a-f-]{36}$/);
@@ -213,7 +217,8 @@ test('REQ-004 to REQ-006, REQ-008 to REQ-010, REQ-013: a training as a Trainings
   await expect(tid(page, `${benchMenu}-up`)).toHaveAttribute('aria-disabled', 'true');
   await tid(page, `${benchMenu}-allPlanned`).click();
   await done(bench, 2);
-  await expect(field(bench, 2, 'weightKg')).toHaveValue('57,5');
+  // Spec 0157, REQ-001: no „+2,5 kg“ any more, so the new set's plan is set 2's 55.
+  await expect(field(bench, 2, 'weightKg')).toHaveValue('55');
 
   // AC-018: „Übung löschen“ asks first; „Abbrechen“ keeps it, „Löschen“ removes it.
   const pullUps = card(page, 'Klimmzüge');

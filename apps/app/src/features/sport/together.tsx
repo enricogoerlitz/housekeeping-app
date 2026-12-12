@@ -40,7 +40,7 @@ import { DateChips } from '@/features/chores/date-chips';
 
 import { firstName, useMemberNames } from './sport-labels';
 import { tellRefusal } from './training-change';
-import { workoutHref } from './training-start';
+import { workoutHref } from './sport-links';
 import { EntryChoice, useEntryChoice } from './plan-choice';
 
 // Spec 0143: „Für mich kopieren“ (REQ-003) and „Gemeinsam trainieren“ (REQ-006) from the page of a

@@ -1,4 +1,5 @@
 import { pageQuery, type MealPlanEntry, type PageParams } from '@housekeeping/core';
+import type { Href } from 'expo-router';
 
 import { WEB_ORIGINS } from '@/lib/app-variant';
 
@@ -50,4 +51,14 @@ export function sportUrl(path: string): string {
 /** Zuhause's page of an activity (REQ-009). */
 export function homeActivityUrl(activityId: string): string {
   return `${WEB_ORIGINS.home}/aktivitaet/${activityId}`;
+}
+
+/** The page of one training (spec 0148, REQ-004): today's, planned and past ones alike. */
+export function workoutHref(id: string): Href {
+  return `/sport/trainings/${id}` as Href;
+}
+
+/** Spec 0148, REQ-008: „Im Studio“, the same page dark on the whole screen. */
+export function studioHref(id: string): Href {
+  return `/sport/studio?id=${id}` as Href;
 }

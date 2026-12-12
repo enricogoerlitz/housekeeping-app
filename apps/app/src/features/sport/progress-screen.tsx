@@ -65,7 +65,7 @@ import { exerciseHref, exercisesHref } from './exercise-links';
 import { ProgressFrame, useProgressTab } from './progress-frame';
 import { firstName, useMemberNames } from './sport-labels';
 import { SportPersonFilterControl, useSportPeople } from './sport-person-filter';
-import { workoutHref } from './training-start';
+import { workoutHref } from './sport-links';
 import { TrainingWeeksCard } from './training-weeks-card';
 
 /** What each chart says on top (REQ-007). */

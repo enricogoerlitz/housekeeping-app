@@ -24,7 +24,7 @@ import { useRouter } from 'expo-router';
 import { useMemo, type ReactNode } from 'react';
 
 import { sportIcon } from './sport-labels';
-import { workoutHref } from './training-start';
+import { workoutHref } from './sport-links';
 
 /**
  * One training (spec 0111, REQ-004): symbol of the sport, name or sport, „Person · Tag · Dauer ·

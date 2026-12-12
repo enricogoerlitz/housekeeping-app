@@ -1,7 +1,7 @@
 import type { Browser, Page } from '@playwright/test';
 
 import { E2E_SPORT_PORT } from './global-setup';
-import { expect, sql, test, tid, tidPrefix } from './helpers';
+import { expect, nameNewActivity, removeActivities, sql, test, tid, tidPrefix } from './helpers';
 import { seedIds } from './seed-ids';
 
 // Spec 0155 on the Sport build, Enrico and Nadja in two sessions: a training entered for yesterday
@@ -107,6 +107,8 @@ async function enterYesterday(page: Page, name: string, capture: string): Promis
   // REQ-007: the sheet is named after its button.
   await expect(tid(page, 'training-start-sheet')).toContainText('Training eintragen');
   await tid(page, 'training-start-name').fill(name);
+  // Spec 0158, REQ-006: without a sport Termin yesterday the sheet makes one.
+  await nameNewActivity(page, 'training-start', `${PREFIX} Studio`);
   await tid(page, 'training-start').click();
   await expect(tid(page, 'workout-page')).toBeVisible();
   const id = idOf(page);
@@ -124,7 +126,10 @@ async function enterYesterday(page: Page, name: string, capture: string): Promis
 }
 
 test.beforeAll(() => createBoulderTermin());
-test.afterAll(() => removeBoulderTermin());
+test.afterAll(() => {
+  removeBoulderTermin();
+  removeActivities(PREFIX);
+});
 
 test('REQ-001 to REQ-008: entered, today, gemeinsam with her own values, one row, next time, Termin', async ({
   page,
@@ -242,6 +247,8 @@ test('REQ-001 to REQ-008: entered, today, gemeinsam with her own values, one row
   // takes the one ticked set.
   await page.goto(`${SPORT}/sport/trainings/${mine}`);
   await tid(page, 'workout-page-more').click();
+  // The menu fades in: first wait for it, so neither check below passes before it is there.
+  await expect(tid(page, 'workout-page-more-delete')).toBeVisible();
   await expect(tid(page, 'workout-page-more-next')).toHaveCount(0);
   await expect(async () => {
     await page.keyboard.press('Escape');
@@ -250,6 +257,9 @@ test('REQ-001 to REQ-008: entered, today, gemeinsam with her own values, one row
   await tid(page, 'workout-page-next-time').click();
   await expect(tid(page, 'next-time-sheet')).toBeVisible();
   await tid(page, `next-time-day-${day(1)}`).click();
+  // Spec 0158: a Termin of its own, so tomorrow's „Bouldern“ (AC-018 below) has no training of mine.
+  await tid(page, 'next-time-entry-new').click();
+  await nameNewActivity(page, 'next-time', `${PREFIX} Studio`);
   await tid(page, 'next-time-plan').click();
   await expect(page).not.toHaveURL(new RegExp(mine));
   await expect(tid(page, 'workout-page-header-subtitle')).toHaveText('Enrico (Test) · geplant');

@@ -41,14 +41,9 @@ import { openOtherApp } from '@/lib/open-link';
 import { usePageParams } from '@/lib/url-state';
 
 import { sportIcon, useMemberNames } from './sport-labels';
-import { entryParams, sportCalendarUrl, sportUrl } from './sport-links';
+import { entryParams, sportCalendarUrl, sportUrl, workoutHref } from './sport-links';
 import { TogetherActions } from './together';
-import {
-  useStartPlanned,
-  useTrainingStart,
-  workoutHref,
-  type StartAtEntry,
-} from './training-start';
+import { useStartPlanned, useTrainingStart, type StartAtEntry } from './training-start';
 
 /**
  * What an entry or Termin offers for my training (spec 0136, REQ-007): start today, open mine,

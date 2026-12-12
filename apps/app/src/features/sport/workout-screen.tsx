@@ -73,7 +73,7 @@ import { useTogether } from './together';
 import { TrackView } from './track-view';
 import { useTrainingChange } from './training-change';
 import { useTrainingGroup, type TrainingGroup } from './training-group';
-import { studioHref, workoutHref } from './training-start';
+import { studioHref, workoutHref } from './sport-links';
 import { TerminSheet, WorkoutCalendar } from './workout-calendar';
 import { BOOK_PAGE_MAX_WIDTH, BOOK_WIDTH, NoteLine, WorkoutExercises } from './workout-exercises';
 import { WorkoutRoutes } from './workout-routes';

@@ -1,7 +1,7 @@
 import type { Browser, Locator, Page } from '@playwright/test';
 
 import { E2E_SPORT_PORT } from './global-setup';
-import { expect, sql, test, tid, TODAY } from './helpers';
+import { day, expect, sql, test, tid, TODAY } from './helpers';
 import { seedIds } from './seed-ids';
 
 // Spec 0143 on the Sport build: „Für mich kopieren“, planning together (spec 0155: no plan follows) and
@@ -271,12 +271,8 @@ test('AC-010, AC-011, AC-014, AC-016, AC-034: gemeinsam planen, Glocke und Für 
   await expect(tid(page, 'training-start-sheet')).toBeVisible();
   await tid(page, 'training-start-for-together').click();
   // Tomorrow: typing into a plan of today would tick it and make it a done training (spec 0148).
-  const next = new Date();
-  next.setDate(next.getDate() + 1);
-  const tomorrow = [next.getFullYear(), next.getMonth() + 1, next.getDate()]
-    .map((part) => String(part).padStart(2, '0'))
-    .join('-');
-  await tid(page, `training-start-day-${tomorrow}`).click();
+  // Berlin's tomorrow, as the app counts it: the machine's date is a day behind around midnight.
+  await tid(page, `training-start-day-${day(1)}`).click();
   await tid(page, 'training-start-sport-strength').click();
   // Spec 0150: „Leer“ stands under „Womit“ only when there is something else to choose.
   if (await tid(page, 'training-start-empty').isVisible())

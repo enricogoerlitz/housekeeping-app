@@ -168,6 +168,21 @@ test("AC-023, AC-024: „Training eintragen“ at yesterday's Termin, nothing ah
 test('AC-019, AC-020, AC-030, AC-031: „Training“ and „Trainings hier“ in Zuhause', async ({
   page,
 }) => {
+  // My done training at today's Termin, started in Sport from the Termin's window (spec 0158,
+  // REQ-004; it was made by the walk-through of Sport's own calendar, gone with spec 0158).
+  await signIn(page, SPORT, 'sport-today');
+  await page.goto(termin(TODAY));
+  await expect(tid(page, 'sport-entry-action')).toHaveText(/Mein Training starten/);
+  await tid(page, 'sport-entry-action').click();
+  await expect(tid(page, 'training-start-sheet')).toBeVisible();
+  if (await tid(page, 'training-start-empty').isVisible())
+    await tid(page, 'training-start-empty').click();
+  await tid(page, 'training-start-name').fill(`${PREFIX} Termin`);
+  await tid(page, 'training-start').click();
+  await expect(tid(page, 'workout-page')).toBeVisible();
+  await makeDone(page);
+  await expect(tid(page, 'workout-page-sync')).toHaveCount(0, { timeout: 30_000 });
+
   await signIn(page, '', 'today-screen');
   await page.goto(`/kalender?serie=${SERIES}&termin=${TODAY}`);
   await expect(tid(page, 'occurrence-sheet')).toBeVisible();
@@ -179,10 +194,10 @@ test('AC-019, AC-020, AC-030, AC-031: „Training“ and „Trainings hier“ in
   await expect(tid(page, 'entry-training-action')).toHaveCount(0);
   await expect(tid(page, 'entry-trainings')).toHaveCount(0);
   await expect(tid(page, 'entry-trainings-empty')).toHaveCount(0);
-  // AC-030: newest first.
+  // AC-030: newest first (today's before yesterday's).
   await page.goto(`/aktivitaet/${MCFIT}`);
   const rows = tid(page, 'activity-trainings').locator('[data-testid^="workout-"]');
-  await expect(rows.first()).toContainText(`${PREFIX} Frei`);
+  await expect(rows.first()).toContainText(`${PREFIX} Termin`);
   await expect(tid(page, 'activity-trainings')).toContainText(`${PREFIX} Gestern`);
   // AC-031: without a Sportart there is no „Trainings hier“.
   await page.goto(`/aktivitaet/${KINO}`);
@@ -194,8 +209,9 @@ test('AC-017, AC-024: a gone Termin, „starten“ plans ahead and does nothing 
   page,
 }) => {
   await signIn(page, SPORT, 'sport-today');
-  // AC-017: a Termin of a series that does not exist closes with a word.
-  await page.goto(`${SPORT}/sport/kalender?serie=${randomUUID()}&termin=${TODAY}`);
+  // AC-017: an entry that does not exist closes with a word (spec 0158: Zuhause's calendar, which
+  // says so for an unknown `eintrag`).
+  await page.goto(`${SPORT}/sport/kalender?eintrag=${randomUUID()}`);
   await expect(page.getByText('Diesen Eintrag gibt es nicht mehr')).toBeVisible();
   await expect(
     page.locator('[data-testid="entry-sheet"], [data-testid="occurrence-sheet"]'),
@@ -237,7 +253,11 @@ test('AC-032: „Nur ich“ (the filter of spec 0137) stays after reloading', as
   await expect(tid(page, 'sport-trainings')).not.toContainText(/(?<!mit )Nadja \(Test\) ·/);
   await page.reload();
   await expectPeople(page, me, 'Nur ich');
+  // Spec 0158, Entscheidung 4: the calendar has no person filter; the activity keeps it.
   await page.goto(`${SPORT}/sport/kalender`);
+  await expect(tid(page, 'calendar-screen')).toBeVisible({ timeout: 60_000 });
+  await expect(tid(page, 'sport-person-filter')).toHaveCount(0);
+  await page.goto(`${SPORT}/sport/kalender/aktivitaet/${MCFIT}`);
   await expectPeople(page, me, 'Nur ich');
   await choosePeople(page, 'all');
   await expectPeople(page, 'all', 'Alle');
