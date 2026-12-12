@@ -12,6 +12,8 @@ import {
   planExercises,
   settleStatus,
   slotForStartTime,
+  sportKeysForTraining,
+  entryLinkFields,
   startPlannedWorkout,
   workoutsAtActivity,
   workoutsAtEntry,
@@ -26,7 +28,7 @@ import {
 } from '@housekeeping/core';
 import { useMemo } from 'react';
 
-import { createActivity } from './commands-activities';
+import { createActivity, updateActivity } from './commands-activities';
 import { addPlanEntry } from './commands-plan';
 import type { WorkoutListItem } from './commands-workouts';
 import {
@@ -218,6 +220,8 @@ export async function addTrainingEntry(input: {
   date: ISODate;
   activityId?: Id;
   newActivity?: { name: string; sportKeys: string[] };
+  /** Spec 0160: the training's Sportart; an activity without one takes it (it counts as sport). */
+  sportKey?: string;
   startsAt?: TimeOfDay;
   eaterIds: Id[];
 }): Promise<{ entryId: Id; link: WorkoutLinkFields }> {
@@ -232,6 +236,7 @@ export async function addTrainingEntry(input: {
     const activityId =
       input.activityId ??
       createActivity({ name: newActivity?.name ?? '', sportKeys: newActivity?.sportKeys });
+    if (input.activityId !== undefined) adoptSportKey(input.activityId, input.sportKey ?? '');
     return addPlanEntry({
       date: input.date,
       slotId: slot.id,
@@ -242,6 +247,38 @@ export async function addTrainingEntry(input: {
     });
   });
   return { entryId, link: { planEntryId: entryId, seriesId: null, occurrenceDate: null } };
+}
+
+/** Spec 0160, Entscheidung 2: an activity without a Sportart takes the training's one. */
+function adoptSportKey(activityId: Id, sportKey: string): void {
+  const activity = getData().activities.find((candidate) => candidate.id === activityId);
+  const sportKeys = sportKeysForTraining(activity, sportKey);
+  if (sportKeys) updateActivity(activityId, { sportKeys });
+}
+
+/**
+ * Spec 0160, REQ-002 „Training hinzufügen“: a planned training at an existing entry or Termin (its
+ * day, its link), with the exercises of a Vorlage; the activity takes the Sportart if it has none.
+ */
+export function addTrainingToEntry(input: {
+  entry: MealPlanEntry;
+  sportKey: string;
+  name: string | null;
+  memberId: string;
+  exercises?: readonly WorkoutExercise[];
+}): Workout {
+  const { entry } = input;
+  if (entry.date === null) throw new Error('Der Termin hat keinen Tag.');
+  const created = planTraining({
+    sportKey: input.sportKey,
+    name: input.name,
+    date: entry.date,
+    memberId: input.memberId,
+    link: entryLinkFields(entry),
+    exercises: input.exercises,
+  });
+  if (entry.activityId) adoptSportKey(entry.activityId, input.sportKey);
+  return created;
 }
 
 /**

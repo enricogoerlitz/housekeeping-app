@@ -38,9 +38,9 @@ import { exerciseHref } from './exercise-links';
 import { ExercisePicker } from './exercise-picker';
 import { useNoteSheet, type NoteRequest } from './note-sheet';
 import { setPlanEditing } from './plan-editing';
-import { SetTable, type TrainingChange } from './set-table';
+import { openSetEntry, SetCells, type TrainingChange } from './set-cells';
 
-export type { TrainingChange } from './set-table';
+export type { TrainingChange } from './set-cells';
 
 /** On wide screens a training keeps a table's width, so a row reads at one glance. */
 export const BOOK_WIDTH = { width: '100%', maxWidth: 880, alignSelf: 'center' } as const;
@@ -48,11 +48,12 @@ export const BOOK_WIDTH = { width: '100%', maxWidth: 880, alignSelf: 'center' } 
 export const BOOK_PAGE_MAX_WIDTH = BOOK_WIDTH.maxWidth + 2 * WIDE_GUTTER;
 
 /** What ⋯ of an exercise offers (REQ-006). */
-type ExerciseAction = 'note' | 'allPlanned' | 'editPlan' | 'addedWeight' | 'up' | 'down' | 'delete';
+type ExerciseAction =
+  'note' | 'enter' | 'allPlanned' | 'editPlan' | 'addedWeight' | 'up' | 'down' | 'delete';
 
 /**
  * The exercises of a training (spec 0148, REQ-005, REQ-006, REQ-009): one card per exercise with
- * its head (name, body part, ⋯), its Notiz and its set table; „Übung hinzufügen“ below.
+ * its head (name, body part, ⋯), its Notiz and its set cells (spec 0159); „Übung hinzufügen“ below.
  * `ticks` for a training up to today (REQ-013); a plan or a Vorlage has no ✓. `readOnly` for a
  * former member's training (spec 0132, AC-047) or a Vorlage offline.
  */
@@ -233,6 +234,9 @@ export function ExerciseTools(props: {
       case 'note':
         editExerciseNote(props);
         return;
+      case 'enter':
+        openSetEntry(exercise.id);
+        return;
       case 'allPlanned':
         props.onChange((current) => allAsPlanned(current, exercise.id, new Date().toISOString()));
         return;
@@ -277,12 +281,15 @@ export function ExerciseTools(props: {
           { value: 'note', label: exercise.note ? 'Notiz ändern' : 'Notiz' },
           ...(props.ticks
             ? [
+                // Spec 0159, REQ-002: other values for the next open set, or a new one.
+                { value: 'enter' as const, label: 'Satz eintragen' },
                 {
                   value: 'allPlanned' as const,
                   label: 'Alle wie geplant',
                   disabled: !open.some((set) => setPlan(set) !== undefined),
                 },
-                { value: 'editPlan' as const, label: 'Plan ändern', disabled: open.length === 0 },
+                // REQ-005: „+“ in plan mode adds planned sets, so the plan opens with every set done too.
+                { value: 'editPlan' as const, label: 'Plan ändern' },
               ]
             : []),
           ...(weightOffered
@@ -309,7 +316,7 @@ export function ExerciseTools(props: {
 }
 
 /**
- * Below the head of an exercise: its Notiz, its set table and „Letztes Mal“ of the training's
+ * Below the head of an exercise: its Notiz, its set cells (spec 0159) and „Letztes Mal“ of the training's
  * person (spec 0151, AC-010: in a training of several, each person's own).
  */
 export function ExerciseBody(props: {
@@ -341,7 +348,7 @@ export function ExerciseBody(props: {
           testID={`exercise-note-${exercise.id}`}
         />
       ) : null}
-      <SetTable
+      <SetCells
         workout={workout}
         exercise={exercise}
         ticks={props.ticks}
@@ -349,7 +356,6 @@ export function ExerciseBody(props: {
         large={props.large}
         person={props.person}
         onChange={props.onChange}
-        onNote={props.onNote}
       />
       {/* Spec 0154, AC-010: only the day; the values stand in „Zuletzt“. */}
       {lastTime ? (

@@ -15,6 +15,8 @@ function NoteSheet(props: {
   title: string;
   initial: string;
   maxLength: number;
+  /** Spec 0161: a route's Notiz is one line. */
+  singleLine?: boolean;
   onSave: (text: string | null) => void;
   onClose: () => void;
   testID: string;
@@ -35,7 +37,7 @@ function NoteSheet(props: {
         placeholder="z. B. Schulter zwickt"
         value={text}
         onChangeText={setText}
-        multiline
+        multiline={!props.singleLine}
         autoFocus
         maxLength={props.maxLength}
         testID={`${props.testID}-text`}
@@ -49,6 +51,8 @@ export interface NoteRequest {
   title: string;
   initial: string;
   save: (text: string | null) => void;
+  /** Spec 0161: one line of at most this many characters (a route's Notiz). */
+  singleLine?: { maxLength: number };
 }
 
 /**
@@ -73,7 +77,8 @@ export function useNoteSheet(testID: string): {
       visible={visible}
       title={shown.request.title}
       initial={shown.request.initial}
-      maxLength={WORKOUT_ITEM_NOTE_MAX}
+      maxLength={shown.request.singleLine?.maxLength ?? WORKOUT_ITEM_NOTE_MAX}
+      singleLine={shown.request.singleLine !== undefined}
       onSave={(text) => {
         setVisible(false);
         shown.request.save(text);

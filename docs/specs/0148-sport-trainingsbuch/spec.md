@@ -87,6 +87,8 @@ Versuche). Felder speichern beim Verlassen (und haken ab, REQ-013); ✓ hakt ab 
 startet nichts; „+ Satz“ übernimmt die Werte davor offen und setzt den Cursor in das erste Feld.
 Offline: offline vollständig.
 
+> Ersetzt durch 0159 (REQ-001–REQ-003): keine Tabelle mehr, die Sätze sind Zellen in einer Reihe; Werte trägt die Maske „Satz N“ ein (AC-012, AC-013).
+
 - AC-012: Angenommen „Bankdrücken“ mit Satz 1 „10 × 20“ · Wenn ich „+ Satz“ tippe · Dann gibt es
   Satz 2 „10 × 20“ offen; ohne Satz davor übernimmt er Satz 1 von „Letztes Mal“, sonst leer
 - AC-013: Angenommen Satz 2 mit 50 kg · Wenn ich 55 eintippe und das Feld verlasse · Dann steht
@@ -105,6 +107,8 @@ Offline: offline vollständig.
 den Schritt der Übung (Spec 0140, „Steigern um“). Offline: offline vollständig.
 
 > Ersetzt durch 0157 (REQ-001: kein Knopf „+2,5 kg“ / „+1 Wdh.“ mehr (AC-019 und Entscheidung 5 entfallen).)
+
+> Ersetzt durch 0159 (REQ-003): kein ⋯ am Satz; Notiz und „Satz löschen“ stehen in der Maske „Satz N“ (AC-017 dort).
 
 - AC-017: Angenommen drei Sätze · Wenn ich ⋯ › „Satz löschen“ an Satz 2 wähle · Dann ist er weg;
   „Rückgängig“ setzt ihn an seine Stelle zurück

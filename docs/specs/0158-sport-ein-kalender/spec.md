@@ -21,6 +21,9 @@ Beine“). Jedes neue Training hängt an einem Termin seines Tages; fehlt einer,
 Start-Blatt gleich an, auch mit einer neuen Aktivität wie „John Reed“. Gelöst, wenn Enrico in Sport
 „McFit“ für morgen plant, Nadja dort ihr Training dazuplant und Zuhause beides unter „McFit“ zeigt.
 
+> Ersetzt durch 0160: unter „Neuer Termin“ stehen alle Aktivitäten des Haushalts, nicht nur die mit
+> Sportart (REQ-006).
+
 ## Nicht-Ziele
 
 - Bearbeiten von Trainings in Zuhause: dort nur lesen, ein Tipp öffnet Sport.

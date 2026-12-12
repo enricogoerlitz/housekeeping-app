@@ -11,6 +11,7 @@ import type {
 } from '../types';
 import { workoutPerson, workoutTitle } from '../workout-labels';
 import type { SportType } from '../sport-catalog';
+import { SPORT_TYPES } from '../sport-types';
 import { sortWorkouts, type Workout } from '../workouts';
 import { workoutPhase, workoutPhaseLabel } from './phase';
 import type { SportPersonFilter } from './progress';
@@ -198,12 +199,26 @@ export function entryTrainingAction(
   return date === today ? 'start' : 'log';
 }
 
-/** AC-025: the Sportarten of the activity first, then the recent ones, each once. */
+/** Spec 0160, REQ-004 (Enrico): what every list of Sportarten starts with, in this order. */
+const SPORT_KEY_FIRST: readonly string[] = ['strength', 'running', 'functional', 'bouldering'];
+
+/** The keys in the fixed order (`SPORT_KEY_FIRST`, then the catalogue's); unknown keys stay last. */
+export function orderSportKeys(keys: readonly string[]): string[] {
+  const rank = (key: string) => {
+    const first = SPORT_KEY_FIRST.indexOf(key);
+    if (first >= 0) return first;
+    const index = SPORT_TYPES.findIndex((sport) => sport.key === key);
+    return SPORT_KEY_FIRST.length + (index < 0 ? SPORT_TYPES.length : index);
+  };
+  return [...new Set(keys)].sort((a, b) => rank(a) - rank(b));
+}
+
+/** AC-025: the Sportarten of the activity first, then the others in the fixed order, each once. */
 export function startSportKeys(
   activityKeys: readonly string[],
-  recentKeys: readonly string[],
+  allKeys: readonly string[],
 ): string[] {
-  return [...new Set([...activityKeys, ...recentKeys])];
+  return [...new Set([...activityKeys, ...orderSportKeys(allKeys)])];
 }
 
 /** REQ-010: the trainings of the person chosen in Sport's filter (spec 0137), all with „Alle“. */
@@ -227,13 +242,35 @@ export function linkCandidates(
   );
 }
 
-/** AC-027: the household's sport activities, those with this Sportart first, by name. */
-export function activityChoices(activities: readonly Activity[], sportKey: string): Activity[] {
-  const sport = activities.filter(isSportActivity);
+/**
+ * AC-027, spec 0160 REQ-001: every activity of the household for „Neuer Termin“: sport with this
+ * Sportart first, other sport next, the rest last, each by name; `query` filters by name.
+ */
+export function activityChoices(
+  activities: readonly Activity[],
+  sportKey: string,
+  query = '',
+): Activity[] {
+  const needle = query.trim().toLocaleLowerCase('de');
+  const named = activities.filter((activity) =>
+    activity.name.toLocaleLowerCase('de').includes(needle),
+  );
   const byName = (a: Activity, b: Activity) => a.name.localeCompare(b.name, 'de');
-  const withKey = sport.filter((activity) => activity.sportKeys?.includes(sportKey)).sort(byName);
-  const others = sport.filter((activity) => !activity.sportKeys?.includes(sportKey)).sort(byName);
-  return [...withKey, ...others];
+  const rank = (activity: Activity) =>
+    activity.sportKeys?.includes(sportKey) ? 0 : isSportActivity(activity) ? 1 : 2;
+  return [...named].sort((a, b) => rank(a) - rank(b) || byName(a, b));
+}
+
+/**
+ * Spec 0160, Entscheidung 2: a training at an activity without a Sportart gives it the training's
+ * one, so it counts as sport from then on. undefined = leave the activity as it is.
+ */
+export function sportKeysForTraining(
+  activity: Activity | undefined,
+  sportKey: string,
+): string[] | undefined {
+  if (!activity || sportKey === '' || isSportActivity(activity)) return undefined;
+  return [sportKey];
 }
 
 /**

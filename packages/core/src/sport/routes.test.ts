@@ -14,7 +14,6 @@ import {
   recentRouteBests,
   removeRoute,
   restoreRoute,
-  routeAttempt,
   routeProgress,
   routeResultLabel,
   routeSessions,
@@ -22,7 +21,8 @@ import {
   routeSummary,
   routeSummaryText,
   routeTitle,
-  routeTop,
+  stepRouteAttempts,
+  toggleRouteTop,
   updateRoute,
   usesRoutes,
   withRouteAttempts,
@@ -117,7 +117,7 @@ describe('Route im Dokument (REQ-001)', () => {
     const parsed = WorkoutRouteSchema.parse(own);
     expect(parsed).toEqual(own);
     expect(routeStatusText(parsed)).toBe('offen · 2 Versuche');
-    const changed = routeAttempt(training({ routes: [parsed] }), parsed.id);
+    const changed = stepRouteAttempts(training({ routes: [parsed] }), parsed.id, 1);
     expect(changed.routes?.[0]).toMatchObject({ wall: 'Überhang', result: 'onsight', attempts: 3 });
   });
 
@@ -216,24 +216,26 @@ describe('Routen im Trainingsmodus (REQ-003)', () => {
     expect(routeStatusText(changed.routes![0]!)).toBe('0 Versuche');
   });
 
-  it('AC-010: two attempts and „Top“ give „Top · 3 Versuche“; „Top“ at once gives „Flash“', () => {
+  // Spec 0161 (Entscheidung 3) replaces AC-010: − / + count, „Top“ counts no attempt.
+  it('AC-010 (0161): two attempts and „Top“ give „Top · 2 Versuche“; „Top“ at once gives „Flash“', () => {
     let workout = addRoute(running(), { grade: '6A' }, uuid(51));
-    workout = routeAttempt(workout, uuid(51));
+    workout = stepRouteAttempts(workout, uuid(51), 1);
     expect(routeStatusText(workout.routes![0]!)).toBe('1 Versuch');
-    workout = routeAttempt(workout, uuid(51));
-    workout = routeTop(workout, uuid(51));
-    expect(workout.routes![0]).toMatchObject({ attempts: 3, result: 'top' });
-    expect(routeStatusText(workout.routes![0]!)).toBe('Top · 3 Versuche');
+    workout = stepRouteAttempts(workout, uuid(51), 1);
+    workout = toggleRouteTop(workout, uuid(51));
+    expect(workout.routes![0]).toMatchObject({ attempts: 2, result: 'top' });
+    expect(routeStatusText(workout.routes![0]!)).toBe('Top · 2 Versuche');
     workout = addRoute(workout, { grade: '6B' }, uuid(52));
-    workout = routeTop(workout, uuid(52));
+    workout = toggleRouteTop(workout, uuid(52));
     expect(workout.routes![1]).toMatchObject({ attempts: 1, result: 'flash' });
     expect(routeStatusText(workout.routes![1]!)).toBe('Flash');
   });
 
   it('AC-010: attempts stop at 999; an unknown route changes nothing', () => {
     const full = training({ routes: [route({ id: uuid(53), attempts: 999 })] });
-    expect(routeAttempt(full, uuid(53)).routes![0]!.attempts).toBe(999);
-    expect(routeAttempt(full, uuid(99))).toBe(full);
+    expect(stepRouteAttempts(full, uuid(53), 1).routes![0]!.attempts).toBe(999);
+    expect(stepRouteAttempts(full, uuid(99), 1)).toBe(full);
+    expect(toggleRouteTop(full, uuid(99))).toBe(full);
   });
 
   it('AC-011: more attempts make a flash a top; „Flash“ sets 1 attempt', () => {

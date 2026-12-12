@@ -1547,41 +1547,33 @@ export function TextField(props: TextFieldProps) {
 }
 
 /**
- * A field in a table cell (spec 0148, REQ-005: the set table of a training): compact, the number
- * centred in tabular digits, saved when the field is left (or with Enter), never while typing. The
- * text shown follows `value` whenever the field is not being edited, so a refused entry shows the
- * stored value again.
+ * A compact field inside a row or a grid (spec 0161: a route's Notiz, the values of a run): plain
+ * text or a number left-aligned, saved when the field is left (or with Enter), never while typing;
+ * Escape (`onCancel`) drops what was typed. The text follows `value` whenever the field is not being
+ * edited, so a refused entry shows the stored value again.
  */
-export function CellField({
-  ref,
-  ...props
-}: {
-  /** The stored value as text, e.g. „52,5“; empty for none. */
+export function InlineField(props: {
+  /** The stored value as text; empty for none. */
   value: string;
   /** The typed text on leaving the field; only called when it differs from `value`. */
   onCommit: (text: string) => void;
-  /**
-   * Spec 0149, REQ-005: a value read unsure (yellow); leaving the field unchanged confirms it
-   * (`onConfirm`), a new value goes to `onCommit`.
-   */
-  marked?: boolean;
-  onConfirm?: () => void;
-  /** E.g. „Satz 2, kg“. */
+  /** Escape: nothing is saved; e.g. the row shows its text again. */
+  onCancel?: () => void;
+  /** Called after the field was left, saved or not. */
+  onDone?: () => void;
   accessibilityLabel: string;
-  /** The keyboard: whole numbers, decimals, or a time like 1:30. */
-  keyboard?: 'number' | 'decimal' | 'time';
+  keyboard?: 'text' | 'number' | 'decimal' | 'time';
   placeholder?: string;
-  /** Bigger for „Im Studio“. */
-  large?: boolean;
+  maxLength?: number;
   editable?: boolean;
   autoFocus?: boolean;
-  ref?: Ref<ComponentRef<typeof TextInput>>;
+  /** Bold digits for values, normal text for a note. */
+  strong?: boolean;
   testID?: string;
 }) {
   const theme = useTheme();
   const c = theme.colors;
   const placeholderColor = useColor('muted');
-  // Spec 0033, REQ-005: no „Kontakt autom. ausfüllen“, as in every TextField.
   const [serial] = useState(nextFieldSerial);
   const autofill = fieldAutofill({ serial });
   const own = useRef<ComponentRef<typeof TextInput> | null>(null);
@@ -1593,60 +1585,67 @@ export function CellField({
   const words = onAppleTouch() ? disguiseContactWords : unchanged;
   const [editing, setEditing] = useState<string>();
   const [focused, setFocused] = useState(false);
-  const shown = editing ?? props.value;
-  const keyboard = props.keyboard ?? 'number';
+  // Escape blurs the field as well; the blur after it must not save.
+  const cancelled = useRef(false);
+  const keyboard = props.keyboard ?? 'text';
   const commit = () => {
-    if (editing !== undefined && editing.trim() !== props.value.trim()) props.onCommit(editing);
-    else if (props.marked) props.onConfirm?.();
+    if (!cancelled.current && editing !== undefined && editing.trim() !== props.value.trim()) {
+      props.onCommit(editing);
+    }
+    cancelled.current = false;
     setEditing(undefined);
   };
-  const type = theme.type[props.large ? 'cardTitle' : 'bodyStrong'];
+  const editable = props.editable !== false;
   return (
     <TextInput
-      ref={mergeRefs(own, ref)}
+      ref={own}
       testID={props.testID}
       autoComplete={autofill.autoComplete as TextInputProps['autoComplete']}
-      value={shown}
-      editable={props.editable !== false}
+      value={editing ?? props.value}
+      editable={editable}
       autoFocus={props.autoFocus}
       accessibilityLabel={words(props.accessibilityLabel)}
       placeholder={props.placeholder === undefined ? undefined : words(props.placeholder)}
       placeholderTextColor={placeholderColor}
+      maxLength={props.maxLength}
       keyboardType={
         keyboard === 'decimal'
           ? 'decimal-pad'
           : keyboard === 'time'
             ? 'numbers-and-punctuation'
-            : 'number-pad'
+            : keyboard === 'number'
+              ? 'number-pad'
+              : 'default'
       }
-      inputMode={keyboard === 'time' ? 'text' : keyboard === 'decimal' ? 'decimal' : 'numeric'}
+      inputMode={keyboard === 'decimal' ? 'decimal' : keyboard === 'number' ? 'numeric' : 'text'}
       returnKeyType="done"
-      selectTextOnFocus
       onChangeText={setEditing}
+      onKeyPress={(event) => {
+        if (event.nativeEvent.key !== 'Escape') return;
+        cancelled.current = true;
+        setEditing(undefined);
+        props.onCancel?.();
+      }}
       onFocus={() => setFocused(true)}
       onBlur={() => {
         setFocused(false);
         commit();
+        props.onDone?.();
       }}
-      onSubmitEditing={commit}
+      onSubmitEditing={() => own.current?.blur()}
       style={[
-        type,
+        theme.type[props.strong ? 'bodyStrong' : 'body'],
         {
           minWidth: 0,
           width: '100%',
-          height: props.large ? 56 : 44,
-          paddingHorizontal: 6,
-          textAlign: 'center',
-          fontVariant: ['tabular-nums'],
-          color: props.marked ? c.warnText : c.text,
-          backgroundColor: props.marked ? c.warnBg : c.surfaceSunken,
+          height: 44,
+          paddingHorizontal: 10,
+          fontVariant: keyboard === 'text' ? undefined : ['tabular-nums'],
+          color: c.text,
+          backgroundColor: editable ? c.surfaceSunken : 'transparent',
           borderRadius: theme.shape.radius.control,
           borderWidth: 2,
-          borderColor: focused
-            ? c.accent
-            : props.marked
-              ? withAlpha(c.warnText, '80')
-              : 'transparent',
+          borderColor: focused ? c.accent : 'transparent',
           ...(Platform.OS === 'web' ? { outlineStyle: 'none' } : {}),
         } as object,
       ]}

@@ -113,6 +113,14 @@ describe('AC-033 (spec 0003): generated seed', async () => {
 describe('spec 0014, AC-014: preview seed', async () => {
   const seed = await generateSeed('2026-11-20');
   const preview = await generateSeed('2026-11-20', { accounts: 'preview' });
+
+  it('AC-160-010: only the preview carries the Sport demo, with relative done times', () => {
+    expect(preview.sql).toContain('insert into public.workouts');
+    expect(preview.sql).toContain("'McFit'");
+    expect(preview.sql).toMatch(/replace\(.*@@T0@@/);
+    expect(preview.sql).not.toMatch(/"doneAt":"\d{4}-/);
+    expect(seed.sql).not.toContain('insert into public.workouts');
+  });
   const users = /insert into auth\.users \(([\s\S]*?)\) values\n([\s\S]*?);\n/.exec(preview.sql);
 
   it('is the same SQL whatever day it is generated on', async () => {

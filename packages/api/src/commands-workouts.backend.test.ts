@@ -4,7 +4,7 @@
 import {
   addRoute,
   compareTimestamps,
-  routeTop,
+  toggleRouteTop,
   signOutWarning,
   type Workout,
 } from '@housekeeping/core';
@@ -598,7 +598,7 @@ describe('Routen (spec 0144)', () => {
     await start([serverRow({ sport_key: 'bouldering', routes: [] })]);
     offline();
     changeTraining(uuid(100), (workout) =>
-      routeTop(addRoute(workout, { grade: '6A' }, uuid(303)), uuid(303)),
+      toggleRouteTop(addRoute(workout, { grade: '6A' }, uuid(303)), uuid(303)),
     );
     expect(visible(uuid(100))?.routes).toEqual([
       { id: uuid(303), grade: '6A', attempts: 1, result: 'flash' },

@@ -2257,8 +2257,21 @@ Spaziergang): Distanz, Zeit (die Dauer des Trainings), daraus [Pace](#pace) oder
 Ein Stück einer [Strecke](#strecke) mit eigener Distanz und Zeit, z. B. „1 · 1 km · 5:52“; kommt aus
 einem Screenshot der Fitness-App, aus mehreren Mitschrift-Zeilen oder von Hand (Spec 0139).
 
-- **Im Code:** `TrackSplit`, `track.splits`, `splitText`
+- **Im Code:** `TrackSplit`, `track.splits`, `kmSplitLabel`
 - **Nicht verwenden:** Split, Abschnitt (belegt die Tagesleiste), Runde
+
+Auf der Trainingsseite heißen sie **Kilometerzeiten** („1. km 6:20“): je Kilometer eine Zeit, der
+letzte darf ein Rest sein („4. km · 0,55 km“). Daraus berechnet: die **Zwischenzeiten** bei 3, 5, 7,
+10, 15, 20 und 21,1 km (Spec 0161, `intermediateTimes`).
+
+### Distanzbereich
+
+Aus der Distanz eines Laufs abgeleitete Gruppe zum Vergleichen: „unter 3 km“, „3–7 km“, „7–12 km“,
+„über 12 km“ (7 und 12 km zählen zu „7–12 km“); nie gespeichert. Filtert „Läufe“ unter Fortschritt
+(Spec 0161).
+
+- **Im Code:** `distanceRange`, `DISTANCE_RANGES`, `runComparison`
+- **Nicht verwenden:** Filter-Range, Kategorie
 
 ### Belastung
 

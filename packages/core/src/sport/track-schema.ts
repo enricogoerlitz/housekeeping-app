@@ -1,9 +1,12 @@
 // The Strecke of a training (spec 0139, REQ-001, Entscheidung 3): distance, Belastung, pulse,
-// elevation, calories, cadence and Teilstrecken. The time of the Strecke is the training's duration.
+// elevation, calories, cadence and Teilstrecken; spec 0161: watts, stride and goal. The time of the
+// Strecke is the training's duration.
 // The limits are the database's (private.workout_track_valid in
 // supabase/migrations/…_workouts_track.sql), so a Strecke this schema takes is not refused for its
 // shape. Only zod here: workouts.ts imports this at load time.
 import { z } from 'zod';
+
+import { NOT_IN_LINE } from './route-schema';
 
 export const TRACK_DISTANCE_MAX_M = 1_000_000;
 export const SPLIT_DISTANCE_MAX_M = 100_000;
@@ -14,6 +17,11 @@ export const HEART_RATE_MAX = 250;
 export const ELEVATION_MAX_M = 10_000;
 export const KCAL_MAX = 20_000;
 export const CADENCE_MAX = 400;
+/** Spec 0161, Entscheidung 6: average power, measured stride and the goal of a run. */
+export const WATTS_MAX = 2000;
+export const STRIDE_MIN_CM = 30;
+export const STRIDE_MAX_CM = 300;
+export const TRACK_GOAL_MAX = 80;
 /** The Strecke as the database measures it (UTF-8 bytes of its jsonb text). */
 export const TRACK_MAX_BYTES = 16_384;
 
@@ -34,6 +42,9 @@ const TRACK_KEYS = [
   'elevationM',
   'kcal',
   'cadence',
+  'watts',
+  'strideCm',
+  'goal',
   'splits',
 ];
 
@@ -70,6 +81,18 @@ export const WorkoutTrackSchema = z
     kcal: z.int().min(0).max(KCAL_MAX).optional(),
     /** Steps per minute. */
     cadence: z.int().min(0).max(CADENCE_MAX).optional(),
+    /** Spec 0161: average power in whole watts. */
+    watts: z.int().min(0).max(WATTS_MAX).optional(),
+    /** Spec 0161: the measured stride length in whole centimetres (Apple Fitness). */
+    strideCm: z.int().min(STRIDE_MIN_CM).max(STRIDE_MAX_CM).optional(),
+    /** Spec 0161: the goal of the run as free text („Ø 7'30'' 5 km“), one line. */
+    goal: z
+      .string()
+      .refine(
+        (goal) =>
+          /[^ ]/.test(goal) && [...goal].length <= TRACK_GOAL_MAX && !NOT_IN_LINE.test(goal),
+      )
+      .optional(),
     splits: z.array(TrackSplitSchema).max(TRACK_SPLITS_MAX).optional(),
   })
   .refine(scalarExtras(TRACK_KEYS));

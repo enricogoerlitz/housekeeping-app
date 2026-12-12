@@ -57,8 +57,10 @@ const card = (page: Page, name: string) =>
     .filter({ has: page.locator('[data-testid^="sets-"]') })
     .filter({ hasText: name })
     .first();
-const field = (exercise: Locator, row: number, key: string) =>
-  exercise.locator(`[data-testid^="set-"][data-testid$="-${key}"]`).nth(row);
+// Spec 0159: a set is a cell; its fields are in its sheet. A long press opens the sheet of any set.
+const cells = (exercise: Locator) => exercise.getByRole('button', { name: /Satz \d+, / });
+const openSheet = (exercise: Locator, row: number) =>
+  cells(exercise).nth(row).click({ delay: 600 });
 
 test.afterEach(async ({ page }) => {
   await removeLeftovers(page);
@@ -73,43 +75,59 @@ test('AC-030, AC-031, AC-033: Matte without weight, Plank with its countdown', a
   await addFromCatalog(page, 'Sit-ups');
   const situps = card(page, 'Sit-ups');
   // Spec 0154, REQ-003: a new exercise comes with one empty open set.
-  await expect(field(situps, 0, 'reps')).toBeVisible();
-  await expect(field(situps, 0, 'weightKg')).toHaveCount(0);
+  await openSheet(situps, 0);
+  await expect(tid(page, 'set-sheet-reps')).toBeVisible();
+  await expect(tid(page, 'set-sheet-weightKg')).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(tid(page, 'set-sheet')).toHaveCount(0);
   const menu = situps.locator('[data-testid^="exercise-more-"]').first();
   const menuId = await menu.getAttribute('data-testid');
   await menu.click();
   await tid(page, `${menuId}-addedWeight`).click();
-  await expect(field(situps, 0, 'weightKg')).toBeVisible();
-  await field(situps, 0, 'reps').fill('20');
-  await field(situps, 0, 'reps').blur();
-  await expect(field(situps, 0, 'reps')).toHaveValue('20');
+  await openSheet(situps, 0);
+  await expect(tid(page, 'set-sheet-weightKg')).toBeVisible();
+  await tid(page, 'set-sheet-reps').fill('20');
+  await tid(page, 'set-sheet-save').click();
+  await expect(tid(page, 'set-sheet')).toHaveCount(0);
+  await expect(cells(situps).first()).toHaveAccessibleName(/, gemacht, 20/);
 
   // AC-031: „Zeit“ shows only „Zeit“; „5“ is 0:05 (short, so the countdown below is quick).
   await addFromCatalog(page, 'Plank');
   const plank = card(page, 'Plank');
   // Spec 0154, REQ-003: a new exercise comes with one empty open set.
-  await expect(field(plank, 0, 'durationS')).toBeVisible();
-  await expect(field(plank, 0, 'weightKg')).toHaveCount(0);
-  await expect(plank.locator('[data-testid^="exercise-more-"]').first()).toBeVisible();
-  await field(plank, 0, 'durationS').fill('5');
-  await field(plank, 0, 'durationS').blur();
-  await expect(field(plank, 0, 'durationS')).toHaveValue('0:05');
-  // Spec 0154, REQ-004: a typed time does not tick, it is the target for ▶; the next set takes
-  // 0:05 over and stays open, with ▶ too.
+  await openSheet(plank, 0);
+  await expect(tid(page, 'set-sheet-durationS')).toBeVisible();
+  await expect(tid(page, 'set-sheet-weightKg')).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(tid(page, 'set-sheet')).toHaveCount(0);
+  // Spec 0154, REQ-004 / spec 0159, REQ-004: a planned time is the target for ▶ (saved in a
+  // training's sheet it would make the set done); the next set takes 0:05 over and stays open,
+  // with ▶ too.
+  const plankMore = plank.locator('[data-testid^="exercise-more-"]').first();
+  const plankMenu = await plankMore.getAttribute('data-testid');
+  await plankMore.click();
+  await tid(page, `${plankMenu}-editPlan`).click();
+  await cells(plank).first().click();
+  await tid(page, 'set-sheet-durationS').fill('5');
+  await tid(page, 'set-sheet-save').click();
+  await expect(tid(page, 'set-sheet')).toHaveCount(0);
   await plank.locator('[data-testid^="set-add-"]').click();
-  await expect(field(plank, 1, 'durationS')).toHaveValue('0:05');
-  // Spec 0154, REQ-017 (R-42): no ✓; a set's number tells „gemacht“ or „offen“.
-  const states = plank.locator('[data-testid^="set-state-"]');
-  await expect(states.nth(0)).toHaveAccessibleName(/, offen$/);
-  await expect(states.nth(1)).toHaveAccessibleName(/, offen$/);
-  await expect(plank.locator('[data-testid^="set-play-"]')).toHaveCount(2);
+  await expect(tid(page, 'set-sheet-durationS')).toHaveValue('0:05');
+  await tid(page, 'set-sheet-save').click();
+  await expect(tid(page, 'set-sheet')).toHaveCount(0);
+  await plank.locator('[data-testid^="set-plan-done-"]').click();
+  // Spec 0159: no ✓; a cell's name tells „gemacht“ or „offen“.
+  await expect(cells(plank).nth(0)).toHaveAccessibleName(/, offen, Plan 0:05/);
+  await expect(cells(plank).nth(1)).toHaveAccessibleName(/, offen, Plan 0:05/);
+  await expect(cells(plank).nth(1)).toHaveAttribute('aria-description', /Countdown/);
 
-  // AC-033: ▶ starts „gleich“, then the countdown; it runs out and ticks, no rest follows.
-  await plank.locator('[data-testid^="set-play-"]').nth(1).click();
-  const countdown = plank.locator('[data-testid^="set-countdown-"]');
-  await expect(countdown).toContainText('gleich');
-  await expect(countdown).toHaveText(/^0:0\d$/, { timeout: 10_000 });
-  await expect(states.nth(1)).toHaveAccessibleName(/, gemacht$/, { timeout: 15_000 });
-  await expect(field(plank, 1, 'durationS')).toHaveValue('0:05');
+  // AC-033: ▶ (a tap on the cell) starts „gleich“, then the countdown; it runs out and ticks, no rest follows.
+  await cells(plank).nth(1).click();
+  const caption = plank.locator('[data-testid^="set-caption-"]').nth(1);
+  await expect(caption).toContainText('gleich');
+  await expect(plank.locator('[data-testid^="set-value-"]').nth(1)).toHaveText(/^0:0\d$/, {
+    timeout: 10_000,
+  });
+  await expect(cells(plank).nth(1)).toHaveAccessibleName(/, gemacht, 0:05/, { timeout: 15_000 });
   await expect(tid(page, 'sport-timer-bar')).toHaveCount(0);
 });

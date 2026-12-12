@@ -4,7 +4,7 @@ import { E2E_SPORT_PORT } from './global-setup';
 import { expect, isPhone, test, tid } from './helpers';
 
 // Spec 0149 on the Sport build: the Mitschrift pinned at the bottom of a training's page writes
-// straight into the table — no sheet, the text leaves the field, „Rückgängig“ brings back sets and
+// straight into the set cells — no sheet, the text leaves the field, „Rückgängig“ brings back sets and
 // text, an unsure value stands yellow until a tap confirms it. Trainings are named „Sport0149 …“
 // and deleted at the end, so the walk-through runs on a shared local database too.
 
@@ -64,10 +64,9 @@ function card(page: Page, name: string): Locator {
     .first();
 }
 
-const weights = (exercise: Locator) =>
-  exercise.locator('[data-testid^="set-"][data-testid$="-weightKg"]');
-// Spec 0154, REQ-017 (R-42): no ✓; a set's number tells „gemacht“ or „offen“.
-const states = (exercise: Locator) => exercise.locator('[data-testid^="set-state-"]');
+// Spec 0159: a set is a cell; its accessible name tells „gemacht“ or „offen“, its values and an
+// unsure reading.
+const cells = (exercise: Locator) => exercise.getByRole('button', { name: /Satz \d+, / });
 
 // Spec 0157: the Mitschrift is a sheet behind a header button; opens it and fills in the text.
 async function fillWithAi(page: Page, text: string) {
@@ -76,7 +75,7 @@ async function fillWithAi(page: Page, text: string) {
   await tid(page, 'capture-sheet-submit').click();
 }
 
-test('REQ-001 to REQ-005, REQ-007: the Mitschrift sheet writes straight into the table', async ({
+test('REQ-001 to REQ-005, REQ-007: the Mitschrift sheet writes straight into the set cells', async ({
   page,
 }) => {
   await signIn(page);
@@ -101,12 +100,11 @@ test('REQ-001 to REQ-005, REQ-007: the Mitschrift sheet writes straight into the
   await expect(tid(page, 'capture-sheet')).toHaveCount(0);
   const bench = card(page, 'Bankdrücken');
   const pullups = card(page, 'Klimmzüge');
-  await expect(weights(bench)).toHaveCount(6);
-  await expect(weights(pullups)).toHaveCount(4);
-  await expect(weights(pullups).nth(3)).toHaveValue('25');
-  await expect(weights(pullups).nth(3)).toHaveAttribute('aria-label', /unsicher/);
-  await expect(weights(pullups).nth(2)).not.toHaveAttribute('aria-label', /unsicher/);
-  await expect(states(bench).nth(5)).toHaveAccessibleName(/, gemacht$/);
+  await expect(cells(bench)).toHaveCount(6);
+  await expect(cells(pullups)).toHaveCount(4);
+  await expect(cells(pullups).nth(3)).toHaveAccessibleName(/25 kg.*unsicher gelesen/);
+  await expect(cells(pullups).nth(2)).not.toHaveAccessibleName(/unsicher/);
+  await expect(cells(bench).nth(5)).toHaveAccessibleName(/, gemacht/);
   await shot(page, 'mitschrift-eingetragen');
 
   // AC-004: „Rückgängig“ takes the sets away and puts the text back.
@@ -115,25 +113,38 @@ test('REQ-001 to REQ-005, REQ-007: the Mitschrift sheet writes straight into the
   await tid(page, 'workout-page-capture-open').click();
   await expect(capture).toHaveValue(ENRICOS_TEXT);
 
-  // AC-013: entered again, a tap into the yellow field and leaving it confirms 25 kg.
+  // AC-013: entered again, a tap on the yellow cell and „Speichern“ in its sheet confirms 25 kg.
   await tid(page, 'capture-sheet-submit').click();
-  await expect(weights(pullups)).toHaveCount(4);
-  const marked = weights(pullups).nth(3);
+  await expect(cells(pullups)).toHaveCount(4);
+  const marked = cells(pullups).nth(3);
   await marked.scrollIntoViewIfNeeded();
   await shot(page, 'mitschrift-unsicher');
   await marked.click();
-  await marked.blur();
-  await expect(marked).not.toHaveAttribute('aria-label', /unsicher/);
-  await expect(marked).toHaveValue('25');
+  await expect(tid(page, 'set-sheet-weightKg')).toHaveValue('25');
+  await tid(page, 'set-sheet-save').click();
+  await expect(tid(page, 'set-sheet')).toHaveCount(0);
+  await expect(marked).not.toHaveAccessibleName(/unsicher/);
+  await expect(marked).toHaveAccessibleName(/25 kg/);
 
-  // AC-007: open sets are filled first: „+ Satz“ makes an open one, the Mitschrift fills it.
+  // AC-007: open sets are filled first: „Plan ändern“ and „+“ make an open one, the Mitschrift
+  // fills it (spec 0159: „+“ in a training would make the set done).
+  const more = bench.locator('[data-testid^="exercise-more-"]').first();
+  const moreId = await more.getAttribute('data-testid');
+  await more.click();
+  await tid(page, `${moreId}-editPlan`).click();
   await bench.locator('[data-testid^="set-add-"]').click();
-  await expect(weights(bench)).toHaveCount(7);
+  await tid(page, 'set-sheet-reps').fill('5');
+  await tid(page, 'set-sheet-weightKg').fill('90');
+  await tid(page, 'set-sheet-save').click();
+  await expect(tid(page, 'set-sheet')).toHaveCount(0);
+  await bench.locator('[data-testid^="set-plan-done-"]').click();
+  await expect(cells(bench).nth(6)).toHaveAccessibleName(/, offen/);
+  await expect(cells(bench)).toHaveCount(7);
   await fillWithAi(page, 'Bankdrücken 5x95');
   await expect(tid(page, 'toast-message')).toHaveText('1 Satz eingetragen');
-  await expect(weights(bench)).toHaveCount(7);
-  await expect(weights(bench).nth(6)).toHaveValue('95');
-  await expect(states(bench).nth(6)).toHaveAccessibleName(/, gemacht$/);
+  await expect(cells(bench)).toHaveCount(7);
+  await expect(cells(bench).nth(6)).toHaveAccessibleName(/5 × 95 kg/);
+  await expect(cells(bench).nth(6)).toHaveAccessibleName(/, gemacht/);
 
   // AC-001 (spec 0157): „Im Studio“ has no Mitschrift; the text goes in on the training page.
   await tid(page, 'workout-page-studio').click();
@@ -145,7 +156,7 @@ test('REQ-001 to REQ-005, REQ-007: the Mitschrift sheet writes straight into the
   await expect(tid(page, 'workout-page')).toBeVisible();
   await fillWithAi(page, 'Kniebeuge 3x5 100');
   await expect(tid(page, 'toast-message')).toHaveText('3 Sätze eingetragen');
-  await expect(weights(card(page, 'Kniebeuge'))).toHaveCount(3);
+  await expect(cells(card(page, 'Kniebeuge'))).toHaveCount(3);
   await shot(page, 'mitschrift-kniebeuge');
 
   // AC-002, AC-017: Tennis has its own placeholder; the text is Dauer and Notiz.

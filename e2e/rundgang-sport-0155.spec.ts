@@ -210,13 +210,13 @@ test('REQ-001 to REQ-008: entered, today, gemeinsam with her own values, one row
   await tid(page, `sport-today-open-${mine}`).click();
   await expect(tid(page, 'workout-page')).toBeVisible();
   const ownRow = page.locator(`[data-testid^="group-row-${mine}-"]`).first();
-  // Spec 0154, REQ-017: no ✓; a typed value makes the set done.
-  const ownReps = ownRow.locator('[data-testid^="set-"][data-testid$="-reps"]').first();
-  await ownReps.fill('8');
-  await ownReps.blur();
-  await expect(ownRow.locator('[data-testid^="set-state-"]').first()).toHaveAccessibleName(
-    /, gemacht$/,
-  );
+  // Spec 0159: a long press opens the sheet of the first cell; a saved value makes the set done.
+  const ownCell = ownRow.getByRole('button', { name: /Satz \d+, / }).first();
+  await ownCell.click({ delay: 600 });
+  await tid(page, 'set-sheet-reps').fill('8');
+  await tid(page, 'set-sheet-save').click();
+  await expect(tid(page, 'set-sheet')).toHaveCount(0);
+  await expect(ownCell).toHaveAccessibleName(/, gemacht/);
   await page.goto(`${SPORT}/sport`);
   await expect(tid(page, `sport-today-open-${mine}`)).toContainText('Weiter');
   await expect(
@@ -263,9 +263,9 @@ test('REQ-001 to REQ-008: entered, today, gemeinsam with her own values, one row
   await tid(page, 'next-time-plan').click();
   await expect(page).not.toHaveURL(new RegExp(mine));
   await expect(tid(page, 'workout-page-header-subtitle')).toHaveText('Enrico (Test) · geplant');
-  await expect(
-    tid(page, 'workout-page').locator('[data-testid^="set-"][data-testid$="-reps"]'),
-  ).toHaveCount(1);
+  await expect(tid(page, 'workout-page').getByRole('button', { name: /Satz \d+, / })).toHaveCount(
+    1,
+  );
   // A plan's ⋯ keeps it, the page has no button.
   await expect(tid(page, 'workout-page-next-time')).toHaveCount(0);
 
