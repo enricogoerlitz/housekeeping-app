@@ -84,7 +84,7 @@ test('REQ-001 to REQ-006, REQ-009: one calendar, a training at a new activity, t
   // single Termin to preselect, so she picks John Reed herself.
   if (await tid(nadja.page, 'training-start').isDisabled()) {
     await tid(nadja.page, 'training-start-entry')
-      .getByText(`${PREFIX} John Reed`, { exact: true })
+      .locator('[data-testid^="training-start-entry-"]', { hasText: `${PREFIX} John Reed` })
       .click();
   }
   await tid(nadja.page, 'training-start').click();
@@ -95,6 +95,8 @@ test('REQ-001 to REQ-006, REQ-009: one calendar, a training at a new activity, t
 
   // REQ-003, AC-006: both trainings stand under the Termin.
   await page.goto(`${SPORT}/sport/kalender`);
+  // On a Sunday tomorrow is in next week.
+  if (new Date().getDay() === 0) await tid(page, 'week-next').click();
   await expect(page.getByText(`Enrico · ${PREFIX} Push`).first()).toBeVisible({ timeout: 30_000 });
   await expect(page.getByText(`Nadja · ${PREFIX} Beine`).first()).toBeVisible();
 
