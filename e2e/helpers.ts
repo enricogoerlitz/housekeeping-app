@@ -1061,7 +1061,8 @@ export async function nameNewActivity(
 ): Promise<void> {
   await expect(tid(page, `${testIDPrefix}-entry`)).toBeVisible();
   const field = tid(page, `${testIDPrefix}-activity-name`);
-  if (!(await field.isVisible()) && (await tid(page, testIDPrefix).isDisabled())) {
+  const button = tid(page, testIDPrefix);
+  if (!(await field.isVisible()) && (await button.count()) > 0 && (await button.isDisabled())) {
     // The local stack is shared: other walk-throughs' Termine that day leave none preselected.
     await tid(page, `${testIDPrefix}-entry-new`).click();
     await tid(page, `${testIDPrefix}-activity-new`).click();
