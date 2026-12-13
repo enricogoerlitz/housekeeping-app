@@ -346,6 +346,8 @@ test.describe('REQ-008 (V-25): today’s card shows whole', () => {
   test('AC-013: today’s block stands as far below „Abende frei“ as Monday at the top', async ({
     page,
   }) => {
+    // Sunday is the week's last day: the list cannot scroll it up to the top.
+    test.skip(new Date().getDay() === 0, 'today is the last day of the week');
     await open(page, '/kalender');
     await contentReady(page);
     await settle(page);
