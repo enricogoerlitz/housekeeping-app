@@ -313,7 +313,8 @@ test('AC-001 to AC-003, AC-005 to AC-007, AC-009 to AC-014, AC-017, AC-019 to AC
   await expect(tid(page, 'training-start-name')).toHaveValue(renamed);
   await nameNewActivity(page, 'training-start', `${PREFIX} Studio`);
   await tid(page, 'training-start').click();
-  await expect(tid(page, 'workout-page')).toBeVisible();
+  // A new Termin is written first (online), which can take a while on CI.
+  await expect(tid(page, 'workout-page')).toBeVisible({ timeout: 30_000 });
   await expect(tid(page, 'workout-page')).toContainText('geplant');
   await expect(rows(page, EXERCISE)).toHaveCount(4);
 
@@ -330,7 +331,8 @@ test('AC-001 to AC-003, AC-005 to AC-007, AC-009 to AC-014, AC-017, AC-019 to AC
   await expect(tid(page, 'training-start')).toContainText('Planen');
   await nameNewActivity(page, 'training-start', `${PREFIX} Studio`);
   await tid(page, 'training-start').click();
-  await expect(tid(page, 'workout-page')).toBeVisible();
+  // A new Termin is written first (online), which can take a while on CI.
+  await expect(tid(page, 'workout-page')).toBeVisible({ timeout: 30_000 });
   await expect(tid(page, 'workout-page')).toContainText('geplant');
   await expect(rows(page, EXERCISE)).toHaveCount(4);
 
