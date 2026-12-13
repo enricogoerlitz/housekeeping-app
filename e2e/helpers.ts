@@ -1064,6 +1064,15 @@ export async function nameNewActivity(
   const button = tid(page, testIDPrefix);
   if (!(await field.isVisible()) && (await button.count()) > 0 && (await button.isDisabled())) {
     // The local stack is shared: other walk-throughs' Termine that day leave none preselected.
+    // A Termin of this name from an earlier step is taken; else a new one.
+    const existing = tid(page, `${testIDPrefix}-entry`).locator(
+      `[data-testid^="${testIDPrefix}-entry-"]`,
+      { hasText: name },
+    );
+    if ((await existing.count()) > 0) {
+      await existing.first().click();
+      return;
+    }
     await tid(page, `${testIDPrefix}-entry-new`).click();
     await tid(page, `${testIDPrefix}-activity-new`).click();
   }
