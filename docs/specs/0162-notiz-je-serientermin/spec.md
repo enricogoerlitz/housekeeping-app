@@ -140,13 +140,14 @@ vollständig.
 - AC-026: Angenommen das Gerät kann nicht teilen · Wenn ich teile · Dann ist der Text kopiert
 
 **REQ-011 — Kein Kontext im Chat.** Der Kontext-Block (Ort, Zeit, Hinweise), den die App jeder
-Nachricht für den Agent mitgibt, erscheint nie im Chatverlauf, auch nicht bei älteren Chats. Quelle:
-Chat fc8e6100. Offline: nur online (Chat).
+Nachricht für den Agent mitgibt, erscheint nie im Chatverlauf. Ursache laut Produktion (Chats
+12.–19.12.2026): der Agent schrieb den Block selbst an den Anfang seiner Antwort. Quelle: Chat
+fc8e6100. Offline: nur online (Chat).
 
-- AC-027: Angenommen ein gespeicherter Chat, dessen Nachricht den Kontext-Block in derselben
-  Textstelle wie die Nachricht trägt · Wenn ich ihn lade · Dann zeigt die Nachricht nur meinen Text
-- AC-028: Angenommen meine Nachricht enthält selbst „[KONTEXT]“ mitten im Text · Wenn ich sie lade ·
-  Dann bleibt mein Text vollständig
+- AC-027: Angenommen eine Antwort des Agents beginnt mit „[KONTEXT] Ort: keiner · Heute: Sa, 12.12.2026
+  [/KONTEXT]“ · Wenn sie gestreamt wird oder ich den Chat lade · Dann zeigt sie nur den Text danach
+- AC-028: Angenommen eine Antwort enthält „[KONTEXT]“ mitten im Text oder einen nie geschlossenen Block
+  · Wenn ich sie sehe · Dann bleibt der Text vollständig
 
 ## Entscheidungen
 
