@@ -1,5 +1,5 @@
 ---
-status: freigegeben
+status: umgesetzt
 datum: 2026-12-20
 ---
 
@@ -188,18 +188,28 @@ fc8e6100. Offline: nur online (Chat).
 
 ## Umsetzung
 
-- [ ] 1. Migration, pgTAP, Sync, Cache, Typen für `activity_series_notes` und 20.000 Zeichen (AC-001–AC-010, AC-013, AC-014)
-- [ ] 2. Core/API: Termin-Notiz lesen, schreiben, bei Verschieben, Einmalig, Übernehmen, Teilen, Löschen (AC-001–AC-006, AC-012)
-- [ ] 3. UI: Notiz am Termin-Fenster, Übersicht-Notiz speichert am Termin, „Serie bearbeiten“ ohne Notiz, Foto, Textgröße (AC-011, AC-015, AC-016)
-- [ ] 4. Ruhiges Notizfeld in `packages/ui` (AC-017, AC-018)
-- [ ] 5. Besuche in Fünferschritten (AC-019, AC-020)
-- [ ] 6. Kommende Reisen an der Reisetasche (AC-021, AC-022)
-- [ ] 7. Lila App-Symbol (AC-023)
-- [ ] 8. Mit Freunden teilen (AC-024–AC-026)
-- [ ] 9. Kontext-Block im Chat (AC-027, AC-028)
-- [ ] Nachweis: `pnpm format:check && pnpm check && pnpm build:web`, `pnpm exec supabase test db`,
+- [x] 1. Migration, pgTAP, Sync, Cache, Typen für `activity_series_notes` und 20.000 Zeichen (AC-001–AC-010, AC-013, AC-014)
+- [x] 2. Core/API: Termin-Notiz lesen, schreiben, bei Verschieben, Einmalig, Übernehmen, Teilen, Löschen (AC-001–AC-006, AC-012)
+- [x] 3. UI: Notiz am Termin-Fenster, Übersicht-Notiz speichert am Termin, „Serie bearbeiten“ ohne Notiz, Foto, Textgröße (AC-011, AC-015, AC-016)
+- [x] 4. Ruhiges Notizfeld in `packages/ui` (AC-017, AC-018)
+- [x] 5. Besuche in Fünferschritten (AC-019, AC-020)
+- [x] 6. Kommende Reisen an der Reisetasche (AC-021, AC-022)
+- [x] 7. Lila App-Symbol (AC-023)
+- [x] 8. Mit Freunden teilen (AC-024–AC-026)
+- [x] 9. Kontext-Block im Chat (AC-027, AC-028)
+- [x] Nachweis: `pnpm format:check && pnpm check && pnpm build:web`, `pnpm exec supabase test db`,
       volle e2e-Suite vor dem Release, `/security-check` über den Diff
 
 ## Nachweis
 
-–
+- PRs #468 (Spec), #469 (Agent-Kontext), #470 (Notizfeld, Besuche), #471 (Reisetasche, Symbol,
+  Teilen), #472 (Notiz je Serientermin, Migration `20261220194502_activity_series_notes_per_occurrence`).
+- Rot zuerst: Vitest core (Agent-Filter 7, Besuche, Teilen, Reisetasche, Serien), `ui` (AC-017),
+  `api` (11), pgTAP (`series_occurrence_notes`, 61 Tests); danach grün. CI je PR grün (pgTAP,
+  Integration, Prüfungen).
+- Ursache REQ-011 an den Produktions-Chats belegt (Antworten 12.–19.12. begannen mit
+  `[KONTEXT] … [/KONTEXT]`).
+- `/security-check` über #472: 0 kritisch/hoch/mittel; beide „niedrig“ behoben (Escapes statt
+  Rohzeichen, Negativtest Umhängen auf fremde Serie).
+- e2e: neu `rundgang-notiz-serientermin-0162`, angepasst 0119/0126; volle Suite vor dem Release
+  (`e2e.yml` auf `develop`).
