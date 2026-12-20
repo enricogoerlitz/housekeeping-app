@@ -119,6 +119,36 @@ function mapRow(
   return { ...draft, rows: draft.rows.map((row) => (row.id === rowId ? change(row) : row)) };
 }
 
+/**
+ * Spec 0165: "Enthält" as a change of the agent wants it – the stored rows of the collection in the
+ * wanted order with their portions and variant; a stored row not wanted is removed. A wanted recipe
+ * without a row is left out: put it in first (newCollectionRecipes).
+ */
+export function contentsDraftOf(
+  collectionId: Id,
+  collectionRecipes: readonly CollectionRecipe[],
+  wanted: readonly { recipeId: Id; servings?: number; variantId?: Id }[],
+): ContentsDraft {
+  const base = collectionRecipes.filter((row) => row.collectionId === collectionId);
+  const byRecipe = new Map(base.map((row) => [row.recipeId, row]));
+  return {
+    collectionId,
+    base,
+    rows: wanted.flatMap((content) => {
+      const row = byRecipe.get(content.recipeId);
+      if (!row) return [];
+      return [
+        {
+          id: row.id,
+          recipeId: content.recipeId,
+          servings: content.servings === undefined ? '' : String(content.servings),
+          ...(content.variantId === undefined ? {} : { variantId: content.variantId }),
+        },
+      ];
+    }),
+  };
+}
+
 /** "Nach oben", "Nach unten" or dragging: the row moves to `toIndex` (clamped). */
 export function moveContent(draft: ContentsDraft, rowId: Id, toIndex: number): ContentsDraft {
   const from = draft.rows.findIndex((row) => row.id === rowId);

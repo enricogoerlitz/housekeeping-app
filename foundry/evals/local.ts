@@ -120,6 +120,7 @@ export async function sendTurn(
         edits: true,
         drafts: true,
         forms: true,
+        collections: true,
         surveys: true,
       }),
     });

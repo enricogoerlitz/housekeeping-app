@@ -112,6 +112,7 @@ const quiche: Recipe = {
 
 const data: ProposalData = {
   today: '2026-12-10',
+  collectionRecipes: [],
   memberId: 'enrico',
   members: [
     { id: 'enrico', name: 'Enrico' },

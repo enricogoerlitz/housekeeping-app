@@ -45,6 +45,7 @@ import {
   type TargetKind,
   type TargetRows,
 } from '../_shared/agent-proposals.gen.ts';
+import { planCollection, type CollectionBook } from '../_shared/agent-collections.gen.ts';
 import { isAppText } from '../_shared/agent-shield.gen.ts';
 import {
   answeredSurvey,
@@ -76,6 +77,7 @@ import {
 import type { Deps, UserClient } from '../_shared/deps.ts';
 import { HttpError } from '../_shared/errors.ts';
 import { draftRecipe, readLinks } from '../_shared/recipe-draft.ts';
+import { readRows as readPaged } from './tools.ts';
 import { configuredProviders } from '../_shared/web-search.ts';
 
 /** The tools that end with their card: no model run follows for them. */
@@ -171,6 +173,8 @@ export interface CardContext {
   targets: (kinds: readonly TargetKind[]) => Promise<TargetRows>;
   /** Spec 0127, REQ-003: the rows the forms name (articles, Bereiche, …), read like `targets`. */
   forms: (kinds: readonly FormRowKind[]) => Promise<FormRows>;
+  /** Spec 0165: the household's recipes and collection rows; undefined when the read failed. */
+  collections: () => Promise<CollectionBook | undefined>;
   /** Lines that held a card once in this answer: sent again unchanged they count as new. */
   accepted: Set<string>;
 }
@@ -198,7 +202,7 @@ const byLine = (a: { line?: number }, b: { line?: number }) => (a.line ?? 0) - (
 const INVALID_CHANGE = {
   // Spec 0127, AC-006: new entries are drafts now.
   not_creatable:
-    'propose_changes ändert nur Vorhandenes. Neues schlägst du mit propose_drafts vor (form trip, chore, recurring, article, activity oder restaurant), einen Termin auch mit propose_drafts, ein Rezept mit draft_recipe.',
+    'propose_changes ändert nur Vorhandenes; neu anlegen geht hier nur bei entity collection. Neues schlägst du mit propose_drafts vor (form trip, chore, recurring, article, activity oder restaurant), einen Termin auch mit propose_drafts, ein Rezept mit draft_recipe.',
   unknown_entity: 'Diese Art gibt es nicht: nimm eine aus der Liste von entity.',
 } as const;
 
@@ -308,6 +312,81 @@ export async function formRows(
   };
 }
 
+/**
+ * Spec 0165, REQ-006: the household's recipes with what each collection contains – read as the
+ * person, in the chat's household only (RLS and the filter), so an id of another household is no
+ * collection. Undefined when a read failed: then no card shows, rather than one checked against
+ * nothing.
+ */
+export async function collectionBook(
+  client: UserClient,
+  householdId: string,
+): Promise<CollectionBook | undefined> {
+  // Paged like the read tools (security check 0165): PostgREST caps one answer at max_rows.
+  let recipes: Record<string, unknown>[];
+  let rows: Record<string, unknown>[];
+  try {
+    [recipes, rows] = await Promise.all([
+      readPaged(client, householdId, {
+        table: 'recipes',
+        columns: 'id,kind,title,servings,variants',
+        filters: [],
+      }),
+      readPaged(client, householdId, {
+        table: 'collection_recipes',
+        columns: 'id,collection_id,recipe_id,servings,variant_id,sort',
+        filters: [],
+      }),
+    ]);
+  } catch {
+    console.error('ai_agent_collections_failed');
+    return undefined;
+  }
+  const text = (value: unknown) => (typeof value === 'string' ? value : undefined);
+  const count = (value: unknown) => (typeof value === 'number' ? value : undefined);
+  return {
+    recipes: recipes.flatMap((row) => {
+      const id = text(row.id);
+      const title = text(row.title);
+      if (!id || title === undefined) return [];
+      const variants = Array.isArray(row.variants)
+        ? (row.variants as Record<string, unknown>[]).flatMap((variant) => {
+            const name = text(variant?.name);
+            const variantId = text(variant?.id);
+            return name && variantId ? [{ id: variantId, name }] : [];
+          })
+        : [];
+      return [
+        {
+          id,
+          kind: row.kind === 'collection' ? ('collection' as const) : ('recipe' as const),
+          title,
+          servings: count(row.servings) ?? 2,
+          variants,
+        },
+      ];
+    }),
+    collectionRecipes: rows.flatMap((row) => {
+      const id = text(row.id);
+      const collectionId = text(row.collection_id);
+      const recipeId = text(row.recipe_id);
+      if (!id || !collectionId || !recipeId) return [];
+      const servings = count(row.servings);
+      const variantId = text(row.variant_id);
+      return [
+        {
+          id,
+          collectionId,
+          recipeId,
+          sort: count(row.sort) ?? 0,
+          ...(servings === undefined ? {} : { servings }),
+          ...(variantId === undefined ? {} : { variantId }),
+        },
+      ];
+    }),
+  };
+}
+
 const DELETES_REFUSED =
   'Löschen schlägst du nur vor, wenn die Person es selbst in ihrer Nachricht wünscht. In einem langen Text zählt nur ihr Satz am Anfang oder Ende: bitte sie um eine kurze Nachricht.';
 
@@ -350,11 +429,15 @@ async function runActionsTool(
   }
   const { more: _more, ...card } = parsed.proposal;
   const actions = resolved.actions;
-  if (actions.length > 0)
-    context.emit({
+  // Security check 0165: an app that cannot show the lines (no `collections`) shows nothing.
+  if (
+    actions.length > 0 &&
+    !context.emit({
       kind: 'proposal',
       proposal: { ...card, actions, ...(parsed.proposal.more ? { more: true as const } : {}) },
-    });
+    })
+  )
+    return json({ error: 'app_too_old', hint: 'Die Person muss die App neu laden.' });
   return json({
     shown: actions.length > 0,
     entries: actions.length,
@@ -450,6 +533,81 @@ async function runDraftsTool(
 }
 
 /**
+ * Spec 0165, REQ-006, decision 4: a collection line shows only when it runs as it is – its fields
+ * cannot be fixed in the card. Each line is checked in the chat's household (core
+ * agent-collections.ts, the same rules the app applies with); the model hears per line what it
+ * changes and what it skips, or per field the problem and the fix.
+ */
+async function runCollectionTool(
+  parsed: ReturnType<typeof parseChangeProposal>,
+  context: CardContext,
+): Promise<string> {
+  const book = await context.collections();
+  if (!book)
+    return json({
+      shown: false,
+      error: 'read_failed',
+      hint: 'Die Sammlungen ließen sich gerade nicht lesen. Versuch es gleich noch einmal.',
+    });
+  const problems = [...parsed.problems];
+  const collections = parsed.proposal.actions.map((action, index) => {
+    const line = index + 1;
+    const create = action.kind === 'create_entry';
+    const plan = planCollection(
+      {
+        kind: create ? 'create_entry' : 'change_entry',
+        ...(action.id ? { id: action.id } : {}),
+        name: action.name,
+        // A value the parse refused is already among `parsed.problems`.
+        fields: (action.fields ?? []).filter((field) => !field.problem),
+      },
+      book,
+    );
+    const at = { line, name: action.name };
+    if (plan.problem === 'Ist schon so')
+      problems.push({
+        ...at,
+        field: 'fields',
+        problem: 'ändert nichts, ist schon so',
+        fix: 'Lass diese Zeile weg und sag der Person, dass es schon so ist.',
+      });
+    else if (plan.problem)
+      problems.push({
+        ...at,
+        field: create ? 'name' : 'id',
+        value: create ? action.name : (action.id ?? ''),
+        problem: plan.problem,
+        fix: plan.problemFix ?? '',
+      });
+    for (const problem of plan.problems)
+      problems.push({
+        ...at,
+        field: problem.field,
+        ...(problem.value ? { value: problem.value } : {}),
+        problem: problem.problem,
+        fix: problem.fix,
+      });
+    return {
+      line,
+      name: plan.title,
+      changes: plan.lines,
+      ...(plan.notes.length > 0 ? { notes: plan.notes } : {}),
+    };
+  });
+  if (problems.length > 0)
+    return json({ shown: false, entries: 0, collections, problems, hint: RESEND });
+  const { proposal } = parsed;
+  if (!context.emit({ kind: 'proposal', proposal }))
+    return json({ error: 'app_too_old', hint: 'Die Person muss die App neu laden.' });
+  return json({
+    shown: true,
+    entries: proposal.actions.length,
+    collections,
+    note: NOTHING_CHANGED,
+  });
+}
+
+/**
  * propose_actions, propose_changes, propose_drafts, fill_week and make_image: the card and what the
  * model hears.
  */
@@ -463,6 +621,8 @@ export async function runCardTool(
     const parsed = parseChangeProposal(call.args, call.callId, { allowCreate: false });
     if (parsed.invalid)
       return json({ shown: false, error: parsed.invalid, hint: INVALID_CHANGE[parsed.invalid] });
+    if (parsed.proposal.actions.some((action) => action.entity === 'collection'))
+      return await runCollectionTool(parsed, context);
     // Spec 0103, AC-006: an app that cannot fix values gets the card without them.
     let proposal = context.edits ? parsed.proposal : withoutFieldProblems(parsed.proposal);
     // Spec 0113, AC-009: a place or chore to create is resolved like a line of propose_actions.

@@ -53,6 +53,7 @@ const MODEL_ACTION_KINDS = [
   'remove_from_list',
   'remove_plan_entry',
   'delete_recurring',
+  'delete_collection',
 ] as const;
 
 /**
@@ -75,6 +76,7 @@ export const AGENT_ACTION_KINDS = [
   'remove_from_list',
   'remove_plan_entry',
   'delete_recurring',
+  'delete_collection',
 ] as const;
 export type AgentActionKind = (typeof AGENT_ACTION_KINDS)[number];
 
@@ -83,6 +85,7 @@ export const AGENT_DELETE_KINDS = [
   'remove_from_list',
   'remove_plan_entry',
   'delete_recurring',
+  'delete_collection',
 ] as const satisfies readonly AgentActionKind[];
 
 export const AGENT_ACTION_TARGETS = ['recipe', 'restaurant', 'activity', 'text'] as const;
@@ -166,7 +169,8 @@ export const AgentActionSchema = z.strictObject({
   everyWeeks: z.int().min(1).max(52).optional(),
   /** Spec 0069, REQ-006: `change_entry` and `create_entry` – which kind and which fields. */
   entity: z.enum(CHANGE_ENTITIES).optional(),
-  fields: z.array(AgentFieldChangeSchema).max(CHANGE_LIMITS.fields).optional(),
+  /** Spec 0165, decision 8: a collection takes more fields than the others (changeFieldLimit). */
+  fields: z.array(AgentFieldChangeSchema).max(CHANGE_LIMITS.collectionFields).optional(),
 });
 export type AgentAction = z.infer<typeof AgentActionSchema>;
 
@@ -224,7 +228,7 @@ const ACTION_JSON = {
       type: 'string',
       enum: [...MODEL_ACTION_KINDS],
       description:
-        'add_to_list: auf die Einkaufsliste · chore_done: Aufgabe erledigt · work_out: unfertiges Rezept mit KI ausarbeiten · remove_from_list / remove_plan_entry / delete_recurring: löschen, nur auf ausdrücklichen Wunsch. Termine schlägst du mit propose_drafts vor.',
+        'add_to_list: auf die Einkaufsliste · chore_done: Aufgabe erledigt · work_out: unfertiges Rezept mit KI ausarbeiten · remove_from_list / remove_plan_entry / delete_recurring: löschen, nur auf ausdrücklichen Wunsch · delete_collection: eine Sammlung löschen (ihre Rezepte bleiben), nur auf ausdrücklichen Wunsch. Termine schlägst du mit propose_drafts vor.',
     },
     target: {
       type: ['string', 'null'],
@@ -503,9 +507,9 @@ const given = (value: unknown) => (value === null || value === '' ? undefined : 
  */
 const DELETE_WISH =
   /(?<!ab|abge)(?:lösch|loesch)|(?<!\p{L})(?:entfern(?:en?|st)?|entfernt werden|(?:raus|weg|durch)?streich(?:en?|st)?|(?:he)?runter|weg|raus|(?:raus|weg|runter)(?:nehmen|schmei(?:ß|ss)en|werfen))(?!\p{L})|nicht mehr auf die liste/iu;
-/** Where the agent can delete: list, plan, recurring items. A recipe's step names none of them. */
+/** Where the agent can delete: list, plan, recurring items, collections. A recipe's step names none of them. */
 const DELETE_PLACE =
-  /liste|plan|termin|eintr[aä]g|posten|woche|mittwoch|(?:mon|diens|donners|frei|sams|sonn)tag/iu;
+  /liste|plan|termin|eintr[aä]g|posten|sammlung|woche|mittwoch|(?:mon|diens|donners|frei|sams|sonn)tag/iu;
 /** Longer than this and a part of the message is probably pasted (up to 300,000 characters). */
 const TYPED_CHARS = 300;
 

@@ -8,6 +8,7 @@ import {
   type AgentFieldChange,
   type ChangeEntity,
 } from './agent-changes';
+import { planCollection, REMOVES_HINT, type CollectionChange } from './agent-collections';
 import type { AgentAction } from './agent-proposals';
 import { parseRhythm, rhythmText } from './agent-rhythm';
 import { formatAmount, parseSmartInput, type ItemAmount } from './amounts';
@@ -140,7 +141,9 @@ export type ChangeCommand =
   | { type: 'change'; entity: 'article'; id?: Id; patch: ArticleChange }
   | { type: 'change'; entity: 'recurring'; id?: Id; name: string; patch: RecurringChange }
   | { type: 'change'; entity: 'chore'; id?: Id; patch: ChoreChange }
-  | { type: 'change'; entity: 'trip'; id?: Id; patch: TripChange };
+  | { type: 'change'; entity: 'trip'; id?: Id; patch: TripChange }
+  /** Spec 0165: without `id` a new collection. */
+  | { type: 'change'; entity: 'collection'; id?: Id; patch: CollectionChange };
 
 /** A value the data does not have ("Die Art „Zirkus“ gibt es nicht"): the entry cannot run. */
 class Problem extends Error {}
@@ -791,6 +794,7 @@ const GONE: Record<ChangeEntity, string> = {
   recurring: 'Den Dauerposten gibt es nicht',
   chore: 'Die Aufgabe gibt es nicht',
   trip: 'Diesen Eintrag gibt es nicht',
+  collection: 'Die Sammlung gibt es nicht',
 };
 
 function entryTitle(entry: MealPlanEntry, data: ProposalData): string {
@@ -815,6 +819,7 @@ export function resolveChange(action: AgentAction, data: ProposalData): Resolved
     seen: '',
   });
   if (!entity) return failed('Geht nicht');
+  if (entity === 'collection') return resolveCollection(action, data);
   const gone = () => failed(GONE[entity]);
   const exists = () => failed('Habt ihr schon');
   const byId = <T extends { id: Id }>(rows: readonly T[], title?: (row: T) => string) => {
@@ -942,6 +947,59 @@ export function resolveChange(action: AgentAction, data: ProposalData): Resolved
       );
     }
   }
+}
+
+/**
+ * Spec 0165, REQ-007: a collection line – its title, below it one short line per change; the whole
+ * line runs or not (decision 4: the edge function showed it only without problems).
+ */
+function resolveCollection(action: AgentAction, data: ProposalData): ResolvedEntry {
+  const create = action.kind === 'create_entry';
+  const plan = planCollection(
+    {
+      kind: create ? 'create_entry' : 'change_entry',
+      ...(action.id ? { id: action.id } : {}),
+      name: action.name,
+      fields: action.fields ?? [],
+    },
+    data,
+  );
+  const detail = [...(create ? ['Neue Sammlung'] : []), ...plan.lines, ...plan.notes].join('\n');
+  const entry = {
+    title: plan.title,
+    detail: detail || 'Ändern',
+    // Security check 0165: taking recipes out is never ticked at first, like an emptied field.
+    destructive: plan.removes > 0,
+    ...(plan.removes > 0 ? { hint: REMOVES_HINT } : {}),
+    seen: plan.seen,
+  };
+  const fieldProblems = plan.problems.map(({ index, field, value, problem }) => ({
+    index,
+    field,
+    value,
+    problem,
+  }));
+  const problem =
+    plan.problem ??
+    (fieldProblems.length > 1
+      ? `${fieldProblems.length} Angaben passen nicht`
+      : fieldProblems[0]?.problem);
+  if (problem || !plan.change)
+    return {
+      ...entry,
+      problem: problem ?? 'Ist schon so',
+      ...(fieldProblems.length > 0 ? { fieldProblems } : {}),
+    };
+  return {
+    ...entry,
+    changes: plan.lines,
+    command: {
+      type: 'change',
+      entity: 'collection',
+      ...(plan.collection ? { id: plan.collection.id } : {}),
+      patch: plan.change,
+    },
+  };
 }
 
 /** What a new entry of a kind cannot be without (spec 0103, AC-003). */

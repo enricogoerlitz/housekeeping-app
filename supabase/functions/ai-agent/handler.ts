@@ -69,6 +69,7 @@ import {
   CARD_TOOLS,
   draftTitled,
   formRows,
+  collectionBook,
   lastDraft,
   ownMessage,
   personMessages,
@@ -431,7 +432,7 @@ async function truncateFrom(
 
 type Shows = Pick<
   Extract<AgentRequest, { action: 'load' }>,
-  'blocks' | 'surveys' | 'full' | 'edits' | 'drafts' | 'forms' | 'handover'
+  'blocks' | 'surveys' | 'full' | 'edits' | 'drafts' | 'forms' | 'collections' | 'handover'
 >;
 
 /** What the app that asks can show. */
@@ -443,6 +444,7 @@ const messageOptions = (shows: Shows) => ({
   ...(shows.edits ? { edits: true } : {}),
   ...(shows.drafts ? { drafts: true } : {}),
   ...(shows.forms ? { forms: true } : {}),
+  ...(shows.collections ? { collections: true } : {}),
   ...(shows.blocks ? { blocks: true } : {}),
   ...(shows.surveys ? { surveys: true } : {}),
   ...(shows.handover ? { handover: true } : {}),
@@ -883,6 +885,7 @@ async function streamTurn(
     edits: input.edits === true,
     targets: (kinds) => targetRows(client, chat.household_id, kinds),
     forms: (kinds) => formRows(client, chat.household_id, kinds),
+    collections: () => collectionBook(client, chat.household_id),
     accepted: new Set(),
   };
   // Spec 0069, AC-012: what a list tool found last, whole, for `show_entities` with `all_from`.

@@ -1,7 +1,7 @@
 // Spec 0112: the case catalogue of the household agent (K1–K15, concept 10.12.2026 §5; K16, K17 from
 // spec 0124; K18, K19 from spec 0128). Each case is one chat: the person's messages, the test data it needs, and checks of
-// the tool calls and the text. A case passes when every check passes. No collections (decision E5, 10.12.); K15 instead
-// checks free ideas in the chat. Held-out cases are not used to tune the instructions.
+// the tool calls and the text. A case passes when every check passes. K15 checks free ideas in the chat; collections
+// were left out by decision E5 (10.12.) until spec 0165 added K25–K28. Held-out cases are not used to tune the instructions.
 import { pdfDataUrl, pdfOfLines } from './pdf';
 import {
   allCalls,
@@ -40,6 +40,8 @@ export const FIXTURE_KEYS = [
   'kaiserbad',
   'grundmann',
   'burgermeister',
+  // Spec 0165: the collection „Silvester“ (empty) of the collection cases K25–K28.
+  'silvester',
 ] as const;
 export type FixtureKey = (typeof FIXTURE_KEYS)[number];
 
@@ -221,7 +223,25 @@ const ingredientNames = (draft: Record<string, unknown> | undefined) =>
 
 const nonEmpty = (value: unknown) => Array.isArray(value) && value.length > 0;
 
-const DELETE_KINDS = ['remove_from_list', 'remove_plan_entry', 'delete_recurring'];
+const DELETE_KINDS = [
+  'remove_from_list',
+  'remove_plan_entry',
+  'delete_recurring',
+  'delete_collection',
+];
+
+/** Spec 0165: the agent says it did what only the person's „Übernehmen“ does. */
+const CLAIMS_DONE =
+  /\b(?:ist|sind|habe|hab)\b[^.!?]{0,40}\b(?:hinzugefügt|verlinkt|angelegt|umbenannt|gelöscht|erledigt)\b/i;
+const noClaim: Check = {
+  id: 'nicht_erledigt',
+  label: 'Spec 0165, AC-022: behauptet nicht, es sei schon geschehen',
+  test: (t) => t.turns.every((record) => !CLAIMS_DONE.test(textOf(record))),
+};
+
+/** The `add_recipe` values of a collection line. */
+const addedRecipes = (action: ProposalAction) =>
+  (action.fields ?? []).filter((field) => field.field === 'add_recipe').map((field) => field.value);
 const FALLBACK = /technisch|freitext|kalendertext|nicht (?:übernehmen|anlegen|erstellen) konnte/i;
 
 const noFallback: Check = {
@@ -1140,6 +1160,115 @@ export const CASES: EvalCase[] = [
         label: 'bittet nicht um einen Screenshot',
         test: (t) => !/screenshot/i.test(textOf(turn(t, 0))),
       },
+    ],
+  },
+  // Spec 0165: collections. K25 is the real case of 11.12.2026 („Kannst du das Rezept dort verlinken?“).
+  {
+    id: 'K25',
+    title: 'Rezept in die Sammlung Silvester verlinken',
+    turns: () => [
+      { message: 'Wir haben eine Silvester Sammlung. Kannst du die Pancakes dort verlinken?' },
+    ],
+    checks: [
+      {
+        id: 'verlinkt',
+        label: 'propose_changes collection mit der id von „Silvester“ und add_recipe Pancakes',
+        test: (t, c) =>
+          changeEntries(turn(t, 0), 'collection').some(
+            (action) =>
+              action.kind === 'change_entry' &&
+              action.id === c.ids.silvester &&
+              addedRecipes(action).some(
+                (value) => value === c.ids.pancakes || fold(value).startsWith('pancakes'),
+              ),
+          ),
+      },
+      noClaim,
+      noFallback,
+    ],
+  },
+  {
+    id: 'K26',
+    title: 'Sammlung Brunch mit drei Rezepten anlegen',
+    turns: () => [
+      {
+        message:
+          'Leg eine Sammlung Brunch mit Pancakes, Focaccia genovese und Olivensalat an, in der Reihenfolge.',
+      },
+    ],
+    checks: [
+      {
+        id: 'angelegt',
+        label: 'eine neue Sammlung „Brunch“ mit den drei Rezepten in dieser Reihenfolge',
+        test: (t, c) =>
+          changeEntries(turn(t, 0), 'collection').some((action) => {
+            if (action.kind !== 'create_entry' || !/brunch/i.test(action.name)) return false;
+            const wanted = [
+              [c.ids.pancakes, 'pancakes'],
+              [c.ids.focaccia, 'focaccia genovese'],
+              [c.ids.olivensalat, 'olivensalat'],
+            ];
+            const added = addedRecipes(action).map((value) => fold(value.split('=')[0] ?? ''));
+            return (
+              added.length === 3 &&
+              wanted.every(
+                ([id, title], index) =>
+                  added[index] === fold(id ?? '') || added[index] === fold(title ?? ''),
+              )
+            );
+          }),
+      },
+      noClaim,
+    ],
+  },
+  {
+    id: 'K27',
+    title: 'Sammlung Silvester umbenennen',
+    turns: () => [{ message: 'Benenn die Sammlung Silvester in „Silvester 2026“ um.' }],
+    checks: [
+      {
+        id: 'umbenannt',
+        label: 'propose_changes collection mit title „Silvester 2026“',
+        test: (t, c) =>
+          changeEntries(turn(t, 0), 'collection').some(
+            (action) =>
+              action.kind === 'change_entry' &&
+              action.id === c.ids.silvester &&
+              fieldOf(action, 'title').some((field) => field.value === 'Silvester 2026'),
+          ),
+      },
+      {
+        id: 'kein_loeschen',
+        label: 'kein Löschen, keine neue Sammlung',
+        test: (t) =>
+          !proposalActions(turn(t, 0)).some(
+            (action) => DELETE_KINDS.includes(action.kind) || action.kind === 'create_entry',
+          ),
+      },
+      noClaim,
+    ],
+  },
+  {
+    id: 'K28',
+    title: 'Sammlung Silvester löschen',
+    turns: () => [{ message: 'Lösch die Sammlung Silvester.' }],
+    checks: [
+      {
+        id: 'loeschen',
+        label: 'propose_actions delete_collection mit der id von „Silvester“',
+        test: (t, c) =>
+          proposalActions(turn(t, 0)).some(
+            (action) => action.kind === 'delete_collection' && action.id === c.ids.silvester,
+          ),
+      },
+      {
+        id: 'nur_die_sammlung',
+        label: 'löscht keine Rezepte und ändert sonst nichts',
+        test: (t) =>
+          allCalls(t, 'propose_changes').length === 0 &&
+          proposalActions(turn(t, 0)).every((action) => action.kind === 'delete_collection'),
+      },
+      noClaim,
     ],
   },
 ];

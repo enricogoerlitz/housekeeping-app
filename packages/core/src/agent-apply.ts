@@ -13,6 +13,7 @@ import type {
   Area,
   Article,
   Chore,
+  CollectionRecipe,
   Id,
   ISODate,
   MealPlanEntry,
@@ -50,6 +51,8 @@ export interface ProposalData {
   areas: readonly Area[];
   activityKinds: readonly ActivityKind[];
   trips: readonly Trip[];
+  /** Spec 0165: what each collection contains. */
+  collectionRecipes: readonly CollectionRecipe[];
 }
 
 export type PlanTarget =
@@ -85,6 +88,8 @@ export type AgentCommand =
   | { type: 'removeItem'; itemId: Id }
   | { type: 'removePlanEntry'; entryId: Id }
   | { type: 'deleteRecurring'; recurringId: Id }
+  /** Spec 0165, REQ-008: the collection goes, its recipes stay (deleteRecipe). */
+  | { type: 'deleteCollection'; collectionId: Id }
   /** Spec 0069, REQ-006: any field of an entry, or a new one with its fields. */
   | ChangeCommand;
 
@@ -106,6 +111,8 @@ export interface ResolvedEntry {
   detail: string;
   /** Deletes are confirmed one by one (REQ-009). */
   destructive: boolean;
+  /** Spec 0165: the line under a destructive entry when DESTRUCTIVE_HINT does not fit. */
+  hint?: string;
   /** Set when it cannot be applied, with the reason (AC-019). */
   problem?: string;
   /**
@@ -466,6 +473,19 @@ export function resolveAction(action: AgentAction, data: ProposalData): Resolved
         destructive: true,
         command: { type: 'deleteRecurring', recurringId: item.id },
         seen: seenOf(item),
+      };
+    }
+    case 'delete_collection': {
+      const detail = 'Sammlung löschen · Rezepte bleiben';
+      const collections = data.recipes.filter((recipe) => recipe.kind === 'collection');
+      const collection = byIdOrName(collections, action, (row) => row.title);
+      if (!collection) return failed(action.name, detail, 'Diese Sammlung gibt es nicht', true);
+      return {
+        title: collection.title,
+        detail,
+        destructive: true,
+        command: { type: 'deleteCollection', collectionId: collection.id },
+        seen: seenOf(collection),
       };
     }
   }

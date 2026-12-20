@@ -19,8 +19,9 @@ interface RecipeFixture {
   steps: string[];
 }
 
-/** Spec 0128: the rows of the change cases K18 and K19, not recipes. */
-type ChangeFixture = 'zahnarzt' | 'zahnarztTermin' | 'kaiserbad' | 'grundmann' | 'burgermeister';
+/** Spec 0128: the rows of the change cases K18 and K19, not recipes; spec 0165: a collection. */
+type ChangeFixture =
+  'zahnarzt' | 'zahnarztTermin' | 'kaiserbad' | 'grundmann' | 'burgermeister' | 'silvester';
 
 const RESTAURANTS: Record<'kaiserbad' | 'grundmann' | 'burgermeister', [string, string]> = {
   kaiserbad: ['Kaiserbad', 'Karl-Heine-Str. 93, 04229 Leipzg'],
@@ -245,7 +246,7 @@ async function ensureChangeFixtures(
   local: Local,
   record: (created: Created) => void,
   today: string,
-): Promise<Record<ChangeFixture, string>> {
+): Promise<Record<Exclude<ChangeFixture, 'silvester'>, string>> {
   let zahnarzt = await activityId(local, 'Zahnarzt');
   if (!zahnarzt) {
     zahnarzt = randomUUID();
@@ -300,6 +301,22 @@ async function ensureChangeFixtures(
   };
 }
 
+/** Spec 0165: the empty collection „Silvester“ of K25–K28. */
+async function ensureSilvester(local: Local, record: (created: Created) => void): Promise<string> {
+  const existing = await recipeId(local, 'Silvester');
+  if (existing) return existing;
+  const id = randomUUID();
+  record({ table: 'recipes', id });
+  await insert(local, 'recipes', {
+    id,
+    household_id: local.householdId,
+    kind: 'collection',
+    title: 'Silvester',
+    servings: 4,
+  });
+  return id;
+}
+
 /** Every fixture of the catalogue: ids by key; created rows go to `record` before the insert. */
 export async function ensureFixtures(
   local: Local,
@@ -316,6 +333,7 @@ export async function ensureFixtures(
   const ids: Partial<Record<FixtureKey, string>> = {
     dbFahrt: await ensureDbFahrt(local, record),
     ...(await ensureChangeFixtures(local, record, today)),
+    silvester: await ensureSilvester(local, record),
   };
   for (const [key, recipe] of Object.entries(RECIPES) as [keyof typeof RECIPES, RecipeFixture][]) {
     const existing = await recipeId(local, recipe.title);
