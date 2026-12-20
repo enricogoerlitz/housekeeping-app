@@ -201,7 +201,11 @@ function runCommand(command: AgentCommand): Touched | Promise<undefined> {
       return;
     case 'deleteCollection':
       // Spec 0165, REQ-008: the recipe page's delete; the recipes it contains stay.
-      if (!getData().recipes.some((recipe) => recipe.id === command.collectionId))
+      if (
+        !getData().recipes.some(
+          (recipe) => recipe.id === command.collectionId && recipe.kind === 'collection',
+        )
+      )
         throw new Error('Die Sammlung gibt es nicht mehr.');
       deleteRecipe(command.collectionId);
       return;
