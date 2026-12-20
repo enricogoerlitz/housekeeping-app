@@ -59,6 +59,57 @@ export function createRefusalFilter(): {
   };
 }
 
+/**
+ * Spec 0162, REQ-011: the model sometimes copies the app's context block to the start of its
+ * answer ("[KONTEXT] Ort: keiner · Heute: … [/KONTEXT]"). Only a closed block at the very start
+ * goes, with the space after it; a marker anywhere else is the answer's own text.
+ */
+const ECHOED_CONTEXT = /^\s*\[\s*kontext\s*\][\s\S]*?\[\s*\/\s*kontext\s*\]\s*/i;
+const ECHO_OPEN = '[kontext]';
+/** A block longer than this is no echo of ours: it is shown as it is. */
+const ECHO_MAX = 2000;
+
+export const stripEchoedContext = (text: string): string => text.replace(ECHOED_CONTEXT, '');
+
+/**
+ * The same for streamed deltas of one message: the start is held while it may still be the
+ * block, then dropped (closed block) or let through. `flush` ends the message and starts afresh.
+ */
+export function createEchoedContextFilter(): { push(delta: string): string; flush(): string } {
+  let held: string | undefined = '';
+  return {
+    push(delta) {
+      if (held === undefined) return delta;
+      held += delta;
+      const start = held.trimStart().replace(/\s+/g, '').toLowerCase();
+      const open = start.slice(0, ECHO_OPEN.length);
+      if (!ECHO_OPEN.startsWith(open)) {
+        const text = held;
+        held = undefined;
+        return text;
+      }
+      if (ECHOED_CONTEXT.test(held)) {
+        const rest = held.replace(ECHOED_CONTEXT, '');
+        // Whitespace after the block may still come; it is dropped with the next delta.
+        if (rest === '') return '';
+        held = undefined;
+        return rest;
+      }
+      if (held.length > ECHO_MAX) {
+        const text = held;
+        held = undefined;
+        return text;
+      }
+      return '';
+    },
+    flush() {
+      const text = held === undefined || ECHOED_CONTEXT.test(held) ? '' : held;
+      held = '';
+      return text;
+    },
+  };
+}
+
 /** The host without "www.", as a name that cannot close the block it stands in. */
 export const pageHost = (url: string): string =>
   (/^https?:\/\/(?:[^/?#@]*@)?([a-z0-9.-]+)/i.exec(url)?.[1] ?? '')

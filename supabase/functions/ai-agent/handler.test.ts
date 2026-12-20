@@ -368,6 +368,23 @@ describe('ai-agent: access', () => {
 });
 
 describe('ai-agent: send', () => {
+  it('spec 0162, AC-027: a context block the model copied to the start never streams', async () => {
+    const { deps, state } = setup();
+    state.stream = () =>
+      sse([
+        { type: 'response.created', response: { id: 'resp_echo' } },
+        { type: 'response.output_item.added', item: { type: 'message' } },
+        { type: 'response.output_text.delta', delta: '[KONTEXT] Ort: keiner · Heu' },
+        { type: 'response.output_text.delta', delta: 'te: Sa, 12.12.2026 [/KONTEXT]\n\nIch habe' },
+        { type: 'response.output_text.delta', delta: ' den Entwurf angezeigt.' },
+        { type: 'response.output_item.done', item: { type: 'message' } },
+        { type: 'response.completed', response: { id: 'resp_echo' } },
+      ]);
+    const all = await events(await handler(send(), deps));
+    const text = all.flatMap((event) => (event.type === 'text' ? [event.delta] : [])).join('');
+    expect(text).toBe('Ich habe den Entwurf angezeigt.');
+  });
+
   it('AC-037, AC-007: a new chat streams steps, clean text, sources and enriched cards', async () => {
     const { deps, state, client } = setup();
     const response = await handler(send(), deps);
