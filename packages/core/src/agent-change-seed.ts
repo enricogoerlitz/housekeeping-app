@@ -77,6 +77,8 @@ export function opensDialog(action: AgentAction): boolean {
   return (
     action.kind === 'change_entry' &&
     action.entity !== undefined &&
+    // Spec 0165, REQ-007: a collection has no dialog; its line applies in the card.
+    action.entity !== 'collection' &&
     (action.fields ?? []).some(({ field }) => !outside(action, field))
   );
 }
@@ -301,6 +303,8 @@ export function changeSeed(action: AgentAction, data: ProposalData): ChangeSeed 
       const row = byId(data.chores, id);
       return row && { ...base, id: row.id, entity, row: choreRow(row, patchOf('chore')) };
     }
+    case 'collection':
+      return undefined;
     case 'trip': {
       const row = byId(data.trips, id);
       return row && { ...base, id: row.id, entity, row: tripRow(row, patchOf('trip')) };

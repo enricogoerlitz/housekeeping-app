@@ -5,6 +5,7 @@ import {
   collectionChoices,
   contentsChanges,
   contentsDraft,
+  contentsDraftOf,
   contentsRowsGone,
   moveContent,
   NEW_ENTRY_KINDS,
@@ -393,5 +394,28 @@ describe('window "Zu Sammlung hinzufügen" (REQ-003)', () => {
       (choice) => choice.collection.id === raclette.id,
     );
     expect(full).toMatchObject({ selectable: false, note: 'Höchstens 50 Rezepte je Sammlung' });
+  });
+});
+
+describe('spec 0165: "Enthält" as an agent change wants it', () => {
+  const rows = [
+    { id: 'a', collectionId: 'c', recipeId: 'r1', sort: 0, servings: 4 },
+    { id: 'b', collectionId: 'c', recipeId: 'r2', sort: 1 },
+    { id: 'x', collectionId: 'other', recipeId: 'r1', sort: 0 },
+  ];
+  it('AC-007 – AC-009: the stored rows in the wanted order, with portions and variant; others go', () => {
+    const draft = contentsDraftOf('c', rows, [
+      { recipeId: 'r2', variantId: 'v' },
+      { recipeId: 'r3' },
+    ]);
+    expect(draft).toEqual({
+      collectionId: 'c',
+      rows: [{ id: 'b', recipeId: 'r2', servings: '', variantId: 'v' }],
+      base: [rows[0], rows[1]],
+    });
+    expect(contentsChanges(draft)).toEqual([
+      { type: 'patch', id: 'b', values: { variantId: 'v' } },
+      { type: 'delete', id: 'a' },
+    ]);
   });
 });

@@ -691,6 +691,8 @@ const RECIPE_FIELDS = {
   has_photo: 'Foto',
   unfinished: 'unfertig',
   description: 'Beschreibung',
+  /** Spec 0165, AC-001: what a collection contains, in its order. */
+  contents: 'Enthält',
 };
 const RECIPE_SORTS: Record<string, Sort> = {
   title: titleSort('title'),
@@ -707,6 +709,28 @@ const RECIPE_SORTS: Record<string, Sort> = {
 };
 
 const RECIPE_KINDS = ['recipe', 'collection', 'all'] as const;
+
+/** Spec 0165, AC-001: "Fondue (4 Portionen, Vegetarisch)" per contained recipe, in its order. */
+function collectionContents(data: ToolData, collectionId: string): string[] {
+  const recipes = new Map((data.rows.recipes ?? []).map((row) => [String(row.id), row]));
+  return (data.rows.collection_recipes ?? [])
+    .filter((row) => row.collection_id === collectionId)
+    .sort((a, b) => (num(a.sort) ?? 0) - (num(b.sort) ?? 0))
+    .flatMap((row) => {
+      const recipe = recipes.get(String(row.recipe_id));
+      if (!recipe) return [];
+      const servings = num(row.servings);
+      const variant = list(recipe.variants)
+        .map(record)
+        .find((entry) => entry.id === row.variant_id);
+      const extra = [
+        ...(servings ? [`${servings} Portionen`] : []),
+        ...(variant ? [String(variant.name ?? '')] : []),
+      ];
+      const title = String(recipe.title ?? '');
+      return [extra.length > 0 ? `${title} (${extra.join(', ')})` : title];
+    });
+}
 
 /** Recipes by default; collections or both on request. */
 /** Review D (REQ-013): "welche haben kein Foto?" in one call, not page by page. */
@@ -854,7 +878,7 @@ const listRecipes: ListTool = {
     read('recipe_ratings', 'recipe_id,member_id,stars,from_entry_id'),
     read('visit_ratings', 'entry_id,member_id,stars'),
     read('recipe_favorites', 'recipe_id,member_id'),
-    read('collection_recipes', 'id,collection_id,recipe_id'),
+    read('collection_recipes', 'id,collection_id,recipe_id,servings,variant_id,sort'),
     read('meal_plan_entries', 'id,kind,recipe_id,date,not_done,eater_ids', [
       { op: 'eq', column: 'kind', value: 'recipe' },
       { op: 'lte', column: 'date', value: today },
@@ -937,6 +961,7 @@ const listRecipes: ListTool = {
           unfinished:
             row.kind === 'recipe' && ingredients.length === 0 && list(row.steps).length === 0,
           description: str(row.description) ?? null,
+          contents: row.kind === 'collection' ? collectionContents(data, recipeId) : null,
           created: str(row.created_at) ?? '',
         };
       });
@@ -969,7 +994,11 @@ const listRecipes: ListTool = {
     str(item.description),
   ],
   entity: (item) => (item.kind === 'collection' ? 'collection' : 'recipe'),
-  always: (args) => (typeof args.article === 'string' ? ['article_lines'] : []),
+  always: (args) => [
+    ...(typeof args.article === 'string' ? ['article_lines'] : []),
+    // Spec 0165: to change a collection the agent needs what is in it.
+    ...(args.kind === 'collection' ? ['contents'] : []),
+  ],
   extra: (data, args) => {
     if (typeof args.article !== 'string') return {};
     const article = articleNamed(data, args.article);

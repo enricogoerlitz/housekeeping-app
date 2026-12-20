@@ -170,6 +170,31 @@ describe('list_recipes: recipes and collections (preview 28.11., "26 von 24")', 
   it('without kind only recipes, as before', () => {
     expect(run('list_recipes', {}, withCollections()).json.total).toBe(143);
   });
+  it('spec 0165, AC-001: a collection shows its recipes in their order, with own portions and variant', () => {
+    const data = withCollections();
+    const fondue = (data.rows.recipes ?? []).find((row) => row.id === id('r', 2))!;
+    fondue.variants = [{ id: 'v-veg', name: 'Vegetarisch', isDefault: false }];
+    data.rows.collection_recipes = [
+      { id: 'cr2', collection_id: id('c', 1), recipe_id: id('r', 1), sort: 1, servings: null },
+      {
+        id: 'cr1',
+        collection_id: id('c', 1),
+        recipe_id: id('r', 2),
+        sort: 0,
+        servings: 4,
+        variant_id: 'v-veg',
+      },
+    ];
+    const items = run('list_recipes', { kind: 'collection', fields: ['title'] }, data).json
+      .items as { title: string; contents?: string[] }[];
+    expect(items).toEqual([
+      { title: 'Grillabend', contents: ['Gemüse 2 (4 Portionen, Vegetarisch)', 'Gemüse 1'] },
+      { title: 'Sommerfest', contents: [] },
+    ]);
+    // Recipes have no contents, and without `kind collection` they are asked for by name only.
+    const plain = run('list_recipes', { fields: ['title'], limit: 1 }, data).json.items as object[];
+    expect(plain[0]).not.toHaveProperty('contents');
+  });
 });
 
 describe('list_recipes', () => {

@@ -171,6 +171,7 @@ Ablauf und Regeln: siehe `AGENTS.md`, Abschnitt „Workflow per feature“.
 | [0162](0162-notiz-je-serientermin/spec.md)                  | Notiz je Serientermin und Kleinigkeiten (Quick-Release)                | umgesetzt   |
 | [0163](0163-reisetaschen-gruppen/spec.md)                   | Gruppen in Reisetaschen                                                | freigegeben |
 | [0164](0164-rezept-pdf/spec.md)                             | Rezept als PDF herunterladen und teilen                                | freigegeben |
+| [0165](0165-agent-sammlungen/spec.md)                       | KI-Agent: Sammlungen verwalten                                         | freigegeben |
 
 ## Welle 2 (0019–0028): Bau-Reihenfolge und Regeln
 

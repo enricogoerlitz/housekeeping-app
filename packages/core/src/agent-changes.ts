@@ -18,6 +18,8 @@ export const CHANGE_ENTITIES = [
   'recurring',
   'chore',
   'trip',
+  // Spec 0165: a recipe of the kind "collection" and the recipes it contains.
+  'collection',
 ] as const;
 export type ChangeEntity = (typeof CHANGE_ENTITIES)[number];
 
@@ -31,12 +33,27 @@ export const CREATE_ENTITIES = [
   'trip',
 ] as const satisfies readonly ChangeEntity[];
 
+/**
+ * Spec 0165, decision 2: a collection has no window a draft could open, so a live call creates it
+ * here; every other new entry is a draft of `propose_drafts` (spec 0127).
+ */
+export const LIVE_CREATE_ENTITIES = ['collection'] as const satisfies readonly ChangeEntity[];
+
 export const CHANGE_LIMITS = {
   /** Entries of one card ("Spinat überall in Gramm": 60 recipes). */
   entries: 100,
   fields: 12,
+  /** Spec 0165, decision 8: one field per recipe, so 50 recipes fit one line. */
+  collectionFields: 60,
   value: 4000,
 } as const;
+
+/** The fields one entry of a kind may have. */
+export const changeFieldLimit = (entity: ChangeEntity): number =>
+  entity === 'collection' ? CHANGE_LIMITS.collectionFields : CHANGE_LIMITS.fields;
+
+/** Spec 0165: a recipe of a collection by title or id; what may follow „=“. */
+type RecipeThen = 'none' | 'place' | 'optionalPlace' | 'servings' | 'variant';
 
 type Check =
   | { type: 'text'; max: number }
@@ -51,7 +68,8 @@ type Check =
   | { type: 'one'; values: readonly string[] }
   /** "Spinat = 450 g". */
   | { type: 'pair'; max: number }
-  | { type: 'lead' };
+  | { type: 'lead' }
+  | { type: 'recipe'; then: RecipeThen };
 
 interface Field {
   label: string;
@@ -100,6 +118,8 @@ const OWN_STARS: Field = {
 const FAVORITE = yesNo('Favorit', 'ja/nein, Herz der Person');
 const MEMBERS = 'Namen genau wie household_values members, mit Komma';
 const RHYTHM: Field = { label: 'Rhythmus', check: { type: 'rhythm' }, required: true };
+const inCollection = (label: string, then: RecipeThen, hint: string): Field =>
+  need({ label, check: { type: 'recipe', then }, hint });
 
 export const CHANGE_FIELDS: Record<ChangeEntity, Record<string, Field>> = {
   recipe: {
@@ -219,6 +239,27 @@ export const CHANGE_FIELDS: Record<ChangeEntity, Record<string, Field>> = {
     note: text('Notiz', 200),
     draft: yesNo('Entwurf'),
   },
+  collection: {
+    title: need(text('Titel')),
+    servings: need(number('Portionen', 1, 100)),
+    add_recipe: inCollection(
+      'Rezept dazu',
+      'optionalPlace',
+      '„Titel“ ans Ende oder „Titel = 2“ an Platz 2',
+    ),
+    remove_recipe: inCollection('Rezept raus', 'none', 'Titel eines enthaltenen Rezepts'),
+    move_recipe: inCollection('Platz', 'place', '„Titel = 1“ an Platz 1'),
+    recipe_servings: inCollection(
+      'Portionen im Rezept',
+      'servings',
+      '„Titel = 4“, leer nach = heißt wie die Sammlung',
+    ),
+    recipe_variant: inCollection(
+      'Variante',
+      'variant',
+      '„Titel = Vegetarisch“, leer nach = heißt Standard',
+    ),
+  },
 };
 
 const isDay = (value: string) =>
@@ -258,6 +299,42 @@ function problemOf(field: Field, value: string): string {
       return 'Zutat und Wert: „Spinat = 450 g“';
     case 'lead':
       return 'Wie „8 Std. vorher: Linsen einweichen“';
+    case 'recipe':
+      return RECIPE_PROBLEM[check.then];
+  }
+}
+
+const RECIPE_PROBLEM: Record<RecipeThen, string> = {
+  none: 'Der Titel eines Rezepts',
+  place: 'Rezept und Platz: „Fondue = 1“',
+  optionalPlace: 'Rezept und Platz: „Fondue“ oder „Fondue = 2“',
+  servings: 'Rezept und Portionen: „Fondue = 4“, leer = wie die Sammlung',
+  variant: 'Rezept und Variante: „Fondue = Vegetarisch“, leer = Standard',
+};
+
+/** "Fondue = 2" as the app takes it; undefined when it does not fit (spec 0165). */
+function recipeValue(then: RecipeThen, value: string): string | undefined {
+  const at = then === 'none' ? -1 : value.indexOf('=');
+  const name = (at < 0 ? value : value.slice(0, at)).trim();
+  const rest = at < 0 ? undefined : value.slice(at + 1).trim();
+  if (!name || name.length > 200) return undefined;
+  const whole = (min: number, max: number) => {
+    const parsed = rest !== undefined && /^\d{1,3}$/.test(rest) ? Number(rest) : Number.NaN;
+    return parsed >= min && parsed <= max ? `${name} = ${parsed}` : undefined;
+  };
+  switch (then) {
+    case 'none':
+      return name;
+    case 'optionalPlace':
+      return rest === undefined || rest === '' ? name : whole(1, 50);
+    case 'place':
+      return whole(1, 50);
+    case 'servings':
+      if (rest === '') return `${name} =`;
+      return whole(1, 100);
+    case 'variant':
+      if (rest === undefined || rest.length > 60) return undefined;
+      return rest === '' ? `${name} =` : `${name} = ${rest}`;
   }
 }
 
@@ -333,6 +410,8 @@ function checkedValue(field: Field, raw: string, today?: string): string | undef
       const parsed = changeLead(value);
       return parsed && parsed.hoursBefore <= 168 && parsed.text.length <= 200 ? value : undefined;
     }
+    case 'recipe':
+      return recipeValue(check.then, value);
   }
 }
 
@@ -413,16 +492,18 @@ export const CHANGE_PARAMETERS = {
     },
     mode: {
       type: 'string',
-      enum: ['change'],
+      enum: ['change', 'create'],
       description:
-        'change: vorhandene ändern. Neues schlägst du mit propose_drafts vor (form trip, chore, recurring, article, activity oder restaurant)',
+        'change: vorhandene ändern (id nötig). create: nur bei entity collection, eine neue Sammlung, name = ihr Titel, id null. Anderes Neues schlägst du mit propose_drafts vor (form trip, chore, recurring, article, activity oder restaurant)',
     },
     entity: {
       type: 'string',
       enum: [...CHANGE_ENTITIES],
       description: `Felder je Art – ${CHANGE_ENTITIES.map(
         (entity) => `${entity}: ${hints(CHANGE_FIELDS[entity])}`,
-      ).join(' · ')}. Rhythmus: ${RHYTHM_HINT}.`,
+      ).join(
+        ' · ',
+      )}. Rhythmus: ${RHYTHM_HINT}. collection: eine Sammlung (list_recipes kind collection, Inhalt in contents); je Rezept ein Feld, das Rezept mit dem Titel genau wie gelesen oder seiner id; das Rezept selbst bleibt; bis zu ${CHANGE_LIMITS.collectionFields} Felder.`,
     },
     entries: {
       type: 'array',
@@ -515,8 +596,9 @@ export function parseChangeEntries(
   const allowed =
     entity &&
     (create
-      ? options.allowCreate !== false &&
-        (CREATE_ENTITIES as readonly ChangeEntity[]).includes(entity)
+      ? (LIVE_CREATE_ENTITIES as readonly ChangeEntity[]).includes(entity) ||
+        (options.allowCreate !== false &&
+          (CREATE_ENTITIES as readonly ChangeEntity[]).includes(entity))
       : args.mode === 'change');
   const entries: CheckedChange[] = [];
   const refused: RefusedChange[] = [];
@@ -552,7 +634,7 @@ export function parseChangeEntries(
       }
       const text = typeof given === 'string' ? given : given == null ? '' : String(given);
       const value = text.length <= CHANGE_LIMITS.value ? checkedValue(field, text) : undefined;
-      if (fields.length >= CHANGE_LIMITS.fields) {
+      if (fields.length >= changeFieldLimit(entity)) {
         refused.push({ name, field: key, reason: 'invalid_value' });
         continue;
       }
@@ -624,7 +706,7 @@ export function changeProblems(
           return {
             name,
             field: key ?? 'fields',
-            problem: `mehr als ${CHANGE_LIMITS.fields} Felder`,
+            problem: `mehr als ${changeFieldLimit(entity)} Felder`,
             fix: 'Rest in einem zweiten Eintrag desselben Namens',
           };
         const { check } = field;

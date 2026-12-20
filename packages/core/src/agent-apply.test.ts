@@ -60,6 +60,7 @@ const curryWednesday: MealPlanEntry = {
 
 const data = (patch: Partial<ProposalData> = {}): ProposalData => ({
   today: '2026-11-27',
+  collectionRecipes: [],
   memberId: 'm-enrico',
   mealSlots: [
     { id: 'slot-mittag', name: 'Mittagessen', sort: 1 },

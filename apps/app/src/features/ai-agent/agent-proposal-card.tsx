@@ -52,7 +52,8 @@ import { AgentChangeDialog } from './agent-change-dialog';
 // (agent-draft-card.tsx); a "Neu anlegen" line of an older answer has no "Ändern". Spec 0128: a change of a stored entry opens the real edit
 // dialog of its kind instead – one line with "Prüfen und ändern", several with "Ändern" on each line
 // (also after a failure and for the rest of a change applied in part); "n übernehmen" stays for
-// many at once. Heart and stars have no dialog and stay lines of the card.
+// many at once. Heart and stars have no dialog and stay lines of the card. Spec 0165: a collection
+// line has no dialog either; its detail lists the changes one per line ("+ Fondue", "– Raclette").
 
 type EntryState =
   | { phase: 'open'; selected: boolean; note?: string }
@@ -380,8 +381,15 @@ export function AgentProposalCard(props: {
 
   // A chat from "Verlauf": the entries of the proposal the household has now.
   const shown: AgentEntityRef[] = props.loaded
-    ? proposal.actions.flatMap((action) => {
+    ? proposal.actions.flatMap((action): AgentEntityRef[] => {
         if (!data || isDeleteKind(action.kind) || action.kind === 'add_to_list') return [];
+        if (action.entity === 'collection') {
+          // Spec 0165: a collection line shows the collection (by id, else by its title).
+          const collection =
+            data.recipes.find((row) => row.kind === 'collection' && row.id === action.id) ??
+            data.recipes.find((row) => row.kind === 'collection' && row.title === action.name);
+          return collection ? [{ kind: 'collection', id: collection.id }] : [];
+        }
         const target = namedEntity(action.name, data);
         return target ? [{ kind: target.kind, id: target.id }] : [];
       })
@@ -509,7 +517,9 @@ export function AgentProposalCard(props: {
               title={entry.title}
               subtitle={entry.detail}
               hint={
-                state.note ?? fixHint(entry) ?? (entry.destructive ? DESTRUCTIVE_HINT : undefined)
+                state.note ??
+                fixHint(entry) ??
+                (entry.destructive ? (entry.hint ?? DESTRUCTIVE_HINT) : undefined)
               }
               selected={state.selected}
               disabled={busy}
