@@ -8,8 +8,11 @@ import {
 } from '@housekeeping/api';
 import {
   bagItemLabel,
+  bagItemsOf,
   formatPackingCount,
+  groupProblem,
   MAX_PACKING_COUNT,
+  packingGroupSuggestions,
   PER_DAY_STEP,
   perDaySwitchCount,
   validateBagName,
@@ -23,6 +26,7 @@ import { Stepper } from '@/features/chores/stepper';
 import { confirmFirst } from '@/features/shell/confirm-dialog';
 import { useOnlineOnly } from '@/features/shell/offline';
 
+import { PackingGroupField } from './packing-group-field';
 import { messageOf } from './packing-labels';
 
 /**
@@ -127,7 +131,7 @@ const countText = (count: number, perDay: boolean) =>
 
 /**
  * A Packstück of a Reisetasche (AC-004): name, quantity (none or 1–99; with "je Tag" 0,25–99 in
- * quarters, spec 0153) and "je Tag", saved with
+ * quarters, spec 0153), "je Tag" and its group (spec 0163, REQ-001), saved with
  * "Speichern"; "Entfernen" with 5 s "Rückgängig". "Je Tag" needs a quantity, so switching it on
  * without one starts with 1 (spec, open question 3).
  */
@@ -138,12 +142,20 @@ export function BagItemSheet(props: { itemId: Id; onClose: () => void }) {
   const [name, setName] = useState(item?.name ?? '');
   const [count, setCount] = useState(item?.quantity ?? 0);
   const [perDay, setPerDay] = useState(item?.perDay ?? false);
+  const [group, setGroup] = useState(item?.group ?? '');
   const [error, setError] = useState<string | undefined>();
   if (!item) return null;
 
+  const groupError = groupProblem(group);
   const save = () => {
+    if (groupError) return;
     try {
-      updatePackingBagItem(item.id, { name, quantity: count === 0 ? null : count, perDay });
+      updatePackingBagItem(item.id, {
+        name,
+        quantity: count === 0 ? null : count,
+        perDay,
+        group,
+      });
     } catch (caught) {
       setError(messageOf(caught));
       return;
@@ -177,7 +189,7 @@ export function BagItemSheet(props: { itemId: Id; onClose: () => void }) {
         primary: {
           label: 'Speichern',
           onPress: save,
-          disabled: online.disabled,
+          disabled: online.disabled || groupError !== undefined,
           hint: online.hint,
           testID: 'bag-item-save',
         },
@@ -244,6 +256,14 @@ export function BagItemSheet(props: { itemId: Id; onClose: () => void }) {
             setError(undefined);
           }}
           testID="bag-item-per-day"
+        />
+        <PackingGroupField
+          value={group}
+          onChange={setGroup}
+          error={groupError}
+          suggestions={packingGroupSuggestions(bagItemsOf(item.bagId, items))}
+          editable={!online.disabled}
+          testID="bag-item-group"
         />
       </Stack>
     </Sheet>

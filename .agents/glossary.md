@@ -170,7 +170,8 @@ angezeigt wird der Artikelname. In der Oberfläche heißt sie einfach „Zutat�
 
 Eine Gruppe von Zutaten innerhalb einer anderen, z. B. „Waffeln“ in „Desserts“. Der ganze Name ist ein
 Pfad: „/“ trennt höchstens drei Ebenen („Desserts/Joghurt/Frozen“), zusammen höchstens 60 Zeichen
-(Spec 0077). Eine Gruppe gibt es nur, solange eine Zutat darin steht.
+(Spec 0077). Eine Gruppe gibt es nur, solange eine Zutat darin steht. Packstücke einer Reisetasche
+und einer Packliste haben Gruppen nach denselben Regeln (Spec 0163).
 
 - **Im Code:** `RecipeIngredient.group` hält den Pfad; `groupPath`, `groupIngredients` und
   `IngredientGroup.subgroups` in `packages/core/src/ingredient-groups.ts`; Anzeige `FoldGroup`
@@ -1017,11 +1018,13 @@ und war eine eigene Seite.
 
 Eine Zeile einer Reisetasche oder Packliste: Name als Freitext und optionale Anzahl, fest („2×“)
 oder je Tag („1 je Tag“, gerechnet mit der Dauer der Reise, erster und letzter Tag
-eingeschlossen). In der Packliste zusätzlich „gepackt“ (Spec 0012, D32).
+eingeschlossen). In der Packliste zusätzlich „gepackt“ (Spec 0012, D32). Optional steht es in einer
+Gruppe mit Untergruppen wie eine Zutat („Kleidung/Warm“, Spec 0163).
 
 - **Im Code:** in der Reisetasche `PackingBagItem`, `packing_bag_items`; in der Packliste
   `PackingItem`, `packing_items` (Anzahl je Tag in `perDay`, ausgerechnet in `quantity`; Verweis auf
-  das Packstück der Tasche `bagItemId`, Herkunft `fromBag`, Spec 0022)
+  das Packstück der Tasche `bagItemId`, Herkunft `fromBag`, Spec 0022); Gruppe `group`, Spalte
+  `item_group` (Spec 0163)
 - **Nicht verwenden:** Artikel, Posten, Gegenstand
 - **Abgrenzung:** Packstücke sind keine Artikel und kommen nie auf die Einkaufsliste.
 

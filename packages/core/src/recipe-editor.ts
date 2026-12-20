@@ -1,6 +1,6 @@
 import { parseAmount } from './amounts';
 import { defaultShoppingRuleFor, missingArticlesLabel, type CatalogHit } from './article-catalog';
-import { groupPath, groupProblem, isInGroup } from './ingredient-groups';
+import { groupPath, groupProblem, isInGroup, renamedGroupPath } from './ingredient-groups';
 import type { DraftArticle, IngredientDraft } from './ingredient-drafts';
 import { cuisineFacets, spellingFacets } from './recipe-list';
 import { matchSearchOrCreate, type SearchOrCreateResult } from './search-or-create';
@@ -1248,16 +1248,10 @@ export function renameIngredientGroup(
   to: string,
 ): IngredientsDraft {
   const inGroup = inGroupOf(draft, variantId, from);
-  const levels = groupPath(from).split('/').length;
   return {
     ...draft,
     rows: draft.rows.map((row) =>
-      inGroup(row)
-        ? {
-            ...row,
-            group: groupPath([to, ...groupPath(row.group).split('/').slice(levels)].join('/')),
-          }
-        : row,
+      inGroup(row) ? { ...row, group: renamedGroupPath(row.group, from, to) } : row,
     ),
   };
 }

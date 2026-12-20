@@ -259,7 +259,8 @@ export const WRITABLE_COLUMNS = {
   // Spec 0012: the packed state (packed, packed_at, packed_by, pack_seq) is never here; it goes
   // through set_packing_items_packed and restore_packing_items.
   packing_bags: ['name', 'member_id', 'sort'],
-  packing_bag_items: ['bag_id', 'name', 'quantity', 'per_day', 'sort'],
+  // Spec 0163: the group of a Packstück (item_group).
+  packing_bag_items: ['bag_id', 'name', 'quantity', 'per_day', 'sort', 'item_group'],
   packing_list_bags: ['trip_id', 'bag_id', 'name', 'member_id', 'sort'],
   // Spec 0022: the origin in the Reisetasche (bag_item_id, from_bag).
   packing_items: [
@@ -270,6 +271,7 @@ export const WRITABLE_COLUMNS = {
     'sort',
     'bag_item_id',
     'from_bag',
+    'item_group',
   ],
   // Spec 0051: nothing is patched; acknowledged_notices changes only through acknowledge_notices.
   notification_settings: [],
@@ -332,7 +334,7 @@ export const PATCH_COLUMNS: Partial<Record<WritableTable, readonly string[]>> = 
   collection_recipes: ['servings', 'variant_id', 'sort'],
   packing_list_bags: ['bag_id', 'sort'],
   // Spec 0022, REQ-009: name, count, "je Tag" and the link; sent by updatePackingItem itself.
-  packing_items: ['name', 'quantity', 'per_day_quantity', 'bag_item_id', 'from_bag'],
+  packing_items: ['name', 'quantity', 'per_day_quantity', 'bag_item_id', 'from_bag', 'item_group'],
   trip_members: [],
   // Spec 0041: a series keeps its activity, an exception its day.
   activity_series: [

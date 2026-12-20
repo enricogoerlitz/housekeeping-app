@@ -1535,6 +1535,7 @@ export type Database = {
           created_at: string;
           household_id: string;
           id: string;
+          item_group: string | null;
           name: string;
           per_day: boolean;
           quantity: number | null;
@@ -1547,6 +1548,7 @@ export type Database = {
           created_at?: string;
           household_id: string;
           id?: string;
+          item_group?: string | null;
           name: string;
           per_day?: boolean;
           quantity?: number | null;
@@ -1558,6 +1560,7 @@ export type Database = {
           created_at?: string;
           household_id?: string;
           id?: string;
+          item_group?: string | null;
           name?: string;
           per_day?: boolean;
           quantity?: number | null;
@@ -1634,6 +1637,7 @@ export type Database = {
           from_bag: boolean;
           household_id: string;
           id: string;
+          item_group: string | null;
           list_bag_id: string;
           name: string;
           pack_seq: number;
@@ -1652,6 +1656,7 @@ export type Database = {
           from_bag?: boolean;
           household_id: string;
           id?: string;
+          item_group?: string | null;
           list_bag_id: string;
           name: string;
           pack_seq?: number;
@@ -1669,6 +1674,7 @@ export type Database = {
           from_bag?: boolean;
           household_id?: string;
           id?: string;
+          item_group?: string | null;
           list_bag_id?: string;
           name?: string;
           pack_seq?: number;

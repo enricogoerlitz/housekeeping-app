@@ -73,6 +73,7 @@ export * from './place-deletion';
 export * from './plan-recipe';
 export * from './packing';
 export * from './packing-actions';
+export * from './packing-groups';
 export * from './prep';
 export * from './plan-suggestions';
 export * from './week-fill';

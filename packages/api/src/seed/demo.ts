@@ -970,11 +970,32 @@ export function defaultActivityKinds(): ActivityKind[] {
 
 // ---------- Reisetaschen and packing lists (spec 0012) ----------
 
-/** "Name", "2 Name" (fixed quantity) or "1/Tag Name" (per day). */
-const BAG_CONTENTS: { id: string; name: string; memberId?: Id; items: string[] }[] = [
+/**
+ * "Name", "2 Name" (fixed quantity) or "1/Tag Name" (per day); `groups` per name (spec 0163), so
+ * the preview shows "Strand" in groups and the other bags without.
+ */
+const BAG_CONTENTS: {
+  id: string;
+  name: string;
+  memberId?: Id;
+  items: string[];
+  groups?: Record<string, string>;
+}[] = [
   {
     id: 'bag-strand',
     name: 'Strand',
+    groups: {
+      Badehose: 'Kleidung',
+      'T-Shirts': 'Kleidung',
+      Shorts: 'Kleidung',
+      'Flip-Flops': 'Kleidung/Schuhe',
+      Strandtuch: 'Am Strand',
+      Strandtasche: 'Am Strand',
+      Taucherbrille: 'Am Strand',
+      Sonnenbrille: 'Sonnenschutz',
+      Sonnenhut: 'Sonnenschutz',
+      'After-Sun': 'Sonnenschutz',
+    },
     items: [
       '2 Badehose',
       '1/Tag T-Shirts',
@@ -1047,7 +1068,12 @@ const PACKED_FOR_MALLORCA: Record<string, Id> = {
   Zahnpasta: NADJA,
 };
 
-function bagItem(bagId: Id, line: string, sort: number): PackingBagItem {
+function bagItem(
+  bagId: Id,
+  line: string,
+  sort: number,
+  groups: Record<string, string> = {},
+): PackingBagItem {
   const perDay = /^(\d+)\/Tag (.+)$/.exec(line);
   const fixed = /^(\d+) (.+)$/.exec(line);
   const [, count, name] = perDay ?? fixed ?? [line, undefined, line];
@@ -1058,6 +1084,7 @@ function bagItem(bagId: Id, line: string, sort: number): PackingBagItem {
     quantity: count === undefined ? undefined : Number(count),
     perDay: perDay !== null,
     sort,
+    group: groups[name ?? line],
   };
 }
 
@@ -1079,7 +1106,7 @@ function buildPacking(
     sort,
   }));
   const packingBagItems = BAG_CONTENTS.flatMap((bag) =>
-    bag.items.map((line, sort) => bagItem(bag.id, line, sort)),
+    bag.items.map((line, sort) => bagItem(bag.id, line, sort, bag.groups)),
   );
   const mallorca: Trip = {
     id: 'trip-mallorca',

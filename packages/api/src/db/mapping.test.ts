@@ -956,6 +956,7 @@ describe('mapping between domain and rows', () => {
           sort: 99,
           bag_item_id: null,
           from_bag: false,
+          item_group: null,
         },
       },
     ]);
