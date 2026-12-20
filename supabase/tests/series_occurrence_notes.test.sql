@@ -4,7 +4,7 @@
 -- Negative tests: foreign household, signed out, a series of another household, invalid text.
 begin;
 \ir _helpers.psql
-select plan(59);
+select plan(61);
 
 create temp table fx (key text primary key, id uuid not null default gen_random_uuid()) on commit drop;
 grant select on fx to anon, authenticated;
@@ -83,6 +83,12 @@ select is((select count(*)::int from public.activity_series_notes where id = tes
   'AC-003: the Termin has no Notiz any more');
 
 -- ===================== Another household's series is never a target (Risiken) =====================
+select lives_ok(tests.note_sql('n3', 'yearly', '2031-01-01', 'bleibt'),
+  'Risiken: a Notiz to move');
+select throws_ok(tests.ops_sql('home', jsonb_build_array(jsonb_build_object('kind', 'patch',
+    'table', 'activity_series_notes', 'id', tests.fx('n3'), 'changes', jsonb_build_object('series_id', tests.fx('ben_series'))))),
+  '23503', null, 'Risiken: a Notiz is never moved to a series of another household');
+delete from public.activity_series_notes where id = tests.fx('n3');
 select throws_ok(tests.note_sql('n2', 'ben_series', '2027-01-01', 'fremd'), '23503', null,
   'Risiken: a Notiz at a series of another household is refused (foreign key with household_id)');
 select throws_ok(tests.ops_sql('home', jsonb_build_array(jsonb_build_object('kind', 'insert',
@@ -106,7 +112,7 @@ select throws_ok(tests.note_sql('n2', 'yearly', '2029-01-01', repeat('a', 20001)
   'AC-014: 20 001 characters are refused at a Termin');
 select throws_ok(tests.note_sql('n2', 'yearly', '2029-01-01', E'a\u0007b'), '23514', null,
   'AC-014: a control character is refused at a Termin');
-select throws_ok(tests.note_sql('n2', 'yearly', '2029-01-01', E'a‮b'), '23514', null,
+select throws_ok(tests.note_sql('n2', 'yearly', '2029-01-01', E'a\u202eb'), '23514', null,
   'AC-014: a direction-changing character is refused at a Termin');
 select throws_ok(tests.note_sql('n2', 'yearly', '2029-01-01', ''), '23514', null,
   'AC-003: an empty Notiz is never stored (the row is deleted instead)');
@@ -193,17 +199,17 @@ select is((select notes from public.activity_series_notes
            where series_id = tests.fx('m_yearly') and on_date = '2027-01-01'), 'x',
   'AC-008: the Termin 1.1.2027 has the Notiz "x"');
 select is((select notes from public.activity_series where id = tests.fx('m_yearly')), null,
-  'AC-008: … and the series none');
+  E'AC-008: … and the series none');
 select is((select on_date from public.activity_series_notes where series_id = tests.fx('m_weekly')),
   '2026-12-29'::date, 'AC-009: the Termin 29.12. gets the Notiz');
 select is((select on_date from public.activity_series_notes where series_id = tests.fx('m_ended')),
   '2026-12-10'::date, 'AC-010: the Termin 10.12.2026 gets the Notiz');
 select is((select notes from public.activity_series where id = tests.fx('m_ended')), null,
-  'AC-010: … and the series none');
+  E'AC-010: … and the series none');
 select is((select notes from public.activity_series where id = tests.fx('m_none')), 'ohne Termin',
   'Entscheidung 3: without a Termin the Notiz stays at the series');
 select is((select count(*)::int from public.activity_series_notes where series_id = tests.fx('m_none')), 0,
-  'Entscheidung 3: … and no Notiz row is made');
+  E'Entscheidung 3: … and no Notiz row is made');
 select is(private.move_series_notes('2026-12-20'), 0, 'REQ-002: running it again moves nothing');
 select ok(not has_function_privilege('authenticated', 'private.move_series_notes(date)', 'execute'),
   'REQ-002: members cannot run the move');

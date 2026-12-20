@@ -26,13 +26,13 @@ alter table public.meal_plan_entries
   drop constraint meal_plan_entries_notes_valid,
   add constraint meal_plan_entries_notes_valid check (
     char_length(notes) between 1 and 20000
-    and notes !~ '[\u0001-\u0009\u000b-\u001f\u007f-\u009f­؜᠎​-‏ -‮⁠-⁯﻿]');
+    and notes !~ '[\u0001-\u0009\u000b-\u001f\u007f-\u009f\u00ad\u061c\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]');
 
 alter table public.activity_series
   drop constraint activity_series_notes_valid,
   add constraint activity_series_notes_valid check (
     char_length(notes) between 1 and 20000
-    and notes !~ '[\u0001-\u0009\u000b-\u001f\u007f-\u009f­؜᠎​-‏ -‮⁠-⁯﻿]');
+    and notes !~ '[\u0001-\u0009\u000b-\u001f\u007f-\u009f\u00ad\u061c\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]');
 
 -- ---------------------------------------------------------------------------------------------
 -- activity_series_notes (REQ-001)
@@ -47,7 +47,7 @@ create table public.activity_series_notes (
   notes text not null
     constraint activity_series_notes_notes_valid check (
       char_length(notes) between 1 and 20000
-      and notes !~ '[\u0001-\u0009\u000b-\u001f\u007f-\u009f­؜᠎​-‏ -‮⁠-⁯﻿]'),
+      and notes !~ '[\u0001-\u0009\u000b-\u001f\u007f-\u009f\u00ad\u061c\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]'),
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   constraint activity_series_notes_household_id_id_key unique (household_id, id),
