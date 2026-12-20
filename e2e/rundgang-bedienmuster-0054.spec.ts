@@ -124,17 +124,18 @@ test('AC-008 / AC-010: the recipe ⋯ holds only "Zur Auswahl hinzufügen" (spec
   await expect(tid(page, 'recipe-photo-change')).toBeVisible();
 });
 
-test('AC-009: collection, restaurant and activity have only "Zur Auswahl hinzufügen" (spec 0070, AC-042) and "Löschen" in ⋯, and it asks first', async ({
+test('AC-009: collection, restaurant and activity have only "Zur Auswahl hinzufügen" (spec 0070, AC-042), at a place "Mit Freunden teilen" (spec 0162, REQ-010), and "Löschen" in ⋯, and it asks first', async ({
   page,
 }) => {
-  for (const [route, more] of [
-    [`/rezept/${SOMMERFEST}`, 'recipe-more'],
-    [`/restaurant/${ENZO}`, 'restaurant-more'],
-    [`/aktivitaet/${BOULDERN}`, 'activity-more'],
+  const place = ['Zur Auswahl hinzufügen', 'Mit Freunden teilen', 'Löschen'];
+  for (const [route, more, items] of [
+    [`/rezept/${SOMMERFEST}`, 'recipe-more', ['Zur Auswahl hinzufügen', 'Löschen']],
+    [`/restaurant/${ENZO}`, 'restaurant-more', place],
+    [`/aktivitaet/${BOULDERN}`, 'activity-more', place],
   ] as const) {
     await open(page, route);
     await tid(page, more).click();
-    await expect(menuItems(page), route).toHaveText(['Zur Auswahl hinzufügen', 'Löschen']);
+    await expect(menuItems(page), route).toHaveText([...items]);
     await tid(page, `${more}-delete`).click();
     // A collection whose ingredients are on the list asks with its own three answers.
     await expect(
