@@ -347,7 +347,7 @@ test.describe('REQ-008 (V-25): today’s card shows whole', () => {
     page,
   }) => {
     // Sunday is the week's last day: the list cannot scroll it up to the top.
-    test.skip(new Date().getDay() === 0, 'today is the last day of the week');
+    test.skip(isoWeekday(TODAY) === 7, 'today is the last day of the week');
     await open(page, '/kalender');
     await contentReady(page);
     await settle(page);
