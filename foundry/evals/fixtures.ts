@@ -182,7 +182,7 @@ async function insert(local: Local, table: string, row: Record<string, unknown>)
     headers: { ...headers(local), Prefer: 'return=minimal' },
     body: JSON.stringify(row),
   });
-  if (!res.ok) throw new Error(`insert ${table} ${res.status}`);
+  if (!res.ok) throw new Error(`insert ${table} ${res.status}: ${(await res.text()).slice(0, 300)}`);
 }
 
 const household = (local: Local) => `household_id=eq.${local.householdId}`;
@@ -313,6 +313,8 @@ async function ensureSilvester(local: Local, record: (created: Created) => void)
     kind: 'collection',
     title: 'Silvester',
     servings: 4,
+    // recipes_kind_fields: a collection has no course (the column's default is one).
+    course: null,
   });
   return id;
 }
