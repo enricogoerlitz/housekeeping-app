@@ -377,9 +377,9 @@ describe('activities in the plan (spec 0004)', () => {
         ...{ date: saturday, slotId: SLOT_MORNING, eaterIds: [ENRICO] },
         kind: 'activity',
         activityId: 'act-bouldern',
-        notes: 'x'.repeat(1001),
+        notes: 'x'.repeat(20001),
       }),
-    ).toThrow('Höchstens 1000 Zeichen');
+    ).toThrow('Höchstens 20.000 Zeichen');
   });
 
   it('spec 0096 AC-001, AC-002, AC-004: "bis" beside the time reaches Nadja; null removes it', async () => {

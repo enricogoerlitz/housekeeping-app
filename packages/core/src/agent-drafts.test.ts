@@ -74,7 +74,7 @@ describe('the calendar entry draft (spec 0123, REQ-001)', () => {
         field: 'note',
         value: '330 Zeichen',
         problem: 'zu lang: 330 Zeichen, höchstens 120',
-        fix: 'Kurzes in note, Einzelheiten in notes (höchstens 1000 Zeichen)',
+        fix: 'Kurzes in note, Einzelheiten in notes (höchstens 20000 Zeichen)',
       },
     ]);
     expect(checked.entry.note).toBeUndefined();
@@ -82,15 +82,15 @@ describe('the calendar entry draft (spec 0123, REQ-001)', () => {
     expect(checked.entry.date).toBe('2026-12-11');
   });
 
-  it('AC-001: a Notiz keeps its lines; one beyond 1000 characters is a problem', () => {
+  it('AC-001: a Notiz keeps its lines; one beyond 20 000 characters is a problem (spec 0162)', () => {
     expect(
       checkCalendarDraft(entry({ notes: 'Hin: Wagen 12\nRück: Wagen 5' }).calendar_entry).entry
         .notes,
     ).toBe('Hin: Wagen 12\nRück: Wagen 5');
-    const long = checkCalendarDraft(entry({ notes: 'y'.repeat(1001) }).calendar_entry);
+    const long = checkCalendarDraft(entry({ notes: 'y'.repeat(20001) }).calendar_entry);
     expect(long.problems[0]).toMatchObject({
       field: 'notes',
-      problem: 'zu lang: 1001 Zeichen, höchstens 1000',
+      problem: 'zu lang: 20001 Zeichen, höchstens 20000',
     });
   });
 
@@ -162,7 +162,7 @@ describe('the calendar entry draft (spec 0123, REQ-001)', () => {
   it('the limits are those of the database (the drift test in foundry checks the migrations)', () => {
     expect(DRAFT_LIMITS).toMatchObject({
       note: 120,
-      notes: 1000,
+      notes: 20000,
       text: 500,
       guests: 100,
       activityName: 120,

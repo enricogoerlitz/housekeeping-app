@@ -11,6 +11,7 @@ import type {
   MealPlanEntry,
   Member,
   MonthlyWeekdayRule,
+  SeriesNote,
   SeriesRule,
   TimeOfDay,
 } from './types';
@@ -173,36 +174,53 @@ export function seriesTarget(
   return { kind: 'activity', activityId: series.activityId ?? '' };
 }
 
+/** The Notiz of the Termin `on` of a series (spec 0162, REQ-001); undefined when it has none. */
+export function seriesNoteOf(
+  notes: readonly SeriesNote[],
+  seriesId: Id,
+  on: ISODate,
+): SeriesNote | undefined {
+  return notes.find((note) => note.seriesId === seriesId && note.on === on);
+}
+
 /**
  * The Termine of every series from…to as activity entries of the plan, so the calendar shows them
- * like planned activities (with Zusatz, time and people).
+ * like planned activities (with Zusatz, time and people), each with its own Notiz (spec 0162).
  */
 export function seriesPlanEntries(
   seriesList: readonly ActivitySeries[],
   exceptions: readonly ActivitySeriesException[],
   from: ISODate,
   to: ISODate,
+  notes: readonly SeriesNote[] = [],
 ): MealPlanEntry[] {
+  const byTermin = new Map(
+    notes.map((note) => [seriesEntryId(note.seriesId, note.on), note.notes]),
+  );
   return seriesList.flatMap((series) =>
-    seriesOccurrences(series, exceptions, from, to).map((occurrence) => ({
-      id: seriesEntryId(series.id, occurrence.on),
-      date: occurrence.date,
-      slotId: occurrence.slotId,
-      ...seriesTarget(series),
-      note: series.note,
-      ...(series.notes === undefined ? {} : { notes: series.notes }),
-      eaterIds: series.eaterIds,
-      guests: series.guests,
-      // A recipe Termin cooks a portion per person (spec 0071, REQ-007).
-      portions: series.recipeId ? Math.max(1, series.eaterIds.length + series.guests) : 0,
-      variants: [],
-      sort: 0,
-      startsAt: occurrence.startsAt,
-      endsAt: occurrence.endsAt,
-      // Spec 0059, REQ-003: counted from the day it stands on, so a moved Termin reminds from there.
-      reminder: series.reminder,
-      series: { seriesId: series.id, on: occurrence.on },
-    })),
+    seriesOccurrences(series, exceptions, from, to).map((occurrence) => {
+      const id = seriesEntryId(series.id, occurrence.on);
+      const text = byTermin.get(id);
+      return {
+        id,
+        date: occurrence.date,
+        slotId: occurrence.slotId,
+        ...seriesTarget(series),
+        note: series.note,
+        ...(text === undefined ? {} : { notes: text }),
+        eaterIds: series.eaterIds,
+        guests: series.guests,
+        // A recipe Termin cooks a portion per person (spec 0071, REQ-007).
+        portions: series.recipeId ? Math.max(1, series.eaterIds.length + series.guests) : 0,
+        variants: [],
+        sort: 0,
+        startsAt: occurrence.startsAt,
+        endsAt: occurrence.endsAt,
+        // Spec 0059, REQ-003: counted from the day it stands on, so a moved Termin reminds from there.
+        reminder: series.reminder,
+        series: { seriesId: series.id, on: occurrence.on },
+      };
+    }),
   );
 }
 
@@ -229,7 +247,10 @@ export function plannedDays(
 // Long enough for a yearly Termin (also the 28th after a 29th) and "alle 52 Wochen".
 const SEARCH_DAYS = 800;
 
-function nextSeriesDay(series: ActivitySeries, from: ISODate): ISODate | undefined {
+function nextSeriesDay(
+  series: Pick<ActivitySeries, 'rule' | 'startsOn' | 'endsOn'>,
+  from: ISODate,
+): ISODate | undefined {
   const start = from > series.startsOn ? from : series.startsOn;
   for (let step = 0; step < SEARCH_DAYS; step++) {
     const date = addDays(start, step);
@@ -238,6 +259,19 @@ function nextSeriesDay(series: ActivitySeries, from: ISODate): ISODate | undefin
   }
   return undefined;
 }
+
+/** The first Termin of a series by its rule: where the Notiz of a new series goes (spec 0162). */
+export function firstSeriesDay(
+  series: Pick<ActivitySeries, 'rule' | 'startsOn' | 'endsOn'>,
+): ISODate | undefined {
+  return nextSeriesDay(series, series.startsOn);
+}
+
+/**
+ * A new series as "Hinzufügen", "Wiederholen" and the KI-Agent write it. `notes` is not kept at the
+ * series: it becomes the Notiz of its first Termin (spec 0162, REQ-001).
+ */
+export type SeriesDraft = Omit<ActivitySeries, 'id'> & { notes?: string };
 
 /** What "Serie bearbeiten" may change; the target and the start stay. */
 export type SeriesChanges = Partial<
@@ -249,13 +283,15 @@ export type SeriesEditPlan =
   | { kind: 'update'; changes: SeriesChanges }
   /**
    * End the series yesterday and start `next` (none when the new end lies before it) for the
-   * Termine from today on; the exceptions of those Termine move to `next`.
+   * Termine from today on; the exceptions and Notizen (spec 0162, AC-005) of those Termine move to
+   * `next`.
    */
   | {
       kind: 'split';
       endsOld: ISODate;
       next?: Omit<ActivitySeries, 'id'>;
       movedExceptionIds: Id[];
+      movedNoteIds: Id[];
     }
   /** No Termin from today on: nothing is left to change. */
   | { kind: 'ended' };
@@ -270,6 +306,7 @@ export function planSeriesEdit(
   exceptions: readonly ActivitySeriesException[],
   changes: SeriesChanges,
   today: ISODate,
+  notes: readonly SeriesNote[] = [],
 ): SeriesEditPlan {
   if (today <= series.startsOn) return { kind: 'update', changes };
   const upcoming = nextSeriesDay(series, today);
@@ -292,6 +329,11 @@ export function planSeriesEdit(
       : exceptions
           .filter((exception) => exception.seriesId === series.id && exception.on >= today)
           .map((exception) => exception.id),
+    movedNoteIds: endsBefore
+      ? []
+      : notes
+          .filter((note) => note.seriesId === series.id && note.on >= today)
+          .map((note) => note.id),
   };
 }
 

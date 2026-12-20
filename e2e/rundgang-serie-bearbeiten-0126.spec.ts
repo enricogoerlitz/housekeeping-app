@@ -52,7 +52,6 @@ test.beforeAll(async () => {
           slot_id: slot,
           eater_ids: [],
           guests: 0,
-          notes: 'Kreide mitnehmen',
         },
       },
     ],
@@ -80,7 +79,6 @@ test('AC-001 to AC-006: "Serie bearbeiten" like an entry\'s window, with "Speich
     sheet.getByText('Wer ist dabei?', { exact: true }),
     tid(page, 'series-edit-time'),
     tid(page, 'series-edit-note'),
-    tid(page, 'series-edit-notes'),
     tid(page, 'series-edit-reminder'),
     tid(page, 'repeat-kind'),
     tid(page, 'series-edit-slot'),
@@ -92,9 +90,8 @@ test('AC-001 to AC-006: "Serie bearbeiten" like an entry\'s window, with "Speich
   }
   expect([...tops].sort((a, b) => a - b)).toEqual(tops);
 
-  // AC-002: the series' Notiz in its field, with the Markdown hint.
-  await expect(tid(page, 'series-edit-notes')).toHaveValue('Kreide mitnehmen');
-  await expect(sheet).toContainText('Mit Markdown: **fett**, *kursiv*, - Liste.');
+  // Spec 0162, REQ-001: no Notiz in "Serie bearbeiten"; it belongs to each Termin.
+  await expect(tid(page, 'series-edit-notes')).toHaveCount(0);
 
   // AC-003: "Zurück" and "Speichern" in the head (phone) or below (wider), never in the fields.
   const content = tid(page, 'occurrence-sheet-content');
@@ -117,13 +114,6 @@ test('AC-001 to AC-006: "Serie bearbeiten" like an entry\'s window, with "Speich
   await expect(tid(page, 'occurrence-sheet-title')).toHaveText('Dialog Bouldern');
   await tid(page, 'series-edit').click();
   await expect(tid(page, 'series-edit-note')).toHaveValue('');
-
-  // AC-006: an invalid Notiz keeps the window open with its error.
-  await tid(page, 'series-edit-notes').fill('Kreide\u0007');
-  await tid(page, 'series-edit-save').click();
-  await expect(sheet).toContainText('Ohne Steuerzeichen');
-  await expect(tid(page, 'occurrence-sheet-title')).toHaveText('Serie bearbeiten');
-  await tid(page, 'series-edit-notes').fill('Kreide mitnehmen');
 
   // AC-004: "Speichern" saves for every Termin.
   await tid(page, 'series-edit-note').fill('Halle B');

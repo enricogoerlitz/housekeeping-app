@@ -1,5 +1,5 @@
-import { saveEntry } from '@housekeeping/api';
-import { MAX_ENTRY_NOTES, type Id } from '@housekeeping/core';
+import { saveEntry, setOccurrenceNotes } from '@housekeeping/api';
+import { MAX_ENTRY_NOTES, type Id, type MealPlanEntry } from '@housekeeping/core';
 import {
   Button,
   focusAfterChange,
@@ -23,10 +23,13 @@ const READ_INSET = { paddingHorizontal: 15, paddingVertical: 13 } as const;
 /**
  * The whole Notiz of a planned entry on the Übersicht (spec 0074, REQ-002; Enrico 01.12.: on the
  * phone and on the desktop alike). "Bearbeiten" changes it right here and "Speichern" shows the
- * new text (spec 0076, REQ-002); emptied, the Notiz and its window are gone.
+ * new text (spec 0076, REQ-002); emptied, the Notiz and its window are gone. A Termin of a series
+ * keeps it at the Termin (spec 0162, REQ-003). A refused save keeps the text with its hint (AC-012).
  */
 export function TodayNoteSheet(props: {
   entryId: Id;
+  /** The Termin of a series the entry stands for (it has no row of its own). */
+  series?: MealPlanEntry['series'];
   title: string;
   note: string;
   onEntry?: () => void;
@@ -38,6 +41,7 @@ export function TodayNoteSheet(props: {
   // What is typed while editing; reading without it.
   const [draft, setDraft] = useState<string>();
   const [error, setError] = useState<string>();
+  const [saving, setSaving] = useState(false);
   const field = useRef<ComponentRef<typeof TextInput>>(null);
   const editing = draft !== undefined;
   const dirty = editing && draft.trim() !== props.note;
@@ -45,15 +49,32 @@ export function TodayNoteSheet(props: {
     setDraft(undefined);
     setError(undefined);
   };
+  const persist = (text: string): Promise<unknown> =>
+    props.series
+      ? setOccurrenceNotes(props.series.seriesId, props.series.on, text)
+      : saveEntry(props.entryId, { notes: text });
   const save = () => {
-    if (!editing || online.disabled) return;
+    if (!editing || online.disabled || saving) return;
+    let pending: Promise<unknown>;
     try {
-      // A refusal of the server springs back and is reported for the whole app.
-      saveEntry(props.entryId, { notes: draft }).catch(() => undefined);
-      stop();
+      pending = persist(draft);
     } catch (caught) {
       setError(errorMessage(caught, FAILED_MESSAGE));
+      return;
     }
+    // The text shows at once; it stays in the field until the server took it, and with the
+    // hint when it refused (spec 0162, AC-012).
+    setSaving(true);
+    pending.then(
+      () => {
+        setSaving(false);
+        stop();
+      },
+      (caught: unknown) => {
+        setSaving(false);
+        setError(errorMessage(caught));
+      },
+    );
   };
   return (
     <Sheet
@@ -73,7 +94,7 @@ export function TodayNoteSheet(props: {
                 label: 'Speichern',
                 icon: 'check',
                 onPress: save,
-                disabled: online.disabled,
+                disabled: online.disabled || saving,
                 hint: online.hint,
                 testID: 'today-note-sheet-save',
               },

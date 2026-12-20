@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import {
   defaultRepeat,
+  firstSeriesDay,
   monthWeekdayLabel,
   monthWeekdayOptions,
   isSeriesEntry,
@@ -13,10 +14,17 @@ import {
   SeriesRuleSchema,
   seriesDraftProblem,
   seriesOccurrences,
+  seriesNoteOf,
   seriesPlanEntries,
   seriesRuleLabel,
 } from './activity-series';
-import type { ActivitySeries, ActivitySeriesException, MealPlanEntry, Member } from './types';
+import type {
+  ActivitySeries,
+  ActivitySeriesException,
+  MealPlanEntry,
+  Member,
+  SeriesNote,
+} from './types';
 
 const tuesdays: ActivitySeries = {
   id: 'bouldern-series',
@@ -187,18 +195,36 @@ describe('seriesPlanEntries', () => {
     expect(isSeriesEntry({ series: undefined })).toBe(false);
   });
 
-  it('spec 0119 AC-007: every Termin carries the Notiz of its series', () => {
+  it('spec 0162 AC-001, AC-002: every Termin carries its own Notiz, a moved one too', () => {
+    const notes: SeriesNote[] = [
+      { id: 'n1', seriesId: tuesdays.id, on: '2026-12-01', notes: 'Vorsätze' },
+      { id: 'n2', seriesId: tuesdays.id, on: '2026-12-08', notes: 'Kreide kaufen' },
+      // Another series on the same day stays with it.
+      { id: 'n3', seriesId: 'other-series', on: '2026-12-15', notes: 'fremd' },
+    ];
     const entries = seriesPlanEntries(
-      [{ ...tuesdays, notes: 'Schlittschuhe schleifen' }],
+      [tuesdays],
       [{ id: 'x', seriesId: tuesdays.id, on: '2026-12-08', movedTo: '2026-12-10' }],
       '2026-12-01',
-      '2026-12-14',
+      '2026-12-15',
+      notes,
     );
     expect(entries.map((entry) => [entry.date, entry.notes])).toEqual([
-      ['2026-12-01', 'Schlittschuhe schleifen'],
-      ['2026-12-10', 'Schlittschuhe schleifen'],
+      ['2026-12-01', 'Vorsätze'],
+      ['2026-12-10', 'Kreide kaufen'],
+      ['2026-12-15', undefined],
     ]);
+    expect(entries[2]).not.toHaveProperty('notes');
     expect(seriesPlanEntries([tuesdays], [], '2026-12-01', '2026-12-01')[0]?.notes).toBeUndefined();
+  });
+
+  it('spec 0162 AC-001: seriesNoteOf finds the Notiz of one Termin', () => {
+    const notes: SeriesNote[] = [
+      { id: 'n1', seriesId: birthday.id, on: '2027-03-14', notes: 'Kuchen' },
+    ];
+    expect(seriesNoteOf(notes, birthday.id, '2027-03-14')?.notes).toBe('Kuchen');
+    expect(seriesNoteOf(notes, birthday.id, '2028-03-14')).toBeUndefined();
+    expect(seriesNoteOf(notes, tuesdays.id, '2027-03-14')).toBeUndefined();
   });
 });
 
@@ -301,6 +327,16 @@ describe('series of recipes and restaurants (spec 0071, REQ-007)', () => {
   });
 });
 
+describe('firstSeriesDay (spec 0162)', () => {
+  it('REQ-001: the first Termin by the rule, none when the series has none', () => {
+    expect(firstSeriesDay(tuesdays)).toBe('2026-12-01');
+    expect(firstSeriesDay({ ...tuesdays, startsOn: '2026-12-02' })).toBe('2026-12-08');
+    expect(firstSeriesDay({ ...tuesdays, startsOn: '2026-12-02', endsOn: '2026-12-03' })).toBe(
+      undefined,
+    );
+  });
+});
+
 describe('planSeriesEdit', () => {
   const exceptions: ActivitySeriesException[] = [
     { id: 'past', seriesId: tuesdays.id, on: '2026-12-08' },
@@ -318,6 +354,7 @@ describe('planSeriesEdit', () => {
         endsOn: '2027-03-31',
       }),
       movedExceptionIds: ['future'],
+      movedNoteIds: [],
     });
     if (plan.kind !== 'split' || !plan.next) return;
     const old = { ...tuesdays, endsOn: plan.endsOld };
@@ -332,6 +369,24 @@ describe('planSeriesEdit', () => {
       ['2027-01-19', '19:00'],
       ['2027-01-26', '19:00'],
     ]);
+  });
+
+  it('spec 0162 AC-005: the Notizen of future Termine move to the new series, past ones stay', () => {
+    const notes: SeriesNote[] = [
+      { id: 'past-note', seriesId: tuesdays.id, on: '2027-01-12', notes: 'war gut' },
+      { id: 'today-note', seriesId: tuesdays.id, on: '2027-01-19', notes: 'Kreide' },
+      { id: 'other-note', seriesId: birthday.id, on: '2027-03-14', notes: 'Kuchen' },
+    ];
+    const plan = planSeriesEdit(tuesdays, exceptions, { startsAt: '19:00' }, '2027-01-14', notes);
+    expect(plan.kind === 'split' && plan.movedNoteIds).toEqual(['today-note']);
+    const ended = planSeriesEdit(
+      tuesdays,
+      exceptions,
+      { endsOn: '2027-01-01' },
+      '2027-01-14',
+      notes,
+    );
+    expect(ended.kind === 'split' && [ended.next, ended.movedNoteIds]).toEqual([undefined, []]);
   });
 
   it('AC-009: a series that has not started yet is changed as a whole', () => {

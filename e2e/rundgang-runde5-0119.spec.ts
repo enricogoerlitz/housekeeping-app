@@ -257,7 +257,9 @@ test('spec 0119 AC-005, AC-029: offline, ending only ends the gang; the checked 
   await expect(tid(page, 'done-toggle')).toContainText('Erledigt (2)', SYNC);
 });
 
-test('spec 0119 AC-007: a Rhythmus keeps the Notiz on every Termin', async ({ page }) => {
+test('spec 0119 AC-007, spec 0162 REQ-001: a Rhythmus keeps the Notiz on the first Termin', async ({
+  page,
+}) => {
   const id = await planned({
     kind: 'activity',
     activity_id: await activity('Runde5 Eislaufen'),
@@ -270,13 +272,19 @@ test('spec 0119 AC-007: a Rhythmus keeps the Notiz on every Termin', async ({ pa
   await tid(page, 'repeat-kind-weekly').click();
   await tid(page, 'entry-done').click();
   await expect(toastMessage(page)).toContainText('wöchentlich');
-  await page.goto(`/kalender?tag=${day(8)}`);
-  const termin = page
-    .locator(`[data-testid^="entry-"][data-testid$=":${day(8)}"]`)
-    .filter({ hasText: 'Runde5 Eislaufen' })
-    .first();
-  await termin.click(SYNC);
+  const termin = (on: string) =>
+    page
+      .locator(`[data-testid^="entry-"][data-testid$=":${on}"]`)
+      .filter({ hasText: 'Runde5 Eislaufen' })
+      .first();
+  await page.goto(`/kalender?tag=${day(1)}`);
+  await termin(day(1)).click(SYNC);
   await expect(tid(page, 'occurrence-notes-text')).toContainText('Schlittschuhe schleifen');
+  // Spec 0162, AC-001: only that Termin; the next one has none.
+  await page.goto(`/kalender?tag=${day(8)}`);
+  await termin(day(8)).click(SYNC);
+  await expect(tid(page, 'occurrence-notes-add')).toBeVisible();
+  await expect(tid(page, 'occurrence-notes-text')).toHaveCount(0);
 });
 
 test('spec 0119 AC-011: "Fertig" saves the typed comment; spec 0146: no × beside the stars', async ({
