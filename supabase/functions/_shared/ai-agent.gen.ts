@@ -33,7 +33,13 @@ import {
   type DraftArgs,
 } from './agent-proposals.gen.ts';
 import { AgentSearchNotesSchema, searchNoteLines } from './agent-search.gen.ts';
-import { shieldText, hasPastedText, isPersonMessage, isRefusal } from './agent-shield.gen.ts';
+import {
+  shieldText,
+  hasPastedText,
+  isPersonMessage,
+  isRefusal,
+  stripEchoedContext,
+} from './agent-shield.gen.ts';
 import { AgentSurveySchema, parseSurveyArgs, SURVEY_TOOL, surveyText } from './agent-survey.gen.ts';
 import { RecipeDraftReplySchema } from './contract.gen.ts';
 
@@ -1659,7 +1665,9 @@ export function messagesFromItems(
       const parts = list(item.content)
         .map(record)
         .filter((part) => part?.type === 'output_text');
-      const written = stripCitations(parts.map((part) => str(part?.text) ?? '').join(''));
+      const written = stripEchoedContext(
+        stripCitations(parts.map((part) => str(part?.text) ?? '').join('')),
+      );
       const text =
         item.status === 'incomplete' && isRefusal(written)
           ? shieldText(hasPastedText(asked, askedFiles))

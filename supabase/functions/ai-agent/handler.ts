@@ -14,6 +14,7 @@ import {
 } from '../_shared/agent-handover.gen.ts';
 import { searchToolLabel, storedSearchStep } from '../_shared/agent-household-search.gen.ts';
 import {
+  createEchoedContextFilter,
   createRefusalFilter,
   dataOnlyOutput,
   isPersonMessage,
@@ -563,7 +564,13 @@ async function streamRound(input: {
   const write = (delta: string) => {
     if (delta) input.emit({ type: 'text', delta });
   };
-  const text = (delta: string) => write(refusal.push(delta));
+  // Spec 0162, REQ-011: a context block the model copied to the start of a message never shows.
+  const echo = createEchoedContextFilter();
+  const text = (delta: string) => write(refusal.push(echo.push(delta)));
+  const endMessage = () => {
+    text(filter.flush());
+    write(refusal.push(echo.flush()));
+  };
   const handle = async (raw: unknown) => {
     const event = record(raw);
     const item = record(event.item);
@@ -598,7 +605,7 @@ async function streamRound(input: {
           input.web.count = (input.web.count ?? 0) + found;
           input.emit({ type: 'step', step: { ...input.web } });
         } else if (item.type === 'message') {
-          text(filter.flush());
+          endMessage();
           round.searched.push(...searchedUrls(item));
         } else if (item.type === 'function_call') {
           if (typeof item.call_id === 'string' && typeof item.name === 'string') {
@@ -642,7 +649,7 @@ async function streamRound(input: {
     if (done) break;
     for (const event of parser.push(decoder.decode(value, { stream: true }))) await handle(event);
   }
-  text(filter.flush());
+  endMessage();
   write(refusal.flush(round.blocked === true));
   return round;
 }
