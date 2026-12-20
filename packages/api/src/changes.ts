@@ -38,6 +38,8 @@ const TABLE_ORDER = [
   'activities',
   'activity_series',
   'activity_series_exceptions',
+  // Spec 0162: a Notiz after its series.
+  'activity_series_notes',
   'meal_plan_entries',
   // Spec 0098: a comment after its recipe, restaurant or activity.
   'item_comments',

@@ -28,6 +28,7 @@ import { EntrySheet } from '@/features/meal-plan/entry-sheet';
 import { useAddressedId, useMissingObject } from '@/lib/addressed';
 import { usePageParams } from '@/lib/url-state';
 
+import { useMoreRows } from './more-rows';
 import { VisitStars } from './visit-stars';
 
 // "Besuche" of a restaurant or an activity (spec 0024, REQ-007) and "Gekocht" of a recipe (spec
@@ -179,7 +180,8 @@ function VisitHistory({ ref, ...props }: VisitListProps) {
   const entries = usePlanEntries();
   const collectionRecipes = useCollectionRecipes();
   const recipesById = useRecipesById();
-  const visits = visitHistory(props.kind, props.itemId, entries, collectionRecipes, today);
+  const all = visitHistory(props.kind, props.itemId, entries, collectionRecipes, today);
+  const { shown: visits, button: more } = useMoreRows(all, props.testID);
   // Under the row's text: its icon and gap, plus the side padding a ListRow has.
   const side = theme.shape.list === 'hairline' ? 0 : 14;
   return (
@@ -232,6 +234,7 @@ function VisitHistory({ ref, ...props }: VisitListProps) {
             })}
           </List>
         )}
+        {more}
       </Section>
     </View>
   );
@@ -251,7 +254,7 @@ function PlannedList(props: { kind: RatableKind; itemId: Id; testID: string }) {
   const seriesList = useActivitySeries();
   const exceptions = useActivitySeriesExceptions();
   const recipesById = useRecipesById();
-  const planned = plannedVisits(
+  const allPlanned = plannedVisits(
     props.kind,
     props.itemId,
     entries,
@@ -260,7 +263,8 @@ function PlannedList(props: { kind: RatableKind; itemId: Id; testID: string }) {
     exceptions,
     today,
   );
-  if (planned.length === 0) return null;
+  const { shown: planned, button: more } = useMoreRows(allPlanned, props.testID);
+  if (allPlanned.length === 0) return null;
   return (
     <Section title="Geplant" testID={props.testID}>
       <List>
@@ -296,6 +300,7 @@ function PlannedList(props: { kind: RatableKind; itemId: Id; testID: string }) {
           );
         })}
       </List>
+      {more}
     </Section>
   );
 }

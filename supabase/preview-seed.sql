@@ -1123,6 +1123,7 @@ insert into public.activity_ratings (household_id, activity_id, member_id, stars
 
 
 
+
 insert into public.meal_plan_entries (id, household_id, date, slot_id, kind, recipe_id, restaurant_id, activity_id, text, note, notes, leftovers_of_entry_id, eater_ids, guests, portions, variants, cook_id, sort, not_done, starts_at, ends_at, reminder_day_offset, reminder_at, reminder_text, created_at) values
   ('089c2b8f-6e70-56fd-9068-a33b5680ca6e', 'c1437b0b-9d8a-50e6-b93b-6a826feaae34', ((now() at time zone 'Europe/Berlin')::date - 6), 'b60c1058-0fa4-5d7a-b8f8-3b7f8895abcd', 'recipe', 'ccaae111-0f68-505f-9c45-ee2c9defceac', null, null, null, null, null, null, '{"ecc63aaa-a39f-59d0-b7c7-55980a57c2f3","64399031-c98c-5692-9e99-923924bfff3d"}', 0, 2, '[]'::jsonb, 'ecc63aaa-a39f-59d0-b7c7-55980a57c2f3', 0, false, null, null, null, null, null, now() + make_interval(days => -120, secs => 0.000000)),
   ('0ef174d8-2b45-56bd-ad95-61b8bc375a79', 'c1437b0b-9d8a-50e6-b93b-6a826feaae34', ((now() at time zone 'Europe/Berlin')::date - 5), 'b60c1058-0fa4-5d7a-b8f8-3b7f8895abcd', 'recipe', 'b6ba9eb3-8266-5fbf-a32c-e4b38a91b98f', null, null, null, null, null, null, '{"ecc63aaa-a39f-59d0-b7c7-55980a57c2f3"}', 0, 1, '[]'::jsonb, 'ecc63aaa-a39f-59d0-b7c7-55980a57c2f3', 0, false, null, null, null, null, null, now() + make_interval(days => -120, secs => 0.000001)),
@@ -2180,6 +2181,7 @@ insert into public.activity_kinds (id, household_id, name, name_key, icon, creat
   ('fa5d9e8a-e7b7-512a-a9b5-3c5d5390251b', '263209f8-b95d-525e-89fc-058960f220a2', 'Treffen', 'treffen', 'users', now() + make_interval(days => -120, secs => 0.000005)),
   ('b283b143-d840-54b3-8c50-55ccfda2d152', '263209f8-b95d-525e-89fc-058960f220a2', 'Reise', 'reise', 'plane', now() + make_interval(days => -120, secs => 0.000006)),
   ('a176bbb6-84e7-5279-a1e5-c0d6d8cbc8d9', '263209f8-b95d-525e-89fc-058960f220a2', 'Sonstiges', 'sonstiges', 'sparkles', now() + make_interval(days => -120, secs => 0.000007));
+
 
 
 

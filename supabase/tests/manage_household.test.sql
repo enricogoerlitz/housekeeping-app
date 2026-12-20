@@ -299,6 +299,9 @@ insert into public.activity_series (id, household_id, activity_id, rule, starts_
 values (tests.fx('series'), tests.fx('wg'), tests.fx('activity'), '{"type": "yearly"}', '2027-03-14', tests.fx('slot'));
 insert into public.activity_series_exceptions (household_id, series_id, on_date)
 values (tests.fx('wg'), tests.fx('series'), '2028-03-14');
+-- Spec 0162: the Notiz of a Termin goes with the household.
+insert into public.activity_series_notes (household_id, series_id, on_date, notes)
+values (tests.fx('wg'), tests.fx('series'), '2027-03-14', 'Kuchen backen');
 insert into public.trips (id, household_id, from_on, to_on)
 values (tests.fx('trip'), tests.fx('wg'), '2026-12-01', '2026-12-03');
 insert into public.trip_members (household_id, trip_id, member_id) values (tests.fx('wg'), tests.fx('trip'), tests.fx('enrico'));

@@ -15,6 +15,7 @@ import {
   useRestaurant,
   useMembers,
   useMembersById,
+  useSeriesNotes,
   useToday,
 } from '@housekeeping/api';
 import {
@@ -23,11 +24,10 @@ import {
   monthPickerStart,
   peopleLabel,
   planEntryCalendarEvent,
+  planEntryPhoto,
   calendarSlotIndex,
   canRateVisit,
-  checkEntryNotes,
   MAX_ENTRY_NOTE,
-  MAX_ENTRY_NOTES,
   isPastVisit,
   notThereHint,
   reminderTextCounter,
@@ -67,11 +67,11 @@ import {
 import { useState } from 'react';
 import { View } from 'react-native';
 
-import { AnswerText } from '@/features/ai-agent/agent-answer-text';
 import { AddToCalendar, appLink } from '@/features/calendar/add-to-calendar';
+import { EntryPhoto } from '@/features/meal-plan/entry-photo';
 import { ENTRY_EXAMPLES } from '@/features/meal-plan/labels';
 import { EaterPicker } from '@/features/meal-plan/plan-fields';
-import { confirmFirst } from '@/features/shell/confirm-dialog';
+import { confirmFirst, discardFirst } from '@/features/shell/confirm-dialog';
 import { errorMessage, FAILED_MESSAGE } from '@/features/shell/error-message';
 import { useOnlineOnly } from '@/features/shell/offline';
 import { VisitStars } from '@/features/shell/visit-stars';
@@ -82,26 +82,28 @@ import { PlanDateCalendar } from '@/lib/plan-date-calendar';
 
 import { useActivityIcon } from './activity-photo';
 import { useOpenActivity } from './navigation';
+import { OccurrenceNotes } from './occurrence-notes';
 import { RepeatFields } from './series-fields';
 
 type Mode = 'view' | 'move' | 'edit';
 
-/** What "Serie bearbeiten" holds until "Speichern" (spec 0126, REQ-002). */
+/**
+ * What "Serie bearbeiten" holds until "Speichern" (spec 0126, REQ-002). No Notiz: it belongs to
+ * each Termin (spec 0162, REQ-001).
+ */
 interface SeriesDraft {
   repeat: RepeatDraft;
   slotId: Id;
   startsAt: TimeOfDay | undefined;
   endsAt: TimeOfDay | undefined;
   note: string;
-  notes: string;
   eaterIds: ActivitySeries['eaterIds'];
   guests: number;
   reminder: SeriesReminderDraft;
 }
 
-/** Under "Notiz", under "Erinnern", and what the server refused. */
+/** Under "Erinnern", and what the server refused. */
 interface SeriesErrors {
-  notes?: string;
   reminder?: string;
   save?: string;
 }
@@ -113,7 +115,6 @@ function draftOf(series: ActivitySeries): SeriesDraft {
     startsAt: series.startsAt,
     endsAt: series.endsAt,
     note: series.note ?? '',
-    notes: series.notes ?? '',
     eaterIds: series.eaterIds,
     guests: series.guests,
     reminder: seriesReminderDraft(series.reminder),
@@ -131,12 +132,11 @@ function saveSeries(
   today: ISODate,
 ): { message: string } | { errors: SeriesErrors } {
   const rule = repeatRule(draft.repeat);
-  const notesCheck = checkEntryNotes(draft.notes);
-  if (!notesCheck.ok) return { errors: { notes: notesCheck.error } };
-  const { slotId, startsAt, endsAt, note, notes, eaterIds, guests } = draft;
+  const { slotId, startsAt, endsAt, note, eaterIds, guests } = draft;
   if (!rule) {
     try {
-      singleFromSeries(series.id, on, { slotId, startsAt, endsAt, note, notes, eaterIds, guests });
+      // Spec 0162, AC-004: the entry takes the Notiz of the Termin.
+      singleFromSeries(series.id, on, { slotId, startsAt, endsAt, note, eaterIds, guests });
     } catch (caught) {
       return { errors: { save: errorMessage(caught, FAILED_MESSAGE) } };
     }
@@ -154,8 +154,6 @@ function saveSeries(
         startsAt,
         endsAt,
         note,
-        // Spec 0119, REQ-002: only a changed Notiz goes along.
-        ...(notes === (series.notes ?? '') ? {} : { notes }),
         eaterIds,
         guests,
         reminder: checked.reminder,
@@ -216,6 +214,7 @@ export function SeriesOccurrenceSheet(props: {
 }) {
   const series = useActivitySeries().find((candidate) => candidate.id === props.seriesId);
   const exceptions = useActivitySeriesExceptions();
+  const seriesNotes = useSeriesNotes();
   const activity = useActivity(series?.activityId);
   // Spec 0071, REQ-007: a series of a recipe or a restaurant.
   const recipe = useRecipe(series?.recipeId);
@@ -234,6 +233,8 @@ export function SeriesOccurrenceSheet(props: {
   // "Serie bearbeiten": what is typed, kept until "Speichern" or "Zurück" (spec 0126, REQ-002).
   const [draft, setDraft] = useState<SeriesDraft>();
   const [errors, setErrors] = useState<SeriesErrors>({});
+  // Spec 0162: the Notiz of this Termin while it is changed.
+  const [notesDraft, setNotesDraft] = useState<string>();
   if (!series) return null;
   const exception = exceptions.find(
     (candidate) => candidate.seriesId === series.id && candidate.on === props.on,
@@ -255,9 +256,19 @@ export function SeriesOccurrenceSheet(props: {
     series.endsOn ? `bis ${formatPickerDate(series.endsOn)}` : 'dauerhaft'
   }`;
   // Spec 0059, REQ-001: this Termin as the calendar shows it, with the reminder of its series.
-  const termin = seriesPlanEntries([series], exceptions, date, date).find(
+  const termin = seriesPlanEntries([series], exceptions, date, date, seriesNotes).find(
     (entry) => entry.series?.on === props.on,
   );
+  // Spec 0162, AC-015: the photo on top as in an entry's window, only where there is one.
+  const photo = termin
+    ? planEntryPhoto(termin, {
+        recipesById: recipe ? { [recipe.id]: recipe } : {},
+        restaurantsById: restaurant ? { [restaurant.id]: restaurant } : {},
+        activitiesById: activity ? { [activity.id]: activity } : {},
+      })
+    : undefined;
+  const notesDirty = notesDraft !== undefined && notesDraft.trim() !== (termin?.notes ?? '');
+  const close = () => discardFirst(notesDirty, props.onClose);
 
   // Spec 0079, REQ-007: a past Termin is rated here as in "Wie war's?"; the stars make it an entry
   // of its own (Entscheidung 5), so the window closes and says so, without „Rückgängig“: the
@@ -294,7 +305,6 @@ export function SeriesOccurrenceSheet(props: {
   const changeDraft = (patch: Partial<SeriesDraft>) => {
     setDraft((current) => current && { ...current, ...patch });
     setErrors((current) => ({
-      notes: 'notes' in patch ? undefined : current.notes,
       reminder: 'reminder' in patch ? undefined : current.reminder,
     }));
   };
@@ -323,7 +333,7 @@ export function SeriesOccurrenceSheet(props: {
     <Sheet
       visible
       suspended={props.suspended}
-      onClose={props.onClose}
+      onClose={close}
       title={mode === 'move' ? 'Termin verschieben' : mode === 'edit' ? 'Serie bearbeiten' : name}
       size="m"
       // Spec 0126, Entscheidung 3: a step of the window, sliding in from the right and back.
@@ -385,6 +395,7 @@ export function SeriesOccurrenceSheet(props: {
         />
       ) : (
         <Stack gap={14}>
+          {photo ? <EntryPhoto photo={photo} name={name} activity={activity} /> : null}
           <Stack gap={6}>
             <Row gap={8}>
               <Icon name={icon} size={18} color="muted" />
@@ -429,21 +440,16 @@ export function SeriesOccurrenceSheet(props: {
               </Row>
             ) : null}
           </Stack>
-          {series.notes ? (
-            // Spec 0119, REQ-002: the Notiz of the series, as on a plan entry (Markdown).
-            <View testID="occurrence-notes">
-              <Text variant="smallStrong" style={{ marginBottom: 6 }}>
-                Notiz
-              </Text>
-              <AnswerText
-                text={series.notes}
-                streaming={false}
-                note
-                small
-                testID="occurrence-notes-text"
-              />
-            </View>
-          ) : null}
+          {/* Spec 0162, REQ-001: the Notiz of this Termin, as on a plan entry (Markdown). */}
+          <OccurrenceNotes
+            seriesId={series.id}
+            on={props.on}
+            notes={termin?.notes}
+            draft={notesDraft}
+            onDraft={setNotesDraft}
+            disabled={online.disabled}
+            hint={online.hint}
+          />
           {/* Spec 0136, REQ-006; spec 0158, REQ-004: the trainings at a Termin of an activity with a Sportart. */}
           {activity ? (
             <EntryTrainingSection entry={termin} title={name} onClose={props.onClose} />
@@ -754,8 +760,9 @@ function Label(props: { children: string }) {
 
 /**
  * "Serie bearbeiten" (spec 0126, REQ-001): the fields in the order, spacing, words and hints of an
- * entry's window — Wer ist dabei?, Uhrzeit, Zusatz, Notiz, Erinnern, then "Rhythmus" where the
- * entry has "Wiederholen", and Tageszeit. The window's head saves it (REQ-002).
+ * entry's window — Wer ist dabei?, Uhrzeit, Zusatz, Erinnern, then "Rhythmus" where the entry has
+ * "Wiederholen", and Tageszeit. The window's head saves it (REQ-002). The Notiz is the Termin's,
+ * changed in the window itself (spec 0162, REQ-001).
  */
 function EditForm(props: {
   series: ActivitySeries;
@@ -825,21 +832,6 @@ function EditForm(props: {
         editable={!props.disabled}
         hint="Steht im Kalender in Klammern hinter dem Namen."
         testID="series-edit-note"
-      />
-      <TextField
-        label="Notiz"
-        value={draft.notes}
-        onChangeText={(notes) => onChange({ notes })}
-        maxLength={MAX_ENTRY_NOTES}
-        multiline
-        grow
-        growLines={40}
-        followEnd
-        placeholder={examples.notiz}
-        editable={!props.disabled}
-        error={props.errors.notes}
-        hint="Mit Markdown: **fett**, *kursiv*, - Liste. Gilt für jeden Termin der Serie."
-        testID="series-edit-notes"
       />
       <SeriesReminderFields
         value={draft.reminder}

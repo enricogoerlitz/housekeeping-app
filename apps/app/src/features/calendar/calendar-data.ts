@@ -4,6 +4,7 @@ import {
   useActivityKindsById,
   useActivitySeries,
   useActivitySeriesExceptions,
+  useSeriesNotes,
   useChoreEvents,
   useChores,
   useHousehold,
@@ -82,6 +83,8 @@ export function useCalendarData() {
   const kindsById = useActivityKindsById();
   const seriesList = useActivitySeries();
   const exceptions = useActivitySeriesExceptions();
+  // Spec 0162: each Termin with its own Notiz (the symbol and tooltip of the calendar).
+  const seriesNotes = useSeriesNotes();
   const workouts = useWorkouts();
   const me = useCurrentMemberId();
   const sportColors = useSportColors();
@@ -103,7 +106,9 @@ export function useCalendarData() {
   // Spec 0041, Entscheidung 3: the Termine of the series, computed for each shown day (a few
   // date checks per series and day).
   const seriesOn = (date: ISODate): MealPlanEntry[] =>
-    seriesList.length === 0 ? [] : seriesPlanEntries(seriesList, exceptions, date, date);
+    seriesList.length === 0
+      ? []
+      : seriesPlanEntries(seriesList, exceptions, date, date, seriesNotes);
   // Spec 0158, REQ-003: the trainings of each entry, grouped by link once per render.
   const trainingsAt = useMemo(
     () => trainingIndex(workouts, { series: seriesList, exceptions }),

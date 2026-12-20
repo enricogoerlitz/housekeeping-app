@@ -79,6 +79,7 @@ import {
   type ActivityKind,
   type ActivitySeries,
   type ActivitySeriesException,
+  type SeriesNote,
   type Area,
   type Article,
   type Chore,
@@ -648,7 +649,6 @@ const activitySeriesRow = (householdId: string, series: ActivitySeries) =>
     starts_at: series.startsAt === undefined ? null : toDbTime(series.startsAt),
     ends_at: series.endsAt === undefined ? null : toDbTime(series.endsAt),
     note: series.note ?? null,
-    notes: series.notes ?? null,
     eater_ids: series.eaterIds,
     guests: series.guests,
     reminder_day_offset: series.reminder?.offsetDays ?? null,
@@ -666,6 +666,16 @@ const seriesExceptionRow = (householdId: string, exception: ActivitySeriesExcept
     slot_id: exception.slotId ?? null,
     starts_at: exception.startsAt === undefined ? null : toDbTime(exception.startsAt),
     ends_at: exception.endsAt === undefined ? null : toDbTime(exception.endsAt),
+  }));
+
+// Spec 0162: the Notiz of one Termin.
+const seriesNoteRow = (householdId: string, note: SeriesNote) =>
+  single('activity_series_notes', householdId, note, () => ({
+    id: note.id,
+    household_id: householdId,
+    series_id: note.seriesId,
+    on_date: note.on,
+    notes: note.notes,
   }));
 
 const selectionItemRow = (householdId: string, item: SelectionItem) =>
@@ -955,6 +965,7 @@ export function householdToRows(data: HouseholdData): HouseholdRows {
     ...data.activities.map((activity) => activityRows(householdId, activity)),
     ...data.activitySeries.map((series) => activitySeriesRow(householdId, series)),
     ...data.activitySeriesExceptions.map((exception) => seriesExceptionRow(householdId, exception)),
+    ...data.seriesNotes.map((note) => seriesNoteRow(householdId, note)),
     ...data.planEntries.map((entry) => planRow(householdId, entry)),
     ...data.itemComments.map((comment) => itemCommentRow(householdId, comment)),
     ...data.shoppingRuns.map((run) => shoppingRunRow(householdId, run)),
@@ -1002,6 +1013,7 @@ export function householdToRows(data: HouseholdData): HouseholdRows {
     activity_ratings: [],
     activity_series: [],
     activity_series_exceptions: [],
+    activity_series_notes: [],
     meal_plan_entries: [],
     visit_ratings: [],
     // Spec 0098: after recipes, restaurants, activities (foreign keys).
@@ -1266,7 +1278,6 @@ function toActivitySeries(row: Row): ActivitySeries | undefined {
     startsAt: fromDbTime(r.starts_at),
     endsAt: fromDbTime(r.ends_at),
     note: opt(r.note),
-    notes: opt(r.notes),
     eaterIds: r.eater_ids ?? [],
     guests: r.guests ?? 0,
     reminder: toReminder(r),
@@ -1525,6 +1536,11 @@ function toSeriesException(row: Row): ActivitySeriesException {
     startsAt: fromDbTime(r.starts_at),
     endsAt: fromDbTime(r.ends_at),
   };
+}
+
+function toSeriesNote(row: Row): SeriesNote {
+  const r = row as Cached<'activity_series_notes'>;
+  return { id: r.id, seriesId: r.series_id ?? '', on: r.on_date ?? '', notes: r.notes ?? '' };
 }
 
 function toFeedback(row: Row, votes: Row[]): FeedbackEntry {
@@ -1960,6 +1976,10 @@ export function rowsToHousehold(
     activitySeriesExceptions: reuse(
       previous?.activitySeriesExceptions,
       plain(tables, 'activity_series_exceptions', 'created', toSeriesException),
+    ),
+    seriesNotes: reuse(
+      previous?.seriesNotes,
+      plain(tables, 'activity_series_notes', 'created', toSeriesNote),
     ),
     planEntries: reuse(
       previous?.planEntries,

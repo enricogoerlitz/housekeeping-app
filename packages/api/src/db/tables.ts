@@ -18,6 +18,8 @@ export const ID_TABLES = [
   'activity_kinds',
   'activity_series',
   'activity_series_exceptions',
+  // Spec 0162: the Notiz of one Termin.
+  'activity_series_notes',
   'trips',
   'trip_members',
   'feedback',
@@ -175,8 +177,7 @@ export const WRITABLE_COLUMNS = {
     // Spec 0096, REQ-001: "bis".
     'ends_at',
     'note',
-    // Spec 0119, REQ-002: the Notiz of every Termin.
-    'notes',
+    // activity_series.notes (spec 0119) is no longer written (spec 0162, Entscheidung 4).
     'eater_ids',
     'guests',
     // Spec 0059, REQ-003: "Erinnern" of every Termin.
@@ -193,6 +194,8 @@ export const WRITABLE_COLUMNS = {
     'starts_at',
     'ends_at',
   ],
+  // Spec 0162: a Notiz keeps its day; it moves to the next series on "Serie bearbeiten".
+  activity_series_notes: ['series_id', 'on_date', 'notes'],
   // Spec 0022: a trip and its people; people are only inserted and deleted (see PATCH_COLUMNS).
   trips: ['from_on', 'to_on', 'note', 'draft', 'kind'],
   trip_members: ['trip_id', 'member_id'],
@@ -348,6 +351,7 @@ export const PATCH_COLUMNS: Partial<Record<WritableTable, readonly string[]>> = 
     'reminder_text',
   ],
   activity_series_exceptions: ['series_id', 'moved_to', 'slot_id', 'starts_at', 'ends_at'],
+  activity_series_notes: ['series_id', 'notes'],
   // Spec 0060: a Dauerposten keeps its article.
   recurring_items: ['count', 'qty', 'unit', 'note', 'rule', 'starts_on', 'paused'],
   selection_items: [],
@@ -410,7 +414,11 @@ export const CASCADE_CHILDREN: Partial<Record<WritableTable, readonly ChildRefer
   packing_list_bags: [{ table: 'packing_items', column: 'list_bag_id' }],
   packing_bags: [{ table: 'packing_bag_items', column: 'bag_id' }],
   // Spec 0041: a series goes with its activity (delete_activity), its exceptions with it.
-  activity_series: [{ table: 'activity_series_exceptions', column: 'series_id' }],
+  // Spec 0162: and the Notizen of its Termine.
+  activity_series: [
+    { table: 'activity_series_exceptions', column: 'series_id' },
+    { table: 'activity_series_notes', column: 'series_id' },
+  ],
   // Spec 0079: an entry takes its stars along; the server brings them back with "Rückgängig".
   meal_plan_entries: [{ table: 'visit_ratings', column: 'entry_id' }],
   // Spec 0146: a prompt takes its pins along.

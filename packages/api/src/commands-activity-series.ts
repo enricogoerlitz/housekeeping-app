@@ -5,7 +5,9 @@
 import {
   addDays,
   checkEntryNotes,
+  firstSeriesDay,
   planSeriesEdit,
+  seriesNoteOf,
   seriesPlanEntries,
   seriesDraftProblem,
   SeriesReminderSchema,
@@ -15,16 +17,37 @@ import {
   type ISODate,
   type MealPlanEntry,
   type SeriesChanges,
+  type SeriesDraft,
   type SeriesEditPlan,
+  type SeriesNote,
   type TimeOfDay,
 } from '@housekeeping/core';
 
 import { splitForEaters } from './commands-plan';
-import { commit, getData, newId, updateData } from './store';
+import { WRITE_REJECTED_MESSAGE } from './engine-context';
+import {
+  commit,
+  commitConfirmed,
+  getData,
+  isOffline,
+  newId,
+  OfflineError,
+  updateData,
+} from './store';
+import { TransportError } from './transport';
 
-export type SeriesDraft = Omit<ActivitySeries, 'id'>;
+export type { SeriesDraft };
 
 const NO_FUTURE = 'Die Serie hat keine Termine mehr.';
+const SERIES_GONE = 'Die Serie gibt es nicht mehr.';
+
+/** The series was deleted on another device before this one knew it (spec 0162, AC-012). */
+const seriesGone = (error: unknown) =>
+  error instanceof TransportError &&
+  error.code === '23503' &&
+  error.constraint === 'activity_series_notes_series_fkey'
+    ? SERIES_GONE
+    : undefined;
 
 function checkDraft(
   draft: Pick<ActivitySeries, 'rule' | 'startsOn' | 'endsOn'> &
@@ -40,7 +63,7 @@ function checkDraft(
 
 const trimmedNote = (note: string | undefined) => note?.trim() || undefined;
 
-/** The Notiz of a series as a plan entry's (spec 0119, REQ-002); throws the field's hint. */
+/** A Notiz as a plan entry's (spec 0071, REQ-011; spec 0162, REQ-004); throws the field's hint. */
 function cleanNotes(notes: string | undefined): string | undefined {
   if (notes === undefined) return undefined;
   const check = checkEntryNotes(notes);
@@ -48,19 +71,68 @@ function cleanNotes(notes: string | undefined): string | undefined {
   return check.value;
 }
 
-/** "Einplanen" with a rhythm: a new series (AC-006, AC-007). Throws the form's hint. */
+/** The Notiz of a new series' first Termin (spec 0162, REQ-001); none without text or Termin. */
+function firstNote(series: ActivitySeries, notes: string | undefined): SeriesNote[] {
+  const on = notes === undefined ? undefined : firstSeriesDay(series);
+  return notes === undefined || on === undefined
+    ? []
+    : [{ id: newId(), seriesId: series.id, on, notes }];
+}
+
+/**
+ * "Einplanen" with a rhythm: a new series (AC-006, AC-007). A Notiz of the form goes to its first
+ * Termin (spec 0162, REQ-001), in the same call. Throws the form's hint.
+ */
 export function createActivitySeries(draft: SeriesDraft): Id {
   checkDraft(draft);
   const notes = cleanNotes(draft.notes);
   return commit({ path: 'diff' }, () => {
-    const series: ActivitySeries = {
-      ...draft,
-      id: newId(),
-      note: trimmedNote(draft.note),
-      ...(notes === undefined ? {} : { notes }),
-    };
-    updateData((data) => ({ ...data, activitySeries: [...data.activitySeries, series] }));
+    const { notes: _notes, ...plain } = draft;
+    const series: ActivitySeries = { ...plain, id: newId(), note: trimmedNote(draft.note) };
+    updateData((data) => ({
+      ...data,
+      activitySeries: [...data.activitySeries, series],
+      seriesNotes: [...data.seriesNotes, ...firstNote(series, notes)],
+    }));
     return series.id;
+  });
+}
+
+/**
+ * Spec 0162, REQ-001, REQ-003: the Notiz of the Termin `on` (its own day) of a series; emptied, the
+ * Notiz is gone (AC-003). Throws the field's hint, "Die Serie gibt es nicht mehr." and OfflineError
+ * before anything changes. Resolves once the server took it; rejects with "Die Serie gibt es nicht
+ * mehr." when the series was deleted meanwhile (AC-012), so the window keeps the text. Nothing
+ * changed resolves at once and sends nothing.
+ */
+export function setOccurrenceNotes(seriesId: Id, on: ISODate, notes: string): Promise<void> {
+  const data = getData();
+  if (!data.activitySeries.some((series) => series.id === seriesId)) throw new Error(SERIES_GONE);
+  const value = cleanNotes(notes);
+  const existing = seriesNoteOf(data.seriesNotes, seriesId, on);
+  if (existing?.notes === value) return Promise.resolve();
+  if (isOffline()) throw new OfflineError();
+  const others = (current: SeriesNote[]) =>
+    current.filter((note) => !(note.seriesId === seriesId && note.on === on));
+  return commitConfirmed(
+    {
+      path: 'diff',
+      maxDeletes: { activity_series_notes: 1 },
+      rejectedMessage: seriesGone,
+    },
+    () =>
+      updateData((current) => ({
+        ...current,
+        seriesNotes:
+          value === undefined
+            ? others(current.seriesNotes)
+            : [
+                ...others(current.seriesNotes),
+                { id: existing?.id ?? newId(), seriesId, on, notes: value },
+              ],
+      })),
+  ).catch((error: unknown) => {
+    throw new Error(seriesGone(error) ?? WRITE_REJECTED_MESSAGE, { cause: error });
   });
 }
 
@@ -118,6 +190,7 @@ export function adoptOccurrence(seriesId: Id, on: ISODate): Id {
     existing ? [existing] : [],
     on,
     existing?.movedTo ?? on,
+    data.seriesNotes,
   ).find((entry) => entry.series?.on === on);
   if (!termin) throw new Error('Diesen Termin gibt es nicht mehr.');
   const split =
@@ -127,7 +200,9 @@ export function adoptOccurrence(seriesId: Id, on: ISODate): Id {
   const siblings = data.planEntries.filter(
     (entry) => entry.date === termin.date && entry.slotId === termin.slotId,
   );
-  return commit({ path: 'diff' }, () => {
+  // Spec 0162, AC-004: the Notiz of the Termin goes to the entry.
+  const note = seriesNoteOf(data.seriesNotes, seriesId, on);
+  return commit({ path: 'diff', maxDeletes: { activity_series_notes: note ? 1 : 0 } }, () => {
     const { series: _series, ...plain } = termin;
     const entry: MealPlanEntry = {
       ...plain,
@@ -136,7 +211,11 @@ export function adoptOccurrence(seriesId: Id, on: ISODate): Id {
       variants: split?.variants ?? [],
       sort: siblings.length,
     };
-    updateData((current) => ({ ...current, planEntries: [...current.planEntries, entry] }));
+    updateData((current) => ({
+      ...current,
+      planEntries: [...current.planEntries, entry],
+      seriesNotes: current.seriesNotes.filter((candidate) => candidate.id !== note?.id),
+    }));
     putException({ id: existing?.id ?? newId(), seriesId, on });
     return entry.id;
   });
@@ -163,6 +242,7 @@ export function singleFromSeries(seriesId: Id, on: ISODate, changes: SingleChang
     existing ? [existing] : [],
     on,
     existing?.movedTo ?? on,
+    data.seriesNotes,
   ).find((entry) => entry.series?.on === on);
   if (!termin) throw new Error('Diesen Termin gibt es nicht mehr.');
   const endsOld = addDays(on, -1);
@@ -171,6 +251,11 @@ export function singleFromSeries(seriesId: Id, on: ISODate, changes: SingleChang
     endsOld >= series.startsOn &&
     seriesPlanEntries([{ ...series, endsOn: endsOld }], kept, series.startsOn, endsOld).length > 0;
   const gone = own.filter((exception) => !kept.includes(exception));
+  // Spec 0162, AC-004: the Notizen from this Termin on go (this one into the entry); without an
+  // earlier Termin the series takes them all along (cascade, not sent).
+  const goneNotes = data.seriesNotes.filter(
+    (candidate) => candidate.seriesId === seriesId && candidate.on >= on,
+  );
   const note = changes.note === undefined ? termin.note : changes.note.trim() || undefined;
   const notes = changes.notes === undefined ? termin.notes : cleanNotes(changes.notes);
   const eaterIds = changes.eaterIds ?? termin.eaterIds;
@@ -189,6 +274,7 @@ export function singleFromSeries(seriesId: Id, on: ISODate, changes: SingleChang
       maxDeletes: {
         activity_series: earlier ? 0 : 1,
         activity_series_exceptions: earlier ? gone.length : own.length,
+        activity_series_notes: earlier ? goneNotes.length : 0,
       },
     },
     () => {
@@ -227,6 +313,9 @@ export function singleFromSeries(seriesId: Id, on: ISODate, changes: SingleChang
         activitySeriesExceptions: current.activitySeriesExceptions.filter((exception) =>
           earlier ? !gone.includes(exception) : exception.seriesId !== seriesId,
         ),
+        seriesNotes: current.seriesNotes.filter((candidate) =>
+          earlier ? !goneNotes.includes(candidate) : candidate.seriesId !== seriesId,
+        ),
       }));
       return entry.id;
     },
@@ -258,11 +347,15 @@ export function editActivitySeries(id: Id, changes: SeriesChanges, today: ISODat
   const clean: SeriesChanges = {
     ...changes,
     ...('note' in changes ? { note: trimmedNote(changes.note) } : {}),
-    // Spec 0119, REQ-002: an emptied Notiz removes it.
-    ...('notes' in changes ? { notes: cleanNotes(changes.notes) } : {}),
   };
   checkDraft({ ...series, ...clean });
-  const plan = planSeriesEdit(series, data.activitySeriesExceptions, clean, today);
+  const plan = planSeriesEdit(
+    series,
+    data.activitySeriesExceptions,
+    clean,
+    today,
+    data.seriesNotes,
+  );
   if (plan.kind === 'ended') throw new Error(NO_FUTURE);
   commit({ path: 'diff' }, () => {
     if (plan.kind === 'update') {
@@ -276,6 +369,7 @@ export function editActivitySeries(id: Id, changes: SeriesChanges, today: ISODat
     }
     const next = plan.next ? { ...plan.next, id: newId() } : undefined;
     const moved = new Set(plan.movedExceptionIds);
+    const movedNotes = new Set(plan.movedNoteIds);
     updateData((current) => ({
       ...current,
       activitySeries: [
@@ -289,12 +383,18 @@ export function editActivitySeries(id: Id, changes: SeriesChanges, today: ISODat
             moved.has(exception.id) ? { ...exception, seriesId: next.id } : exception,
           )
         : current.activitySeriesExceptions,
+      // Spec 0162, AC-005: the Notizen of the Termine from today on go with them.
+      seriesNotes: next
+        ? current.seriesNotes.map((note) =>
+            movedNotes.has(note.id) ? { ...note, seriesId: next.id } : note,
+          )
+        : current.seriesNotes,
     }));
   });
   return plan;
 }
 
-/** "Serie löschen": every Termin goes, past ones too; its exceptions go with it. */
+/** "Serie löschen": every Termin goes, past ones too; its exceptions and Notizen go with it. */
 export function deleteActivitySeries(id: Id): void {
   commit({ path: 'diff', maxDeletes: { activity_series: 1 } }, () =>
     updateData((data) => ({
@@ -303,6 +403,7 @@ export function deleteActivitySeries(id: Id): void {
       activitySeriesExceptions: data.activitySeriesExceptions.filter(
         (exception) => exception.seriesId !== id,
       ),
+      seriesNotes: data.seriesNotes.filter((note) => note.seriesId !== id),
     })),
   );
 }
@@ -335,8 +436,6 @@ export function repeatPlanEntry(entryId: Id, rule: ActivitySeries['rule'], endsO
     ...(entry.startsAt ? { startsAt: entry.startsAt } : {}),
     ...(entry.endsAt ? { endsAt: entry.endsAt } : {}),
     note: entry.note,
-    // Spec 0119, REQ-002: the Notiz goes along with the entry.
-    ...(entry.notes ? { notes: entry.notes } : {}),
     eaterIds: entry.eaterIds,
     guests: entry.guests,
   };
@@ -346,6 +445,8 @@ export function repeatPlanEntry(entryId: Id, rule: ActivitySeries['rule'], endsO
     updateData((data) => ({
       ...data,
       activitySeries: [...data.activitySeries, series],
+      // Spec 0162, REQ-001: the Notiz goes along with the entry, to the first Termin.
+      seriesNotes: [...data.seriesNotes, ...firstNote(series, entry.notes)],
       planEntries: data.planEntries.filter((candidate) => candidate.id !== entryId),
     }));
     return series.id;

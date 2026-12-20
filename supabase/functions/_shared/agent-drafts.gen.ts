@@ -50,7 +50,7 @@ export const DRAFT_LIMITS = {
   /** meal_plan_entries_text_length: free text. Names of recipes are matched, never stored. */
   text: 500,
   note: 120,
-  notes: 1000,
+  notes: 20000,
   guests: 100,
   people: 20,
   person: 120,

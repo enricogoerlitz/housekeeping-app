@@ -730,6 +730,7 @@ export function buildBulkHousehold(today: ISODate): HouseholdData {
     activityKinds: defaultActivityKinds(),
     activitySeries: [],
     activitySeriesExceptions: [],
+    seriesNotes: [],
     items: [],
     recurringItems: [],
     aiChats: [],

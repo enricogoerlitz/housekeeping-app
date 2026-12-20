@@ -7,6 +7,7 @@ import {
   checkEntryNotes,
   checkEntryText,
   entryListShare,
+  MAX_ENTRY_NOTES,
   MAX_GUESTS,
   MAX_PORTIONS,
   portionsFor,
@@ -565,7 +566,7 @@ describe('the typed fields of an entry (REQ-008)', () => {
     expect(checkEntryNote('x'.repeat(121))).toEqual({ ok: false, error: 'Höchstens 120 Zeichen' });
   });
 
-  it('spec 0071 REQ-011: the Notiz is optional, at most 1000 characters, line breaks allowed', () => {
+  it('spec 0071 REQ-011, spec 0162 AC-013, AC-014: the Notiz is optional, at most 20 000 characters, line breaks allowed', () => {
     expect(checkEntryNotes(' Schuhe leihen\nKreide ')).toEqual({
       ok: true,
       value: 'Schuhe leihen\nKreide',
@@ -574,10 +575,13 @@ describe('the typed fields of an entry (REQ-008)', () => {
     expect(checkEntryNotes('a\u202eb')).toEqual({ ok: false, error: 'Ohne Steuerzeichen' });
     // Spec 0074, AC-005: a tab is kept as four spaces now.
     expect(checkEntryNotes('a\tb')).toEqual({ ok: true, value: 'a    b' });
-    expect(checkEntryNotes('x'.repeat(1001))).toEqual({
+    expect(checkEntryNotes('x'.repeat(20000))).toEqual({ ok: true, value: 'x'.repeat(20000) });
+    expect(checkEntryNotes('x'.repeat(20001))).toEqual({
       ok: false,
-      error: 'Höchstens 1000 Zeichen',
+      error: 'Höchstens 20.000 Zeichen',
     });
+    expect(checkEntryNotes('a\u0007b')).toEqual({ ok: false, error: 'Ohne Steuerzeichen' });
+    expect(MAX_ENTRY_NOTES).toBe(20000);
   });
 });
 

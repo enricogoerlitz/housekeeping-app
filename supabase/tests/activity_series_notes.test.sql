@@ -63,8 +63,8 @@ select is((select note from public.activity_series where id = tests.fx('series')
   'AC-008: the Zusatz stays as it was');
 select lives_ok(tests.patch_sql('home', 'series', '{"notes": null}'),
   'AC-008: the Notiz can be removed');
-select throws_ok(tests.patch_sql('home', 'series', jsonb_build_object('notes', repeat('a', 1001))),
-  '23514', null, 'AC-010: more than 1000 characters are rejected');
+select throws_ok(tests.patch_sql('home', 'series', jsonb_build_object('notes', repeat('a', 20001))),
+  '23514', null, 'AC-010: more than 20 000 characters are rejected (spec 0162, REQ-004)');
 select throws_ok(tests.patch_sql('home', 'series', jsonb_build_object('notes', E'a\u202Eb')),
   '23514', null, 'AC-010: a direction-changing character is rejected');
 select throws_ok(tests.patch_sql('home', 'series', '{"notes": ""}'),

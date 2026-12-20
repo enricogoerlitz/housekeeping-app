@@ -17,6 +17,7 @@ import {
   keyboardFocusRing,
   keyboardFocused,
 } from './controls';
+import { keepScrolls } from './field-grow';
 import { SheetFocusContext } from './sheet-focus';
 import { ThemeProvider } from './theme-context';
 import { DEFAULT_THEME_ID, getTheme } from './themes';
@@ -921,6 +922,53 @@ describe('TextField', () => {
       expect(input.style.height).toBe('46px');
     });
 
+    it('AC-017: typing in the middle of a long note keeps the scroll position of the field', () => {
+      render(<Composer />);
+      const input = screen.getByTestId('wish') as HTMLTextAreaElement;
+      let top = 500;
+      Object.defineProperty(input, 'scrollTop', {
+        configurable: true,
+        get: () => top,
+        set: (v: number) => {
+          top = v;
+        },
+      });
+      // Measured at no height, the browser clamps the scroll position of the field.
+      Object.defineProperty(input, 'scrollHeight', {
+        configurable: true,
+        get() {
+          if (input.style.height === '0px') top = 0;
+          return 400;
+        },
+      });
+      input.focus();
+      fireEvent.change(input, { target: { value: 'a'.repeat(50) } });
+      input.setSelectionRange(10, 10);
+      fireEvent.change(input, { target: { value: 'a'.repeat(51) } });
+      expect(top).toBe(500);
+    });
+
+    it('AC-018: typing at the end grows the field and keeps the caret in view', () => {
+      const field = (value: string) => (
+        <TextField accessibilityLabel="Notiz" value={value} multiline grow followEnd testID="n" />
+      );
+      const view = render(field(''));
+      const input = screen.getByTestId('n') as HTMLTextAreaElement;
+      let top = 0;
+      Object.defineProperty(input, 'scrollTop', {
+        configurable: true,
+        get: () => top,
+        set: (v: number) => {
+          top = v;
+        },
+      });
+      Object.defineProperty(input, 'scrollHeight', { configurable: true, get: () => 90 });
+      input.focus();
+      view.rerender(field('eine lange Notiz'));
+      expect(input.style.height).toBe('90px');
+      expect(top).toBe(90);
+    });
+
     it('spec 0067 (preview 28.11.): words of a dictation grow the field and keep its end in view', () => {
       const field = (value: string) => (
         <TextField
@@ -1419,5 +1467,33 @@ describe('TextField composer (spec 0067, composer polish)', () => {
     } finally {
       restoreScrollHeight(scrollHeight);
     }
+  });
+});
+
+describe('keepScrolls (spec 0162, REQ-006)', () => {
+  it('AC-017: puts back the scroll position of the field and of its scrolling ancestor', () => {
+    const outer = document.createElement('div');
+    const field = document.createElement('textarea');
+    outer.append(field);
+    document.body.append(outer);
+    const tops = new Map<Element, number>([
+      [outer, 300],
+      [field, 500],
+    ]);
+    for (const el of [outer, field]) {
+      Object.defineProperty(el, 'scrollTop', {
+        configurable: true,
+        get: () => tops.get(el) ?? 0,
+        set: (v: number) => tops.set(el, v),
+      });
+    }
+    const restore = keepScrolls(field);
+    // The collapsed field makes the browser clamp both.
+    tops.set(field, 0);
+    tops.set(outer, 0);
+    restore();
+    expect(tops.get(field)).toBe(500);
+    expect(tops.get(outer)).toBe(300);
+    outer.remove();
   });
 });

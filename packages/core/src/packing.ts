@@ -943,9 +943,16 @@ export function upcomingPackingLists(input: {
   listBags: readonly PackingListBag[];
   items: readonly PackingItem[];
   today: ISODate;
+  /** Only trips whose packing list holds a bag copied from this Reisetasche (spec 0162, REQ-008). */
+  bagId?: Id;
 }): UpcomingPackingList[] {
   return [...input.trips]
     .filter((trip) => trip.to >= input.today && trip.kind !== 'holiday')
+    .filter(
+      (trip) =>
+        input.bagId === undefined ||
+        input.listBags.some((bag) => bag.tripId === trip.tripId && bag.bagId === input.bagId),
+    )
     .sort((a, b) => a.from.localeCompare(b.from) || a.to.localeCompare(b.to))
     .flatMap((trip): UpcomingPackingList[] => {
       const own = new Set(
