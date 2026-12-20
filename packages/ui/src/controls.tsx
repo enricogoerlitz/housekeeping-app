@@ -55,6 +55,8 @@ import {
   composerLayout,
   glassStyle,
   growHeight,
+  keepScrolls,
+  followsEnd,
   GROW_PADDING,
 } from './field-grow';
 import { HoldDot } from './hold-color';
@@ -1340,6 +1342,7 @@ export function TextField(props: TextFieldProps) {
     const node = own.current as unknown;
     if (!(node instanceof HTMLElement)) return;
     const height = node.style.height;
+    const restoreScrolls = keepScrolls(node);
     node.style.height = '0px';
     // The placeholder is not part of the measured text; written in for the moment it is.
     const example =
@@ -1350,7 +1353,19 @@ export function TextField(props: TextFieldProps) {
     setContentHeight(node.scrollHeight);
     if (example !== undefined && node instanceof HTMLTextAreaElement) node.value = '';
     node.style.height = height;
-    if (followEnd) node.scrollTop = node.scrollHeight;
+    restoreScrolls();
+    if (
+      followEnd &&
+      node instanceof HTMLTextAreaElement &&
+      followsEnd({
+        focused: node.ownerDocument.activeElement === node,
+        selectionStart: node.selectionStart,
+        selectionEnd: node.selectionEnd,
+        length: node.value.length,
+      })
+    ) {
+      node.scrollTop = node.scrollHeight;
+    }
   }, [grow, followEnd, props.value, props.placeholder]);
   return (
     // Label and field are revealed together above the keyboard (spec 0091, U-17).

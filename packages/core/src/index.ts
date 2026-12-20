@@ -182,3 +182,4 @@ export * from './sport/calendar-link';
 export * from './sport/together';
 export * from './sport/start';
 export * from './sport/phase';
+export * from './paged-list';
