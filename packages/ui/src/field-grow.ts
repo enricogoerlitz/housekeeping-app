@@ -77,3 +77,38 @@ export function composerLayout(input: { border: number; lineHeight: number }): {
     textPadding: (COMPOSER.button - input.lineHeight) / 2,
   };
 }
+
+/**
+ * Spec 0162, REQ-006: measuring a growing textarea collapses it for a moment. The browser then
+ * clamps the scroll position of the field and of every scrollable ancestor, so the text jumped
+ * while typing in the middle of a long note. This remembers all of them and returns the function
+ * that puts them back.
+ */
+export function keepScrolls(node: HTMLElement): () => void {
+  const saved: { el: Element; top: number }[] = [{ el: node, top: node.scrollTop }];
+  const scrolling = node.ownerDocument.scrollingElement;
+  for (let el = node.parentElement; el; el = el.parentElement) {
+    if (el.scrollTop > 0) saved.push({ el, top: el.scrollTop });
+  }
+  if (scrolling && !saved.some((s) => s.el === scrolling) && scrolling.scrollTop > 0) {
+    saved.push({ el: scrolling, top: scrolling.scrollTop });
+  }
+  return () => {
+    for (const { el, top } of saved) if (el.scrollTop !== top) el.scrollTop = top;
+  };
+}
+
+/**
+ * `followEnd` keeps the end of the text in view, but not while the person edits somewhere in the
+ * middle: then only a caret at the end (or a field without focus, e.g. a running dictation)
+ * follows.
+ */
+export function followsEnd(input: {
+  focused: boolean;
+  selectionStart: number;
+  selectionEnd: number;
+  length: number;
+}): boolean {
+  if (!input.focused) return true;
+  return input.selectionStart >= input.length && input.selectionEnd >= input.length;
+}

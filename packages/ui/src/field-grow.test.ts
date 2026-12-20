@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { COMPOSER, composerLayout, GROW_PADDING, growHeight } from './field-grow';
+import { COMPOSER, composerLayout, followsEnd, GROW_PADDING, growHeight } from './field-grow';
 
 // A composer field (review 0004, „Mit KI ändern“): one line high, grows with its text to four
 // lines, then scrolls; empty it is one line again.
@@ -56,5 +56,21 @@ describe('composerLayout (spec 0067, composer polish 28.11.)', () => {
     expect(
       growHeight({ contentHeight: 400, lineHeight: 24, empty: false, padding: 5, maxLines: 4.5 }),
     ).toBe(118);
+  });
+});
+
+describe('keepScrolls and followsEnd (spec 0162, REQ-006)', () => {
+  it('AC-017: a caret in the middle of a focused field does not follow the end', () => {
+    const base = { focused: true, length: 100 };
+    expect(followsEnd({ ...base, selectionStart: 60, selectionEnd: 60 })).toBe(false);
+  });
+
+  it('AC-018: a caret at the end, or a field without focus (dictation), follows the end', () => {
+    expect(followsEnd({ focused: true, length: 100, selectionStart: 100, selectionEnd: 100 })).toBe(
+      true,
+    );
+    expect(followsEnd({ focused: false, length: 100, selectionStart: 3, selectionEnd: 3 })).toBe(
+      true,
+    );
   });
 });
