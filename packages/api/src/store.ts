@@ -4,6 +4,7 @@ import type {
   ActivityKind,
   ActivitySeries,
   ActivitySeriesException,
+  SeriesNote,
   Area,
   Article,
   Chore,
@@ -61,6 +62,8 @@ export interface HouseholdData {
   activityKinds: ActivityKind[];
   activitySeries: ActivitySeries[];
   activitySeriesExceptions: ActivitySeriesException[];
+  /** Spec 0162: the Notiz of single Termine of a series. */
+  seriesNotes: SeriesNote[];
   planEntries: MealPlanEntry[];
   /** Spec 0098: comments at recipes, restaurants and activities, in creation order. */
   itemComments: ItemComment[];

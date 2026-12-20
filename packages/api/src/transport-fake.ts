@@ -86,6 +86,7 @@ import {
   type WebSearchRequest,
   type Workout,
   WorkoutSchema,
+  MAX_ENTRY_NOTES,
 } from '@housekeeping/core';
 
 import {
@@ -366,6 +367,13 @@ const REFERENCES: {
     target: 'activity_series',
     onDelete: 'cascade',
   },
+  // Spec 0162: activity_series_notes_series_fkey.
+  {
+    table: 'activity_series_notes',
+    column: 'series_id',
+    target: 'activity_series',
+    onDelete: 'cascade',
+  },
   {
     table: 'meal_plan_entries',
     column: 'leftovers_of_entry_id',
@@ -553,6 +561,10 @@ function assertRestorableSize(items: ClearedItems): void {
 /** A foreign key error names its constraint, like Postgres (`meal_plan_entries_recipe_fkey`). */
 const foreignKey = (constraint: string) =>
   new TransportError('permanent', '23503', 409, undefined, constraint);
+/** The characters activity_series_notes_notes_valid refuses (line breaks are fine). */
+const NOTES_INVALID =
+  /[\u0001-\u0009\u000b-\u001f\u007f-\u009f\u00ad\u061c\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/;
+
 const constraintOf = (reference: { table: string; column: string }) =>
   `${reference.table}_${reference.column.replace(/_id$/, '')}_fkey`;
 
@@ -1261,6 +1273,19 @@ function checkRow(householdId: string, table: string, row: Row, tables: TableRow
   // activity_series_exceptions_one_per_occurrence (spec 0041).
   if (table === 'activity_series_exceptions') {
     const clash = Object.values(tables.activity_series_exceptions ?? {}).some(
+      (other) =>
+        other.id !== row.id && other.series_id === row.series_id && other.on_date === row.on_date,
+    );
+    if (clash) throw new TransportError('permanent', '23505', 409);
+  }
+  // activity_series_notes_one_per_occurrence, _notes_valid (spec 0162).
+  if (table === 'activity_series_notes') {
+    const notes = typeof row.notes === 'string' ? row.notes : '';
+    const length = [...notes].length;
+    if (length < 1 || length > MAX_ENTRY_NOTES || NOTES_INVALID.test(notes)) {
+      throw new TransportError('permanent', '23514', 400);
+    }
+    const clash = Object.values(tables.activity_series_notes ?? {}).some(
       (other) =>
         other.id !== row.id && other.series_id === row.series_id && other.on_date === row.on_date,
     );

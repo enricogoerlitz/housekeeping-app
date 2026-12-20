@@ -1,9 +1,9 @@
+import type { SeriesDraft } from './activity-series';
 import { portionsFor, changeEaters, type PortionContext, type PortionState } from './entry-edit';
 import { orderSlotEntries, withNote } from './meal-plan';
 import type { DropTarget } from './plan-move';
 import type {
   Activity,
-  ActivitySeries,
   Course,
   Id,
   ISODate,
@@ -465,7 +465,7 @@ export function addEntrySeriesInput(
   rule: SeriesRule,
   startsOn: ISODate,
   endsOn: ISODate | undefined,
-): Omit<ActivitySeries, 'id'> | undefined {
+): SeriesDraft | undefined {
   const { input } = request;
   const target = input.activityId
     ? { activityId: input.activityId }

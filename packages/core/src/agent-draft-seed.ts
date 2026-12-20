@@ -1,4 +1,10 @@
-import { defaultRepeat, repeatRule, seriesRuleLabel, type RepeatDraft } from './activity-series';
+import {
+  defaultRepeat,
+  repeatRule,
+  seriesRuleLabel,
+  type RepeatDraft,
+  type SeriesDraft,
+} from './activity-series';
 import {
   addEntryReducer,
   addEntryRequest,
@@ -19,7 +25,7 @@ import {
   type ResolvedDraft,
 } from './agent-drafts';
 import { formatShortDate, isoWeekday, weekdayShort } from './dates';
-import type { Activity, ActivitySeries, Id, MealSlot, Member, Recipe, Restaurant } from './types';
+import type { Activity, Id, MealSlot, Member, Recipe, Restaurant } from './types';
 
 // Spec 0123, REQ-004/REQ-005: an agent's calendar entry draft in the app. The card resolves the
 // drafts against the cache with the same rules as the edge function (resolveDrafts), and each
@@ -295,7 +301,7 @@ export function draftProblemLine(problem: DraftProblem): string {
 /** What "n übernehmen" writes for a draft, exactly as "Einplanen" of the window would. */
 export type DraftWrite =
   | { kind: 'entry'; title: string; input: AddEntryRequest['input'] }
-  | { kind: 'series'; title: string; input: Omit<ActivitySeries, 'id'> };
+  | { kind: 'series'; title: string; input: SeriesDraft };
 
 export function draftEntryWrite(seed: CalendarDraftSeed, atHome: Id[]): DraftWrite | undefined {
   const request = addEntryRequest(seed.state, atHome);
@@ -352,4 +358,4 @@ export const SERIES_FORM_FIELDS = {
   eaterIds: 'people',
   guests: 'guests',
   reminder: { omitted: 'Erinnern stellt die Person im Fenster ein (Spec 0017).' },
-} as const satisfies Record<keyof Omit<ActivitySeries, 'id'>, DraftField | Omitted>;
+} as const satisfies Record<keyof SeriesDraft, DraftField | Omitted>;

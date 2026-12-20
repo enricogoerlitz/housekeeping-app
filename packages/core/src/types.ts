@@ -396,8 +396,6 @@ export interface ActivitySeries {
   endsAt?: TimeOfDay;
   /** "Zusatz", like on a plan entry. */
   note?: string;
-  /** "Notiz" (Markdown) of every Termin, like on a plan entry (spec 0119, REQ-002). */
-  notes?: string;
   /** "Wer ist dabei?" (REQ-005). */
   eaterIds: Id[];
   guests: number;
@@ -419,6 +417,18 @@ export interface ActivitySeriesException {
   slotId?: Id;
   startsAt?: TimeOfDay;
   endsAt?: TimeOfDay;
+}
+
+/**
+ * "Notiz" (Markdown) of one Termin of a series (spec 0162, REQ-001), keyed by the series and the
+ * Termin's own day, so a moved Termin keeps it. At most one per Termin.
+ */
+export interface SeriesNote {
+  id: Id;
+  seriesId: Id;
+  /** The day the rule gives the Termin (also when it is moved). */
+  on: ISODate;
+  notes: string;
 }
 
 // ---------- Shopping ----------

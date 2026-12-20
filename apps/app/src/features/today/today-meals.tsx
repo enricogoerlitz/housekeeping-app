@@ -452,6 +452,7 @@ function PlannedCard(props: {
       {note && noteOpen ? (
         <TodayNoteSheet
           entryId={props.entry.id}
+          series={props.entry.series}
           title={props.title}
           note={note}
           onEntry={

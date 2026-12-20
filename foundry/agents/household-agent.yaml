@@ -1649,7 +1649,7 @@ definition:
                             - string
                             - 'null'
                         notes:
-                          description: Notiz, mehrere Zeilen, höchstens 1000 Zeichen (Reservierung, Gleis, Wagen, Platz …)
+                          description: Notiz, mehrere Zeilen, höchstens 20000 Zeichen (Reservierung, Gleis, Wagen, Platz …)
                           type:
                             - string
                             - 'null'

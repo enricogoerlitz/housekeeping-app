@@ -19,8 +19,8 @@ import type {
 /** meal_plan_entries_text_length and _note_length. */
 export const MAX_ENTRY_TEXT = 500;
 export const MAX_ENTRY_NOTE = 120;
-/** meal_plan_entries_notes_valid (spec 0071, REQ-011). */
-export const MAX_ENTRY_NOTES = 1000;
+/** meal_plan_entries_notes_valid and activity_series_notes_notes_valid (spec 0162, REQ-004). */
+export const MAX_ENTRY_NOTES = 20000;
 
 // meal_plan_entries_text_no_control/_no_format and _note_no_control/_no_format: control
 // characters and the invisible or direction-changing ones, as for the reminder's text.
@@ -30,6 +30,9 @@ const CONTROL =
 // meal_plan_entries_notes_valid: as above, but the line break is allowed.
 const CONTROL_BUT_NEWLINE =
   /[\u0000-\u0009\u000b-\u001f\u007f-\u009f\u00ad\u061c\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/;
+
+/** "20.000": German digit grouping, independent of the device's locale data. */
+const thousands = (value: number) => String(value).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
 
 export type FieldCheck = { ok: true; value: string | undefined } | { ok: false; error: string };
 
@@ -57,13 +60,16 @@ export function normalizePastedLines(input: string): string {
   return input.replace(/\r\n?|[\u2028\u2029]/g, '\n').replace(/\t/g, '    ');
 }
 
-/** "Notiz" of any entry (spec 0071, REQ-011): empty is none, at most 1000, several lines. */
+/**
+ * "Notiz" of any entry and of a Termin of a series (spec 0071, REQ-011; spec 0162, REQ-004): empty
+ * is none, at most 20 000, several lines.
+ */
 export function checkEntryNotes(input: string): FieldCheck {
   const value = normalizePastedLines(input).trim();
   if (value === '') return { ok: true, value: undefined };
   if (CONTROL_BUT_NEWLINE.test(value)) return { ok: false, error: 'Ohne Steuerzeichen' };
   if ([...value].length > MAX_ENTRY_NOTES) {
-    return { ok: false, error: `Höchstens ${MAX_ENTRY_NOTES} Zeichen` };
+    return { ok: false, error: `Höchstens ${thousands(MAX_ENTRY_NOTES)} Zeichen` };
   }
   return { ok: true, value };
 }

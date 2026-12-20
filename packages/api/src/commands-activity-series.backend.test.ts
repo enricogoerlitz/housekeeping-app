@@ -22,6 +22,7 @@ import {
   editActivitySeries,
   moveOccurrence,
   restoreOccurrence,
+  setOccurrenceNotes,
   type SeriesDraft,
 } from './commands-activity-series';
 import { deleteActivity } from './commands-places';
@@ -484,11 +485,201 @@ describe('a series becomes single again (spec 0097, REQ-002)', () => {
   });
 });
 
-describe('the Notiz of a series (spec 0119, REQ-002)', () => {
-  const NOTES = '**Schlittschuhe** schleifen\n- Handschuhe';
+describe('the Notiz of a Termin (spec 0162, REQ-001, REQ-003)', () => {
+  const NOTES = '**Vorsätze**\n- mehr Sport';
   const weekdayOf = (date: string) => new Date(`${date}T12:00:00Z`).getUTCDay();
+  const termine = (seriesId: string, from: string, to: string) =>
+    seriesPlanEntries(
+      getData().activitySeries,
+      getData().activitySeriesExceptions,
+      from,
+      to,
+      getData().seriesNotes,
+    ).filter((termin) => termin.series?.seriesId === seriesId);
+  const yearly = (startsOn: string): SeriesDraft => ({
+    activityId: 'act-bouldern',
+    rule: { type: 'yearly' },
+    startsOn,
+    slotId: SLOT_DINNER,
+    eaterIds: [],
+    guests: 0,
+  });
 
-  it('AC-007: a Rhythmus keeps the Notiz: the series and every Termin carry it, also at the server', async () => {
+  it('AC-001: a Notiz at one Termin is only there, at the server and on the other device', async () => {
+    await fx.startEnrico();
+    const nadja = await fx.startNadja();
+    const first = addDays(TODAY, 10);
+    const id = createActivitySeries(yearly(first));
+    await fx.settle();
+    fx.clearCalls();
+    await setOccurrenceNotes(id, first, NOTES);
+    await fx.settle(nadja);
+    expect(opsOf(0)).toEqual([
+      {
+        kind: 'insert',
+        table: 'activity_series_notes',
+        row: expect.objectContaining({ series_id: id, on_date: first, notes: NOTES }),
+      },
+    ]);
+    const [one, two] = termine(id, first, addDays(first, 366));
+    expect([one?.date, one?.notes]).toEqual([first, NOTES]);
+    expect(two?.series?.on.slice(5)).toBe(first.slice(5));
+    expect(two?.notes).toBeUndefined();
+    expect(fx.nadjaData(nadja).seriesNotes).toEqual([
+      expect.objectContaining({ seriesId: id, on: first, notes: NOTES }),
+    ]);
+    // The series itself never carries a Notiz any more (Entscheidung 4).
+    expect(fx.server.row(H, 'activity_series', id)?.notes ?? null).toBeNull();
+  });
+
+  it('AC-002: a moved Termin keeps its Notiz', async () => {
+    await fx.startEnrico();
+    const first = addDays(TODAY, 3);
+    const id = createActivitySeries({
+      ...weekly(first),
+      rule: { type: 'weekly', every: 1, weekdays: [weekdayOf(first) || 7] },
+    });
+    await setOccurrenceNotes(id, first, NOTES);
+    moveOccurrence(id, first, { date: addDays(first, 1) });
+    await fx.settle();
+    const moved = termine(id, first, addDays(first, 2));
+    expect(moved.map((termin) => [termin.date, termin.notes])).toEqual([
+      [addDays(first, 1), NOTES],
+    ]);
+  });
+
+  it('AC-003: an emptied Notiz deletes the row; nothing changed sends nothing', async () => {
+    await fx.startEnrico();
+    const first = addDays(TODAY, 10);
+    const id = createActivitySeries(yearly(first));
+    await setOccurrenceNotes(id, first, NOTES);
+    await fx.settle();
+    fx.clearCalls();
+    await setOccurrenceNotes(id, first, ` ${NOTES} `);
+    await fx.settle();
+    expect(fx.calls).toEqual([]);
+    await setOccurrenceNotes(id, first, '  \n ');
+    await fx.settle();
+    expect(opsOf(0)).toEqual([
+      expect.objectContaining({ kind: 'delete', table: 'activity_series_notes' }),
+    ]);
+    expect(getData().seriesNotes).toEqual([]);
+    expect(fx.server.rows(H, 'activity_series_notes')).toEqual([]);
+  });
+
+  it('AC-004: "Übernehmen" and "Einmalig" give the new entry the Notiz of the Termin, in one call', async () => {
+    await fx.startEnrico();
+    const id = createActivitySeries(weekly(addDays(TODAY, -21)));
+    await fx.settle();
+    const [first, second, third] = termine(id, addDays(TODAY, 1), addDays(TODAY, 22));
+    if (!first?.series || !second?.series || !third?.series) throw new Error('fixture');
+    await setOccurrenceNotes(id, first.series.on, NOTES);
+    await setOccurrenceNotes(id, second.series.on, 'zweite');
+    await setOccurrenceNotes(id, third.series.on, 'dritte');
+    await fx.settle();
+    fx.clearCalls();
+
+    const adopted = adoptOccurrence(id, first.series.on);
+    await fx.settle();
+    expect(fx.calls.filter((call) => call.fn === 'applyChanges')).toHaveLength(1);
+    expect(fx.server.row(H, 'meal_plan_entries', adopted)?.notes).toBe(NOTES);
+    const single = singleFromSeries(id, second.series.on, {});
+    await fx.settle();
+    expect(fx.server.row(H, 'meal_plan_entries', single)?.notes).toBe('zweite');
+    // The Notizen of both Termine are gone with them; the later Termin went with the series' end.
+    expect(getData().seriesNotes).toEqual([]);
+    expect(fx.server.rows(H, 'activity_series_notes')).toEqual([]);
+  });
+
+  it('AC-004: "Einmalig" with a Notiz typed in the form takes that one', async () => {
+    await fx.startEnrico();
+    const first = addDays(TODAY, 10);
+    const id = createActivitySeries(yearly(first));
+    await setOccurrenceNotes(id, first, NOTES);
+    const single = singleFromSeries(id, first, { notes: 'neu' });
+    await fx.settle();
+    expect(fx.server.row(H, 'meal_plan_entries', single)?.notes).toBe('neu');
+    expect(fx.server.rows(H, 'activity_series_notes')).toEqual([]);
+  });
+
+  it('AC-005: "Serie bearbeiten" (split) moves the Notizen from today on to the new series, in one call', async () => {
+    await fx.startEnrico();
+    const id = createActivitySeries(weekly(addDays(TODAY, -21)));
+    const [past] = termine(id, addDays(TODAY, -21), addDays(TODAY, -1));
+    const [future] = termine(id, addDays(TODAY, 1), addDays(TODAY, 7));
+    if (!past?.series || !future?.series) throw new Error('fixture');
+    await setOccurrenceNotes(id, past.series.on, 'war gut');
+    await setOccurrenceNotes(id, future.series.on, NOTES);
+    await fx.settle();
+    fx.clearCalls();
+    const plan = editActivitySeries(id, { startsAt: '19:00' }, TODAY);
+    await fx.settle();
+    expect(plan.kind).toBe('split');
+    expect(fx.calls.filter((call) => call.fn === 'applyChanges')).toHaveLength(1);
+    const next = getData().activitySeries.find((series) => series.startsAt === '19:00');
+    expect(termine(next?.id ?? '', addDays(TODAY, 1), addDays(TODAY, 7))[0]?.notes).toBe(NOTES);
+    expect(termine(id, past.series.on, past.series.on)[0]?.notes).toBe('war gut');
+    expect(
+      fx.server.rows(H, 'activity_series_notes').map((row) => [row.series_id, row.notes]),
+    ).toEqual(
+      expect.arrayContaining([
+        [id, 'war gut'],
+        [next?.id, NOTES],
+      ]),
+    );
+  });
+
+  it('AC-006: deleting the series takes its Notizen along, here and at the server', async () => {
+    await fx.startEnrico();
+    const nadja = await fx.startNadja();
+    const first = addDays(TODAY, 10);
+    const id = createActivitySeries(yearly(first));
+    await setOccurrenceNotes(id, first, NOTES);
+    await fx.settle(nadja);
+    expect(fx.nadjaData(nadja).seriesNotes).toHaveLength(1);
+    deleteActivitySeries(id);
+    await fx.settle(nadja);
+    expect(getData().seriesNotes).toEqual([]);
+    expect(fx.server.rows(H, 'activity_series_notes')).toEqual([]);
+    expect(fx.nadjaData(nadja).seriesNotes).toEqual([]);
+  });
+
+  it('AC-012: a series deleted on another device: "Die Serie gibt es nicht mehr."', async () => {
+    await fx.startEnrico();
+    const first = addDays(TODAY, 10);
+    const id = createActivitySeries(yearly(first));
+    await fx.settle();
+    // Deleted elsewhere, not pulled yet: the server refuses.
+    fx.server.deleteRow(H, 'activity_series', id);
+    await expect(setOccurrenceNotes(id, first, NOTES)).rejects.toThrow(
+      'Die Serie gibt es nicht mehr.',
+    );
+    await fx.settle();
+    // Known here already: refused before anything is sent.
+    expect(getData().activitySeries.some((series) => series.id === id)).toBe(false);
+    fx.clearCalls();
+    expect(() => setOccurrenceNotes(id, first, NOTES)).toThrow('Die Serie gibt es nicht mehr.');
+    expect(fx.calls).toEqual([]);
+  });
+
+  it('AC-014: a Notiz too long or with control characters is refused before anything is sent', async () => {
+    await fx.startEnrico();
+    const first = addDays(TODAY, 10);
+    const id = createActivitySeries(yearly(first));
+    await fx.settle();
+    fx.clearCalls();
+    expect(() => setOccurrenceNotes(id, first, 'a'.repeat(20001))).toThrow(
+      'Höchstens 20.000 Zeichen',
+    );
+    expect(() => setOccurrenceNotes(id, first, 'a\u0007b')).toThrow('Ohne Steuerzeichen');
+    await fx.settle();
+    expect(fx.calls).toEqual([]);
+    await setOccurrenceNotes(id, first, 'a'.repeat(20000));
+    await fx.settle();
+    expect(fx.server.rows(H, 'activity_series_notes')[0]?.notes).toHaveLength(20000);
+  });
+
+  it('REQ-001: "Wiederholen" puts the Notiz of the entry on the first Termin, not on the series', async () => {
     await fx.startEnrico();
     const day = addDays(TODAY, 1);
     const entryId = addPlanEntry({
@@ -500,62 +691,39 @@ describe('the Notiz of a series (spec 0119, REQ-002)', () => {
       eaterIds: [ENRICO],
     });
     await fx.settle();
+    fx.clearCalls();
     const seriesId = repeatPlanEntry(entryId, {
       type: 'weekly',
       every: 1,
-      weekdays: [weekdayOf(day)],
+      weekdays: [weekdayOf(day) || 7],
     });
     await fx.settle();
-    expect(getData().activitySeries.find((series) => series.id === seriesId)?.notes).toBe(NOTES);
-    expect(fx.server.row(H, 'activity_series', seriesId)?.notes).toBe(NOTES);
-    const termine = seriesPlanEntries(getData().activitySeries, [], day, addDays(day, 7)).filter(
-      (termin) => termin.series?.seriesId === seriesId,
+    expect(fx.calls.filter((call) => call.fn === 'applyChanges')).toHaveLength(1);
+    expect(fx.server.row(H, 'activity_series', seriesId)?.notes ?? null).toBeNull();
+    expect(termine(seriesId, day, addDays(day, 7)).map((termin) => termin.notes)).toEqual([
+      NOTES,
+      undefined,
+    ]);
+  });
+
+  it('REQ-001: a new series with a Notiz (Hinzufügen, KI-Agent) puts it on its first Termin', async () => {
+    await fx.startEnrico();
+    const start = addDays(TODAY, 1);
+    const id = createActivitySeries({
+      ...weekly(start),
+      rule: { type: 'weekly', every: 1, weekdays: [weekdayOf(addDays(start, 2)) || 7] },
+      notes: ' Kletterschuhe ',
+    });
+    await fx.settle();
+    expect(termine(id, start, addDays(start, 9)).map((termin) => termin.notes)).toEqual([
+      'Kletterschuhe',
+      undefined,
+    ]);
+    expect(fx.server.rows(H, 'activity_series_notes')).toEqual([
+      expect.objectContaining({ series_id: id, on_date: addDays(start, 2) }),
+    ]);
+    expect(() => createActivitySeries({ ...weekly(TODAY), notes: 'a'.repeat(20001) })).toThrow(
+      'Höchstens 20.000 Zeichen',
     );
-    expect(termine.map((termin) => termin.notes)).toEqual([NOTES, NOTES]);
-  });
-
-  it('AC-008: "Serie bearbeiten" changes the Notiz; an empty one removes it', async () => {
-    await fx.startEnrico();
-    const id = createActivitySeries({ ...weekly(addDays(TODAY, 1)), notes: NOTES });
-    await fx.settle();
-    expect(fx.server.row(H, 'activity_series', id)?.notes).toBe(NOTES);
-    editActivitySeries(id, { notes: '  Handschuhe ' }, TODAY);
-    await fx.settle();
-    expect(fx.server.row(H, 'activity_series', id)?.notes).toBe('Handschuhe');
-    editActivitySeries(id, { notes: '' }, TODAY);
-    await fx.settle();
-    expect(fx.server.row(H, 'activity_series', id)?.notes).toBeNull();
-  });
-
-  it('AC-009: "Übernehmen" and "Einmalig" give the entry the Notiz', async () => {
-    await fx.startEnrico();
-    const id = createActivitySeries({ ...weekly(addDays(TODAY, -21)), notes: NOTES });
-    await fx.settle();
-    const [first, second] = seriesPlanEntries(
-      getData().activitySeries,
-      [],
-      addDays(TODAY, 1),
-      addDays(TODAY, 15),
-    );
-    if (!first?.series || !second?.series) throw new Error('fixture');
-    const adopted = adoptOccurrence(id, first.series.on);
-    expect(getData().planEntries.find((entry) => entry.id === adopted)?.notes).toBe(NOTES);
-    await fx.settle();
-    const single = singleFromSeries(id, second.series.on, {});
-    await fx.settle();
-    expect(fx.server.row(H, 'meal_plan_entries', single)?.notes).toBe(NOTES);
-    expect(fx.server.row(H, 'meal_plan_entries', adopted)?.notes).toBe(NOTES);
-  });
-
-  it('AC-010: a Notiz too long or with control characters is refused before anything is sent', async () => {
-    await fx.startEnrico();
-    const id = createActivitySeries(weekly(addDays(TODAY, 1)));
-    await fx.settle();
-    fx.clearCalls();
-    expect(() => editActivitySeries(id, { notes: 'a'.repeat(1001) }, TODAY)).toThrow();
-    expect(() => editActivitySeries(id, { notes: 'a‮b' }, TODAY)).toThrow();
-    expect(() => createActivitySeries({ ...weekly(TODAY), notes: 'a'.repeat(1001) })).toThrow();
-    await fx.settle();
-    expect(fx.calls).toEqual([]);
   });
 });

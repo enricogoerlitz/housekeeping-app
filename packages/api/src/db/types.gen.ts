@@ -414,6 +414,52 @@ export type Database = {
           },
         ];
       };
+      activity_series_notes: {
+        Row: {
+          created_at: string;
+          household_id: string;
+          id: string;
+          notes: string;
+          on_date: string;
+          series_id: string;
+          updated_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          household_id: string;
+          id?: string;
+          notes: string;
+          on_date: string;
+          series_id: string;
+          updated_at?: string;
+        };
+        Update: {
+          created_at?: string;
+          household_id?: string;
+          id?: string;
+          notes?: string;
+          on_date?: string;
+          series_id?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'activity_series_notes_household_id_fkey';
+            columns: ['household_id'];
+            isOneToOne: false;
+            referencedRelation: 'households';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'activity_series_notes_series_fkey';
+            columns: ['household_id', 'series_id'];
+            isOneToOne: false;
+            referencedRelation: 'activity_series';
+            referencedColumns: ['household_id', 'id'];
+          },
+        ];
+      };
       ai_chats: {
         Row: {
           conversation_id: string;
