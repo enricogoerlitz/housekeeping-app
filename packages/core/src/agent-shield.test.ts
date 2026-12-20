@@ -4,7 +4,9 @@ import {
   AGENT_BLOCKED_TEXT,
   shieldText,
   createRefusalFilter,
+  createEchoedContextFilter,
   hasPastedText,
+  stripEchoedContext,
   APP_NOTE,
   dataOnly,
   dataOnlyOutput,
@@ -136,5 +138,70 @@ describe('security check G3 (finding 5): data never carries a marker of the app'
 
   it('a note of the app alone is no message of the person', () => {
     expect(isPersonMessage(user(`${APP_NOTE.open}\nHinweis\n${APP_NOTE.close}`))).toBe(false);
+  });
+});
+
+// Spec 0162, REQ-011: the model copied the app's [KONTEXT] block to the start of its answers
+// (prod chats 12.–19.12.2026); the chat shows only the answer itself.
+const answer = (text: string) => ({
+  type: 'message',
+  role: 'assistant',
+  status: 'completed',
+  content: [{ type: 'output_text', text, annotations: [] }],
+});
+
+describe('an echoed context block', () => {
+  const echoed =
+    '[KONTEXT] Lokale Zeit: Samstag, 19.12.2026, 19:20 (Europe/Berlin) · Heute im Haushalt: 2026-12-19 [/KONTEXT]\n\nIch habe den Entwurf angezeigt.';
+
+  it('AC-027: a stored answer that starts with the block shows only the text after it', () => {
+    const [, shown] = messagesFromItems([
+      user('[KONTEXT]\nOrt: keiner\n[/KONTEXT]', 'Hallo'),
+      answer(echoed),
+    ]);
+    expect(shown?.text).toBe('Ich habe den Entwurf angezeigt.');
+    expect(stripEchoedContext('  [kontext] x [/Kontext]  Hallo')).toBe('Hallo');
+  });
+
+  it('AC-027: an answer that is only the block shows nothing', () => {
+    expect(stripEchoedContext('[KONTEXT] Ort: keiner [/KONTEXT]')).toBe('');
+  });
+
+  it('AC-028: a block in the middle of the text, or one never closed, stays', () => {
+    const middle = 'Im Kontext steht [KONTEXT] als Marke [/KONTEXT].';
+    expect(stripEchoedContext(middle)).toBe(middle);
+    expect(stripEchoedContext('[KONTEXT] offen und weiter')).toBe('[KONTEXT] offen und weiter');
+  });
+
+  it('AC-027: the streamed answer drops the block, in whatever pieces it arrives', () => {
+    for (const size of [1, 3, 7, 500]) {
+      const filter = createEchoedContextFilter();
+      let shown = '';
+      for (let at = 0; at < echoed.length; at += size)
+        shown += filter.push(echoed.slice(at, at + size));
+      shown += filter.flush();
+      expect(shown).toBe('Ich habe den Entwurf angezeigt.');
+    }
+  });
+
+  it('AC-028: a streamed answer without the block goes out at once and unchanged', () => {
+    const filter = createEchoedContextFilter();
+    expect(filter.push('Hallo ')).toBe('Hallo ');
+    expect(filter.push('[KONTEXT] bleibt')).toBe('[KONTEXT] bleibt');
+    expect(filter.flush()).toBe('');
+  });
+
+  it('AC-028: a streamed block never closed is shown at the end, and the next message starts fresh', () => {
+    const filter = createEchoedContextFilter();
+    expect(filter.push('[KONT')).toBe('');
+    expect(filter.push('EXT] offen')).toBe('');
+    expect(filter.flush()).toBe('[KONTEXT] offen');
+    expect(filter.push('[KONTEXT] a [/KONTEXT] b')).toBe('b');
+  });
+
+  it('AC-028: a bracket at the start that is no block is let through as soon as it is clear', () => {
+    const filter = createEchoedContextFilter();
+    expect(filter.push('[')).toBe('');
+    expect(filter.push('Link](x)')).toBe('[Link](x)');
   });
 });
