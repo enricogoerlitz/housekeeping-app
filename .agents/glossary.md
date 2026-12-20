@@ -473,10 +473,11 @@ alle N Wochen, monatlich an einem Tag oder jährlich am Datum des Starts, ab ein
 einem Datum oder dauerhaft, mit Tageszeit, Uhrzeit, Zusatz und wer dabei ist. Ihre **Termine**
 werden für den sichtbaren Zeitraum berechnet, nicht als Einträge gespeichert. Einen einzelnen
 Termin kann man absagen oder verschieben (eine Ausnahme); „Serie bearbeiten“ ändert nur die Termine
-ab heute, die vergangenen bleiben (Spec 0041).
+ab heute, die vergangenen bleiben (Spec 0041). Jeder Termin hat seine eigene, optionale [Notiz](#notiz), gespeichert zu Serie und eigenem
+Tag (Spec 0162); die Serie selbst hat keine Notiz.
 
 - **Im Code:** `ActivitySeries`, `activity_series`; Termin `SeriesOccurrence` bzw. ein berechneter
-  `MealPlanEntry` mit `series`; Ausnahme `ActivitySeriesException`, `activity_series_exceptions`
+  `MealPlanEntry` mit `series`; Ausnahme `ActivitySeriesException`, `activity_series_exceptions`; Notiz eines Termins `SeriesNote`, `activity_series_notes`
 - **Nicht verwenden:** Wiederholung, Serientermin (für die Serie), Abo
 - **Abgrenzung:** Ein Eintrag im Wochenplan (`meal_plan_entries`) steht an genau einem Tag; eine
   Serie hat keinen eigenen Eintrag. Der Rhythmus einer _Aufgabe_ ist keine Serie.
@@ -539,7 +540,8 @@ z. B. „Urlaub Mallorca“ (Spec 0010, D22). An einer [Trainingseinheit](#train
 Bemerkung zum Training, z. B. „Aufschlag üben“ (Spec 0111). Optional; gilt für alle Mitglieder, anders als Bewertung
 und Favorit.
 
-- **Im Code:** `notes` an `Recipe`, `Restaurant` und `MealPlanEntry`, `note` an `Trip` und `Workout`
+- **Im Code:** `notes` an `Recipe`, `Restaurant`, `MealPlanEntry` und `SeriesNote` (Termin einer
+  Serie, Spec 0162), `note` an `Trip` und `Workout`
 - **Nicht verwenden:** Kommentar, Anmerkung, Beschreibung
 - **Abgrenzung:** Der _Zusatz_ steht an einem Beitrag der Einkaufsliste oder einem Planeintrag, der
   _Hinweis_ an einer Rezeptzutat fürs Kochen; beide heißen nie „Notiz“. Die Beschreibung eines
