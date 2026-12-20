@@ -52,7 +52,13 @@ test.beforeAll(async () => {
       {
         kind: 'insert',
         table: 'recipes',
-        row: { id: silvester, kind: 'collection', title: `Silvester ${suffix}`, servings: 4 },
+        row: {
+          id: silvester,
+          kind: 'collection',
+          title: `Silvester ${suffix}`,
+          servings: 4,
+          course: null,
+        },
       },
       recipe(fondue, `Fondue ${suffix}`),
       recipe(waffeln, `Raclette-Waffeln ${suffix}`),
