@@ -126,6 +126,16 @@ describe('spec 0165: applying a collection line', () => {
     expect(fx.calls.map((call) => call.fn)).toEqual(['deleteRecipe']);
   });
 
+  it('AC-020: deleting a collection never deletes an ordinary recipe', async () => {
+    await fx.startEnrico();
+    fx.clearCalls();
+    await expect(
+      runAgentCommand({ type: 'deleteCollection', collectionId: NUDELSALAT }),
+    ).rejects.toThrow('Die Sammlung gibt es nicht mehr.');
+    expect(getData().recipes.some((recipe) => recipe.id === NUDELSALAT)).toBe(true);
+    expect(fx.calls).toEqual([]);
+  });
+
   it('AC-017: a line that cannot run any more says why and sends nothing', async () => {
     await fx.startEnrico();
     const entry = resolveAction(change([['remove_recipe', 'Linsen-Dal']]), agentProposalData());
