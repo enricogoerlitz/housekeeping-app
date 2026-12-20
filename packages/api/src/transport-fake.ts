@@ -439,6 +439,7 @@ const RESTORE_KEYS = new Set([
   'pack_seq',
   'bag_item_id',
   'from_bag',
+  'item_group',
 ]);
 
 const isTrimmedName = (value: unknown, max: number) =>
@@ -446,6 +447,12 @@ const isTrimmedName = (value: unknown, max: number) =>
   value.length >= 1 &&
   Array.from(value).length <= max &&
   value === value.trim();
+/** packing_*_item_group_valid (spec 0163): 1–60 characters, trimmed, no control characters. */
+const groupValid = (value: unknown) =>
+  value === null ||
+  value === undefined ||
+  (isTrimmedName(value, 60) && !/[\u0001-\u001f\u007f-\u009f]/.test(String(value)));
+
 const inRange = (value: unknown, min: number, max: number) =>
   value === null ||
   value === undefined ||
@@ -478,7 +485,9 @@ function checkPackingRow(table: string, row: Row, tables: TableRows): void {
     // packing_bag_items_quantity_valid (spec 0153): quarters with "je Tag", otherwise whole.
     const quantityValid =
       row.per_day === true ? perDayValid(row.quantity) : inRange(row.quantity, 1, 99);
-    if (!isTrimmedName(row.name, 120) || !quantityValid) throw invalid();
+    if (!isTrimmedName(row.name, 120) || !quantityValid || !groupValid(row.item_group)) {
+      throw invalid();
+    }
     if (row.per_day === true && row.quantity == null) throw invalid();
   } else if (table === 'packing_list_bags') {
     if (!isTrimmedName(row.name, 60)) throw invalid();
@@ -494,7 +503,8 @@ function checkPackingRow(table: string, row: Row, tables: TableRows): void {
       !isTrimmedName(row.name, 120) ||
       !inRange(row.quantity, 1, 9999) ||
       !perDayValid(row.per_day_quantity) ||
-      (row.per_day_quantity != null && row.quantity == null)
+      (row.per_day_quantity != null && row.quantity == null) ||
+      !groupValid(row.item_group)
     ) {
       throw invalid();
     }
@@ -1788,6 +1798,7 @@ export function createFakeServer(): FakeServer {
         pack_seq: Math.min(Math.max(Number(element.pack_seq ?? 0), 0), 999_000),
         bag_item_id: element.bag_item_id ?? null,
         from_bag: element.from_bag === true,
+        item_group: element.item_group ?? null,
       };
       row.quantity = perDayQuantity(next, row);
       next = withRow(next, 'packing_items', row);
@@ -1838,6 +1849,7 @@ export function createFakeServer(): FakeServer {
         sort: element.sort ?? 0,
         bag_item_id: element.bag_item_id ?? null,
         from_bag: element.from_bag !== false,
+        item_group: element.item_group ?? null,
         created_at: time,
         updated_at: time,
       };
@@ -1853,7 +1865,7 @@ export function createFakeServer(): FakeServer {
       }
       if (
         Object.keys(element).some(
-          (key) => !['id', 'name', 'quantity', 'per_day_quantity'].includes(key),
+          (key) => !['id', 'name', 'quantity', 'per_day_quantity', 'item_group'].includes(key),
         )
       ) {
         throw reject('invalid_change');
@@ -1865,6 +1877,8 @@ export function createFakeServer(): FakeServer {
         name: element.name,
         quantity: element.quantity ?? null,
         per_day_quantity: element.per_day_quantity ?? null,
+        // Spec 0163, AC-020: only when sent; an older app sends none.
+        item_group: 'item_group' in element ? (element.item_group ?? null) : row.item_group,
         updated_at: now(),
       };
       patched.quantity = perDayQuantity(next, patched);

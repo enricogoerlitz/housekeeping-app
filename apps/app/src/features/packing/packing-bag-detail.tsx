@@ -3,19 +3,31 @@ import {
   deletePackingBag,
   duplicatePackingBag,
   movePackingBagItem,
+  removePackingBagGroup,
+  renamePackingBagGroup,
   setPackingBagMember,
   useMembers,
   usePackingBagItems,
   usePackingBags,
 } from '@housekeeping/api';
 import {
+  bagFullProblem,
+  bagGroupItems,
   bagItemLabel,
   bagItemsOf,
   bagSummary,
   copyName,
+  groupIngredients,
+  groupName,
+  groupPath,
+  groupProblem,
+  MAX_GROUP_LEVELS,
+  packingLineProblem,
   packingNameSuggestions,
   parsePackingLine,
+  renameBagGroupProblem,
   type Id,
+  type PackingBagItem,
 } from '@housekeeping/core';
 import {
   Button,
@@ -40,6 +52,8 @@ import { useRouter } from 'expo-router';
 import { useRef, useState, type ComponentRef } from 'react';
 import { View, type TextInput } from 'react-native';
 
+import { IngredientGroupTree, useGroupFolding } from '@/features/recipes/ingredient-group-tree';
+import { TextSheet } from '@/features/recipes/sections/text-sheet';
 import { confirmFirst } from '@/features/shell/confirm-dialog';
 import { useOnlineOnly } from '@/features/shell/offline';
 import { useAddressedId } from '@/lib/addressed';
@@ -54,9 +68,12 @@ import {
   FOR_EVERYONE,
   FOR_EVERYONE_LABEL,
   messageOf,
+  PACKING_GROUP_HINT,
 } from './packing-labels';
 
 type BagAction = 'duplicate' | 'delete';
+type GroupAction = 'add' | 'rename' | 'subgroup' | 'remove';
+type GroupSheet = { kind: 'add' | 'rename' | 'subgroup'; group: string };
 
 /**
  * ✎ "Umbenennen" and ⋯ "Duplizieren" (AC-008) / "Löschen" with 5 s "Rückgängig" (AC-009) of a
@@ -236,10 +253,88 @@ function BagItemInput(props: { bagId: Id }) {
 }
 
 /**
+ * The windows of ⋯ at a group (spec 0163, REQ-003): "Packstück hinzufügen" into the group,
+ * "Umbenennen" with its subgroups, "Untergruppe hinzufügen" (then its first Packstück). The text is
+ * checked before anything is sent; the call itself needs the network.
+ */
+function BagGroupSheets(props: {
+  bagId: Id;
+  items: readonly PackingBagItem[];
+  sheet: GroupSheet;
+  onSheet: (sheet: GroupSheet | undefined) => void;
+  write: (action: () => void) => void;
+}) {
+  const { sheet, items } = props;
+  const close = () => props.onSheet(undefined);
+  if (sheet.kind === 'add') {
+    return (
+      <TextSheet
+        key={`add-${sheet.group}`}
+        title={`Packstück in „${groupName(sheet.group)}“`}
+        label="Packstück"
+        placeholder="z. B. 2 Badehose"
+        initial=""
+        check={(text) => {
+          const line = parsePackingLine(text);
+          if (!line) return 'Name fehlt';
+          return packingLineProblem(line) ?? bagFullProblem(items.length);
+        }}
+        onApply={(text) => {
+          props.write(() => addPackingBagItem(props.bagId, text, sheet.group));
+          close();
+        }}
+        onClose={close}
+        testID="bag-group-add-sheet"
+      />
+    );
+  }
+  if (sheet.kind === 'rename') {
+    return (
+      <TextSheet
+        title="Gruppe umbenennen"
+        label="Name"
+        placeholder="z. B. Kleidung"
+        initial={sheet.group}
+        hint={PACKING_GROUP_HINT}
+        check={(name) => renameBagGroupProblem(items, sheet.group, name)}
+        onApply={(name) => {
+          props.write(() => renamePackingBagGroup(props.bagId, sheet.group, name));
+          close();
+        }}
+        onClose={close}
+        testID="bag-group-rename-sheet"
+      />
+    );
+  }
+  // A group is there through its Packstücke, so the first one follows at once (as in recipes).
+  return (
+    <TextSheet
+      title={`Untergruppe in „${groupName(sheet.group)}“`}
+      label="Name"
+      placeholder="z. B. Warm"
+      hint="Danach legst du das erste Packstück an."
+      continues
+      initial=""
+      check={(name) =>
+        groupPath(name) === '' ? 'Name fehlt' : groupProblem(`${sheet.group}/${name}`)
+      }
+      onApply={(name) => {
+        openKeyboardNow();
+        props.onSheet({ kind: 'add', group: groupPath(`${sheet.group}/${name}`) });
+      }}
+      onClose={close}
+      testID="bag-group-subgroup-sheet"
+    />
+  );
+}
+
+/**
  * One Reisetasche (REQ-001): "für" as chips, its Packstücke to drag or move with the arrows
- * (AC-006), a tap on a Packstück for quantity and "je Tag" (AC-004), the input line below. On
- * phones a page of its own, on wide screens the right column of "Reisetaschen" with the name and
- * the actions. Reading works offline; every change needs the network.
+ * (AC-006), a tap on a Packstück for quantity, "je Tag" and group (AC-004), the input line below.
+ * Packstücke with a group stand in foldable groups with a ⋯ each, after those without (spec 0163,
+ * REQ-002, REQ-003); a Packstück moves within its group (REQ-004). On phones a page of its own, on
+ * wide screens the right column of "Reisetaschen" with the name and the actions. Reading works
+ * offline; every change needs the network.
  */
 export function PackingBagPanel(props: {
   bagId: Id;
@@ -253,6 +348,8 @@ export function PackingBagPanel(props: {
   const online = useOnlineOnly();
   const [error, setError] = useState<string | undefined>();
   const [editingId, setEditingId] = useState<Id | undefined>();
+  const [groupSheet, setGroupSheet] = useState<GroupSheet | undefined>();
+  const folding = useGroupFolding(props.bagId);
   const bag = bags.find((candidate) => candidate.id === props.bagId);
   if (!bag) return null;
 
@@ -265,6 +362,25 @@ export function PackingBagPanel(props: {
     } catch (caught) {
       setError(messageOf(caught));
     }
+  };
+  // Spec 0163, AC-012: the group with the Packstücke of all its levels, after asking.
+  const removeGroup = (group: string) => {
+    if (online.disabled) return;
+    const count = bagGroupItems(items, group).length;
+    confirmFirst({
+      title: `${bagSummary(count)} löschen?`,
+      message: `Die Gruppe „${group}“ mit allem, was darin ist.`,
+      confirmLabel: 'Löschen',
+      onConfirm: () => {
+        try {
+          removePackingBagGroup(bag.id, group);
+        } catch (caught) {
+          return messageOf(caught);
+        }
+        toast.show({ message: `${groupName(group)} gelöscht` });
+      },
+      testID: 'confirm-remove-bag-group',
+    });
   };
 
   return (
@@ -313,16 +429,73 @@ export function PackingBagPanel(props: {
               Noch keine Packstücke. Tipp unten eins ein, z. B. „2 Badehose“, und drück Enter.
             </Text>
           ) : (
-            <ReorderList
-              items={items.map((item) => ({ key: item.id, name: bagItemLabel(item) }))}
-              onMove={(itemId, toIndex) => write(() => movePackingBagItem(itemId, toIndex))}
-              labels={BAG_ITEM_ORDER_LABELS}
-              disabled={online.disabled}
-              disabledHint={online.hint}
-              // The whole row opens quantity and "je Tag"; its name says "… bearbeiten" (AC-004).
-              onPress={setEditingId}
-              testID="bag-item"
-            />
+            <View>
+              <IngredientGroupTree
+                groups={groupIngredients(items)}
+                folding={folding}
+                countLabel={bagSummary}
+                testID={(group) => `bag-group-${group}`}
+                action={(group, level) => (
+                  <Menu<GroupAction>
+                    trigger="icon"
+                    icon="ellipsis"
+                    label="Mehr"
+                    accessibilityLabel={`Mehr zu Gruppe ${group}`}
+                    onChange={(action) => {
+                      if (action === 'remove') {
+                        removeGroup(group);
+                        return;
+                      }
+                      openKeyboardNow();
+                      setGroupSheet({ kind: action, group });
+                    }}
+                    options={[
+                      {
+                        value: 'add',
+                        label: 'Packstück hinzufügen',
+                        disabled: online.disabled,
+                        hint: online.hint,
+                      },
+                      {
+                        value: 'rename',
+                        label: 'Umbenennen',
+                        disabled: online.disabled,
+                        hint: online.hint,
+                      },
+                      {
+                        value: 'subgroup',
+                        label: 'Untergruppe hinzufügen',
+                        disabled: online.disabled || level === MAX_GROUP_LEVELS,
+                        hint:
+                          online.hint ??
+                          (level === MAX_GROUP_LEVELS ? 'Höchstens drei Ebenen' : undefined),
+                      },
+                      {
+                        value: 'remove',
+                        label: 'Gruppe löschen',
+                        disabled: online.disabled,
+                        hint: online.hint,
+                      },
+                    ]}
+                    testID={`bag-group-menu-${group}`}
+                  />
+                )}
+              >
+                {(part) => (
+                  <ReorderList
+                    items={part.items.map((item) => ({ key: item.id, name: bagItemLabel(item) }))}
+                    // Spec 0163, REQ-004: the index counts within the group.
+                    onMove={(itemId, toIndex) => write(() => movePackingBagItem(itemId, toIndex))}
+                    labels={BAG_ITEM_ORDER_LABELS}
+                    disabled={online.disabled}
+                    disabledHint={online.hint}
+                    // The whole row opens quantity and "je Tag"; its name says "… bearbeiten" (AC-004).
+                    onPress={setEditingId}
+                    testID="bag-item"
+                  />
+                )}
+              </IngredientGroupTree>
+            </View>
           )}
           <BagItemInput key={bag.id} bagId={bag.id} />
         </Stack>
@@ -332,6 +505,15 @@ export function PackingBagPanel(props: {
 
       {editingId ? (
         <BagItemSheet key={editingId} itemId={editingId} onClose={() => setEditingId(undefined)} />
+      ) : null}
+      {groupSheet ? (
+        <BagGroupSheets
+          bagId={bag.id}
+          items={items}
+          sheet={groupSheet}
+          onSheet={setGroupSheet}
+          write={write}
+        />
       ) : null}
     </View>
   );

@@ -15,6 +15,9 @@ export const BAG_ITEM_ORDER_LABELS: ReorderListLabels = {
   open: (name) => `${name} bearbeiten`,
 };
 
+/** Under the field "Gruppe" of a Packstück, as at an ingredient (spec 0163, REQ-001). */
+export const PACKING_GROUP_HINT = '„/“ macht Untergruppen, z. B. Kleidung/Warm';
+
 /** "für" of a bag: everyone, or one member (the chip's value). */
 export const FOR_EVERYONE = 'alle';
 export const FOR_EVERYONE_LABEL = 'Alle';

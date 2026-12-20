@@ -169,6 +169,7 @@ Ablauf und Regeln: siehe `AGENTS.md`, Abschnitt „Workflow per feature“.
 | [0160](0160-sport-aktivitaet-vorschau/spec.md)              | Sport: jede Aktivität wählen, Training hinzufügen, Demo-Daten          | umgesetzt   |
 | [0161](0161-sport-bouldern-laufen/spec.md)                  | Sport: Bouldern als Verlauf, Laufen auf einen Blick                    | umgesetzt   |
 | [0162](0162-notiz-je-serientermin/spec.md)                  | Notiz je Serientermin und Kleinigkeiten (Quick-Release)                | umgesetzt   |
+| [0163](0163-reisetaschen-gruppen/spec.md)                   | Gruppen in Reisetaschen                                                | freigegeben |
 
 ## Welle 2 (0019–0028): Bau-Reihenfolge und Regeln
 
