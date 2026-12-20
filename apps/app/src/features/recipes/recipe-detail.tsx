@@ -57,6 +57,7 @@ import { NotesSection } from './sections/notes-section';
 import { DraftBackupNotice, EditControls, EditError } from './sections/edit-controls';
 import { StepsSection } from './sections/steps-section';
 import { usePageEditor } from './sections/use-page-editor';
+import { useRecipePdf } from './use-recipe-pdf';
 import { RecipePhoto } from './recipe-cover';
 import { RecipeFrame, STACKED_PHOTO_MAX_WIDTH } from './recipe-frame';
 import { useDeleteRecipe } from './use-delete-recipe';
@@ -238,6 +239,8 @@ function RecipeDetailBody(props: {
     props.onDeleting,
   );
 
+  // Spec 0164: the PDF shows the portions and variant shown here.
+  const pdf = useRecipePdf(recipe, { variantId: activeVariantId, servings: shownServings });
   // "Teilen" (spec 0047, REQ-001): only the link to the page.
   const share = () => void shareTarget({ kind: 'recipe', id: recipe.id });
   // Spec 0070, AC-036: "Auswahl" over the photo in the "Auswahlmodus"; a draft is no recipe yet.
@@ -290,6 +293,7 @@ function RecipeDetailBody(props: {
         recipe={recipe}
         onDelete={remove}
         onAddToCollection={() => setAddingToCollection(true)}
+        onPdf={pdf}
         // Without ingredients the empty section offers it already (review 03.12., finding 19).
         {...(features.aiRecipes && recipe.kind === 'recipe' && recipe.ingredients.length > 0
           ? {

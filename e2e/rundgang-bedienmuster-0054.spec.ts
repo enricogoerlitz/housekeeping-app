@@ -108,7 +108,7 @@ test.describe('desktop', () => {
   });
 });
 
-test('AC-008 / AC-010: the recipe ⋯ holds only "Zur Auswahl hinzufügen" (spec 0070, AC-042), "Rezept importieren" (spec 0074, REQ-009), "Zu Sammlung hinzufügen" and "Löschen"; the photo row and window keep the rest', async ({
+test('AC-008 / AC-010: the recipe ⋯ holds only "Zur Auswahl hinzufügen" (spec 0070, AC-042), "Rezept importieren" (spec 0074, REQ-009), "Zu Sammlung hinzufügen", the PDF (spec 0164, AC-001) and "Löschen"; the photo row and window keep the rest', async ({
   page,
 }) => {
   await open(page, `/rezept/${LASAGNE}`);
@@ -117,6 +117,8 @@ test('AC-008 / AC-010: the recipe ⋯ holds only "Zur Auswahl hinzufügen" (spec
     'Zur Auswahl hinzufügen',
     'Rezept importieren',
     'Zu Sammlung hinzufügen',
+    'Als PDF herunterladen',
+    'Als PDF teilen',
     'Löschen',
   ]);
   await page.keyboard.press('Escape');
@@ -124,7 +126,7 @@ test('AC-008 / AC-010: the recipe ⋯ holds only "Zur Auswahl hinzufügen" (spec
   await expect(tid(page, 'recipe-photo-change')).toBeVisible();
 });
 
-test('AC-009: collection, restaurant and activity have only "Zur Auswahl hinzufügen" (spec 0070, AC-042), at a place "Mit Freunden teilen" (spec 0162, REQ-010), and "Löschen" in ⋯, and it asks first', async ({
+test('AC-009: collection, restaurant and activity have only "Zur Auswahl hinzufügen" (spec 0070, AC-042), at a place "Mit Freunden teilen" (spec 0162, REQ-010), and "Löschen" in ⋯ (a collection no PDF, spec 0164, AC-002), and it asks first', async ({
   page,
 }) => {
   const place = ['Zur Auswahl hinzufügen', 'Mit Freunden teilen', 'Löschen'];

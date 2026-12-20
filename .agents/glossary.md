@@ -87,6 +87,16 @@ jedes Rezept, das sie enthält; die gespeicherten Werte sind die Vorgeschichte (
   `withCookingHistory`
 - **Siehe auch:** [Sammlung](#sammlung), [Küche](#küche), [Schlagwort](#schlagwort)
 
+### Rezept-PDF
+
+Ein Rezept als PDF-Datei zum Weitergeben an Menschen ohne die App (Spec 0164): im ⋯ des Rezepts
+„Als PDF herunterladen“ und „Als PDF teilen“. Es zeigt, was die Seite gerade zeigt (Portionen,
+Variante), mit Hauptfoto und ohne Link in die App; es entsteht auf dem Gerät, auch offline.
+
+- **Im Code:** `recipePdfContent`, `RecipePdfContent`, `recipePdfFileName`, `pdfSafeText`
+  (`packages/core`); Zeichnen `renderRecipePdf` (`apps/app/src/features/recipes/recipe-pdf.ts`)
+- **Nicht verwenden:** Export, Ausdruck, Rezeptkarte
+
 ### Rezeptvideo
 
 Ein Video aus einem TikTok-Link eines Rezepts, im Speicher des Haushalts gesichert (Spec 0043).
