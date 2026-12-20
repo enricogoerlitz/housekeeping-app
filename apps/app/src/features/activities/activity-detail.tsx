@@ -18,6 +18,7 @@ import {
   visitsOf,
   type Activity,
   type Id,
+  placeShareText,
 } from '@housekeeping/core';
 import {
   Button,
@@ -49,7 +50,7 @@ import { VisitList, VisitsLine, useVisitsJump, type SectionRef } from '@/feature
 import { ItemComments, RatingWithComments } from '@/features/comments/item-comments';
 import { HomeActivityTrainings } from '@/features/sport/activity-trainings';
 import { openLink } from '@/lib/open-link';
-import { shareTarget } from '@/lib/share';
+import { shareTarget, shareText } from '@/lib/share';
 
 import { ActivityFormSheet } from './activity-form';
 import { useActivityIcon } from './activity-photo';
@@ -180,16 +181,21 @@ function ActivityDetailBody(props: ActivityDetailProps & { activity: Activity })
   // "Teilen" stands at the photo, so ⋯ holds "Löschen" (spec 0054, REQ-003) and, outside the
   // "Auswahlmodus", "Zur Auswahl hinzufügen" (spec 0070, AC-042).
   const more = (
-    <Menu<'selection' | 'delete'>
+    <Menu<'selection' | 'friends' | 'delete'>
       trigger="icon"
       icon="ellipsis"
       label="Mehr"
       accessibilityLabel={`Mehr zu ${activity.name}`}
       options={[
         ...(selection.option ? [selection.option] : []),
+        { value: 'friends', label: 'Mit Freunden teilen' },
         { value: 'delete', label: 'Löschen', disabled: online.disabled, hint: online.hint },
       ]}
-      onChange={(action) => (action === 'selection' ? selection.run() : remove())}
+      onChange={(action) => {
+        if (action === 'selection') selection.run();
+        else if (action === 'friends') void shareText(placeShareText(activity));
+        else remove();
+      }}
       testID="activity-more"
     />
   );

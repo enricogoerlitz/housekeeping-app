@@ -8,7 +8,7 @@ import { copyText } from './clipboard';
 // app goes to the share menu of the device; without a menu it is copied: "Link kopiert".
 
 interface WebShare {
-  share?: (data: { url: string }) => Promise<void>;
+  share?: (data: { url?: string; title?: string; text?: string }) => Promise<void>;
 }
 
 function webShare(): WebShare | undefined {
@@ -41,4 +41,23 @@ export async function shareTarget(target: ShareTarget): Promise<void> {
     }
   }
   toast.show({ message: (await copyText(url)) ? 'Link kopiert' : 'Teilen hat nicht geklappt.' });
+}
+
+/**
+ * "Mit Freunden teilen" (spec 0162, REQ-010): a text about a place to the share menu of the
+ * device; without a menu it is copied: "Text kopiert" (AC-026). Cancelling shows nothing.
+ */
+export async function shareText(data: { title: string; text: string }): Promise<void> {
+  const navigator = webShare();
+  if (typeof navigator?.share === 'function') {
+    try {
+      await navigator.share(data);
+      return;
+    } catch (error) {
+      if ((error as { name?: string } | undefined)?.name === 'AbortError') return;
+    }
+  }
+  toast.show({
+    message: (await copyText(data.text)) ? 'Text kopiert' : 'Teilen hat nicht geklappt.',
+  });
 }

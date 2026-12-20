@@ -17,6 +17,7 @@ import {
   visitsOf,
   type Id,
   type Restaurant,
+  placeShareText,
 } from '@housekeeping/core';
 import {
   Badge,
@@ -48,7 +49,7 @@ import { useDeletePlace } from '@/features/shell/use-delete-place';
 import { VisitList, VisitsLine, useVisitsJump, type SectionRef } from '@/features/shell/visits';
 import { ItemComments, RatingWithComments } from '@/features/comments/item-comments';
 import { openLink } from '@/lib/open-link';
-import { shareTarget } from '@/lib/share';
+import { shareTarget, shareText } from '@/lib/share';
 
 import { EditRestaurantSheet } from './add-restaurant-sheet';
 import { visitsLabel } from './labels';
@@ -173,16 +174,21 @@ function RestaurantDetailBody(props: RestaurantDetailProps & { restaurant: Resta
   // "Teilen" stands at the photo, so ⋯ holds "Löschen" (spec 0054, REQ-003) and, outside the
   // "Auswahlmodus", "Zur Auswahl hinzufügen" (spec 0070, AC-042).
   const more = (
-    <Menu<'selection' | 'delete'>
+    <Menu<'selection' | 'friends' | 'delete'>
       trigger="icon"
       icon="ellipsis"
       label="Mehr"
       accessibilityLabel={`Mehr zu ${restaurant.name}`}
       options={[
         ...(selection.option ? [selection.option] : []),
+        { value: 'friends', label: 'Mit Freunden teilen' },
         { value: 'delete', label: 'Löschen', disabled: online.disabled, hint: online.hint },
       ]}
-      onChange={(action) => (action === 'selection' ? selection.run() : remove())}
+      onChange={(action) => {
+        if (action === 'selection') selection.run();
+        else if (action === 'friends') void shareText(placeShareText(restaurant));
+        else remove();
+      }}
       testID="restaurant-more"
     />
   );

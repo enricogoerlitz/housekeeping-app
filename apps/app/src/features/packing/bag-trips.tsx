@@ -43,7 +43,7 @@ import { ConfirmDialog } from '@/features/shell/confirm-dialog';
  * per trip that ends today or later and has a packing list, earliest first; a tap opens the trip
  * window over the page. Missing without such a trip. Read from the cache, so offline too.
  */
-export function UpcomingPackingLists() {
+export function UpcomingPackingLists(props: { bagId?: Id } = {}) {
   const trips = useTrips();
   const members = useMembers();
   const listBags = usePackingListBags();
@@ -55,10 +55,15 @@ export function UpcomingPackingLists() {
     listBags,
     items,
     today,
+    bagId: props.bagId,
   });
   if (rows.length === 0) return null;
+  // On a Reisetasche (spec 0162, REQ-008): the same rows, only the trips that use this bag.
   return (
-    <Section title="Kommende Packlisten" testID="bags-upcoming">
+    <Section
+      title={props.bagId ? 'Kommende Reisen' : 'Kommende Packlisten'}
+      testID={props.bagId ? 'bag-upcoming' : 'bags-upcoming'}
+    >
       <List>
         {rows.map((row) => (
           <ListRow
