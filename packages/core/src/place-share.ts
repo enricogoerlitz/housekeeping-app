@@ -15,9 +15,11 @@ const MAPS_SEARCH = 'https://www.google.com/maps/search/?api=1&query=';
 
 function mapsLink(place: PlaceShareInput): string {
   if (place.mapsUrl?.trim()) return place.mapsUrl.trim();
-  if (place.location) return `${MAPS_SEARCH}${place.location.lat},${place.location.lng}`;
+  // Name and address find the place itself in Google Maps; bare coordinates only drop a pin.
   const address = place.address?.trim();
-  return `${MAPS_SEARCH}${encodeURIComponent(address ? `${place.name}, ${address}` : place.name)}`;
+  if (address) return `${MAPS_SEARCH}${encodeURIComponent(`${place.name}, ${address}`)}`;
+  if (place.location) return `${MAPS_SEARCH}${place.location.lat},${place.location.lng}`;
+  return `${MAPS_SEARCH}${encodeURIComponent(place.name)}`;
 }
 
 /** The title and the text for the share menu of the device. */

@@ -12,7 +12,18 @@ describe('placeShareText (spec 0162, REQ-010)', () => {
     );
   });
 
-  it('AC-024: an own link wins, coordinates beat the name', () => {
+  it('AC-024: with an address the search names the place, even when coordinates exist', () => {
+    const share = placeShareText({
+      name: 'Trattoria Roma',
+      address: 'Hauptstr. 1, Berlin',
+      location: { lat: 52.5, lng: 13.4 },
+    });
+    expect(share.text).toContain(
+      `query=${encodeURIComponent('Trattoria Roma, Hauptstr. 1, Berlin')}`,
+    );
+  });
+
+  it('AC-024: an own link wins, coordinates beat the name alone', () => {
     expect(placeShareText({ name: 'A', mapsUrl: 'https://maps.app.goo.gl/x' }).text).toContain(
       'https://maps.app.goo.gl/x',
     );
