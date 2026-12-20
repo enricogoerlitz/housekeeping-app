@@ -712,3 +712,31 @@ describe('Übersicht und Kalender', () => {
     expect(stripes.map((stripe) => stripeHasPackingList(stripe, listBags))).toEqual([true, false]);
   });
 });
+
+describe('Kommende Reisen an der Reisetasche (spec 0162, REQ-008)', () => {
+  const members = [enrico, nadja];
+  const mallorca = trip('mallorca', [enrico.id], '2026-12-28', '2027-01-04', 'Mallorca');
+  const hamburg = trip('hamburg', [nadja.id], '2026-12-22', '2026-12-23', 'Hamburg');
+  const gone = trip('gone', [nadja.id], '2026-12-01', '2026-12-05', 'Vorbei');
+  const listBags = [
+    listBag({ id: 'l1', tripId: mallorca.id, bagId: 'kultur', name: 'Kulturbeutel' }),
+    listBag({ id: 'l2', tripId: hamburg.id, bagId: 'strand' }),
+    listBag({ id: 'l3', tripId: gone.id, bagId: 'kultur', name: 'Kulturbeutel' }),
+  ];
+  const rowsOf = (bagId: string) =>
+    upcomingPackingLists({
+      trips: tripStripes([mallorca, hamburg, gone], members),
+      listBags,
+      items: [],
+      today: '2026-12-20',
+      bagId,
+    });
+
+  it('AC-021: only upcoming trips whose packing list holds this bag', () => {
+    expect(rowsOf('kultur').map((row) => row.tripId)).toEqual(['mallorca']);
+  });
+
+  it('AC-022: no upcoming trip uses the bag, so no rows', () => {
+    expect(rowsOf('unbekannt')).toEqual([]);
+  });
+});

@@ -45,7 +45,9 @@ import { useOnlineOnly } from '@/features/shell/offline';
 import { useAddressedId } from '@/lib/addressed';
 import { useOriginBack, usePageParams } from '@/lib/url-state';
 
-import { BagDeviationHints } from './bag-trips';
+import { TripWindowHost } from '@/features/trips/trip-window';
+
+import { BagDeviationHints, UpcomingPackingLists } from './bag-trips';
 import { BagItemSheet, BagNameSheet } from './packing-bag-sheets';
 import {
   BAG_ITEM_ORDER_LABELS,
@@ -326,6 +328,8 @@ export function PackingBagPanel(props: {
         </Stack>
       </Section>
 
+      <UpcomingPackingLists bagId={bag.id} />
+
       {editingId ? (
         <BagItemSheet key={editingId} itemId={editingId} onClose={() => setEditingId(undefined)} />
       ) : null}
@@ -377,6 +381,7 @@ export function PackingBagScreen() {
           <Button label="Zu den Reisetaschen" variant="secondary" onPress={back} />
         </EmptyState>
       )}
+      <TripWindowHost page="reisetaschen" />
     </Screen>
   );
 }

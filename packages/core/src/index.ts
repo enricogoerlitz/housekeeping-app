@@ -43,6 +43,7 @@ export * from './restaurants';
 export * from './maps-link';
 export * from './image-source';
 export * from './place-input';
+export * from './place-share';
 export * from './share-link';
 export * from './similar-entries';
 export * from './plan-entry-photo';
