@@ -182,7 +182,8 @@ async function insert(local: Local, table: string, row: Record<string, unknown>)
     headers: { ...headers(local), Prefer: 'return=minimal' },
     body: JSON.stringify(row),
   });
-  if (!res.ok) throw new Error(`insert ${table} ${res.status}: ${(await res.text()).slice(0, 300)}`);
+  if (!res.ok)
+    throw new Error(`insert ${table} ${res.status}: ${(await res.text()).slice(0, 300)}`);
 }
 
 const household = (local: Local) => `household_id=eq.${local.householdId}`;
