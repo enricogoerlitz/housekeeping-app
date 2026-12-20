@@ -9,7 +9,9 @@ import {
 } from '@housekeeping/api';
 import {
   formatPackingCount,
+  groupProblem,
   MAX_PACKING_COUNT,
+  packingGroupSuggestions,
   PER_DAY_STEP,
   packingItemLabel,
   perDayDescription,
@@ -25,6 +27,7 @@ import { Stepper } from '@/features/chores/stepper';
 import { confirmFirst } from '@/features/shell/confirm-dialog';
 import { useOnlineOnly } from '@/features/shell/offline';
 
+import { PackingGroupField } from './packing-group-field';
 import { messageOf } from './packing-labels';
 
 const countText = (count: number, perDay: boolean) =>
@@ -35,7 +38,8 @@ const countText = (count: number, perDay: boolean) =>
  * or 1–99; with "je Tag" 0,25–99 in quarters and the rounded total below, spec 0153), "je Tag"
  * with the trip's duration, "Entfernen", "Speichern"; it stays packed. From an
  * existing Reisetasche the switch "Auch in der Reisetasche „Strand“ ändern" changes the template
- * too, one added by hand "… speichern" adds it there. Online only; packing goes on offline.
+ * too, one added by hand "… speichern" adds it there. "Gruppe" with the groups of this bag of the
+ * packing list (spec 0163, REQ-008). Online only; packing goes on offline.
  */
 export function TripItemSheet(props: { itemId: Id; onClose: () => void }) {
   const online = useOnlineOnly();
@@ -51,8 +55,11 @@ export function TripItemSheet(props: { itemId: Id; onClose: () => void }) {
   const [count, setCount] = useState(item?.perDay ?? item?.quantity ?? 0);
   const [perDay, setPerDay] = useState(item?.perDay !== undefined);
   const [alsoInBag, setAlsoInBag] = useState(false);
+  const [group, setGroup] = useState(item?.group ?? '');
   const [error, setError] = useState<string | undefined>();
   if (!item || !listBag || !trip) return null;
+
+  const groupError = groupProblem(group);
 
   const template = sourceBag(listBag, bags);
   const linked =
@@ -60,12 +67,13 @@ export function TripItemSheet(props: { itemId: Id; onClose: () => void }) {
   const days = tripDays(trip.from, trip.to);
 
   const save = () => {
-    if (online.disabled) return;
+    if (online.disabled || groupError) return;
     try {
       updatePackingItem(item.id, {
         name,
         count: count === 0 ? undefined : count,
         perDay,
+        group,
         alsoInBag: template !== undefined && alsoInBag,
       });
     } catch (caught) {
@@ -103,7 +111,7 @@ export function TripItemSheet(props: { itemId: Id; onClose: () => void }) {
         primary: {
           label: 'Speichern',
           onPress: save,
-          disabled: online.disabled,
+          disabled: online.disabled || groupError !== undefined,
           hint: online.hint,
           testID: 'trip-item-save',
         },
@@ -174,6 +182,16 @@ export function TripItemSheet(props: { itemId: Id; onClose: () => void }) {
             setError(undefined);
           }}
           testID="trip-item-per-day"
+        />
+        <PackingGroupField
+          value={group}
+          onChange={setGroup}
+          error={groupError}
+          suggestions={packingGroupSuggestions(
+            items.filter((candidate) => candidate.listBagId === listBag.id),
+          )}
+          editable={!online.disabled}
+          testID="trip-item-group"
         />
         {template ? (
           <SwitchRow

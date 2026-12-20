@@ -5,7 +5,13 @@ import {
   setPacked,
   useMembersById,
 } from '@housekeeping/api';
-import { packingItemLabel, type PackingItem, type PackingSection } from '@housekeeping/core';
+import {
+  bagSummary,
+  packingItemLabel,
+  shownGroups,
+  type PackingItem,
+  type PackingSection,
+} from '@housekeeping/core';
 import {
   Avatar,
   Button,
@@ -27,6 +33,7 @@ import {
 import { useMemo, useState } from 'react';
 import { View } from 'react-native';
 
+import { IngredientGroupTree, useGroupFolding } from '@/features/recipes/ingredient-group-tree';
 import { confirmFirst } from '@/features/shell/confirm-dialog';
 import { useOnlineOnly } from '@/features/shell/offline';
 
@@ -44,7 +51,9 @@ const bySortThenId = (a: PackingItem, b: PackingItem) =>
  * "4/9", avatar when it belongs to someone, ⋯ with "Alles einpacken" and "Aus der Packliste
  * entfernen". A tap packs at once (offline queue, also offline); 2 s after the last tap packed rows
  * slide into "Gepackt (n)", and rows unpacked there slide back to the open ones (AC-021). A
- * Packstück goes by swiping left on phones or by its ⋯ "Entfernen" everywhere (AC-035).
+ * Packstück goes by swiping left on phones or by its ⋯ "Entfernen" everywhere (AC-035). The open
+ * Packstücke stand in the groups of their Reisetasche, those without first and without a heading
+ * (spec 0163, REQ-007); the group only shows, packing works as before. "Gepackt (n)" stays flat.
  */
 export function TripSection(props: { section: PackingSection }) {
   const { section } = props;
@@ -55,6 +64,7 @@ export function TripSection(props: { section: PackingSection }) {
   const owner = listBag.memberId ? membersById[listBag.memberId] : undefined;
   const [adding, setAdding] = useState(false);
   const [editingId, setEditingId] = useState<string | undefined>();
+  const folding = useGroupFolding(listBag.id);
 
   const items = useMemo(
     () => [...section.open, ...section.packed].sort(bySortThenId),
@@ -179,6 +189,7 @@ export function TripSection(props: { section: PackingSection }) {
     );
   };
 
+  const shownIds = new Set(check.rows.map((item) => item.id));
   const testID = `trip-bag-${listBag.id}`;
   return (
     <Section
@@ -227,7 +238,18 @@ export function TripSection(props: { section: PackingSection }) {
           Noch keine Packstücke
         </Text>
       ) : null}
-      <List testID={`${testID}-open`}>{check.rows.map(row)}</List>
+      <View testID={`${testID}-open`}>
+        <IngredientGroupTree
+          groups={shownGroups(items, (item) => shownIds.has(item.id))}
+          folding={folding}
+          countLabel={bagSummary}
+          // One level below the bag's name, so a group never reads as another bag.
+          level={2}
+          testID={(group) => `${testID}-group-${group}`}
+        >
+          {(part) => <List>{part.items.map(row)}</List>}
+        </IngredientGroupTree>
+      </View>
       <Disclosure
         title="Gepackt"
         count={check.doneRows.length}

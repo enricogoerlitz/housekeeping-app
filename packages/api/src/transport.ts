@@ -203,6 +203,8 @@ export interface RestorePackingItem {
   pack_seq?: number;
   bag_item_id?: string | null;
   from_bag?: boolean;
+  /** Spec 0163. */
+  item_group?: string | null;
 }
 
 /** A Packstück of a packing list as adopt_bag_changes inserts or updates it (spec 0022). */
@@ -214,6 +216,8 @@ export interface AdoptPackingItem {
   sort?: number;
   bag_item_id?: string | null;
   from_bag?: boolean;
+  /** Spec 0163: on update only changed when sent (an older app sends none). */
+  item_group?: string | null;
 }
 
 /** adopt_bag_changes (spec 0022, REQ-012): touches only Packstücke still open on the server. */

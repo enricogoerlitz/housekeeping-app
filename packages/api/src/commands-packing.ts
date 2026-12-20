@@ -1,11 +1,13 @@
 import {
   bagDeviations,
   bagFullProblem,
-  bagItemSortChanges,
+  bagGroupItems,
+  bagItemGroupSortChanges,
   bagItemsOf,
   cleanPackingName,
   duplicateBag,
   findBagByName,
+  groupProblem,
   nextSort,
   packAllEntries,
   packEntry,
@@ -16,7 +18,10 @@ import {
   planAddPackingItem,
   planAdoptBag,
   planEditPackingItem,
+  renameBagGroup,
+  renameBagGroupProblem,
   resetEntries,
+  storedGroup,
   tripDays,
   tripStripes,
   undoPackAll,
@@ -153,15 +158,19 @@ export function deletePackingBag(bagId: Id): void {
 }
 
 /**
- * A typed line ("2 Badehose", AC-003) at the end of the bag; an empty line adds nothing
- * (undefined). Throws "Höchstens 120 Zeichen" and "Höchstens 100 Packstücke je Reisetasche".
+ * A typed line ("2 Badehose", AC-003) at the end of the bag, with `group` at the end of that group
+ * (spec 0163, AC-013); an empty line adds nothing (undefined). Throws "Höchstens 120 Zeichen",
+ * "Höchstens 100 Packstücke je Reisetasche" and the group's problem.
  */
-export function addPackingBagItem(bagId: Id, text: string): Id | undefined {
+export function addPackingBagItem(bagId: Id, text: string, group?: string): Id | undefined {
   requireBag(bagId);
   const line = parsePackingLine(text);
   if (!line) return undefined;
   const own = bagItemsOf(bagId, getData().packingBagItems);
-  const problem = packingLineProblem(line) ?? bagFullProblem(own.length);
+  const problem =
+    packingLineProblem(line) ??
+    bagFullProblem(own.length) ??
+    (group === undefined ? undefined : groupProblem(group));
   if (problem) throw new Error(problem);
   const item: PackingBagItem = {
     id: newId(),
@@ -170,6 +179,7 @@ export function addPackingBagItem(bagId: Id, text: string): Id | undefined {
     quantity: line.quantity,
     perDay: line.perDay === true,
     sort: nextSort(own),
+    group: storedGroup(group),
   };
   commit({ path: 'diff' }, () =>
     updateData((data) => ({ ...data, packingBagItems: [...data.packingBagItems, item] })),
@@ -178,12 +188,13 @@ export function addPackingBagItem(bagId: Id, text: string): Id | undefined {
 }
 
 /**
- * Name, quantity (1–99, null = none; with "je Tag" 0.25–99 in quarters, spec 0153) and "je Tag"
- * of a Packstück of a bag (AC-004). "Je Tag" needs a quantity: switching it on without one sets 1.
+ * Name, quantity (1–99, null = none; with "je Tag" 0.25–99 in quarters, spec 0153), "je Tag" and
+ * group (spec 0163, '' = none) of a Packstück of a bag (AC-004). "Je Tag" needs a quantity:
+ * switching it on without one sets 1.
  */
 export function updatePackingBagItem(
   itemId: Id,
-  changes: { name?: string; quantity?: number | null; perDay?: boolean },
+  changes: { name?: string; quantity?: number | null; perDay?: boolean; group?: string },
 ): void {
   const item = requireBagItem(itemId);
   const name = changes.name === undefined ? item.name : cleanPackingName(changes.name);
@@ -195,20 +206,26 @@ export function updatePackingBagItem(
   if (perDay && quantity === undefined) quantity = 1;
   const countProblem = quantity === undefined ? undefined : packingCountProblem(quantity, perDay);
   if (countProblem) throw new Error(countProblem);
+  const groupError = changes.group === undefined ? undefined : groupProblem(changes.group);
+  if (groupError) throw new Error(groupError);
+  const group = changes.group === undefined ? item.group : storedGroup(changes.group);
   commit({ path: 'diff' }, () =>
     updateData((data) => ({
       ...data,
       packingBagItems: data.packingBagItems.map((candidate) =>
-        candidate.id === itemId ? { ...candidate, name, quantity, perDay } : candidate,
+        candidate.id === itemId ? { ...candidate, name, quantity, perDay, group } : candidate,
       ),
     })),
   );
 }
 
-/** Moves a Packstück of a bag to `toIndex` (AC-006): `sort` of each moved row, one call. */
+/**
+ * Moves a Packstück of a bag to `toIndex` within its group (AC-006; spec 0163, AC-015): `sort` of
+ * each row whose place changes, one call.
+ */
 export function movePackingBagItem(itemId: Id, toIndex: number): void {
   const item = requireBagItem(itemId);
-  const changes = bagItemSortChanges(
+  const changes = bagItemGroupSortChanges(
     bagItemsOf(item.bagId, getData().packingBagItems),
     itemId,
     toIndex,
@@ -224,6 +241,46 @@ export function movePackingBagItem(itemId: Id, toIndex: number): void {
       }),
     })),
   );
+}
+
+/**
+ * "Umbenennen" of a group of a Reisetasche (spec 0163, AC-009, AC-010): the group and its
+ * subgroups, in one call. Throws the name's problem ("Name fehlt", too deep, too long).
+ */
+export function renamePackingBagGroup(bagId: Id, from: string, to: string): void {
+  requireBag(bagId);
+  const own = bagItemsOf(bagId, getData().packingBagItems);
+  const problem = renameBagGroupProblem(own, from, to);
+  if (problem) throw new Error(problem);
+  const groupOf = new Map(renameBagGroup(own, from, to).map((change) => [change.id, change.group]));
+  commit({ path: 'diff' }, () =>
+    updateData((data) => ({
+      ...data,
+      packingBagItems: data.packingBagItems.map((candidate) => {
+        const group = groupOf.get(candidate.id);
+        return group === undefined ? candidate : { ...candidate, group: storedGroup(group) };
+      }),
+    })),
+  );
+}
+
+/**
+ * "Gruppe löschen" (spec 0163, AC-012): the Packstücke of the group and its subgroups, in one
+ * call. Returns how many.
+ */
+export function removePackingBagGroup(bagId: Id, group: string): number {
+  requireBag(bagId);
+  const gone = new Set(
+    bagGroupItems(bagItemsOf(bagId, getData().packingBagItems), group).map((item) => item.id),
+  );
+  if (gone.size === 0) return 0;
+  commit({ path: 'diff', maxDeletes: { packing_bag_items: gone.size } }, () =>
+    updateData((data) => ({
+      ...data,
+      packingBagItems: data.packingBagItems.filter((item) => !gone.has(item.id)),
+    })),
+  );
+  return gone.size;
 }
 
 export function removePackingBagItem(itemId: Id): void {
@@ -321,6 +378,7 @@ function restoreRows(items: readonly PackingItem[]): RestorePackingItem[] {
     pack_seq: item.packSeq,
     bag_item_id: item.bagItemId ?? null,
     from_bag: item.fromBag ?? false,
+    item_group: item.group ?? null,
   }));
 }
 
@@ -460,6 +518,7 @@ const itemChanges = (item: PackingItem) => ({
   name: item.name,
   quantity: item.quantity ?? null,
   per_day_quantity: item.perDay ?? null,
+  item_group: item.group ?? null,
 });
 
 /**
@@ -470,7 +529,7 @@ const itemChanges = (item: PackingItem) => ({
  */
 export function updatePackingItem(
   itemId: Id,
-  input: { name: string; count?: number; perDay: boolean; alsoInBag?: boolean },
+  input: { name: string; count?: number; perDay: boolean; alsoInBag?: boolean; group?: string },
 ): void {
   const item = requirePackingItem(itemId);
   const listBag = requireListBag(item.listBagId);
@@ -489,7 +548,12 @@ export function updatePackingItem(
     if (full) throw new Error(full);
   }
   const count = input.perDay ? (input.count ?? 1) : input.count;
-  const bagChanges = { name: next.name, quantity: count ?? null, per_day: input.perDay };
+  const bagChanges = {
+    name: next.name,
+    quantity: count ?? null,
+    per_day: input.perDay,
+    item_group: next.group ?? null,
+  };
   const newBagItem: PackingBagItem | undefined = template
     ? {
         id: newId(),
@@ -498,6 +562,7 @@ export function updatePackingItem(
         quantity: count,
         perDay: input.perDay,
         sort: nextSort(bagItemsOf(template.id, data.packingBagItems)),
+        group: next.group,
       }
     : undefined;
   const saved: PackingItem = newBagItem
@@ -516,6 +581,7 @@ export function updatePackingItem(
               quantity: newBagItem.quantity ?? null,
               per_day: newBagItem.perDay,
               sort: newBagItem.sort,
+              item_group: newBagItem.group ?? null,
             },
           },
         ]
@@ -555,6 +621,7 @@ export function updatePackingItem(
               name: linked.name,
               quantity: linked.quantity ?? null,
               per_day: linked.perDay,
+              item_group: linked.group ?? null,
             },
           },
         ]
@@ -588,7 +655,13 @@ export function updatePackingItem(
           : input.alsoInBag && linked
             ? current.packingBagItems.map((candidate) =>
                 candidate.id === linked.id
-                  ? { ...candidate, name: next.name, quantity: count, perDay: input.perDay }
+                  ? {
+                      ...candidate,
+                      name: next.name,
+                      quantity: count,
+                      perDay: input.perDay,
+                      group: next.group,
+                    }
                   : candidate,
               )
             : current.packingBagItems,
@@ -646,6 +719,7 @@ const adoptRow = (item: PackingItem): AdoptPackingItem => ({
   sort: item.sort,
   bag_item_id: item.bagItemId ?? null,
   from_bag: item.fromBag ?? true,
+  item_group: item.group ?? null,
 });
 
 /**
@@ -710,6 +784,8 @@ export function adoptBagChanges(bagId: Id, tripId: Id): AdoptBagPlan | undefined
   return plan;
 }
 
-function itemChangesOf(item: PackingItem): Pick<PackingItem, 'name' | 'quantity' | 'perDay'> {
-  return { name: item.name, quantity: item.quantity, perDay: item.perDay };
+function itemChangesOf(
+  item: PackingItem,
+): Pick<PackingItem, 'name' | 'quantity' | 'perDay' | 'group'> {
+  return { name: item.name, quantity: item.quantity, perDay: item.perDay, group: item.group };
 }

@@ -88,6 +88,17 @@ export function groupIngredients<T extends { group?: string }>(
   return ungrouped.length > 0 ? [{ items: ungrouped }, ...top] : top;
 }
 
+/**
+ * A group after renaming `from` to `to` (spec 0074, AC-010; spec 0077, AC-006): the group and its
+ * subgroups take the new name, every other group stays; an emptied name dissolves the group into
+ * the one above. Paths as stored; also for the groups of Packstücke (spec 0163, AC-009).
+ */
+export function renamedGroupPath(group: string | undefined, from: string, to: string): string {
+  if (!isInGroup(group, from)) return groupPath(group);
+  const levels = groupParts(from).length;
+  return groupPath([to, ...groupParts(group).slice(levels)].join('/'));
+}
+
 /** The ingredients of a group and all its subgroups (AC-004). */
 export function groupCount(group: IngredientGroup<unknown>): number {
   return (group.subgroups ?? []).reduce(
