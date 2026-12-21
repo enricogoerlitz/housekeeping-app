@@ -9,6 +9,7 @@ import {
   pageParamsBefore,
   pageQuery,
   placeAfter,
+  replacingPlace,
   readPageParams,
   tabPressAction,
   windowClosedByBack,
@@ -302,6 +303,14 @@ const placeSnapshot = () => place.current;
 /** Call right before `router.replace` of a whole address (see `forgetPlace` in core). */
 export function forgetCurrentPlace(): void {
   place = forgetPlace(place);
+}
+
+/**
+ * Call right before `router.replace` of the page by a neighbour (a swipe through a list's entries):
+ * its "Zurück" keeps the opener of the page replaced (spec 0169, REQ-005).
+ */
+export function replaceCurrentPage(): void {
+  place = replacingPlace(place);
 }
 
 /**

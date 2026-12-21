@@ -19,6 +19,7 @@ import {
 } from '@housekeeping/core';
 import {
   Arriving,
+  arriveFromSide,
   openKeyboardNow,
   Row,
   Screen,
@@ -97,8 +98,16 @@ export function TodayScreen() {
   const show = (date: ISODate) => address.replace({ tag: date === today ? undefined : date });
   const toToday = () => address.replace({ tag: undefined });
   // Spec 0129, REQ-001: "Übersicht" in the tab bar or the sidebar, tapped here on another day,
-  // does the same as "Heute".
-  useTabToday('uebersicht', toToday, useIsFocused());
+  // does the same as "Heute"; on a phone today arrives like a swipe from its side (spec 0169,
+  // REQ-011).
+  useTabToday(
+    'uebersicht',
+    () => {
+      if (isPhone && shown !== today) arriveFromSide(today < shown ? -1 : 1);
+      toToday();
+    },
+    useIsFocused(),
+  );
 
   const slots = household.mealSlots;
   const slotOrder = slots.map((slot) => slot.id);

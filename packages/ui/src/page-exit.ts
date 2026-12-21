@@ -5,7 +5,7 @@
 // right while the page below is already there — like the copy of a window removed by its page
 // (spec 0029, `sheet-exit`). A way back that stays in the tab drops it before it is shown.
 
-import { ARRIVE_CURVE, cubicBezier, glide } from './glide';
+import { ARRIVE_CURVE, cubicBezier, glide, LEAVE_CURVE } from './glide';
 
 /** iOS push and pop: 300 ms on the sheet curve, as the stacks (spec 0034, AC-006). */
 const SLIDE = { duration: 300, easing: cubicBezier(0.32, 0.72, 0, 1) };
@@ -240,10 +240,12 @@ export function slidePageCopyOut(options: {
   const under = options.under instanceof HTMLElement ? options.under : undefined;
   const timing = options.reducedMotion ? FADE : SLIDE;
   // Spec 0088, AC-022 (N-09): by frames, not by the clock (glide.ts). Timed, it ran on while the
-  // iPhone was busy drawing the page coming back, and only its end was seen.
+  // iPhone was busy drawing the page coming back, and only its end was seen. Spec 0169, AC-006
+  // (WN-03): it starts slowly; on the steep curve of a push its first frame was a fifth of the way
+  // and looked like a jump.
   glide({
     duration: timing.duration,
-    easing: timing.easing,
+    easing: options.reducedMotion ? timing.easing : LEAVE_CURVE,
     onFrame: (share) => {
       if (options.reducedMotion) {
         copy.style.opacity = String(1 - share);

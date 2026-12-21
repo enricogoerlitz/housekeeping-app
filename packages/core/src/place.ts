@@ -26,6 +26,11 @@ export interface PlaceState {
   current?: Place;
   /** The last address on another path, for a page that mounts after the router showed it. */
   previous?: Place;
+  /**
+   * The current address is being replaced (spec 0169, REQ-005): the page coming takes its place in
+   * the history, so its opener is the one of the page replaced.
+   */
+  replacing?: boolean;
   startPages: Partial<Record<Origin, string>>;
 }
 
@@ -93,7 +98,8 @@ export function placeAfter(state: PlaceState, pathname: string, params: RawParam
   const start = sectionOfStartPath(pathname);
   return {
     current: { href, section: highlightedSection(pathname, params) },
-    previous: pathOf(state.current) === pathname ? state.previous : state.current,
+    previous:
+      state.replacing || pathOf(state.current) === pathname ? state.previous : state.current,
     startPages: start ? { ...state.startPages, [start]: startPageHref(href) } : state.startPages,
   };
 }
@@ -105,6 +111,15 @@ export function placeAfter(state: PlaceState, pathname: string, params: RawParam
  */
 export function forgetPlace(state: PlaceState): PlaceState {
   return { startPages: state.startPages };
+}
+
+/**
+ * Before a page replaces the one shown in the history (a swipe through a list's entries, spec
+ * 0034, REQ-008): "Zurück" of the page coming leads where the replaced one's did, so it is named
+ * after that opener too (spec 0169, REQ-005).
+ */
+export function replacingPlace(state: PlaceState): PlaceState {
+  return { ...state, replacing: true };
 }
 
 /** The start page of a section as last left, without window and detail (REQ-005). */
@@ -161,6 +176,8 @@ export function originFor(state: PlaceState, own: Origin): Origin | undefined {
  * there is none before, which is no origin.
  */
 export function openerOf(state: PlaceState, pathname: string): Place | undefined {
+  if (state.replacing)
+    return state.previous && pathOf(state.previous) !== pathname ? state.previous : undefined;
   if (state.current && pathOf(state.current) !== pathname) return state.current;
   return state.previous && pathOf(state.previous) !== pathname ? state.previous : undefined;
 }

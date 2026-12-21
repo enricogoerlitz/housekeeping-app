@@ -32,6 +32,12 @@ export interface SharedValue<T> {
   set: (value: T | ((current: T) => T)) => void;
 }
 
+/**
+ * With `sharedLog.on` every value a shared value is set to is kept in `sharedLog.values`: where an
+ * animation starts, which the end it jumps to hides.
+ */
+export const sharedLog: { on: boolean; values: unknown[] } = { on: false, values: [] };
+
 export function makeShared<T>(initial: T): SharedValue<T> {
   const shared: SharedValue<T> = {
     value: initial,
@@ -40,6 +46,7 @@ export function makeShared<T>(initial: T): SharedValue<T> {
     set: (value) => {
       shared.value =
         typeof value === 'function' ? (value as (current: T) => T)(shared.value) : value;
+      if (sharedLog.on) sharedLog.values.push(shared.value);
     },
   };
   return shared;
@@ -117,12 +124,24 @@ export const Easing = {
   inOut: easingFactory,
 };
 
-/** Layout animations: builders whose every method returns the builder. */
-function builder(): object {
-  const target: object = new Proxy(
-    {},
-    { get: (_target, name) => (name === 'then' ? undefined : () => target) },
-  );
+/**
+ * Layout animations: builders whose every method returns the builder. As in Reanimated, a method
+ * called on the class (`FadeOut.duration(…)`) makes a new instance; `reduceMotion` is kept as
+ * `reduceMotionV`, which the web reads when a component leaves.
+ */
+function builder(root = true): object {
+  const state: { reduceMotionV?: unknown } = {};
+  const target: object = new Proxy(state, {
+    get: (_target, name) => {
+      if (name === 'then') return undefined;
+      if (name === 'reduceMotionV') return state.reduceMotionV;
+      return (value?: unknown) => {
+        const next = root ? (builder(false) as { reduceMotionV?: unknown }) : state;
+        if (name === 'reduceMotion') next.reduceMotionV = value;
+        return root ? next : target;
+      };
+    },
+  });
   return target;
 }
 export const FadeIn = builder();

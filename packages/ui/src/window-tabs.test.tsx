@@ -183,6 +183,39 @@ describe('a swipe between the tabs while typing (spec 0055, REQ-002; review 0004
   });
 });
 
+describe('the cursor while the tabs of a window glide (spec 0169, REQ-007)', () => {
+  beforeEach(() => setWindow(390, 844));
+  afterEach(() => setWindow(0, 0));
+
+  it('AC-016: the field keeps the keyboard, but its cursor is invisible while the content moves', () => {
+    render(<SwipeTabs />);
+    const web = screen.getByTestId('web-field') as HTMLInputElement;
+    web.focus();
+    mouse(screen.getByText('Inhalt'), 'mousedown', 300);
+    for (const x of [280, 240, 200]) mouse(screen.getByText('Inhalt'), 'mousemove', x);
+    expect(document.activeElement).toBe(web);
+    expect(web.style.caretColor).toBe('transparent');
+    mouse(screen.getByText('Inhalt'), 'mouseup', 160);
+    act(() => vi.advanceTimersByTime(50));
+    const prompt = screen.getByTestId('prompt-field') as HTMLInputElement;
+    expect(document.activeElement).toBe(prompt);
+    expect(prompt.style.caretColor).toBe('');
+  });
+
+  it('AC-016: a swipe that springs back shows the cursor again', () => {
+    render(<SwipeTabs />);
+    const web = screen.getByTestId('web-field') as HTMLInputElement;
+    web.focus();
+    mouse(screen.getByText('Inhalt'), 'mousedown', 300);
+    mouse(screen.getByText('Inhalt'), 'mousemove', 285);
+    mouse(screen.getByText('Inhalt'), 'mousemove', 270);
+    mouse(screen.getByText('Inhalt'), 'mouseup', 270);
+    act(() => vi.runAllTimers());
+    expect(document.activeElement).toBe(web);
+    expect(web.style.caretColor).toBe('');
+  });
+});
+
 describe('TabSwipeContent (spec 0055, REQ-002)', () => {
   it('AC-006: inside a window the content pans only vertically, so a sideways finger swipes', () => {
     render(

@@ -3,6 +3,7 @@ import {
   useContext,
   useEffect,
   useEffectEvent,
+  useLayoutEffect,
   useState,
   useSyncExternalStore,
   type ReactNode,
@@ -114,6 +115,46 @@ const ROW_SETTLE_MS = 600;
 /** False where rows go with their page instead of on their own (a swiped item, spec 0090 U-33). */
 export const RowExitsContext = createContext(true);
 
+/** The exit of the rows inside a `RowExitGate`, which turns it off when they go as a whole. */
+export interface RowExitGateHandle {
+  leave: typeof LEAVE;
+  /** Rows taken away from now on leave without a fade: their list goes with its page. */
+  shut: () => void;
+  /** Rows taken away leave with a fade again. */
+  open: () => void;
+}
+
+/** A gate of its own, e.g. for a swipe that changes a page's tab (see `RowExitGate`). */
+export function createRowExitGate(): RowExitGateHandle {
+  const leave = FadeOut.duration(200).easing(EASE_OUT).reduceMotion(ReduceMotion.Never);
+  return {
+    leave,
+    shut: () => leave.reduceMotion(ReduceMotion.Always),
+    open: () => leave.reduceMotion(ReduceMotion.Never),
+  };
+}
+
+const RowExitGateContext = createContext<typeof LEAVE | undefined>(undefined);
+
+/**
+ * Spec 0169, REQ-001 (WN-01, BL-01): on the web Reanimated lays a copy of a leaving row on its
+ * nearest positioned ancestor and fades it there, also when the whole list goes with its page;
+ * that ancestor often stays, and the rows' pale picture lay over the page coming. Rows inside
+ * leave with a fade only on their own: the gate shuts as it is taken away, before its rows are
+ * (React takes a parent's layout effects away before its children's).
+ */
+export function RowExitGate(props: { gate?: RowExitGateHandle; children?: ReactNode }) {
+  const [own] = useState(createRowExitGate);
+  const gate = props.gate ?? own;
+  useLayoutEffect(() => {
+    gate.open();
+    return gate.shut;
+  }, [gate]);
+  return (
+    <RowExitGateContext.Provider value={gate.leave}>{props.children}</RowExitGateContext.Provider>
+  );
+}
+
 /**
  * A row that can leave its list, e.g. when the check window closes: it fades out and the rows
  * below move up. With reduced motion it only fades (AC-030). Give it the row's key.
@@ -121,6 +162,7 @@ export const RowExitsContext = createContext(true);
 export function RowTransition(props: { children?: ReactNode }) {
   const reduced = useReducedMotion();
   const exits = useContext(RowExitsContext);
+  const gated = useContext(RowExitGateContext);
   // Spec 0089, REQ-008: while a page builds up, rows change places several times; they glide only
   // once they stood for a moment, so only real changes (a row leaving) move them.
   const [settled, setSettled] = useState(false);
@@ -130,7 +172,7 @@ export function RowTransition(props: { children?: ReactNode }) {
   }, []);
   return (
     <Animated.View
-      exiting={exits ? LEAVE : undefined}
+      exiting={exits ? (gated ?? LEAVE) : undefined}
       layout={reduced || !settled ? undefined : CLOSE_GAP}
     >
       {props.children}

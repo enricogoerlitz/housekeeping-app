@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { glides } from '../test/mocks/glide';
+import { glideCurves, glides } from '../test/mocks/glide';
 import { finishAnimations, heldAnimations } from '../test/mocks/reanimated';
 
 import {
@@ -132,6 +132,16 @@ describe('the page left by a way back slides out as a still copy (spec 0088, REQ
     expect(copies()).toHaveLength(0);
     expect(under?.style.transform).toBe('');
     expect(pageRestoring()).toBe(false);
+  });
+
+  it('spec 0169, AC-006 (WN-03): the copy starts visibly slow, its first frame no jump', () => {
+    app();
+    holdPageCopy(document);
+    glideCurves.length = 0;
+    expect(slidePageCopyOut({ reducedMotion: false })).toBe(true);
+    // The first frame of a glide is worth at most 24 ms of its 300 (glide.ts).
+    expect(glideCurves.at(-1)?.(24 / 300)).toBeLessThan(0.05);
+    expect(glideCurves.at(-1)?.(1)).toBe(1);
   });
 
   it('leaves out photos out of sight: decoding them again held the iPhone', () => {

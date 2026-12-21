@@ -4,6 +4,7 @@ import {
   useEffect,
   useEffectEvent,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type ReactNode,
@@ -22,7 +23,9 @@ import Animated, {
 } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 
+import { RowExitGate, createRowExitGate } from './check';
 import { DragContext } from './drag-context';
+import { ARRIVE_CURVE, glide as glideFrames } from './glide';
 import { useFinePointer } from './pointer';
 import { keepsSidewaysMove } from './sideways-scroller';
 import {
@@ -115,6 +118,24 @@ export function arrivingChrome(): ScreenChrome | undefined {
 const ARRIVE_WITHIN_MS = 1000;
 
 /**
+ * Spec 0169, REQ-011 (WN-12): the tab shown next, chosen without a swipe (the calendar's or the
+ * overview's way to today), arrives like one: from the side it lies on (-1 left, 1 right).
+ */
+export function arriveFromSide(step: -1 | 1): void {
+  arriving = { step, at: Date.now(), previewed: false };
+}
+
+/**
+ * The arrival waiting, taken once. Outside the component: the React Compiler took the module's
+ * variable for a constant and read it again after it was cleared, and an arrival never slid in.
+ */
+function takeArriving(): typeof arriving {
+  const pending = arriving;
+  arriving = undefined;
+  return pending;
+}
+
+/**
  * The page content below the view tabs on phones (spec 0029, REQ-003): it follows a sideways
  * finger, and a release past the threshold changes the tab like a tap would. Only with a finger;
  * inner gestures (swiping a row, dragging to reorder) claim the touch first, vertical scrolling
@@ -157,6 +178,12 @@ export function TabSwipeArea(props: {
    * shows whole, cut off only at the sides (spec 0115, REQ-003).
    */
   tall?: boolean;
+  /**
+   * A window's tabs: a field with the cursor keeps it, and the new tab's field takes it (spec 0055,
+   * REQ-002). On a page the field lets go of it as the swipe takes the finger, so the keyboard goes
+   * with the swipe instead of after it (spec 0169, REQ-006).
+   */
+  keepsKeyboard?: boolean;
   children: ReactNode;
 }) {
   const { isPhone, width: screenWidth } = useBreakpoint();
@@ -274,9 +301,71 @@ export function TabSwipeArea(props: {
   // A finished swipe changes the tab like a tap on it: straight from the gesture's end, outside
   // React's render and effects, so the screen's `onStep` may render the new tab at once and move
   // the cursor into its field (`focusAfterChange` flushes synchronously; review 0004, I-01/I-02).
-  const latest = useRef({ swipe: props.swipe, chrome: props.chrome, onCommit: props.onCommit });
+  const latest = useRef({
+    swipe: props.swipe,
+    chrome: props.chrome,
+    onCommit: props.onCommit,
+    keepsKeyboard: props.keepsKeyboard === true,
+  });
   useLayoutEffect(() => {
-    latest.current = { swipe: props.swipe, chrome: props.chrome, onCommit: props.onCommit };
+    latest.current = {
+      swipe: props.swipe,
+      chrome: props.chrome,
+      onCommit: props.onCommit,
+      keepsKeyboard: props.keepsKeyboard === true,
+    };
+  });
+  // Spec 0169, REQ-001: the rows of the tab a swipe leaves go with it, without fading on their own.
+  const [rowGate] = useState(createRowExitGate);
+  // Spec 0169, REQ-011: an arrival moves by frames (glide.ts); timed, it ran on while the phone drew
+  // the new day and its photos, and only its end was seen. A finger takes it over.
+  const [arrivalSlide] = useState(() => {
+    let stop: (() => void) | undefined;
+    return {
+      start(from: number) {
+        stop?.();
+        stop = glideFrames({
+          duration: ARRIVE_MS,
+          easing: ARRIVE_CURVE,
+          onFrame: (share) => {
+            offset.set(from * (1 - share));
+            opacity.set(share);
+          },
+          onDone: () => {
+            stop = undefined;
+          },
+        });
+      },
+      stop() {
+        stop?.();
+        stop = undefined;
+      },
+    };
+  });
+  // Spec 0169, REQ-007 (WN-07): the field that keeps the cursor while the content moves; iOS left
+  // its cursor standing where the field was.
+  const [cursor] = useState(() => {
+    const caret: { field?: HTMLElement; color?: string } = {};
+    /** The content stands: the cursor shows again. */
+    const show = () => {
+      if (caret.field) caret.field.style.caretColor = caret.color ?? '';
+      caret.field = undefined;
+    };
+    /** The swipe takes the finger: a page's field lets go of the cursor, a window's hides it. */
+    const take = () => {
+      const field = focusedField();
+      if (!field) return;
+      if (!latest.current.keepsKeyboard) {
+        field.blur();
+        return;
+      }
+      if (caret.field === field) return;
+      show();
+      caret.field = field;
+      caret.color = field.style.caretColor;
+      field.style.caretColor = 'transparent';
+    };
+    return { take, show };
   });
   // Spec 0089, REQ-001: the target is named when the finger lets go, before the content glides.
   const [commit] = useState(() => (steps: number) => {
@@ -335,12 +424,15 @@ export function TabSwipeArea(props: {
     };
     Object.assign(glide, { carrying: undefined, held: undefined, waiting: direction, ahead: 0 });
     swiped.current = true;
+    rowGate.shut();
     latest.current.swipe.onStep(steps);
     // The tab did not change after all (e.g. the address was not taken): bring the content back.
     clearTimeout(springBack.current);
     springBack.current = setTimeout(() => {
       setPassing(false);
+      rowGate.open();
       if (shownNow.current !== before) return;
+      cursor.show();
       setDimmed(false);
       arriving = undefined;
       swiped.current = false;
@@ -366,6 +458,7 @@ export function TabSwipeArea(props: {
       if (ahead === 0) {
         setPassing(false);
         panesApi.clear();
+        cursor.show();
       } else report(ahead);
     };
     // Back to the tab; the neighbour beside it goes once the content stands still.
@@ -377,6 +470,7 @@ export function TabSwipeArea(props: {
       );
     // The finger takes the content where it stands, also mid-glide; the glide's tab counts now.
     const take = (dx: number) => {
+      arrivalSlide.stop();
       const carrying = glide.carrying;
       glide.carrying = undefined;
       clearTimeout(glide.dimming);
@@ -387,6 +481,7 @@ export function TabSwipeArea(props: {
       mode.set('swiping');
       base.set(dx - offset.get());
       opacity.set(1);
+      cursor.take();
     };
     const glided = (direction: -1 | 1) => {
       carryTo.set(null);
@@ -563,8 +658,9 @@ export function TabSwipeArea(props: {
   );
 
   const arrive = useEffectEvent(() => {
-    const pending = arriving;
-    arriving = undefined;
+    const pending = takeArriving();
+    rowGate.open();
+    cursor.show();
     if (swiped.current) {
       swiped.current = false;
       props.onArrive?.();
@@ -583,10 +679,10 @@ export function TabSwipeArea(props: {
       opacity.set(1);
       return;
     }
-    offset.set(pending.step * width.get() * ARRIVE_SHARE);
+    const from = pending.step * width.get() * ARRIVE_SHARE;
+    offset.set(from);
     opacity.set(0);
-    offset.set(withTiming(0, { ...TIMING, duration: ARRIVE_MS }));
-    opacity.set(withTiming(1, { ...TIMING, duration: ARRIVE_MS }));
+    arrivalSlide.start(from);
   });
   useLayoutEffect(() => arrive(), [shown]);
   // Reduced motion: dimmed since the release. Two frames after the new tab was drawn and painted
@@ -614,6 +710,7 @@ export function TabSwipeArea(props: {
     return (
       <View
         key={step}
+        ref={makeInert}
         testID={`tab-swipe-preview-${paneName(step)}`}
         pointerEvents="none"
         aria-hidden
@@ -634,7 +731,7 @@ export function TabSwipeArea(props: {
             onStart: (y) => panesApi.started(step, y),
           }}
         >
-          {node}
+          <RowExitGate>{node}</RowExitGate>
         </TabPreviewContext.Provider>
       </View>
     );
@@ -661,8 +758,10 @@ export function TabSwipeArea(props: {
         }}
         style={[{ flex: 1, paddingHorizontal: gutter }, style]}
       >
-        {props.children}
-        {props.over}
+        <RowExitGate gate={rowGate}>
+          {props.children}
+          {props.over}
+        </RowExitGate>
         {Object.entries(panes).map(([step, node]) => pane(Number(step), node))}
       </Animated.View>
     </View>
@@ -670,11 +769,33 @@ export function TabSwipeArea(props: {
 }
 
 /**
+ * Where a window's tab content stands while a finger swipes it (spec 0169, REQ-007): for its
+ * `TabSwipeContent` and, through `TabSwipeMotionContext`, its view tabs, whose line then follows.
+ */
+export function useTabSwipeMotion(count: number): TabSwipeMotion {
+  const { width: screenWidth } = useBreakpoint();
+  const offset = useSharedValue(0);
+  const width = useSharedValue(screenWidth);
+  const index = useSharedValue(0);
+  const [motion] = useState(() => ({ offset, width, index }));
+  return useMemo(() => ({ ...motion, count }), [motion, count]);
+}
+
+/**
  * The content of a window's tabs (spec 0055, REQ-002): swipes between them like a page's tabs.
  * Inside the window's scroll area it pans only vertically, so a sideways finger reaches the swipe.
  * It fills the window down to its bottom.
  */
-export function TabSwipeContent(props: { swipe: TabSwipe; children: ReactNode; testID?: string }) {
+export function TabSwipeContent(props: {
+  swipe: TabSwipe;
+  /**
+   * Spec 0169, REQ-007: the window's view tabs follow the content with the finger; give the same
+   * motion to them through `TabSwipeMotionContext` (from `useTabSwipeMotion`).
+   */
+  motion?: TabSwipeMotion;
+  children: ReactNode;
+  testID?: string;
+}) {
   return (
     <View
       testID={props.testID ?? 'tab-swipe-content'}
@@ -682,7 +803,28 @@ export function TabSwipeContent(props: { swipe: TabSwipe; children: ReactNode; t
       // tab swipes too (the window's content grows to its height).
       style={[{ flexGrow: 1 }, tabSwipeTouchAction(true, Platform.OS)]}
     >
-      <TabSwipeArea swipe={props.swipe}>{props.children}</TabSwipeArea>
+      <TabSwipeArea swipe={props.swipe} motion={props.motion} keepsKeyboard>
+        {props.children}
+      </TabSwipeArea>
     </View>
   );
+}
+
+/** The text field with the cursor, if any. */
+function focusedField(): HTMLElement | undefined {
+  if (typeof document === 'undefined') return undefined;
+  const active = document.activeElement;
+  if (!(active instanceof HTMLElement)) return undefined;
+  const typing =
+    active instanceof HTMLInputElement ||
+    active instanceof HTMLTextAreaElement ||
+    active.isContentEditable;
+  return typing ? active : undefined;
+}
+
+/** A neighbour beside the content is only a picture of it: no focus, no taps, no reader. */
+function makeInert(element: unknown) {
+  if (typeof HTMLElement !== 'undefined' && element instanceof HTMLElement) {
+    element.setAttribute('inert', '');
+  }
 }
