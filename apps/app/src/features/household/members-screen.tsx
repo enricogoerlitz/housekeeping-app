@@ -1,4 +1,9 @@
-import { switchHousehold, useActiveHouseholdId, useHouseholdsMap } from '@housekeeping/api';
+import {
+  activeHousehold,
+  switchHousehold,
+  useActiveHouseholdId,
+  useHouseholdsMap,
+} from '@housekeeping/api';
 import {
   Icon,
   IconButton,
@@ -23,6 +28,9 @@ import { useOriginBack, usePageParams } from '@/lib/url-state';
 
 import { CreateHouseholdForm, InviteForm, MemberList, MyInvitations } from './household-forms';
 import { DeleteHouseholdBlock, RenameHouseholdSheet } from './household-sheets';
+
+/** Spec 0171, REQ-001: the switch did not take; nothing claims it did. */
+const SWITCH_FAILED = 'Wechseln hat nicht geklappt – bitte noch einmal.';
 
 /**
  * "Verwalten" → "Haushalt & Mitglieder" (spec 0005, AC-056): the active household with its
@@ -149,9 +157,20 @@ export function HouseholdList(props: {
             }
             onPress={() => {
               if (active) return;
-              const switchNow = () => switchHousehold(data.household.id);
+              const id = data.household.id;
+              let switched = false;
+              const switchNow = () => {
+                switched = switchHousehold(id);
+              };
+              // Spec 0171, REQ-001 (BL-02): said only when it is the active household as the
+              // toast shows.
               const tell = () =>
-                toast.show({ message: `Du bist jetzt in „${data.household.name}“` });
+                toast.show({
+                  message:
+                    switched && activeHousehold() === id
+                      ? `Du bist jetzt in „${data.household.name}“`
+                      : SWITCH_FAILED,
+                });
               if (!props.onSwitched) {
                 switchNow();
                 tell();
@@ -159,9 +178,16 @@ export function HouseholdList(props: {
               }
               // In a window: the page behind changes under a copy of itself while the window
               // goes, and the copy fades as soon as the window is out (spec 0090, REQ-010; spec
-              // 0116, REQ-003). The toast comes as it fades over (N-18).
+              // 0116, REQ-003). The toast comes once the copy is gone, at its place on the new
+              // page (spec 0171, REQ-010, BL-07; replaces N-18 here).
               props.onSwitched();
-              crossfadeScreen(props.pageAnchor?.current, switchNow, tell, afterSheetLeaves);
+              crossfadeScreen(
+                props.pageAnchor?.current,
+                switchNow,
+                undefined,
+                afterSheetLeaves,
+                tell,
+              );
             }}
             testID={`${prefix}-${data.household.id}`}
           />

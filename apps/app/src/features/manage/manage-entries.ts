@@ -118,7 +118,7 @@ const AREA_ENTRIES: Record<'haushalt' | 'liste', ManageEntry> = {
 
 /**
  * Spec 0067, REQ-001/REQ-002 and spec 0069, REQ-004/REQ-010: the first group depends on the
- * person's view. In "Standard" the agent opens from here ("AI Agent", AC-004); a view with the agent
+ * person's view. In "Standard" the agent opens from here ("KI-Agent", AC-004); a view with the agent
  * in the tab bar lists here, first, the area it left out of the bar ("Haushalt" or "Liste", AC-035).
  */
 export function manageGroups(view: AppView, agent: boolean): ManageGroup[] {
@@ -134,7 +134,7 @@ export function manageGroups(view: AppView, agent: boolean): ManageGroup[] {
       key: 'agent',
       title: 'KI',
       entries: [
-        { key: 'agent', label: 'AI Agent', icon: 'sparkles', href: '/ki-agent', route: 'ki-agent' },
+        { key: 'agent', label: 'KI-Agent', icon: 'sparkles', href: '/ki-agent', route: 'ki-agent' },
       ],
     },
     ...MANAGE_GROUPS,

@@ -382,11 +382,11 @@ function ViewChoice() {
 
 // Spec 0069, REQ-004/REQ-010: what each view puts where.
 const VIEW_HINTS: Record<AppView, string> = {
-  normal: '„AI Agent“ erreichst du über ⊞ Verwalten.',
-  ai_first: '„AI Agent“ steht in der Mitte der Leiste. „Haushalt“ findest du unter ⊞.',
-  ai_first_2: '„AI Agent“ steht in der Mitte der Leiste. „Liste“ findest du unter ⊞.',
-  ai_second_1: '„AI Agent“ steht rechts in der Leiste. „Haushalt“ findest du unter ⊞.',
-  ai_second_2: '„AI Agent“ steht rechts in der Leiste. „Liste“ findest du unter ⊞.',
+  normal: '„KI-Agent“ erreichst du über ⊞ Verwalten.',
+  ai_first: '„KI-Agent“ steht in der Mitte der Leiste. „Haushalt“ findest du unter ⊞.',
+  ai_first_2: '„KI-Agent“ steht in der Mitte der Leiste. „Liste“ findest du unter ⊞.',
+  ai_second_1: '„KI-Agent“ steht rechts in der Leiste. „Haushalt“ findest du unter ⊞.',
+  ai_second_2: '„KI-Agent“ steht rechts in der Leiste. „Liste“ findest du unter ⊞.',
 };
 
 function AppearanceSection(props: { sport?: boolean }) {

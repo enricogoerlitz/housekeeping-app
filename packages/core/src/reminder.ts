@@ -337,7 +337,12 @@ export function entryName(
     case 'recipe':
       return (entry.recipeId ? recipesById[entry.recipeId]?.title : undefined) ?? 'Rezept';
     case 'leftovers': {
+      // Spec 0171, REQ-002 (BL-04): what there is, as on the card; the day only without a dish.
       const source = entries.find((candidate) => candidate.id === entry.leftoversOfEntryId);
+      const dish =
+        (entry.recipeId ? recipesById[entry.recipeId]?.title : undefined) ??
+        (source?.kind === 'text' ? source.text?.trim() || undefined : undefined);
+      if (dish) return `Reste von ${dish}`;
       return source?.date ? `Reste von ${weekdayLong(source.date)}` : 'Reste';
     }
     case 'restaurant':

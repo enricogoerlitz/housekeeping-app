@@ -563,7 +563,7 @@ export function PackingBagScreen() {
           <Button label="Zu den Reisetaschen" variant="secondary" onPress={back} />
         </EmptyState>
       )}
-      <TripWindowHost page="reisetaschen" />
+      <TripWindowHost page="reisetaschen" atPackingList />
     </Screen>
   );
 }

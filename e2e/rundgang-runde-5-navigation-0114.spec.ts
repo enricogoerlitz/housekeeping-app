@@ -266,9 +266,9 @@ test('REQ-014, AC-019, AC-020: leafing "Wie war\'s?" keeps the card\'s height an
   const previous = tid(page, 'today-recap-previous');
   const card = tid(page, 'today-recap');
   await next.scrollIntoViewIfNeeded();
-  // From the first card with "Passt so" (the taller kind) on: at the end of the page a shorter
+  // From the first card with "Übernehmen" (the taller kind) on: at the end of the page a shorter
   // card pulled everything above it down (iPhone, review 4).
-  for (let tap = 0; tap < 5 && !(await card.getByText('Passt so').isVisible()); tap += 1)
+  for (let tap = 0; tap < 5 && !(await card.getByText('Übernehmen').isVisible()); tap += 1)
     await next.click();
   const at = async () => {
     const [n, p, c] = await Promise.all([

@@ -102,10 +102,13 @@ export function useActivityForm(activity?: Activity, initialName = '') {
   const photoChoice = usePhotoChoice(activity?.photoPath);
   const { photo } = photoChoice;
   const [saving, setSaving] = useState(false);
+  // Spec 0171, REQ-005 (TF-12): the activity this form just created is not its own duplicate
+  // while the window goes.
+  const [storedId, setStoredId] = useState<Id>();
 
   const duplicate = findDuplicateActivity(
     name,
-    activities.filter((candidate) => candidate.id !== activity?.id),
+    activities.filter((candidate) => candidate.id !== activity?.id && candidate.id !== storedId),
   );
 
   const setWebsite = (value: string) => {
@@ -295,6 +298,7 @@ export function useActivityForm(activity?: Activity, initialName = '') {
     saving,
     duplicate,
     submit,
+    stored: setStoredId,
   };
 }
 
@@ -545,6 +549,7 @@ export function ActivityFormSheet(props: {
       form.fail(error);
       return;
     }
+    form.stored(id);
     props.onClose();
     // Review 0004, N-09: the toast says what happened, like the window's "Anlegen". Before
     // onSaved: the Übersicht says it with "Öffnen" instead (spec 0076, REQ-001).

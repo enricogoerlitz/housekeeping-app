@@ -314,8 +314,9 @@ export function EntrySheet(props: {
     return <RouteSheet restaurant={routeTarget} visible onClose={() => setRouteOpen(false)} />;
   }
   // With the portions and variants chosen here, as "Auf die Liste" on the recipe's page.
+  // Leftovers need nothing bought (spec 0171, REQ-002).
   const listRecipe =
-    recipe?.kind === 'recipe'
+    recipe?.kind === 'recipe' && entry.kind === 'recipe'
       ? {
           recipeId: recipe.id,
           portions: portions.state.portions,
@@ -760,7 +761,10 @@ export function EntrySheet(props: {
             {online.hint}
           </Text>
         ) : null}
-        {entry.recipeId && entry.kind === 'recipe' && (!ownPage(entry.recipeId) || canGoOnList) ? (
+        {/* Spec 0171, REQ-002: leftovers open their dish too. */}
+        {entry.recipeId &&
+        (entry.kind === 'recipe' || entry.kind === 'leftovers') &&
+        (!ownPage(entry.recipeId) || canGoOnList) ? (
           <Row gap={10} align="center">
             {ownPage(entry.recipeId) ? null : (
               <Button

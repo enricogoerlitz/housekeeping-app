@@ -66,11 +66,18 @@ function useAction() {
 }
 
 /** AC-010: a name, „Haushalt anlegen“. */
-export function CreateHouseholdForm() {
+export function CreateHouseholdForm(props: {
+  /** Whether a name is typed, so the window around it asks before closing (spec 0171, REQ-004). */
+  onDirtyChange?: (dirty: boolean) => void;
+}) {
   const online = useOnlineOnly();
   const { busy, run } = useAction();
-  const [name, setName] = useState('');
+  const [name, setNameState] = useState('');
   const [error, setError] = useState<string>();
+  const setName = (value: string) => {
+    setNameState(value);
+    props.onDirtyChange?.(value.trim() !== '');
+  };
 
   const submit = async () => {
     const trimmed = name.trim();

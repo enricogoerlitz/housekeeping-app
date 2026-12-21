@@ -1413,7 +1413,11 @@ function SheetActionsHeader(props: {
         >
           {cancel ? (
             // "‹ Zurück" of a step keeps its arrow (spec 0090, REQ-008).
-            <HeaderAction action={cancel} withIcon />
+            <HeaderAction
+              action={cancel}
+              withIcon
+              quiet={props.actions.primary?.destructive === true}
+            />
           ) : (
             // Without "Abbrechen" as wide as the right button, so the title stays centred
             // ("Mitteilungen"; iPhone click-through, review 0003).
@@ -1443,7 +1447,7 @@ function SheetActionsHeader(props: {
   );
 }
 
-function HeaderAction(props: { action: SheetAction; withIcon?: boolean }) {
+function HeaderAction(props: { action: SheetAction; withIcon?: boolean; quiet?: boolean }) {
   const { action } = props;
   // A Button aligns itself to the start; the wrapper centres it on the title's line.
   return (
@@ -1452,7 +1456,9 @@ function HeaderAction(props: { action: SheetAction; withIcon?: boolean }) {
         label={action.label}
         icon={props.withIcon ? action.icon : undefined}
         variant="link"
-        quiet={action.destructive}
+        // Spec 0171, REQ-007 (TS-13): deleting in red, its "Abbrechen" in ink.
+        quiet={props.quiet}
+        danger={action.destructive}
         size="sm"
         disabled={action.disabled}
         hint={action.hint}
@@ -1495,6 +1501,7 @@ function SheetActionsFooter(props: { actions: SheetActions; onClose: () => void 
             label={primary.label}
             icon={primary.icon}
             variant={primary.destructive ? 'ghost' : 'primary'}
+            danger={primary.destructive}
             full
             disabled={primary.disabled}
             hint={primary.hint}

@@ -196,7 +196,7 @@ export function PackingBagsScreen() {
           onClose={() => setCreating(false)}
         />
       ) : null}
-      <TripWindowHost page="reisetaschen" />
+      <TripWindowHost page="reisetaschen" atPackingList />
     </Screen>
   );
 }

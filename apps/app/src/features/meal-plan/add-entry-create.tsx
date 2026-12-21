@@ -223,6 +223,7 @@ export function useAddEntryCreate(options: {
         activityForm.fail(caught);
         return;
       }
+      activityForm.stored(activityId);
       saveActivityPhoto(activityId, values.photo);
       take('activity', activityId, values.draft.name);
     };
@@ -273,19 +274,21 @@ export function useAddEntryCreate(options: {
 export type AddEntryCreate = ReturnType<typeof useAddEntryCreate>;
 
 /** Title row of a "Neu anlegen" form, with the way back to the search. */
+// Spec 0171, REQ-008 (TF-14): "‹ Zurück" at the left, as the step of a chosen entry has it.
 function NewHeading(props: { title: string; onBack: () => void }) {
   return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-      <Text variant="cardTitle" style={{ flex: 1 }}>
-        {props.title}
-      </Text>
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
       <Button
-        label="Zur Suche"
+        label="Zurück"
+        icon="chevron-left"
         variant="link"
         size="sm"
         testID="add-entry-new-back"
         onPress={props.onBack}
       />
+      <Text variant="cardTitle" style={{ flex: 1 }} numberOfLines={2}>
+        {props.title}
+      </Text>
     </View>
   );
 }

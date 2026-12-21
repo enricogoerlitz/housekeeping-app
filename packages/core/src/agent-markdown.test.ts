@@ -39,12 +39,12 @@ describe('chatMarkdown', () => {
     );
   });
 
-  it('AC-011: without a title it is "AI Agent"; empty parts and empty messages are left out', () => {
+  it('AC-011 (spec 0171, AC-016): without a title it is "KI-Agent"; empty parts and empty messages are left out', () => {
     const markdown = chatMarkdown(undefined, [
       { role: 'user', parts: ['  '] },
       { role: 'assistant', parts: ['', [], 'Hallo'] },
     ]);
-    expect(markdown).toBe(['# AI Agent', '', '## Agent', '', 'Hallo', ''].join('\n'));
+    expect(markdown).toBe(['# KI-Agent', '', '## Agent', '', 'Hallo', ''].join('\n'));
   });
 });
 

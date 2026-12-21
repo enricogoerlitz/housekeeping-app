@@ -87,7 +87,7 @@ function rateRow(item: RecapItem, stars: number, comment?: string): void {
  * the next one moves to its place. Each tap on the stars holds the row in the check
  * window (`set`); 2 s after the last tap every row is saved once with its final value and leaves
  * (AC-017, AC-019). Leaving the page saves at once. The stars start empty; an earlier own rating
- * stands faded beside them, and "Passt so" taps it (spec 0020, REQ-009). "Nicht gemacht" marks
+ * stands faded beside them, and "Übernehmen" (was "Passt so") taps it (spec 0020, REQ-009). "Nicht gemacht" marks
  * the plan entry, with "Rückgängig" in the hint (spec 0020, REQ-008). Nothing open: no section.
  */
 export function TodayRecap(props: { today: ISODate; slotOrder: string[] }) {
@@ -374,7 +374,7 @@ function RecapRow(props: {
   disabled: boolean;
   hint?: string;
   onStars: (stars: number) => void;
-  /** "Passt so": the earlier rating again; only with one (AC-040, AC-042). */
+  /** "Übernehmen": the earlier rating again; only with one (AC-040, AC-042). */
   onKeep?: () => void;
   onNotDone?: () => void;
   onOpen: () => void;
@@ -396,7 +396,7 @@ function RecapRow(props: {
       : recapDayLabel(item.entry.date ?? props.today, props.today);
   const openLabel = `${item.title}: Sterne und Kommentar`;
   return (
-    // Vorschau-Feedback 07.12.: the whole card opens the window; the stars, "Passt so" and "Nicht
+    // Vorschau-Feedback 07.12.: the whole card opens the window; the stars, "Übernehmen" and "Nicht
     // gemacht" keep their own taps. The name stays the button for keyboard and screen reader.
     <View>
       <Pressable
@@ -463,8 +463,9 @@ function RecapRow(props: {
                     <Text variant="caption" color="muted" testID={`recap-${id}-earlier`}>
                       {earlier}
                     </Text>
+                    {/* Spec 0171, REQ-008 (BL-17): "Übernehmen" takes the earlier rating. */}
                     <Button
-                      label="Passt so"
+                      label="Übernehmen"
                       variant="link"
                       size="sm"
                       disabled={props.disabled}

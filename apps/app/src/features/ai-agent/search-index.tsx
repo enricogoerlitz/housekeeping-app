@@ -112,7 +112,7 @@ export function SearchIndexSettings() {
   const error = status && !running ? searchIndexError(status) : undefined;
   return (
     <View style={{ gap: 8, alignItems: 'flex-start' }} testID="settings-search-index">
-      <Text variant="smallStrong">Suche des AI Agent</Text>
+      <Text variant="smallStrong">Suche des KI-Agenten</Text>
       <Text testID="search-index-summary">
         {(running ? searchIndexHint(status, running)?.text : undefined) ??
           (status
@@ -132,8 +132,8 @@ export function SearchIndexSettings() {
         </Text>
       ) : null}
       <Text variant="small" color="muted">
-        So viele Rezepte, Restaurants und Aktivitäten findet der AI Agent nach ihrer Bedeutung.
-        Geänderte kommen beim Start der App und beim Öffnen des AI Agent von selbst dazu.
+        So viele Rezepte, Restaurants und Aktivitäten findet der KI-Agent nach ihrer Bedeutung.
+        Geänderte kommen beim Start der App und beim Öffnen des KI-Agenten von selbst dazu.
       </Text>
       <Button
         label="Jetzt aktualisieren"

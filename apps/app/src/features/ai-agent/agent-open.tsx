@@ -52,7 +52,7 @@ function Detail(props: {
         onOpen={(id) => props.onOpen({ kind: 'activity', id })}
       />
     );
-  return <RecipeDetail recipeId={target.id} onBack={props.onClose} backLabel="AI Agent" quick />;
+  return <RecipeDetail recipeId={target.id} onBack={props.onClose} backLabel="KI-Agent" quick />;
 }
 
 /**

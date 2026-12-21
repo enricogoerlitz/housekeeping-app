@@ -34,7 +34,9 @@ export type ColorToken =
   | 'star'
   | 'due'
   /** An old value or a removed row in the Änderungsansicht (spec 0049). */
-  | 'removed';
+  | 'removed'
+  /** What deletes: "Löschen" of a question (spec 0171, REQ-007); the red of `removed`. */
+  | 'danger';
 
 /** Resolves a colour token, honouring the text colour inherited from a tone tile. */
 export function useColor(token: ColorToken | undefined, fallback: ColorToken = 'text'): string {
@@ -62,6 +64,7 @@ function resolveColor(theme: Theme, toneFg: string | undefined, token: ColorToke
     case 'warn':
       return c.warnText;
     case 'removed':
+    case 'danger':
       return c.removedText;
     case 'star':
       return c.star;

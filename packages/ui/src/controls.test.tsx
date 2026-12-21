@@ -1204,6 +1204,59 @@ describe('TextField', () => {
       Reflect.deleteProperty(navigator, 'standalone');
     });
 
+    it('spec 0171, AC-014: in Safari a tapped note of a window whose caret iOS left at the start gets it at the end', async () => {
+      asIPhone();
+      render(
+        <SheetFocusContext.Provider value={() => () => undefined}>
+          <TextField
+            label="Notiz"
+            value="R5 Notiz"
+            onChangeText={() => undefined}
+            multiline
+            testID="notes"
+          />
+        </SheetFocusContext.Provider>,
+      );
+      const input = screen.getByTestId('notes') as HTMLTextAreaElement;
+      const point = { identifier: 0, force: 1, clientX: 300, clientY: 9, pageX: 300, pageY: 9 };
+      const touches = [{ ...point, target: input }];
+      fireEvent.touchStart(input, { touches, changedTouches: touches });
+      // Safari places the caret itself (the tap is not taken over) …
+      expect(fireEvent.touchEnd(input, { changedTouches: touches })).toBe(true);
+      // … but the keyboard's shield moved the field as it did: the caret lands at the start.
+      act(() => {
+        input.focus();
+        input.setSelectionRange(0, 0);
+      });
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      });
+      expect(input.selectionStart).toBe(8);
+      expect(input.selectionEnd).toBe(8);
+    });
+
+    it('spec 0171, AC-014: a caret Safari placed inside the text stays there', async () => {
+      asIPhone();
+      render(
+        <SheetFocusContext.Provider value={() => () => undefined}>
+          <TextField label="Notiz" value="R5 Notiz" onChangeText={() => undefined} testID="mid" />
+        </SheetFocusContext.Provider>,
+      );
+      const input = screen.getByTestId('mid') as HTMLInputElement;
+      const point = { identifier: 0, force: 1, clientX: 30, clientY: 9, pageX: 30, pageY: 9 };
+      const touches = [{ ...point, target: input }];
+      fireEvent.touchStart(input, { touches, changedTouches: touches });
+      fireEvent.touchEnd(input, { changedTouches: touches });
+      act(() => {
+        input.focus();
+        input.setSelectionRange(3, 3);
+      });
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      });
+      expect(input.selectionStart).toBe(3);
+    });
+
     it('spec 0033, AC-016: an e-mail field keeps its words', () => {
       asIPhone();
       render(

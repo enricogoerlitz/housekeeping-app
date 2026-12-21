@@ -521,7 +521,8 @@ export function PantryCheckSheet(props: PantryCheckSheetProps) {
           row.recipeAmount
             ? `${row.recipeAmount} für ${row.sources.join(' · ')}`
             : row.sources.join(' · '),
-          row.onList ? `schon auf der Liste: ${row.onList}` : '',
+          // Spec 0171, REQ-008 (BL-16): says that taking it adds to what is on the list.
+          row.onList ? `schon auf der Liste: ${row.onList}, kommt dazu` : '',
         ]
           .filter(Boolean)
           .join(' · ')}

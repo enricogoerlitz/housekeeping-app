@@ -455,6 +455,29 @@ describe('planEntryTitle', () => {
     expect(planEntryTitle(entry({ id: 'e', kind: 'text' }), {}, [])).toBe('');
   });
 
+  it('spec 0171, AC-004: leftovers of a known recipe name the dish', () => {
+    const source = entry({ id: 'src', date: '2026-11-26', recipeId: lasagne.id });
+    const rest = entry({
+      id: 'e',
+      kind: 'leftovers',
+      recipeId: lasagne.id,
+      leftoversOfEntryId: 'src',
+    });
+    expect(planEntryTitle(rest, recipesById, [source, rest])).toBe('Reste von Lasagne');
+    expect(planEntryTitle({ ...rest, leftoversOfEntryId: undefined }, recipesById, [])).toBe(
+      'Reste von Lasagne',
+    );
+  });
+
+  it('spec 0171, AC-005: leftovers of free text name the text; without a dish the weekday', () => {
+    const source = entry({ id: 'src', date: '2026-11-26', kind: 'text', text: 'Pizza' });
+    const rest = entry({ id: 'e', kind: 'leftovers', leftoversOfEntryId: 'src' });
+    expect(planEntryTitle(rest, recipesById, [source, rest])).toBe('Reste von Pizza');
+    const gone = { ...rest, recipeId: 'gone' };
+    const lasagneDay = entry({ id: 'src', date: '2026-11-26', recipeId: 'gone' });
+    expect(planEntryTitle(gone, recipesById, [lasagneDay, gone])).toBe('Reste von Donnerstag');
+  });
+
   it('REQ-004: leftovers name the weekday of their source', () => {
     const source = entry({ id: 'src', date: '2026-11-26', recipeId: lasagne.id });
     const rest = entry({ id: 'e', kind: 'leftovers', leftoversOfEntryId: 'src' });

@@ -147,8 +147,9 @@ export function NewRecipeSheet(props: NewRecipeSheetProps) {
     ingredients.trim() !== '' ||
     recipeIds.length > 0 ||
     photo !== undefined;
-  // Nachklick 27.11., N-13: nothing exists yet, so it is a draft that goes, not changes.
-  const dismiss = () => discardFirst(dirty, close, 'confirm-discard-new', 'Entwurf verwerfen?');
+  // Spec 0171, REQ-008 (TF-14): asked as every other new entry's window asks; "Entwurf
+  // verwerfen?" stays with a recipe page that was never saved.
+  const dismiss = () => discardFirst(dirty, close, 'confirm-discard-new');
   const open = (extra: Extra) => setExtras((current) => new Set(current).add(extra));
   // Nachklick 27.11., N-12: the field opens with the cursor and in sight (the keyboard comes
   // with the tap on the iPhone).
