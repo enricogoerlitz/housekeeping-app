@@ -201,7 +201,6 @@ function useChoreDetail(props: ChoreDetailProps): {
       setErrors({ title: errorMessage(error, FAILED_MESSAGE) });
       return;
     }
-    toast.show({ message: 'Gespeichert' });
     if (proposal) {
       proposal.onSaved();
       props.onClose();

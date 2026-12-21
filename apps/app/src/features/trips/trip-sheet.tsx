@@ -273,11 +273,8 @@ export function TripSheet(props: {
       draft: fields.draft,
       kind,
     });
-    toast.show({
-      message: [fields.draft ? 'Entwurf gespeichert' : `${tripKindLabel(kind)} eingetragen`, moved]
-        .filter(Boolean)
-        .join(' · '),
-    });
+    // Spec 0172, REQ-001: only what moves elsewhere is said, not the saving itself.
+    if (moved) toast.show({ message: moved });
     props.onSaved?.();
     props.onClose();
   };

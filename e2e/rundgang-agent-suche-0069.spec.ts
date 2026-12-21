@@ -15,7 +15,6 @@ import {
   openInHousehold,
   test,
   tid,
-  toastMessage,
   unique,
 } from './helpers';
 
@@ -176,7 +175,6 @@ test('AC-008: a restaurant found in the chat fills its form, "Gibt es das schon?
     await expect(tid(page, 'restaurant-name')).toHaveValue(name);
     await tid(page, 'restaurant-save').click();
     if (round === 0) {
-      await expect(toastMessage(page)).toHaveText('Restaurant angelegt');
       await expect(tid(page, 'agent-search-0-created')).toContainText(name);
     }
   }

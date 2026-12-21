@@ -667,8 +667,8 @@ test('AC-007 / AC-009 (0018): "Fertig" saves the typed Zusatz; refused, the wind
   await tid(page, 'add-entry-new-activity').click();
   await tid(page, 'activity-name').fill(name);
   await tid(page, 'add-entry-new-activity-save').click();
-  await expect(toastMessage(page)).toHaveText(`„${name}“ angelegt – jetzt einplanen`);
-  // Spec 0097, REQ-003: created first, then planned in the second step.
+  // Spec 0097, REQ-003: created first, then planned in the second step (spec 0172: no hint).
+  await expect(tid(page, 'add-entry-activity-chosen')).toContainText(name);
   await tid(page, 'add-entry-save').click();
   const entry = page.locator(PLAN_ENTRY).filter({ hasText: name });
 
@@ -726,8 +726,8 @@ test('AC-008 / AC-009 (0018): "Fertig" saves "Reserviert um"; refused, the windo
   await tid(page, 'add-entry-new-restaurant').click();
   await tid(page, 'restaurant-name').fill(name);
   await tid(page, 'add-entry-new-restaurant-save').click();
-  await expect(toastMessage(page)).toHaveText(`„${name}“ angelegt – jetzt einplanen`);
-  // Spec 0097, REQ-003: created first, then planned in the second step.
+  // Spec 0097, REQ-003: created first, then planned in the second step (spec 0172: no hint).
+  await expect(tid(page, 'add-entry-chosen')).toContainText(name);
   await tid(page, 'add-entry-save').click();
   const entry = page.locator(PLAN_ENTRY).filter({ hasText: name });
 

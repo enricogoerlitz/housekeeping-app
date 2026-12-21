@@ -130,7 +130,7 @@ function saveSeries(
   on: ISODate,
   draft: SeriesDraft,
   today: ISODate,
-): { message: string } | { errors: SeriesErrors } {
+): { message: string | undefined } | { errors: SeriesErrors } {
   const rule = repeatRule(draft.repeat);
   const { slotId, startsAt, endsAt, note, eaterIds, guests } = draft;
   if (!rule) {
@@ -160,7 +160,8 @@ function saveSeries(
       },
       today,
     );
-    return { message: kind === 'split' ? 'Serie ab heute geändert' : 'Serie geändert' };
+    // Spec 0172, REQ-001: a plain change says nothing; a split from today is news.
+    return { message: kind === 'split' ? 'Serie ab heute geändert' : undefined };
   } catch (caught) {
     return { errors: { save: errorMessage(caught, FAILED_MESSAGE) } };
   }
@@ -320,7 +321,7 @@ export function SeriesOccurrenceSheet(props: {
       setErrors(result.errors);
       return;
     }
-    toast.show({ message: result.message });
+    if (result.message) toast.show({ message: result.message });
     props.onClose();
   };
   const editing = mode === 'edit' ? draft : undefined;

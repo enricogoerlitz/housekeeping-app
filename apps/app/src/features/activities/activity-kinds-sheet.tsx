@@ -108,7 +108,6 @@ function KindEditor(props: {
       setError(errorMessage(caught, FAILED_MESSAGE));
       return;
     }
-    toast.show({ message: 'Art gespeichert' });
     props.onDone();
   };
   const remove = () =>

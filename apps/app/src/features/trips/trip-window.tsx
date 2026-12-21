@@ -232,13 +232,6 @@ export function TripWindow(props: {
     }
     // Spec 0030, AC-014, AC-015: confirming makes the trip count, without a further question. Spec
     // 0080, Risiken: chores that move with it are named.
-    const label = tripKindLabel(values.kind);
-    const saved =
-      changes.draft === false
-        ? `${label} bestätigt`
-        : changes.draft === true
-          ? 'Entwurf gespeichert'
-          : `${label} geändert`;
     const moved = movedText(trip, {
       ...trip,
       from: values.range.from,
@@ -247,7 +240,8 @@ export function TripWindow(props: {
       draft: values.draft,
       kind: values.kind,
     });
-    toast.show({ message: [saved, moved].filter(Boolean).join(' · ') });
+    // Spec 0172, REQ-001: only what moves elsewhere is said, not the saving itself.
+    if (moved) toast.show({ message: moved });
     if (proposal) {
       proposal.onSaved();
       setLeaving(true);

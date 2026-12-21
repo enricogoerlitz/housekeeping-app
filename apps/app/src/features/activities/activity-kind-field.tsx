@@ -16,7 +16,6 @@ import {
   SearchOrCreate,
   Stack,
   Text,
-  toast,
   Unfold,
 } from '@housekeeping/ui';
 import { useState } from 'react';
@@ -66,7 +65,6 @@ export function ActivityKindField(props: {
     if (creating === undefined) return;
     try {
       const id = createActivityKind(creating, icon);
-      toast.show({ message: `Art „${creating.trim()}“ angelegt` });
       setCreating(undefined);
       pick(id);
     } catch (caught) {

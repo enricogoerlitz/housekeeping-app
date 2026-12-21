@@ -310,7 +310,6 @@ export function usePageEditor(
         draft: withSection(next, addIngredientRows(next.ingredients, created.open)),
       });
     }
-    toast.show({ message: 'Gespeichert' });
   };
 
   const save = () => {
@@ -392,7 +391,8 @@ export function usePageEditor(
           savedAt.current = Date.now();
           close();
         }
-        toast.show({ message: changedMeanwhile ? CHANGED_MEANWHILE_NOTICE : 'Gespeichert' });
+        // Spec 0172, REQ-001: „Speichern“ says nothing; only a change from elsewhere is news.
+        if (changedMeanwhile) toast.show({ message: CHANGED_MEANWHILE_NOTICE });
       },
       () => {
         // AC-004: nothing is saved; the edit mode stays with the draft and the message.

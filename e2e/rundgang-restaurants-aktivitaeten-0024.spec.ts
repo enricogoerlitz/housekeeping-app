@@ -47,7 +47,7 @@ test('AC-001, AC-003: "Bearbeiten" changes the cuisine; without a name the windo
   await tid(page, 'restaurant-cuisine-input').fill('Griechisch');
   await tid(page, 'restaurant-cuisine-input').press('Enter');
   await tid(page, 'restaurant-save').click();
-  await expect(toastMessage(page)).toHaveText('Restaurant gespeichert');
+  await expect(tid(page, 'restaurant-edit-sheet')).toBeHidden();
   await expect(tid(page, 'restaurant-meta')).toContainText('Griechisch');
 });
 

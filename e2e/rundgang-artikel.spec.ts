@@ -179,7 +179,6 @@ test.describe('Artikel and Märkte at phone width', () => {
     await expect(tid(page, 'store-new-sheet-name-error')).toHaveText('Name fehlt');
     await tid(page, 'store-new-sheet-name').fill('Aldi Nord');
     await tid(page, 'store-new-sheet-save').click();
-    await expect(toastMessage(page)).toHaveText('„Aldi Nord“ angelegt');
     await expect(tid(page, 'store-order-screen')).toContainText('Aldi Nord');
 
     await tid(page, 'store-rename').click();
@@ -228,13 +227,12 @@ test.describe('Artikel and Märkte at phone width', () => {
     const hidden = tid(page, `add-area-search-hit-${area('tierbedarf')}`);
     await expect(hidden).toContainText('ausgeblendet');
     await hidden.click();
-    await expect(toastMessage(page)).toHaveText('„Tierbedarf“ ist wieder sichtbar');
     await expect(tid(page, `area-pos-${area('tierbedarf')}`)).toBeVisible();
 
     await tid(page, 'store-add-area').click();
     await tid(page, 'add-area-search-input').fill('Backzutaten');
     await tid(page, 'add-area-search-create-area').click();
-    await expect(toastMessage(page)).toHaveText('„Backzutaten“ angelegt');
+    await expect(tidPrefix(page, 'area-row-').filter({ hasText: 'Backzutaten' })).toHaveCount(1);
     const positions = await tidPrefix(page, 'area-pos-').allInnerTexts();
     const last = tidPrefix(page, 'area-row-').filter({ hasText: 'Backzutaten' });
     await expect(last).toContainText(String(positions.length));

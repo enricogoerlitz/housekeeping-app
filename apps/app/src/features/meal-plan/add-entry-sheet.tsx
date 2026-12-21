@@ -28,7 +28,6 @@ import {
   parkedMoveTarget,
   repeatRule,
   seriesPlanButtonLabel,
-  seriesRuleLabel,
   type RepeatDraft,
   type AddEntryAction,
   type AddEntryChoice,
@@ -250,7 +249,6 @@ export function AddEntrySheet(props: {
       takeFromSelection(pickOf(choice));
       props.onSaved?.();
       props.onClose();
-      toast.show({ message: `„${request.title}“ ${seriesRuleLabel(rule, date)} eingeplant` });
       return;
     }
     // A reminder that cannot be saved keeps the window open with its hint (REQ-003).
@@ -273,7 +271,6 @@ export function AddEntrySheet(props: {
     takeFromSelection(pickOf(choice));
     props.onSaved?.();
     props.onClose();
-    toast.show({ message: addedNotice(request.title, request.input.date, today) });
   };
 
   // Spec 0063, REQ-006: "+" plans with the defaults of the second step, then "Rückgängig".

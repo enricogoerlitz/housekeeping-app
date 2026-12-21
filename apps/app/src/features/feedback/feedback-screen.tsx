@@ -198,7 +198,6 @@ function Composer(props: { entries: FeedbackEntry[] }) {
     if (empty || online.disabled) return;
     addFeedback({ kind, text, screen: 'Feedback' });
     setText('');
-    toast.show({ message: 'Danke! Gespeichert.' });
   };
 
   return (

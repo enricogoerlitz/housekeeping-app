@@ -9,7 +9,6 @@ import {
   settle,
   test,
   tid,
-  toastMessage,
   unique,
 } from './helpers';
 
@@ -150,7 +149,6 @@ test('a recipe created in the calendar takes a photo along', async ({ page }) =>
     (response) => response.url().includes('/storage/v1/object/') && response.ok(),
   );
   await tid(page, 'add-entry-new-recipe-save').click();
-  await expect(toastMessage(page)).toContainText('angelegt');
   await uploaded;
   await settle(page);
   await expect(tid(page, 'add-entry-new-recipe-save')).toHaveCount(0);

@@ -64,7 +64,6 @@ test('AC-001 / AC-002: empty page, then "Reis 2×" weekly, next time tomorrow', 
   await expect(tid(page, 'recurring-save')).toHaveText(/Anlegen/);
   await tid(page, 'recurring-cancel').click();
   await createRecurring(page, 'Reis', '2');
-  await expect(toastMessage(page)).toHaveText('Dauerposten „Reis“ angelegt');
   const row = recurringRow(page, 'Reis');
   await expect(row).toContainText('2×');
   await expect(row).toContainText('nächstes Mal morgen');

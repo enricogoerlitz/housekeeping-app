@@ -33,7 +33,6 @@ import {
   SwitchRow,
   Text,
   TextField,
-  toast,
 } from '@housekeeping/ui';
 import { useState, type ComponentRef, type ReactNode, type Ref } from 'react';
 import type { TextInput } from 'react-native';
@@ -553,7 +552,6 @@ export function ActivityFormSheet(props: {
     props.onClose();
     // Review 0004, N-09: the toast says what happened, like the window's "Anlegen". Before
     // onSaved: the Übersicht says it with "Öffnen" instead (spec 0076, REQ-001).
-    toast.show({ message: editing ? 'Aktivität gespeichert' : 'Aktivität angelegt' });
     props.proposal?.onSaved();
     props.onSaved?.(id);
     savePhotoChoice(id, values.photo);

@@ -44,7 +44,6 @@ test('AC-001: "+ Zutat" in the read view saves at once and stays in the read vie
   await expect(tid(page, 'ingredient-sheet')).toBeHidden();
   await expect(tid(page, 'recipe-edit-save')).toHaveCount(0);
   await expect(nutmeg).toHaveCount(before + 1);
-  await expect(toastMessage(page)).toHaveText('Gespeichert');
 });
 
 test('AC-002: "+ Link" in the read view saves at once; it is there after a reload', async ({

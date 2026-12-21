@@ -124,7 +124,6 @@ export function SavedPromptsSheet(props: {
         change({ errors: { title: errorMessage(caught, FAILED_MESSAGE) } });
         return;
       }
-      toast.show({ message: editing ? 'Prompt gespeichert' : 'Prompt angelegt' });
       done();
     };
     return (

@@ -178,6 +178,7 @@ Ablauf und Regeln: siehe `AGENTS.md`, Abschnitt „Workflow per feature“.
 | [0169](0169-wischen-navigation/spec.md)                     | Wischen und Navigation (UX-Review 5)                                   | umgesetzt   |
 | [0170](0170-sport-review-5/spec.md)                         | Sport: Befunde aus UX-Review 5                                         | umgesetzt   |
 | [0171](0171-logik-texte/spec.md)                            | Logik, Texte und Blätter (Review 5)                                    | umgesetzt   |
+| [0172](0172-rueckgaengig-nur-bei-loeschen/spec.md)          | „Rückgängig“ nur bei Löschen und schnellen Änderungen                  | umgesetzt   |
 
 ## Welle 2 (0019–0028): Bau-Reihenfolge und Regeln
 
