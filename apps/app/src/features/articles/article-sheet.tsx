@@ -512,6 +512,7 @@ export function useArticleEditor(props: ArticleEditorProps): {
                 <IconButton
                   icon="plus"
                   label="Synonym hinzufügen"
+                  keepsField
                   size={36}
                   disabled={online.disabled}
                   onPress={addSynonym}

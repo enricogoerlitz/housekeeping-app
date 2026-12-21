@@ -8,6 +8,7 @@ export function ServingsStepper(props: { value: number; onChange: (value: number
         icon="minus"
         label="Eine Portion weniger"
         variant="soft"
+        keepsField
         size={36}
         disabled={props.value <= 1}
         onPress={() => props.onChange(props.value - 1)}
@@ -20,6 +21,7 @@ export function ServingsStepper(props: { value: number; onChange: (value: number
         icon="plus"
         label="Eine Portion mehr"
         variant="soft"
+        keepsField
         size={36}
         onPress={() => props.onChange(props.value + 1)}
         testID="servings-plus"

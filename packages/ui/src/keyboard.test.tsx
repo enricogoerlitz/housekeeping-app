@@ -712,3 +712,163 @@ describe('spec 0167: fields in windows moving with the keyboard', () => {
     expect(glides).toContainEqual({ duration: 300, distance: 292 });
   });
 });
+
+describe('spec 0173: a tap with the keyboard open lands', () => {
+  const appHeight = () => document.documentElement.style.getPropertyValue('--app-height');
+  const standalone = Object.getOwnPropertyDescriptor(window.navigator, 'standalone');
+  const setStandalone = (value: boolean | undefined) =>
+    Object.defineProperty(window.navigator, 'standalone', { configurable: true, value });
+  afterEach(() => {
+    if (standalone) Object.defineProperty(window.navigator, 'standalone', standalone);
+    else Reflect.deleteProperty(window.navigator, 'standalone');
+  });
+
+  it('AC-001: in Safari on an iPhone the app ends 24 pt above the address bar over the keyboard', () => {
+    asIPhone();
+    setStandalone(false);
+    function Visible() {
+      const keyboard = useKeyboard();
+      return <span data-testid="kb">{`${keyboard.visibleHeight}/${keyboard.inset}`}</span>;
+    }
+    const view = render(<Visible />);
+    keyboardTo(384);
+    act(() => vi.advanceTimersByTime(300));
+    expect(appHeight()).toBe('360px');
+    expect(view.getByTestId('kb').textContent).toBe(`360/${844 - 360}`);
+  });
+
+  it('AC-002: the app from the home screen has no address bar: nothing is kept free', () => {
+    asIPhone();
+    setStandalone(true);
+    render(<Listener />);
+    keyboardTo(384);
+    act(() => vi.advanceTimersByTime(300));
+    expect(appHeight()).toBe('384px');
+  });
+
+  it('AC-003: Safari on an iPad keeps nothing free', () => {
+    asIPhone();
+    setStandalone(false);
+    setWindow(820, 1180);
+    render(<Listener />);
+    keyboardTo(700);
+    act(() => vi.advanceTimersByTime(300));
+    expect(appHeight()).toBe('700px');
+  });
+
+  /** A field with the cursor in a window, the keyboard open, and a control beside it. */
+  function fieldAndControl(marked: boolean, controlInPanel = true) {
+    const panel = document.createElement('div');
+    panel.dataset.sheetPart = 'panel';
+    const field = document.createElement('input');
+    const control = document.createElement('div');
+    control.tabIndex = 0;
+    if (marked) control.dataset.keepsField = 'true';
+    const label = document.createElement('span');
+    control.append(label);
+    panel.append(field);
+    if (controlInPanel) panel.append(control);
+    else document.body.append(control);
+    document.body.append(panel);
+    act(() => field.focus());
+    keyboardTo(464);
+    act(() => vi.advanceTimersByTime(300));
+    return { field, control, label };
+  }
+
+  function press(target: Element, pointerType: string) {
+    const down = new Event('pointerdown', { bubbles: true, cancelable: true });
+    Object.assign(down, { pointerType });
+    const mouse = new Event('mousedown', { bubbles: true, cancelable: true });
+    act(() => {
+      target.dispatchEvent(down);
+      target.dispatchEvent(mouse);
+    });
+    return { down, mouse };
+  }
+
+  it('AC-004, AC-005: a finger on a value control leaves the cursor in the field of its window', () => {
+    asIPhone();
+    render(<Listener />);
+    const { label } = fieldAndControl(true);
+    const { down, mouse } = press(label, 'touch');
+    expect(down.defaultPrevented).toBe(true);
+    expect(mouse.defaultPrevented).toBe(true);
+  });
+
+  it('AC-004: iOS moving the click of a tap beside a chip onto it keeps the cursor too', () => {
+    asIPhone();
+    render(<Listener />);
+    const { label } = fieldAndControl(true);
+    const beside = document.createElement('div');
+    document.body.append(beside);
+    const down = new Event('pointerdown', { bubbles: true, cancelable: true });
+    Object.assign(down, { pointerType: 'touch' });
+    const mouse = new Event('mousedown', { bubbles: true, cancelable: true });
+    act(() => {
+      beside.dispatchEvent(down);
+      label.dispatchEvent(mouse);
+    });
+    expect(mouse.defaultPrevented).toBe(true);
+  });
+
+  it('AC-008: a mouse, a control without a value, or a field in another window: the focus moves as before', () => {
+    asIPhone();
+    render(<Listener />);
+    const marked = fieldAndControl(true);
+    expect(press(marked.label, 'mouse').mouse.defaultPrevented).toBe(false);
+    document.body.replaceChildren();
+    const plain = fieldAndControl(false);
+    expect(press(plain.label, 'touch').down.defaultPrevented).toBe(false);
+    document.body.replaceChildren();
+    const elsewhere = fieldAndControl(true, false);
+    expect(press(elsewhere.label, 'touch').down.defaultPrevented).toBe(false);
+  });
+
+  it('AC-008: without a field with the cursor nothing is held', () => {
+    asIPhone();
+    render(<Listener />);
+    const { field, label } = fieldAndControl(true);
+    act(() => field.blur());
+    expect(press(label, 'touch').down.defaultPrevented).toBe(false);
+  });
+
+  /** The finger lands on a button, and the field loses the cursor before the click. */
+  function touchThenBlur() {
+    const field = document.createElement('input');
+    const button = document.createElement('button');
+    document.body.append(field, button);
+    act(() => field.focus());
+    keyboardTo(464);
+    act(() => vi.advanceTimersByTime(200));
+    act(() => {
+      button.dispatchEvent(new Event('touchstart', { bubbles: true }));
+      button.dispatchEvent(new Event('touchend', { bubbles: true }));
+    });
+    act(() => field.blur());
+    return { button };
+  }
+
+  it('AC-009: the cursor leaving during a tap keeps the page until the click has landed', () => {
+    asIPhone();
+    render(<Listener />);
+    const { button } = touchThenBlur();
+    act(() => vi.advanceTimersByTime(0));
+    expect(appHeight()).toBe('464px');
+    act(() => {
+      button.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    });
+    act(() => vi.advanceTimersByTime(0));
+    expect(appHeight()).toBe('');
+  });
+
+  it('AC-010: no click after the finger lifted: the keyboard goes after 300 ms', () => {
+    asIPhone();
+    render(<Listener />);
+    touchThenBlur();
+    act(() => vi.advanceTimersByTime(250));
+    expect(appHeight()).toBe('464px');
+    act(() => vi.advanceTimersByTime(60));
+    expect(appHeight()).toBe('');
+  });
+});

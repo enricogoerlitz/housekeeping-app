@@ -435,3 +435,16 @@ describe('GhostRow', () => {
     expect(screen.getAllByRole('button')).toHaveLength(2);
   });
 });
+
+describe('spec 0173, REQ-002: a row with a tick leaves the cursor in the field', () => {
+  it('AC-005: a checkable row is marked, a row that opens something is not', () => {
+    render(
+      <>
+        <ListRow title="Zitronen" checked onPress={() => undefined} testID="tick" />
+        <ListRow title="Milch" onPress={() => undefined} testID="open" />
+      </>,
+    );
+    expect(screen.getByTestId('tick').dataset.keepsField).toBe('true');
+    expect(screen.getByTestId('open').dataset.keepsField).toBeUndefined();
+  });
+});

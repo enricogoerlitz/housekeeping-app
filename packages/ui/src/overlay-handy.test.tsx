@@ -667,6 +667,15 @@ describe('Sheet with the keyboard on iPhone (spec 0044, REQ-002, REQ-003)', () =
     expect(skirt.backgroundColor).toBe(screen.getByTestId('sheet').style.backgroundColor);
   });
 
+  it('spec 0173, AC-001: on the keyboard a tap below the window lands on its colour, not on the scrim that closes it', () => {
+    setWindow(390, 844);
+    openSheet();
+    const skirt = () => screen.getByTestId('sheet-skirt');
+    expect(getComputedStyle(skirt()).pointerEvents).toBe('none');
+    report(464);
+    expect(getComputedStyle(skirt()).pointerEvents).toBe('auto');
+  });
+
   it('AC-009: closed with the keyboard open, page and window stand without it at once, before WebKit reports it gone (Durchklick 27.11., B-03)', () => {
     setWindow(390, 844);
     const view = openSheet();

@@ -110,6 +110,7 @@ function RowAmount(props: {
         <IconButton
           icon="minus"
           size={44}
+          keepsField
           label={`${row.name} weniger`}
           disabled={count <= 1}
           onPress={() => props.onChange(withPantryAmount(row, { count: count - 1 }))}
@@ -126,6 +127,7 @@ function RowAmount(props: {
         <IconButton
           icon="plus"
           size={44}
+          keepsField
           label={`${row.name} mehr`}
           disabled={count >= 99}
           onPress={() => props.onChange(withPantryAmount(row, { count: count + 1 }))}
@@ -690,6 +692,7 @@ function PeopleStepper(props: { value: number; onChange: (value: number) => void
         icon="minus"
         size={44}
         variant="soft"
+        keepsField
         label="Eine Person weniger"
         disabled={value <= 1}
         onPress={() => props.onChange(value - 1)}
@@ -706,6 +709,7 @@ function PeopleStepper(props: { value: number; onChange: (value: number) => void
         icon="plus"
         size={44}
         variant="soft"
+        keepsField
         label="Eine Person mehr"
         disabled={value >= 100}
         onPress={() => props.onChange(value + 1)}

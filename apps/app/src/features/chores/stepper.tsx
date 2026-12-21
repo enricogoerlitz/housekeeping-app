@@ -20,6 +20,7 @@ export function Stepper(props: {
       <IconButton
         icon="minus"
         variant="soft"
+        keepsField
         label={`${props.label} weniger`}
         disabled={props.value <= props.min}
         onPress={() => props.onChange(Math.max(props.min, props.value - step))}
@@ -35,6 +36,7 @@ export function Stepper(props: {
       <IconButton
         icon="plus"
         variant="soft"
+        keepsField
         label={`${props.label} mehr`}
         disabled={props.value >= props.max}
         onPress={() => props.onChange(Math.min(props.max, props.value + step))}

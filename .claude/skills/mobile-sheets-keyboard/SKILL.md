@@ -52,6 +52,15 @@ something is missing, extend `packages/ui` first (`40-ui.md`). The general skill
    step): `SwipeArea` with `neighbours`. Delete in a list: `SwipeToRemove`. Never a `PanResponder`
    or a gesture handler in feature code; sideways scrollers are respected automatically.
 
+8. **Tapping with the keyboard open** (spec 0173). A finger on a value control leaves the cursor
+   and the keyboard in the field of the same window: chips with `selected`, `ChoiceChips`,
+   `Checkbox`, `SwitchRow`, `ListRow` with `checked`, `Stars` are marked (`KEEPS_FIELD`) in
+   `packages/ui`. A counter's "−"/"+" is an `IconButton` with `keepsField`; add it to every new
+   stepper. Buttons that open, close or save stay unmarked, so the keyboard leaves with them. The
+   engine already keeps Safari's zone above its address bar free (`SAFARI_BAR_ROOM`), takes the
+   keyboard as gone only after the tap's click, and slides a window opened while the keyboard
+   goes by frames; never add own spacing, delays or `preventDefault` for any of this.
+
 ## Before you call it done
 
 - `rg -n "autoFocus" <changed files>`: for each, name the handler that opens the window and confirm
@@ -80,5 +89,7 @@ light and dark. For each new or changed window:
    works and does not open the keyboard.
 6. A window opened from a window, or a page from a window: no ghost, the old one is gone first.
 7. Page tabs: swipe left and right over the content, with rubber band at the ends.
-8. Record a video (`simctl io booted recordVideo`) and step through the frames for anything that
+8. With the keyboard open, scroll a little and tap a chip, a tick and a counter "+" right above
+   the keyboard: each works on the first tap, the cursor stays, nothing moves.
+9. Record a video (`simctl io booted recordVideo`) and step through the frames for anything that
    feels like a jolt; no frame should move a window or field more than about 80 pt.

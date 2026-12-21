@@ -605,3 +605,21 @@ describe('Menu (spec 0010, spec 0019 REQ-004)', () => {
     expect(onChange).toHaveBeenCalledWith('restaurant');
   });
 });
+
+describe('spec 0173, REQ-002: choice chips leave the cursor in the field', () => {
+  it('AC-004: each option is marked', () => {
+    render(
+      <ChoiceChips
+        options={[
+          { value: 'a', label: 'Einmalig' },
+          { value: 'b', label: 'Wöchentlich' },
+        ]}
+        value="a"
+        onChange={() => undefined}
+        label="Rhythmus"
+        testID="rhythm"
+      />,
+    );
+    expect(screen.getByTestId('rhythm-b').dataset.keepsField).toBe('true');
+  });
+});

@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { glides } from '../test/mocks/glide';
 import { finishAnimations, heldAnimations, reducedMotion } from '../test/mocks/reanimated';
+import { keyboard } from '../test/setup';
 import { expectKeyboard } from './keyboard';
 import { handOverWindow, Sheet, ToastHost, toast } from './overlay';
 import { createRequestSlot } from './request-slot';
@@ -477,6 +478,77 @@ describe('Coming in on the compositor (U-27)', () => {
     });
     render(<Sheet visible onClose={() => undefined} title="Neu" size="m" testID="sheet" />);
     expect(paused).toBe(false);
+  });
+
+  it('spec 0173, AC-012: opened by a tap that sent the keyboard away, the slide goes by drawn frames, so Safari standing still for the keyboard does not let it run out unseen', () => {
+    setWindow(390, 844);
+    act(() => keyboard.open(464));
+    const button = document.createElement('button');
+    document.body.append(button);
+    act(() => button.focus());
+    let paused = false;
+    Object.defineProperty(HTMLElement.prototype, 'animate', {
+      configurable: true,
+      value() {
+        return {
+          playState: 'running',
+          pause: () => {
+            paused = true;
+          },
+          play: () => undefined,
+          finish: () => undefined,
+          cancel: () => undefined,
+        } as unknown as Animation;
+      },
+    });
+    render(<Sheet visible onClose={() => undefined} title="Bananen" size="m" testID="sheet" />);
+    expect(paused).toBe(true);
+    button.remove();
+  });
+
+  it('spec 0173, AC-012: opened a moment after the keyboard was taken as going, the slide goes by drawn frames too', () => {
+    vi.useFakeTimers();
+    setWindow(390, 844);
+    const agent = Object.getOwnPropertyDescriptor(window.navigator, 'userAgent');
+    Object.defineProperty(window.navigator, 'userAgent', {
+      configurable: true,
+      value: 'Mozilla/5.0 (iPhone; CPU iPhone OS 26_1 like Mac OS X) AppleWebKit/605.1.15',
+    });
+    const field = document.createElement('input');
+    const button = document.createElement('button');
+    document.body.append(field, button);
+    let paused = false;
+    Object.defineProperty(HTMLElement.prototype, 'animate', {
+      configurable: true,
+      value() {
+        return {
+          playState: 'running',
+          pause: () => {
+            paused = true;
+          },
+          play: () => undefined,
+          finish: () => undefined,
+          cancel: () => undefined,
+        } as unknown as Animation;
+      },
+    });
+    try {
+      render(
+        <Sheet visible={false} onClose={() => undefined} title="Bananen" size="m" testID="other" />,
+      );
+      act(() => field.focus());
+      act(() => keyboard.open(464));
+      act(() => button.focus());
+      act(() => vi.advanceTimersByTime(0));
+      render(<Sheet visible onClose={() => undefined} title="Bananen" size="m" testID="sheet" />);
+      expect(paused).toBe(true);
+    } finally {
+      field.remove();
+      button.remove();
+      vi.useRealTimers();
+      if (agent) Object.defineProperty(window.navigator, 'userAgent', agent);
+      else Reflect.deleteProperty(window.navigator, 'userAgent');
+    }
   });
 
   it('AC-025: closed while it slides in, the slide hands over to the closing glide', () => {

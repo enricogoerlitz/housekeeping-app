@@ -395,10 +395,15 @@ export function Sheet(given: SheetProps) {
   }, [props.visible, isPhone]);
   // Spec 0167, REQ-006 (TF-04, R-22): a window opening while no field has the cursor any more
   // ("Abbrechen" took it) takes the keyboard as going; it does not first ride up onto it.
+  // Spec 0173 (E6-11): it slides in by drawn frames then, see `byFrames`.
+  const keyboardGoingAtOpen = useRef(false);
   useLayoutEffect(() => {
+    keyboardGoingAtOpen.current = false;
     if (!props.visible || !isPhone || typeof document === 'undefined') return;
+    if (keyboardNow.leaving) keyboardGoingAtOpen.current = true;
     if (!keyboardNow.open || keyboardNow.expected) return;
     if (isTextInput(document.activeElement)) return;
+    keyboardGoingAtOpen.current = true;
     keyboardLeaving(true);
     followKeyboard((count) => count + 1);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only as it opens
@@ -505,7 +510,9 @@ export function Sheet(given: SheetProps) {
         travel.set(height);
         progress.set(1);
         const duration = takeOver ? STEP_MS : OPEN_MS;
-        const byFrames = awaitsKeyboard.current;
+        // Spec 0173, AC-012 (E6-11): Safari stands still as the keyboard goes too; a slide by the
+        // clock opened by a list row with the keyboard up stood there in one frame.
+        const byFrames = awaitsKeyboard.current || keyboardGoingAtOpen.current;
         // By frames the curve is drawn here (spec 0167, REQ-004): the animation only maps time
         // to place, evenly.
         const slideIn = node.animate(
@@ -1280,10 +1287,13 @@ export function Sheet(given: SheetProps) {
                     // Below the window its colour goes on, out of sight: while the keyboard and
                     // the window move apart for a moment (Safari's keyboard leaves a little ahead),
                     // the gap shows the window, not the page behind (iPhone click-through 27.11.).
+                    // Spec 0173, REQ-001: on the keyboard it is the window's own room above
+                    // Safari's address bar; a tap there is a tap on the window, not on the scrim
+                    // that closes it.
                     <View
                       testID={props.testID ? `${props.testID}-skirt` : undefined}
                       aria-hidden
-                      pointerEvents="none"
+                      pointerEvents={typing ? 'auto' : 'none'}
                       style={{
                         position: 'absolute',
                         top: '100%',

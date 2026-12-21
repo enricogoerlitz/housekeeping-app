@@ -1,6 +1,6 @@
 import { act, render, screen } from '@testing-library/react';
 import { createRef } from 'react';
-import { TextInput, View, type HostInstance } from 'react-native';
+import { Pressable, TextInput, View, type HostInstance } from 'react-native';
 import { describe, expect, it } from 'vitest';
 
 import { KEEPS_KEYBOARD, useChatKeyboard } from './chat-keyboard';
@@ -21,6 +21,9 @@ function setup(open = true) {
           <View {...KEEPS_KEYBOARD}>
             <View testID="topic" />
           </View>
+          <Pressable accessibilityRole="button" onPress={() => undefined}>
+            <View testID="card-button" />
+          </Pressable>
           <View ref={anchor} />
         </View>
         <View ref={field} testID="field">
@@ -74,6 +77,13 @@ describe('useChatKeyboard (spec 0075)', () => {
     const { input, touch } = setup();
     touch('touchstart', 100, 100, 'topic');
     touch('touchend', 100, 100, 'topic');
+    expect(document.activeElement).toBe(input);
+  });
+
+  it('spec 0173, AC-011: a tap on a button in the chat leaves the keyboard to the button, whose click lands first', () => {
+    const { input, touch } = setup();
+    touch('touchstart', 100, 100, 'card-button');
+    touch('touchend', 100, 100, 'card-button');
     expect(document.activeElement).toBe(input);
   });
 
