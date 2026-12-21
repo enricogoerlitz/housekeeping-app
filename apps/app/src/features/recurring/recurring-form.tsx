@@ -90,6 +90,8 @@ export interface RecurringFormProps {
 export interface RecurringForm {
   title: string;
   body: ReactNode;
+  /** Spec 0174, REQ-001 (F6-04): something typed or chosen since it opened. */
+  dirty: boolean;
   save: SheetAction;
   /** "Löschen" of an existing one. */
   remove?: SheetAction;
@@ -106,6 +108,8 @@ export function ArticleChoice(props: {
   testID?: string;
   /** Spec 0127: the search starts with the article of an agent's draft. */
   initialQuery?: string;
+  /** Spec 0174, REQ-001: what is typed in the search, for the window to ask before it goes. */
+  onQueryChange?: (query: string) => void;
 }) {
   const articles = useArticles();
   const online = useOnlineOnly();
@@ -128,6 +132,7 @@ export function ArticleChoice(props: {
         onQueryChange={(value) => {
           setQuery(value);
           setError(undefined);
+          props.onQueryChange?.(value);
         }}
         label="Artikel"
         placeholder="Artikel suchen, z. B. Milch"
@@ -192,10 +197,14 @@ export function useRecurringForm(props: RecurringFormProps): RecurringForm {
   const [repeat, setRepeat] = useState<RepeatDraft>(() => stored().repeat);
   const [paused, setPaused] = useState(() => stored().paused);
   const [error, setError] = useState<string | undefined>();
+  const [typed, setTyped] = useState('');
+  const [opened, setOpened] = useState(() => JSON.stringify(stored()));
   // A new `session` starts again from what is stored (state adjusted while rendering).
   const [session, setSession] = useState(props.session);
   if (session !== props.session) {
     const fresh = stored();
+    setOpened(JSON.stringify(fresh));
+    setTyped('');
     setSession(props.session);
     setArticleId(fresh.articleId);
     setAmountText(fresh.amountText);
@@ -293,6 +302,7 @@ export function useRecurringForm(props: RecurringFormProps): RecurringForm {
       ) : (
         <ArticleChoice
           onChosen={setArticleId}
+          onQueryChange={setTyped}
           disabled={online.disabled}
           {...(seed ? { initialQuery: seed.query } : {})}
         />
@@ -387,6 +397,9 @@ export function useRecurringForm(props: RecurringFormProps): RecurringForm {
           ? 'Dauerposten bearbeiten'
           : 'Dauerposten anlegen',
     body,
+    dirty:
+      JSON.stringify({ articleId, amountText, note, repeat, paused }) !== opened ||
+      (articleId === undefined && typed.trim() !== '' && typed !== (seed?.query ?? '')),
     save: {
       // N-10 (review 0004): a new one is created, an existing one changed.
       label: existing ? 'Speichern' : 'Anlegen',

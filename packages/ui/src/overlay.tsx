@@ -368,17 +368,25 @@ export function Sheet(given: SheetProps) {
   if (props.visible && !covered) ownKeyboard.current = keyboardNow;
   const keyboard = frozen ?? ownKeyboard.current;
   const lastField = useRef<HTMLElement | null>(null);
+  // Spec 0174, REQ-003 (F6-14): taken by the finger with the keyboard open, the drag takes the
+  // cursor and the keyboard goes before the question comes; "Weiter bearbeiten" still gives the
+  // field back.
+  const draggedTyping = useRef(false);
   useEffect(() => {
     if (!props.visible || typeof document === 'undefined') return undefined;
     const remember = (event: FocusEvent) => {
       const box = panel.current as unknown;
-      if (isTextInput(event.target) && box instanceof Node && box.contains(event.target))
+      if (isTextInput(event.target) && box instanceof Node && box.contains(event.target)) {
         lastField.current = event.target;
+        draggedTyping.current = false;
+      }
     };
     document.addEventListener('focusin', remember, true);
     windowFields.set(windowId, {
       field: () => lastField.current,
-      typing: () => ownKeyboard.current.open && ownKeyboard.current.expected !== true,
+      typing: () =>
+        draggedTyping.current ||
+        (ownKeyboard.current.open && ownKeyboard.current.expected !== true),
     });
     return () => {
       document.removeEventListener('focusin', remember, true);
@@ -784,6 +792,7 @@ export function Sheet(given: SheetProps) {
         // the window keeps its place on it under the finger. Kept up, the keyboard stood until the
         // finger lifted, the window slid under it and showed again below it as it went.
         if (typing && !frozen) {
+          draggedTyping.current = true;
           setFrozen(keyboard);
           const node = panel.current as unknown;
           const active = document.activeElement;
@@ -800,6 +809,7 @@ export function Sheet(given: SheetProps) {
         const offset = sheetDragOffset(dy);
         if (sheetDragRelease({ offset, height: sheetHeight, velocity }) === 'stay') {
           // Without the keyboard now it glides down to its place (followPlace).
+          draggedTyping.current = false;
           setFrozen(null);
           snapBack(velocity);
           return;

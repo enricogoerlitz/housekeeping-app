@@ -210,6 +210,8 @@ test('dev smoke: every screen renders without a React warning or error', async (
   await tid(page, 'trip-bag-new').click();
   await expect(tid(page, 'trip-bag-new-name')).toBeVisible();
   await tid(page, 'trip-sheet-close').click();
+  // A chosen bag is a change: closing asks first (spec 0174, AC-010).
+  await tid(page, 'confirm-discard-confirm').click();
   await tid(page, 'calendar-view-week').click();
 
   // The calendar's pantry check, the list and store mode, the household.

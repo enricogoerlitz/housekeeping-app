@@ -26,6 +26,7 @@ import {
 import { useRef, useState, type ComponentRef } from 'react';
 import type { TextInput } from 'react-native';
 
+import { discardFirst } from '@/features/shell/confirm-dialog';
 import { OFFLINE_EDIT_HINT, useOnlineOnly } from '@/features/shell/offline';
 import { errorMessage, FAILED_MESSAGE } from '@/features/shell/error-message';
 
@@ -72,13 +73,15 @@ export function AddToCollectionSheet(props: { recipe: Recipe; onClose: () => voi
       visible
       size="s"
       title="Zu Sammlung hinzufügen"
-      onClose={props.onClose}
+      // Spec 0174, REQ-001 (F6-04): a typed title of a new collection asks before it goes.
+      onClose={() => discardFirst(creating && title.trim() !== '', props.onClose)}
       testID="add-to-collection-sheet"
       actions={
         creating
           ? {
               primary: {
-                label: 'Anlegen und hinzufügen',
+                // Spec 0174, REQ-002 (F6-06): short, so the title keeps its line.
+                label: 'Anlegen',
                 icon: 'check',
                 onPress: createNew,
                 disabled: online.disabled,

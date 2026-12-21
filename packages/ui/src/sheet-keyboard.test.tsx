@@ -196,6 +196,91 @@ describe('"Weiter bearbeiten" gives the field back (REQ-003)', () => {
   });
 });
 
+/** A finger on `node` at height `y` (no `y`: lifted). */
+function touch(node: Element, type: string, y: number | null, time: number) {
+  const event = new Event(type, { bubbles: true, cancelable: true });
+  Object.defineProperty(event, 'touches', {
+    value: y === null ? [] : [{ clientX: 100, clientY: y }],
+  });
+  Object.defineProperty(event, 'timeStamp', { value: time });
+  act(() => {
+    node.dispatchEvent(event);
+  });
+}
+
+/** A window with a draft that asks first when it is dragged away (spec 0174, REQ-003). */
+function DraggedDraft() {
+  const [asking, setAsking] = useState(false);
+  return (
+    <>
+      <Sheet
+        visible
+        onClose={() => setAsking(true)}
+        title="Schritt anlegen"
+        size="m"
+        testID="sheet"
+        actions={{ cancel: { label: 'Abbrechen', onPress: () => setAsking(true) } }}
+      >
+        <TextField label="Text" testID="text" />
+      </Sheet>
+      <Sheet
+        visible={asking}
+        onClose={() => setAsking(false)}
+        title="Änderungen verwerfen?"
+        size="s"
+        testID="question"
+      >
+        <Pressable accessibilityRole="button" testID="keep">
+          <Text>Weiter bearbeiten</Text>
+        </Pressable>
+      </Sheet>
+    </>
+  );
+}
+
+describe('"Weiter bearbeiten" after dragging with a draft (spec 0174, REQ-003)', () => {
+  /** `meanwhile`: what happens while the finger is down (the keyboard going). */
+  const drag = (meanwhile: () => void = () => undefined) => {
+    const panel = screen.getByTestId('sheet');
+    panel.getBoundingClientRect = () =>
+      ({ top: 244, bottom: 844, height: 600, left: 0, right: 390, width: 390 }) as DOMRect;
+    const header = screen.getByTestId('sheet-header');
+    touch(header, 'touchstart', 100, 1000);
+    touch(header, 'touchmove', 200, 1050);
+    meanwhile();
+    touch(header, 'touchmove', 300, 1100);
+    touch(header, 'touchend', null, 1110);
+  };
+
+  it('AC-015: dragged with the keyboard open, the field typed in gets the cursor back', () => {
+    asIPhone();
+    setWindow(390, 844);
+    render(<DraggedDraft />);
+    act(() => vi.advanceTimersByTime(400));
+    act(() => screen.getByTestId('text').focus());
+    report(464);
+    // The drag takes the cursor from the field: iOS lowers the keyboard while the finger is down.
+    drag(() => report(undefined));
+    expect(screen.queryByTestId('question')).not.toBeNull();
+    act(() => screen.getByTestId('keep').focus());
+    act(() => vi.advanceTimersByTime(400));
+    act(() => focusFieldBelow());
+    expect(document.activeElement).toBe(screen.getByTestId('text'));
+  });
+
+  it('AC-016: dragged without the keyboard, it stays calm', () => {
+    asIPhone();
+    setWindow(390, 844);
+    render(<DraggedDraft />);
+    act(() => vi.advanceTimersByTime(400));
+    drag();
+    expect(screen.queryByTestId('question')).not.toBeNull();
+    act(() => vi.advanceTimersByTime(400));
+    act(() => focusFieldBelow());
+    expect(document.activeElement).not.toBe(screen.getByTestId('text'));
+  });
+});
+
 describe('the keyboard going (REQ-005, REQ-006)', () => {
   it('AC-009: the cursor leaving the field, the window stands without the keyboard before the page renders', () => {
     asIPhone();

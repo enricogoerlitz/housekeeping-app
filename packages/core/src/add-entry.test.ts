@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   slotSideFor,
+  addEntryChanged,
   addEntryDate,
   addEntryReducer,
   addEntryRequest,
@@ -505,5 +506,39 @@ describe('spec 0076 REQ-015: "Vorgemerkt" in "Hinzufügen"', () => {
 
   it('AC-055: nothing to offer while the window itself plans "Vormerken"', () => {
     expect(parkedMoveTarget({ date: null, slotId: SLOT_DINNER })).toBeUndefined();
+  });
+});
+
+describe('addEntryChanged (spec 0174, REQ-001)', () => {
+  const opened = initialAddEntryState({ date: DAY, slotId: SLOT_DINNER }, { servings: 4 });
+  const chosen = addEntryReducer(opened, {
+    type: 'choose',
+    choice: { kind: 'recipe', recipe: mangoCurry },
+    eaterIds: everyone,
+    context,
+  });
+
+  it('AC-011: only searched or only chosen, nothing counts', () => {
+    expect(addEntryChanged({ ...opened, query: 'Curry' }, opened)).toBe(false);
+    expect(addEntryChanged(chosen, opened)).toBe(false);
+  });
+
+  it('AC-011: a guest counts', () => {
+    const guest = addEntryReducer(chosen, { type: 'setGuests', guests: 1, context });
+    expect(addEntryChanged(guest, opened)).toBe(true);
+  });
+
+  it('AC-006: a typed Zusatz, a note, free text or a time counts', () => {
+    expect(addEntryChanged({ ...chosen, note: 'R6b Halle' }, opened)).toBe(true);
+    expect(addEntryChanged({ ...chosen, notes: 'Schirm mit' }, opened)).toBe(true);
+    expect(addEntryChanged({ ...opened, text: 'Pizza' }, opened)).toBe(true);
+    expect(addEntryChanged({ ...opened, newTitle: 'Neues Curry' }, opened)).toBe(true);
+    expect(addEntryChanged({ ...chosen, startsAt: '18:00' }, opened)).toBe(true);
+  });
+
+  it('AC-011: a duplicated entry counts only what changed since it opened', () => {
+    const copy = { ...chosen, note: 'Geburtstag' };
+    expect(addEntryChanged(copy, copy)).toBe(false);
+    expect(addEntryChanged({ ...copy, note: 'Feier' }, copy)).toBe(true);
   });
 });

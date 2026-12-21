@@ -144,14 +144,18 @@ export function IngredientSheet(props: {
     .filter(Boolean)
     .join(' · ');
 
-  const choose = (article: DraftArticle) => {
-    setChosen(article);
-    setQuery('');
-    setArticleError(undefined);
-    // AC-001: after the article the amount, at once: a frame later it would take the focus from a
-    // field tapped in between.
-    amountInput.current?.focus();
-  };
+  // AC-001: after the article the amount, within the tap: a frame later it would take the focus
+  // from a field tapped in between. Spec 0174, REQ-005 (F6-15): once the suggestions are gone, or
+  // the cursor went to "Menge" below the long list and the window scrolled there and back.
+  const choose = (article: DraftArticle) =>
+    focusAfterChange(
+      () => {
+        setChosen(article);
+        setQuery('');
+        setArticleError(undefined);
+      },
+      () => amountInput.current,
+    );
   const createNew = () => {
     const [problem] = validateArticleDraft({ name, synonyms: [] }, articles);
     if (problem) setArticleError(problem.message);

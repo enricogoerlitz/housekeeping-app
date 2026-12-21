@@ -42,7 +42,7 @@ import {
 import { useMemo, useState } from 'react';
 import { View } from 'react-native';
 
-import { confirmFirst } from '@/features/shell/confirm-dialog';
+import { confirmFirst, discardFirst } from '@/features/shell/confirm-dialog';
 import { useOriginBack, usePageParams } from '@/lib/url-state';
 import { useOnlineOnly } from '@/features/shell/offline';
 import { errorMessage } from '@/features/shell/error-message';
@@ -385,7 +385,13 @@ function EditFeedbackSheet(props: { entry: FeedbackEntry; onClose: () => void })
       visible
       size="m"
       title="Feedback bearbeiten"
-      onClose={props.onClose}
+      // Spec 0174, REQ-001: a changed text or kind asks before it goes.
+      onClose={() =>
+        discardFirst(
+          kind !== props.entry.kind || text.trim() !== props.entry.text.trim(),
+          props.onClose,
+        )
+      }
       testID="fb-edit-sheet"
       actions={{
         primary: {

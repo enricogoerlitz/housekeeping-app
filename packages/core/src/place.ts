@@ -306,3 +306,20 @@ export function isOwnWindowOnTop(
   const top = windows[windows.length - 1];
   return top !== undefined && entryId === top.entryId && location !== top.base;
 }
+
+/**
+ * Spec 0174, REQ-004 (F6-05, E6-04): a window closed through the address is closed from the tap
+ * on. `history.back()` reaches the page a few frames later; until the address has `patch`, the page
+ * reads it with `patch` applied (`arrived` false), so the window renders closed in the same frame
+ * as it resets and leaves with what it showed last.
+ */
+export function paramsWhileClosing<T extends Record<string, unknown>>(
+  values: T,
+  patch: Partial<T> | undefined,
+): { values: T; arrived: boolean } {
+  if (!patch) return { values, arrived: true };
+  const arrived = Object.entries(patch).every(
+    ([name, value]) => JSON.stringify(values[name]) === JSON.stringify(value),
+  );
+  return arrived ? { values, arrived } : { values: { ...values, ...patch }, arrived };
+}
