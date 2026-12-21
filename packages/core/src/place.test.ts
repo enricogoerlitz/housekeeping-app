@@ -8,6 +8,7 @@ import {
   originBackPlan,
   originFor,
   pageTransition,
+  paramsWhileClosing,
   placeAfter,
   placeQuery,
   quickViewOrigin,
@@ -533,5 +534,36 @@ describe('pageTransition (spec 0088)', () => {
 
   it('without a page before it is a cut (the first page after loading)', () => {
     expect(pageTransition({ back: false, from: undefined, to: '/verwalten' })).toBe('cut');
+  });
+});
+
+describe('a window closed through the address (spec 0174, REQ-004)', () => {
+  it('AC-017: from the tap that closes it, the page reads the window as closed', () => {
+    const shown = paramsWhileClosing(
+      { ansicht: 'anstehend', fenster: 'neu-aufgabe' },
+      {
+        fenster: undefined,
+      },
+    );
+    expect(shown.values).toEqual({ ansicht: 'anstehend', fenster: undefined });
+    expect(shown.arrived).toBe(false);
+  });
+
+  it('AC-019: once the address has it, the address counts again', () => {
+    const values: { ansicht: string; fenster?: string } = { ansicht: 'alle' };
+    const shown = paramsWhileClosing(values, { fenster: undefined });
+    expect(shown).toEqual({ values: { ansicht: 'alle' }, arrived: true });
+  });
+
+  it('AC-019: lists compare by their values, not by identity', () => {
+    expect(paramsWhileClosing({ tag: ['a', 'b'] }, { tag: ['a', 'b'] }).arrived).toBe(true);
+    expect(paramsWhileClosing({ tag: ['a'] }, { tag: ['a', 'b'] }).values).toEqual({
+      tag: ['a', 'b'],
+    });
+  });
+
+  it('without a window closing the address is read as it is', () => {
+    const values = { fenster: 'erledigt' };
+    expect(paramsWhileClosing(values, undefined)).toEqual({ values, arrived: true });
   });
 });

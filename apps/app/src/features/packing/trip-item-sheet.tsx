@@ -24,7 +24,7 @@ import { Button, Row, Sheet, Stack, SwitchRow, Text, TextField, toast } from '@h
 import { useState } from 'react';
 
 import { Stepper } from '@/features/chores/stepper';
-import { confirmFirst } from '@/features/shell/confirm-dialog';
+import { confirmFirst, discardFirst } from '@/features/shell/confirm-dialog';
 import { useOnlineOnly } from '@/features/shell/offline';
 
 import { PackingGroupField } from './packing-group-field';
@@ -60,6 +60,13 @@ export function TripItemSheet(props: { itemId: Id; onClose: () => void }) {
   if (!item || !listBag || !trip) return null;
 
   const groupError = groupProblem(group);
+  // Spec 0174, REQ-001: what was typed or set asks before it goes.
+  const dirty =
+    name.trim() !== item.name.trim() ||
+    count !== (item.perDay ?? item.quantity ?? 0) ||
+    perDay !== (item.perDay !== undefined) ||
+    alsoInBag ||
+    group.trim() !== (item.group ?? '').trim();
 
   const template = sourceBag(listBag, bags);
   const linked =
@@ -105,7 +112,7 @@ export function TripItemSheet(props: { itemId: Id; onClose: () => void }) {
       visible
       size="m"
       title={packingItemLabel(item)}
-      onClose={props.onClose}
+      onClose={() => discardFirst(dirty, props.onClose)}
       testID="trip-item-sheet"
       actions={{
         primary: {

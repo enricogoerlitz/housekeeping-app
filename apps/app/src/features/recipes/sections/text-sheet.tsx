@@ -1,6 +1,8 @@
 import { Sheet, TextField } from '@housekeeping/ui';
 import { useState } from 'react';
 
+import { discardFirst } from '@/features/shell/confirm-dialog';
+
 /**
  * A small window for one text of the open section (a variant or group name). "Übernehmen" only
  * changes the draft; "Fertig" of the section saves (E9).
@@ -37,7 +39,8 @@ export function TextSheet(props: {
       visible
       size="s"
       title={props.title}
-      onClose={props.onClose}
+      // Spec 0174, REQ-001: a changed text asks before it goes.
+      onClose={() => discardFirst(text.trim() !== props.initial.trim(), props.onClose)}
       testID={props.testID}
       actions={{
         primary: {

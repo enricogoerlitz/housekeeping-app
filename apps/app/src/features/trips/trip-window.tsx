@@ -49,7 +49,7 @@ import {
   PROPOSAL_TITLE,
   type ChangeProposal,
 } from '@/features/shell/change-proposal';
-import { confirmFirst, ConfirmDialog } from '@/features/shell/confirm-dialog';
+import { confirmFirst, ConfirmDialog, discardFirst } from '@/features/shell/confirm-dialog';
 import { TripSection } from '@/features/packing/trip-section';
 import { useOnlineOnly } from '@/features/shell/offline';
 import { usePageParams } from '@/lib/url-state';
@@ -167,7 +167,7 @@ export function TripWindow(props: {
   const [draft, setDraft] = useState<TripFieldValues | undefined>(() =>
     proposal && trip ? fieldsOf(proposal.row) : undefined,
   );
-  const [dialog, setDialog] = useState<TripAction | 'discard'>();
+  const [dialog, setDialog] = useState<TripAction>();
   const [adding, setAdding] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const movedText = useMovedChoresText();
@@ -214,13 +214,9 @@ export function TripWindow(props: {
     setDraft(next);
   };
 
-  const close = () => {
-    if (dirty && dialog !== 'discard') {
-      setDialog('discard');
-      return;
-    }
-    props.onClose();
-  };
+  // Spec 0174, REQ-002 (F6-06): the question of every window; "Weiter bearbeiten" gives the field
+  // back.
+  const close = () => discardFirst(dirty, props.onClose, 'trip-discard-dialog');
 
   const save = () => {
     if (online.disabled || !dirty || problems.noOne || problems.toBeforeFrom) return;
@@ -466,17 +462,6 @@ export function TripWindow(props: {
           onConfirm={remove}
           onCancel={() => setDialog(undefined)}
           testID="trip-delete-dialog"
-        />
-      ) : null}
-      {dialog === 'discard' ? (
-        <ConfirmDialog
-          title="Änderungen verwerfen?"
-          confirmLabel="Verwerfen"
-          cancelLabel="Weiter bearbeiten"
-          needsNetwork={false}
-          onConfirm={props.onClose}
-          onCancel={() => setDialog(undefined)}
-          testID="trip-discard-dialog"
         />
       ) : null}
     </Sheet>

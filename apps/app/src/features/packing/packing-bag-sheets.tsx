@@ -150,6 +150,13 @@ export function BagItemSheet(props: { itemId: Id; onClose: () => void }) {
   if (!item) return null;
 
   const groupError = groupProblem(group);
+  // Spec 0174, REQ-001 (F6-04): what was typed or set asks before it goes.
+  const dirty =
+    name.trim() !== item.name.trim() ||
+    count !== (item.quantity ?? 0) ||
+    perDay !== (item.perDay ?? false) ||
+    group.trim() !== (item.group ?? '').trim();
+  const close = () => discardFirst(dirty, props.onClose);
   const save = () => {
     if (groupError) return;
     try {
@@ -186,7 +193,7 @@ export function BagItemSheet(props: { itemId: Id; onClose: () => void }) {
       visible
       size="m"
       title={bagItemLabel(item)}
-      onClose={props.onClose}
+      onClose={close}
       testID="bag-item-sheet"
       actions={{
         primary: {

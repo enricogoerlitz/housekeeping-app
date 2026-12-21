@@ -8,6 +8,7 @@ import {
   pageTransition,
   pageParamsBefore,
   pageQuery,
+  paramsWhileClosing,
   placeAfter,
   replacingPlace,
   readPageParams,
@@ -72,6 +73,22 @@ const windows: WindowEntry[] = [];
 let closingWindow = false;
 const afterClose: (() => void)[] = [];
 
+// Spec 0174, REQ-004 (F6-05, E6-04): the parameters a window closed by ✕ leaves behind, read by its
+// page from the tap on until the address has them (`paramsWhileClosing`).
+let closing: { page: PageKey; patch: Record<string, unknown> } | undefined;
+const closingListeners = new Set<() => void>();
+function setClosing(next: typeof closing): void {
+  if (closing === next) return;
+  closing = next;
+  for (const listener of [...closingListeners]) listener();
+}
+function subscribeClosing(listener: () => void): () => void {
+  closingListeners.add(listener);
+  return () => closingListeners.delete(listener);
+}
+const closingNow = () => closing;
+const notClosing = () => undefined;
+
 function location(): string {
   return window.location.pathname + window.location.search + window.location.hash;
 }
@@ -132,6 +149,8 @@ if (isWeb) {
       }
       const top = windowClosedByBack(windows, entryId(), location());
       closingWindow = false;
+      // A Back of the router's own: no window of ours closes.
+      if (!top) setClosing(undefined);
       if (top) {
         windows.pop();
         if (top.key !== undefined) closedWindows.add(top.key);
@@ -253,9 +272,20 @@ export function usePageParams<K extends PageKey>(page: K): PageAddress<K> {
       setParams(Object.fromEntries(invalid.split(',').map((name) => [name, undefined])));
   }, [invalid, previewing, local, setParams]);
 
-  const values = read.values;
+  const leaving = useSyncExternalStore(subscribeClosing, closingNow, notClosing);
+  const pending =
+    !previewing && !local && leaving?.page === page
+      ? (leaving.patch as Partial<PageParams<K>>)
+      : undefined;
+  const shown = paramsWhileClosing(read.values, pending);
+  useEffect(() => {
+    if (pending && shown.arrived) setClosing(undefined);
+  }, [pending, shown.arrived]);
+  const values = shown.values;
   const open = useCallback(
     (patch: PageParams<K>, below?: PageParams<K>) => {
+      // A window opened again before the address had the last closing: this one counts.
+      if (closing?.page === page) setClosing(undefined);
       // Back to the entry below restores its whole address, also what changed inside the window.
       const before = pageParamsBefore(page, { ...values, ...below });
       openWindowEntry(
@@ -273,10 +303,11 @@ export function usePageParams<K extends PageKey>(page: K): PageAddress<K> {
       if (closingWindow) return;
       if (ownWindowOnTop()) {
         closingWindow = true;
+        setClosing({ page, patch: patch as Record<string, unknown> });
         window.history.back();
       } else replace(patch);
     },
-    [replace],
+    [page, replace],
   );
   if (previewing) {
     return {

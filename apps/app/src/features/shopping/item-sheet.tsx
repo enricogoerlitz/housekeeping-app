@@ -39,7 +39,7 @@ import { View } from 'react-native';
 
 import { MergeArticleDialog } from '@/features/articles/merge-article-dialog';
 import { useArticleEditor } from '@/features/articles/article-sheet';
-import { confirmFirst } from '@/features/shell/confirm-dialog';
+import { confirmFirst, discardFirst } from '@/features/shell/confirm-dialog';
 import { UnitsHint } from '@/features/shell/units-hint';
 import { undoAction, useOnlineOnly } from '@/features/shell/offline';
 import { AreaPicker } from '@/features/stores/area-picker';
@@ -232,6 +232,13 @@ function ItemEditor(props: {
       testID: 'confirm-remove-origin',
     });
 
+  // Spec 0174, REQ-001 (E6-03): a typed Zusatz or amount asks before it goes; the stepper saves
+  // at once and loses nothing.
+  const dirty =
+    note.trim() !== initialNote.trim() ||
+    (count === undefined && manual.trim() !== initialManual.trim());
+  const close = () => discardFirst(dirty, props.onClose);
+
   const markDone = () => {
     props.onClose();
     checkOnList(item.id, name);
@@ -244,7 +251,7 @@ function ItemEditor(props: {
         visible
         size="m"
         title={`Bereich für ${name}`}
-        onClose={props.onClose}
+        onClose={close}
         // "‹ Zurück" top left, as in every window's head (spec 0090, REQ-008).
         actions={{
           cancel: {
@@ -273,7 +280,7 @@ function ItemEditor(props: {
         visible
         size="m"
         title="Artikel bearbeiten"
-        onClose={props.onClose}
+        onClose={close}
         step={1}
         testID="item-sheet"
       >
@@ -324,7 +331,7 @@ function ItemEditor(props: {
       visible
       size="m"
       title={name}
-      onClose={props.onClose}
+      onClose={close}
       footer={footer}
       step={0}
       actions={{

@@ -41,6 +41,7 @@ import {
 import { useState } from 'react';
 import { Platform, Pressable, View } from 'react-native';
 
+import { discardFirst } from '@/features/shell/confirm-dialog';
 import { messageOf } from '@/features/packing/packing-labels';
 import { useOnlineOnly } from '@/features/shell/offline';
 
@@ -228,6 +229,10 @@ export function TripSheet(props: {
       },
   );
   const [bagIds, setBagIds] = useState<Id[]>([]);
+  // Spec 0174, REQ-001: a note, people, dates or bags chosen ask before they go; an agent's draft
+  // stays on its card (spec 0127).
+  const [opened] = useState(() => JSON.stringify(fields));
+  const dirty = !props.seed && (JSON.stringify(fields) !== opened || bagIds.length > 0);
   // On phones the window is as high as its content: "Urlaub" without the Reisetaschen keeps the
   // height, so the choice does not jump away under the finger.
   const [tripHeight, setTripHeight] = useState<number>();
@@ -282,7 +287,7 @@ export function TripSheet(props: {
   return (
     <Sheet
       visible
-      onClose={props.onClose}
+      onClose={() => discardFirst(dirty, props.onClose)}
       title={props.seed ? 'Vorschlag prüfen' : `${tripKindLabel(kind)} eintragen`}
       testID="trip-sheet"
       size="m"

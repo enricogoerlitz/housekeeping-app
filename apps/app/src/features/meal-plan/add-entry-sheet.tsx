@@ -16,6 +16,7 @@ import {
 } from '@housekeeping/api';
 import {
   addEntryDate,
+  addEntryChanged,
   addEntryReducer,
   addEntryRequest,
   addEntrySeriesInput,
@@ -62,6 +63,7 @@ import { TextInput, View } from 'react-native';
 import { useMoveEntry } from '@/features/calendar/move-entry';
 import { DEFAULT_SERVINGS } from '@/features/recipes/recipe-form';
 import { useTakeFromSelection } from '@/features/selection/use-take-from-selection';
+import { discardFirst } from '@/features/shell/confirm-dialog';
 import { errorMessage, FAILED_MESSAGE } from '@/features/shell/error-message';
 import { OFFLINE_EDIT_HINT, undoAction, useOnlineOnly } from '@/features/shell/offline';
 
@@ -152,6 +154,8 @@ export function AddEntrySheet(props: {
       activity: activities.find((candidate) => candidate.id === props.activityId),
     });
   });
+  // Spec 0174, REQ-001 (F6-04): what was typed or set since it opened asks before it goes.
+  const [opened] = useState(state);
   const { choice, creating, slotId, slotChosen } = state;
   const context: AddEntryContext = { members, articlesById };
   const date = addEntryDate(state);
@@ -384,7 +388,12 @@ export function AddEntrySheet(props: {
   return (
     <Sheet
       visible
-      onClose={props.onClose}
+      // An agent's draft stays on its card: closing loses nothing (spec 0127).
+      onClose={() =>
+        props.seed
+          ? props.onClose()
+          : discardFirst(addEntryChanged(state, opened) || repeat.kind !== 'none', props.onClose)
+      }
       title={props.seed ? 'Vorschlag prüfen' : addSheetTitle(date, slotName, slotChosen)}
       testID="add-entry-sheet"
       size="l"

@@ -42,7 +42,7 @@ import { BackHandler, Platform } from 'react-native';
 
 import { useHideSelectionFab } from '@/features/selection/fab-hidden';
 import type { ChangeProposal } from '@/features/shell/change-proposal';
-import { confirmFirst } from '@/features/shell/confirm-dialog';
+import { discardFirst } from '@/features/shell/confirm-dialog';
 import { errorMessage, FAILED_MESSAGE } from '@/features/shell/error-message';
 import { createUnlessKnown } from '@/features/shell/known-entries';
 import { OFFLINE_EDIT_HINT, undoAction } from '@/features/shell/offline';
@@ -86,11 +86,8 @@ export type EditIntent =
 
 const CHANGED_MEANWHILE_NOTICE =
   'Das Rezept wurde zwischendurch geändert. Deine Änderungen gelten, die übrigen bleiben.';
-const DISCARD_TITLE = 'Änderungen verwerfen?';
 /** How long "Rezept geändert · Rückgängig" stands after "Übernehmen" (Nachklick 27.11.). */
 const APPLIED_UNDO_MS = 10_000;
-/** A recipe that exists only in the edit mode has no changes, it is a draft (Nachklick 27.11., N-13). */
-const DISCARD_DRAFT_TITLE = 'Entwurf verwerfen?';
 
 export interface PageEditor {
   /** The page as edited; undefined = the page only reads. */
@@ -166,15 +163,9 @@ export interface PageEditor {
 let idSeq = 0;
 const newId = (): Id => `draft-${++idSeq}-${Date.now().toString(36)}`;
 
-function asked(onDiscard: () => void, unsaved: boolean): void {
-  confirmFirst({
-    title: unsaved ? DISCARD_DRAFT_TITLE : DISCARD_TITLE,
-    confirmLabel: 'Verwerfen',
-    cancelLabel: 'Weiter bearbeiten',
-    needsNetwork: false,
-    onConfirm: onDiscard,
-    testID: 'confirm-discard',
-  });
+// Spec 0174, REQ-002 (F6-06): the question of every window, also for a recipe never saved.
+function asked(onDiscard: () => void): void {
+  discardFirst(true, onDiscard);
 }
 
 /** A tap on ✎ this soon after saving was meant for "Speichern". */
@@ -265,9 +256,9 @@ export function usePageEditor(
 
   const cancel = useCallback(() => {
     if (!state.draft || state.saving) return;
-    if (changed) asked(discard, unsaved);
+    if (changed) asked(discard);
     else discard();
-  }, [state.draft, state.saving, changed, discard, unsaved]);
+  }, [state.draft, state.saving, changed, discard]);
 
   const guard = useCallback(
     (leave: () => void) => {
@@ -280,7 +271,7 @@ export function usePageEditor(
         close();
         if (unsaved) forgetUnsavedRecipe(recipeId);
         leave();
-      }, unsaved);
+      });
     },
     [state.draft, changed, close, unsaved, recipeId],
   );
