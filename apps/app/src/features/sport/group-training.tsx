@@ -8,7 +8,16 @@ import {
   WORKOUT_EXERCISES_MAX,
   type GroupExerciseCard,
 } from '@housekeeping/core';
-import { Button, Icon, PersonBadge, Row, Stack, Surface, Text } from '@housekeeping/ui';
+import {
+  Button,
+  Icon,
+  openKeyboardNow,
+  PersonBadge,
+  Row,
+  Stack,
+  Surface,
+  Text,
+} from '@housekeeping/ui';
 import { useMemo, useState } from 'react';
 import { View } from 'react-native';
 
@@ -167,7 +176,11 @@ export function GroupExercises(props: { group: TrainingGroup; large?: boolean })
         full
         disabled={full}
         hint={full ? `Höchstens ${WORKOUT_EXERCISES_MAX} Übungen` : `Für ${me?.name ?? 'dich'}`}
-        onPress={() => setPicking(true)}
+        onPress={() => {
+          // Spec 0170, AC-003 (SP-19, F-01): the search has the cursor, so the keyboard comes now.
+          openKeyboardNow();
+          setPicking(true);
+        }}
         testID="training-add-exercise"
       />
       <ExercisePicker

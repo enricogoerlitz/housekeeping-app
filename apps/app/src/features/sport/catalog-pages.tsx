@@ -20,8 +20,10 @@ import {
   MediaCard,
   pickImageFile,
   toast,
+  tabSwipe,
   useBreakpoint,
   ViewTabs,
+  type TabSwipe,
 } from '@housekeeping/ui';
 import { useRouter } from 'expo-router';
 import { useMemo, useState, type ReactNode } from 'react';
@@ -30,7 +32,7 @@ import { View } from 'react-native';
 import { errorMessage, FAILED_MESSAGE } from '@/features/shell/error-message';
 import { ListViewSwitch, useListView } from '@/features/shell/list-view';
 import { OwnPhoto } from '@/features/shell/own-photo';
-import { usePageParams } from '@/lib/url-state';
+import { PagePreview, usePageParams } from '@/lib/url-state';
 
 import { CatalogScreen } from './catalog-screen';
 import { prepareEquipmentPhoto, type EquipmentPhoto } from './equipment-photo';
@@ -45,29 +47,50 @@ type CatalogTab = 'uebungen' | 'geraete';
  * „Übungen“ with its tabs „Übungen · Geräte“ (spec 0152, REQ-003, S-05): the tab in the address
  * (`?reiter=geraete`), so the old page „Geräte“ is a link to it (REQ-004).
  */
+const CATALOG_TABS: { value: CatalogTab; label: string }[] = [
+  { value: 'uebungen', label: 'Übungen' },
+  { value: 'geraete', label: 'Geräte' },
+];
+
 export function CatalogPage() {
   const address = usePageParams('uebungen');
-  const tab = address.params.reiter ?? 'uebungen';
+  const { params } = address;
+  const tab = params.reiter ?? 'uebungen';
+  const show = (next: CatalogTab) =>
+    address.replace({ reiter: next === 'uebungen' ? undefined : next });
   const tabs = (
     <ViewTabs<CatalogTab>
       label="Übungen"
       value={tab}
-      onChange={(next) => address.replace({ reiter: next === 'uebungen' ? undefined : next })}
-      options={[
-        { value: 'uebungen', label: 'Übungen' },
-        { value: 'geraete', label: 'Geräte' },
-      ]}
+      onChange={show}
+      options={CATALOG_TABS}
       testID="sport-catalog-tab"
     />
   );
-  return tab === 'geraete' ? <EquipmentScreen tabs={tabs} /> : <ExercisesScreen tabs={tabs} />;
+  // Spec 0170, AC-019 (F-06): swiping changes the tab; each tab is a page of its own.
+  const swipe: TabSwipe = {
+    replaces: true,
+    ...tabSwipe(CATALOG_TABS, tab, show, (next) => (
+      <PagePreview
+        page="uebungen"
+        params={{ ...params, reiter: next === 'uebungen' ? undefined : next }}
+      >
+        <CatalogPage />
+      </PagePreview>
+    )),
+  };
+  return tab === 'geraete' ? (
+    <EquipmentScreen tabs={tabs} swipe={swipe} />
+  ) : (
+    <ExercisesScreen tabs={tabs} swipe={swipe} />
+  );
 }
 
 /**
  * „Übungen“ (spec 0130, REQ-003): by first Körperteil, „Gewicht × Wdh. · Langhantel“ (AC-008). A
  * tap opens the exercise's page with its history (spec 0152, REQ-005, S-11); ✎ there edits.
  */
-function ExercisesScreen(props: { tabs: ReactNode }) {
+function ExercisesScreen(props: { tabs: ReactNode; swipe: TabSwipe }) {
   const router = useRouter();
   const { isPhone } = useBreakpoint();
   const exercises = useExercises();
@@ -96,6 +119,7 @@ function ExercisesScreen(props: { tabs: ReactNode }) {
       renderEditor={(editing, close) => <ExerciseSheet editing={editing} onClose={close} />}
       onOpen={(id) => router.push(exerciseHref(id, true))}
       tabs={props.tabs}
+      swipe={props.swipe}
       testID="sport-exercises"
     />
   );
@@ -109,7 +133,7 @@ function ExercisesScreen(props: { tabs: ReactNode }) {
  * only then „Kacheln“ or „Liste“ with the switch of Zuhause, remembered on this device (spec 0145;
  * spec 0152, AC-022).
  */
-function EquipmentScreen(props: { tabs: ReactNode }) {
+function EquipmentScreen(props: { tabs: ReactNode; swipe: TabSwipe }) {
   const { isPhone } = useBreakpoint();
   const equipment = useEquipment();
   const exercises = useExercises();
@@ -213,6 +237,7 @@ function EquipmentScreen(props: { tabs: ReactNode }) {
         />
       )}
       tabs={props.tabs}
+      swipe={props.swipe}
       extra={(open) =>
         photo ? (
           <EquipmentRecognitionSheet

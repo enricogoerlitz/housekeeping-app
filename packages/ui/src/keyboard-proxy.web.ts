@@ -105,15 +105,24 @@ function release() {
   if (proxy && document.activeElement === proxy) proxy.blur();
 }
 
+/** What the window's first field types (spec 0170, SP-01): its keyboard opens at once. */
+export interface OpenKeyboardOptions {
+  inputMode?: 'numeric' | 'decimal';
+}
+
 /**
  * Call synchronously in the tap that opens a window to create or edit something: on iPhone and
- * iPad the keyboard opens now and goes to the window's first field (`handOverKeyboard`).
+ * iPad the keyboard opens now and goes to the window's first field (`handOverKeyboard`). For a
+ * number field first, `inputMode` opens the number pad at once: iOS keeps the keyboard it opened
+ * and only then changed to the pad, its height flickering (spec 0170, SP-01).
  *
  * @public Metro resolves the import of the native twin to this file on the web.
  */
-export function openKeyboardNow(): void {
+export function openKeyboardNow(options: OpenKeyboardOptions = {}): void {
   if (typeof document === 'undefined' || !isAppleTouchBrowser(navigator)) return;
   const input = proxyField();
+  if (options.inputMode) input.setAttribute('inputmode', options.inputMode);
+  else input.removeAttribute('inputmode');
   holdFocus();
   opening = true;
   input.focus({ preventScroll: true });

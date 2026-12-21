@@ -38,12 +38,14 @@ import type { TrainingChange } from './workout-exercises';
 interface CellSpec {
   cell: TrackCell;
   label: string;
-  keyboard: 'number' | 'decimal' | 'time' | 'text';
+  keyboard: 'number' | 'decimal' | 'text';
 }
 
 /** The order of Enrico's table (spec 0161, REQ-005); Pace stands third, computed. */
 const FIRST: CellSpec[] = [
-  { cell: 'time', label: 'Zeit', keyboard: 'time' },
+  // Spec 0170, AC-004 (SP-11): the number pad with its comma („28,30“ = „28:30“); Safari showed
+  // the letters with ⇧ for a time keyboard.
+  { cell: 'time', label: 'Zeit', keyboard: 'decimal' },
   { cell: 'distance', label: 'Strecke (km)', keyboard: 'decimal' },
 ];
 const MORE: CellSpec[] = [
@@ -225,7 +227,7 @@ export function TrackView(props: {
                   <InlineField
                     value={split ? formatDuration(split.durationS) : ''}
                     onCommit={(text) => enter((current) => enterSplitTime(current, index, text))}
-                    keyboard="time"
+                    keyboard="decimal"
                     placeholder={split ? '' : '+ Zeit'}
                     strong
                     editable={!readOnly}

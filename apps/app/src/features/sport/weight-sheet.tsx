@@ -7,6 +7,7 @@ import {
   useWeightEntries,
 } from '@housekeeping/api';
 import {
+  addDays,
   BODY_FAT_LIMITS,
   checkNumber,
   FORMER_MEMBER,
@@ -17,13 +18,23 @@ import {
   type Id,
   type ISODate,
 } from '@housekeeping/core';
-import { Button, GroupLabel, Sheet, Stack, Text, TextField, toast } from '@housekeeping/ui';
+import {
+  afterSheetLeaves,
+  Button,
+  GroupLabel,
+  Sheet,
+  Stack,
+  Text,
+  TextField,
+  toast,
+} from '@housekeeping/ui';
 import { useState } from 'react';
 
-import { DateChips } from '@/features/chores/date-chips';
 import { confirmFirst, discardFirst } from '@/features/shell/confirm-dialog';
 import { errorMessage, FAILED_MESSAGE } from '@/features/shell/error-message';
 import { undoAction, useOnlineOnly } from '@/features/shell/offline';
+
+import { DayChoice } from './day-choice';
 
 const shown = (value: number | undefined) => (value === undefined ? '' : formatDecimal(value));
 
@@ -33,7 +44,13 @@ const shown = (value: number | undefined) => (value === undefined ? '' : formatD
  * changed and deleted with „Rückgängig“; another person's opens read-only; a former member's has
  * only „Eintrag löschen“, after a question (REQ-008). Online only (rule 4).
  */
-export function WeightSheet(props: { entryId?: Id; onClose: () => void; testID?: string }) {
+export function WeightSheet(props: {
+  entryId?: Id;
+  /** Spec 0170 (SP-20): a new entry from „+“, whose tap brought the keyboard (`openKeyboardNow`). */
+  autoFocus?: boolean;
+  onClose: () => void;
+  testID?: string;
+}) {
   const entries = useWeightEntries();
   const me = useCurrentMemberId();
   const today = useToday();
@@ -53,7 +70,8 @@ export function WeightSheet(props: { entryId?: Id; onClose: () => void; testID?:
   const waistCheck = checkNumber(waist, WAIST_LIMITS);
   const valid =
     weightCheck.value !== undefined && fatCheck.error === undefined && !waistCheck.error;
-  const canSave = own && valid && !online.disabled;
+  // Spec 0170, AC-028 (SP-20): an entry is saved once something changed.
+  const canSave = own && valid && !online.disabled && (existing === undefined || dirty);
 
   const change = (set: (value: string) => void) => (value: string) => {
     set(value.replace(/[^\d.,]/g, ''));
@@ -76,8 +94,12 @@ export function WeightSheet(props: { entryId?: Id; onClose: () => void; testID?:
       setError(errorMessage(caught, FAILED_MESSAGE));
       return;
     }
-    toast.show({ message: existing ? 'Gewicht gespeichert' : 'Gewicht eingetragen' });
     props.onClose();
+    // Spec 0170, AC-016 (SP-06): the toast once the window is gone; measured while it slid out,
+    // it stood at the top for a few frames.
+    afterSheetLeaves(() =>
+      toast.show({ message: existing ? 'Gewicht gespeichert' : 'Gewicht eingetragen' }),
+    );
   };
 
   const removeNow = () => {
@@ -159,19 +181,23 @@ export function WeightSheet(props: { entryId?: Id; onClose: () => void; testID?:
           keyboardType="decimal-pad"
           maxLength={6}
           editable={!readOnly}
+          autoFocus={props.autoFocus === true && !readOnly}
           error={weight === '' ? undefined : weightCheck.error}
           testID="weight-kg"
         />
         <Stack gap={8}>
           <GroupLabel>Datum</GroupLabel>
-          <DateChips
+          <DayChoice
             today={today}
-            past
-            days={7}
-            max={today}
             value={date}
+            quick={[
+              { date: today, label: 'Heute' },
+              { date: addDays(today, -1), label: 'Gestern' },
+            ]}
+            past
+            max={today}
             onChange={(value) => {
-              setDate(value ?? today);
+              setDate(value);
               setDirty(true);
             }}
             disabled={readOnly}

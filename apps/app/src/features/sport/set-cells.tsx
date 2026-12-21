@@ -122,14 +122,16 @@ export function SetCells(props: {
     // REQ-005: in a plan the fields hold the plan already; above them only „Zuletzt“.
     const shown =
       mode === 'plan' ? setSheetReference({ sets: [] }, { id: '' }, logType, before) : reference;
-    openKeyboardNow();
+    const fields = tableFields(exercise);
+    // Spec 0170, AC-001 (SP-01): the number pad at once, not the letters first.
+    openKeyboardNow({ inputMode: fields[0]?.keyboard === 'number' ? 'numeric' : 'decimal' });
     setSheet((before) => ({
       setId: set?.id ?? crypto.randomUUID(),
       isNew: set === undefined,
       opening: (before?.opening ?? 0) + 1,
       request: {
         title: `${mode === 'plan' ? 'Plan · ' : ''}${props.person ? `${props.person}: ` : ''}${exercise.name} · Satz ${index + 1}`,
-        fields: tableFields(exercise),
+        fields,
         texts: setSheetTexts(exercise, set, mode, reference?.values),
         reference: shown,
         note: set?.note ?? '',

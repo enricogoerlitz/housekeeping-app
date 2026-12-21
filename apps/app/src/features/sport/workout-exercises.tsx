@@ -21,6 +21,7 @@ import {
   EmptyState,
   Icon,
   Menu,
+  openKeyboardNow,
   Row,
   Stack,
   Surface,
@@ -79,7 +80,11 @@ export function WorkoutExercises(props: {
       full
       disabled={full}
       hint={full ? `Höchstens ${WORKOUT_EXERCISES_MAX} Übungen` : undefined}
-      onPress={() => setPicking(true)}
+      onPress={() => {
+        // Spec 0170, AC-003 (SP-19, F-01): the search has the cursor, so the keyboard comes now.
+        openKeyboardNow();
+        setPicking(true);
+      }}
       testID="training-add-exercise"
     />
   );

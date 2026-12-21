@@ -200,6 +200,22 @@ describe('Übungen (REQ-003)', () => {
     expect(getData().exercises.map((exercise) => exercise.id)).toEqual(['e-bench']);
   });
 
+  it('spec 0170, AC-029: „Rückgängig“ brings a deleted exercise back with its id', async () => {
+    seedCatalog();
+    await fx.startEnrico();
+    const undo = deleteExercise('e-superman');
+    await fx.settle();
+    expect(fx.server.row(H, 'exercises', 'e-superman')).toBeUndefined();
+    undo();
+    await fx.settle();
+    expect(fx.server.row(H, 'exercises', 'e-superman')).toMatchObject({
+      name: 'Superman',
+      log_type: 'reps',
+      body_parts: ['core'],
+    });
+    expect(getData().exercises.map((exercise) => exercise.id)).toContain('e-superman');
+  });
+
   it('AC-014: offline nothing is written', async () => {
     seedCatalog();
     await fx.startEnrico();

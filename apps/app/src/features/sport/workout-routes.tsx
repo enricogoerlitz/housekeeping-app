@@ -1,4 +1,4 @@
-import { useWorkouts } from '@housekeeping/api';
+import { useCurrentMemberId, useWorkouts } from '@housekeeping/api';
 import {
   addRoute,
   gradeChoices,
@@ -39,10 +39,11 @@ import {
   useTheme,
   useBreakpoint,
 } from '@housekeeping/ui';
-import { useMemo, useState, type ReactNode } from 'react';
+import { useMemo, type ReactNode } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 
 import { useNoteSheet } from './note-sheet';
+import { useSheetOpening } from './sheet-opening';
 import { RouteEditor, type RouteEditorRequest } from './route-editor';
 import type { TrainingChange } from './workout-exercises';
 
@@ -64,8 +65,8 @@ export function WorkoutRoutes(props: {
   const workouts = useWorkouts();
   const { isPhone } = useBreakpoint();
   const notes = useNoteSheet('route-note-sheet');
-  const [editing, setEditing] = useState<{ request: RouteEditorRequest; opening: number }>();
-  const [editorVisible, setEditorVisible] = useState(false);
+  const editor = useSheetOpening<RouteEditorRequest>();
+  const me = useCurrentMemberId();
   const routes = workout.routes;
   const bests = useMemo(
     () => new Set(newRouteBests(workouts, workout).map((best) => best.routeId)),
@@ -83,10 +84,8 @@ export function WorkoutRoutes(props: {
     );
   }
 
-  const open = (request: RouteEditorRequest) => {
-    setEditing((before) => ({ request, opening: (before?.opening ?? 0) + 1 }));
-    setEditorVisible(true);
-  };
+  const open = (request: RouteEditorRequest) => editor.open(request);
+  const editing = editor.shown;
   const full = routes.length >= ROUTES_MAX;
   const add = (values: { grade?: string; color?: string }) => {
     props.onChange((current) => addRoute(current, values, crypto.randomUUID()));
@@ -125,7 +124,12 @@ export function WorkoutRoutes(props: {
       ) : null}
       {routes.length === 0 ? (
         <Text color="muted" testID="routes-empty">
-          {live ? 'Tipp auf den Grad oder die Farbe deiner ersten Route.' : 'Keine Routen erfasst'}
+          {/* Spec 0170, AC-025 (SP-15): the tip only for the one who climbs. */}
+          {!live
+            ? 'Keine Routen erfasst'
+            : workout.memberId === me && !props.readOnly
+              ? 'Tipp auf den Grad oder die Farbe deiner ersten Route.'
+              : 'Noch keine Route.'}
         </Text>
       ) : (
         <Surface padding={0} testID="routes-list">
@@ -173,12 +177,12 @@ export function WorkoutRoutes(props: {
       {editing ? (
         <RouteEditor
           key={editing.opening}
-          visible={editorVisible}
-          request={editing.request}
-          onClose={() => setEditorVisible(false)}
+          visible={editing.visible}
+          request={editing.value}
+          onClose={editor.close}
           onSave={(values) => {
-            setEditorVisible(false);
-            const { routeId } = editing.request;
+            editor.close();
+            const { routeId } = editing.value;
             props.onChange((current) =>
               routeId
                 ? updateRoute(current, routeId, values)
@@ -186,8 +190,8 @@ export function WorkoutRoutes(props: {
             );
           }}
           onDelete={() => {
-            setEditorVisible(false);
-            const index = routes.findIndex((route) => route.id === editing.request.routeId);
+            editor.close();
+            const index = routes.findIndex((route) => route.id === editing.value.routeId);
             const route = routes[index];
             if (route) remove(route, index);
           }}

@@ -13,7 +13,6 @@ import {
 import {
   addDays,
   genitive,
-  PLAN_DAYS_AHEAD,
   togetherCandidates,
   workoutTitle,
   type ISODate,
@@ -36,8 +35,7 @@ import {
 import { useRouter } from 'expo-router';
 import { createContext, useContext, useState, type ReactNode } from 'react';
 
-import { DateChips } from '@/features/chores/date-chips';
-
+import { DayChoice } from './day-choice';
 import { firstName, useMemberNames } from './sport-labels';
 import { tellRefusal } from './training-change';
 import { workoutHref } from './sport-links';
@@ -287,13 +285,15 @@ function CopySheet(props: {
         </Stack>
         <Stack gap={8}>
           <GroupLabel>Tag</GroupLabel>
-          <DateChips
+          <DayChoice
             today={today}
-            days={14}
-            min={today}
-            max={addDays(today, PLAN_DAYS_AHEAD)}
             value={date}
-            onChange={(value) => setDate(value ?? today)}
+            quick={[
+              { date: today, label: 'Heute' },
+              { date: addDays(today, 1), label: 'Morgen' },
+            ]}
+            past={false}
+            onChange={setDate}
             testIDPrefix="copy-date"
           />
         </Stack>

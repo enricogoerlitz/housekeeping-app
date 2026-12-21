@@ -1,9 +1,18 @@
 import type { PageParams } from '@housekeeping/core';
-import { Row, Screen, ScreenHeader, useBreakpoint, ViewTabs } from '@housekeeping/ui';
+import {
+  Row,
+  Screen,
+  ScreenHeader,
+  Stack,
+  tabSwipe,
+  useBreakpoint,
+  ViewTabs,
+} from '@housekeeping/ui';
 import type { ReactNode } from 'react';
 
-import { usePageParams } from '@/lib/url-state';
+import { PagePreview, usePageParams } from '@/lib/url-state';
 
+import { ProgressPage } from './progress-page';
 import { SportHeaderActions } from './sport-header-actions';
 
 export type ProgressTab = NonNullable<PageParams<'fortschritt'>['reiter']>;
@@ -33,8 +42,23 @@ export function ProgressFrame(props: {
   children: ReactNode;
 }) {
   const { isPhone } = useBreakpoint();
-  const tab = usePageParams('fortschritt').params.reiter ?? 'uebungen';
+  const { params } = usePageParams('fortschritt');
+  const tab = params.reiter ?? 'uebungen';
   const show = useProgressTab();
+  // Spec 0170, AC-019 (F-06): a sideways swipe changes the tab, as everywhere else (spec 0029,
+  // REQ-003), with the neighbour tab beside the content (spec 0034, REQ-007). Each tab is a page of
+  // its own, so it `replaces` this one as the recipes' views do.
+  const swipe = {
+    replaces: true,
+    ...tabSwipe(TABS, tab, show, (next) => (
+      <PagePreview
+        page="fortschritt"
+        params={{ ...params, reiter: next === 'uebungen' ? undefined : next }}
+      >
+        <ProgressPage />
+      </PagePreview>
+    )),
+  };
   return (
     <Screen
       testID={props.testID}
@@ -66,9 +90,17 @@ export function ProgressFrame(props: {
           testID="sport-progress-tab"
         />
       }
+      tabSwipe={swipe}
     >
-      {isPhone ? props.filter : null}
-      {props.children}
+      {/* Spec 0170, REQ-014 (SP-21): „Alle ▾“ apart from the chips and „AKTIV“ below it. */}
+      {isPhone && props.filter ? (
+        <Stack gap={16}>
+          {props.filter}
+          {props.children}
+        </Stack>
+      ) : (
+        props.children
+      )}
     </Screen>
   );
 }

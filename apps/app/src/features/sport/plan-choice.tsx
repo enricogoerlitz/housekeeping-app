@@ -3,15 +3,18 @@ import {
   useActivitiesById,
   useActivityKindsById,
   useHousehold,
+  useSportTypes,
 } from '@housekeeping/api';
 import {
   activityChoices,
+  defaultEntryActivity,
   entryChoiceDefault,
   entryChoiceProblem,
   entryLinkFields,
   isSportCalendarEntry,
   NEW_ENTRY,
   OFFLINE_NEW_ENTRY,
+  sportTypeOf,
   startTimeOfDay,
   TIME_FIELD_WORDS,
   withTime,
@@ -79,6 +82,7 @@ export function useEntryChoice(input: {
 }): EntryChoiceState {
   const activitiesById = useActivitiesById();
   const kindsById = useActivityKindsById();
+  const sportTypes = useSportTypes();
   const household = useHousehold();
   const nameOf = useEntryName();
   const online = useOnlineOnly();
@@ -102,12 +106,16 @@ export function useEntryChoice(input: {
       : fallback;
 
   const everyActivity = Object.values(activitiesById);
+  const sportName = sportKey ? sportTypeOf(sportKey, sportTypes).name : '';
   const [activityQuery, setActivityQuery] = useState('');
   const choices = activityChoices(everyActivity, sportKey ?? '', activityQuery);
   const [pickedActivity, setActivity] = useState<string>();
-  // The first fitting one stays chosen by default; a picked one stays even if the filter hides it.
+  // Spec 0170, AC-013 (SP-05): an activity with the Sportart, else „Neue Aktivität“ named as the
+  // Sportart, never another sport's; a picked one stays even if the filter hides it.
   const activity =
-    pickedActivity ?? activityChoices(everyActivity, sportKey ?? '')[0]?.id ?? NEW_ACTIVITY;
+    pickedActivity ??
+    defaultEntryActivity(everyActivity, sportKey ?? '', sportName) ??
+    NEW_ACTIVITY;
   const pickedHidden =
     pickedActivity !== undefined &&
     pickedActivity !== NEW_ACTIVITY &&
@@ -115,7 +123,8 @@ export function useEntryChoice(input: {
   const shownChoices = pickedHidden
     ? [...choices, ...everyActivity.filter((item) => item.id === pickedActivity)]
     : choices;
-  const [newName, setNewName] = useState('');
+  const [typedName, setNewName] = useState<string>();
+  const newName = typedName ?? sportName;
   const [typedKeys, setNewSportKeys] = useState<string[]>();
   const newSportKeys = typedKeys ?? (sportKey ? [sportKey] : []);
   const [typedTime, setTime] = useState<TimeOfDay | undefined | null>(null);

@@ -118,11 +118,20 @@ describe('workout labels (spec 0111)', () => {
       name: 'Oberkörper',
       exercises: [exercise(1, 'Bankdrücken'), exercise(2, 'Latzug')],
     });
-    expect(workoutSubtitle(upper, 'Enrico', TODAY)).toBe('Enrico · heute · 2 Übungen · 58 min');
+    expect(workoutSubtitle(upper, 'Enrico', TODAY)).toBe(
+      'Enrico · heute · 2\u00a0Übungen · 58 min',
+    );
     expect(workoutExerciseNames(upper)).toBe('Bankdrücken · Latzug');
     const one = workout({ exercises: [exercise(1, 'Bankdrücken')] });
-    expect(workoutSubtitle(one, 'Enrico', TODAY)).toBe('Enrico · heute · 1 Übung · 58 min');
+    expect(workoutSubtitle(one, 'Enrico', TODAY)).toBe('Enrico · heute · 1\u00a0Übung · 58 min');
     expect(workoutExerciseNames(workout({}))).toBe('');
+  });
+
+  it('spec 0170, AC-030: number and word of the count never part („1 Übung“ on one line)', () => {
+    const one = workout({
+      exercises: [{ id: '00000000-0000-4000-8000-000000000101', name: 'Bankdrücken', sets: [] }],
+    });
+    expect(workoutSubtitle(one, 'Enrico', TODAY)).toContain('1\u00a0Übung');
   });
 
   it('spec 0148: a done training without a duration shows no minutes', () => {
