@@ -230,7 +230,8 @@ test.describe('REQ-003 (R-06): the whole year swipes', () => {
           const node = [...document.querySelectorAll('[data-testid^="year-month-"]')].find(
             (element) =>
               /^year-month-\d+$/.test(element.getAttribute('data-testid') ?? '') &&
-              !element.closest('[inert]') &&
+              // Spec 0169, AC-017: the picture beside the swipe is inert, but drawn.
+              (inPreview || !element.closest('[inert]')) &&
               !!element.closest('[data-testid^="tab-swipe-preview"]') === inPreview &&
               inside(element.getBoundingClientRect()) &&
               !clipped(element),

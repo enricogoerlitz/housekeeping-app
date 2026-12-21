@@ -636,6 +636,23 @@ describe('Stars (spec 0011, REQ-004)', () => {
     expect(onChange).not.toHaveBeenCalled();
   });
 
+  it('spec 0167, REQ-016: a click sets the stars in a window that holds the focus itself', () => {
+    const onChange = vi.fn();
+    render(
+      <View testID="window" {...({ tabIndex: -1 } as object)}>
+        <Stars value={0} onChange={onChange} testID="stars" />
+      </View>,
+    );
+    const window = screen.getByTestId('window');
+    act(() => window.focus());
+    const star = screen.getByTestId('stars-3');
+    // The browser's default of a mouse press: the focus goes to the stars, the window blurs, and
+    // react-native-web ends the gesture of everything inside the blurred element.
+    if (fireEvent.mouseDown(star, { button: 0 })) act(() => screen.getByRole('slider').focus());
+    fireEvent.mouseUp(star, { button: 0 });
+    expect(onChange).toHaveBeenCalledWith(3);
+  });
+
   it('disabled: shows the value, says so, and does not react', () => {
     const onChange = vi.fn();
     render(

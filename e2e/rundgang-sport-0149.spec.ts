@@ -1,7 +1,7 @@
 import type { Locator, Page } from '@playwright/test';
 
 import { E2E_SPORT_PORT } from './global-setup';
-import { expect, isPhone, test, tid } from './helpers';
+import { chooseTermin, expect, isPhone, test, tid } from './helpers';
 
 // Spec 0149 on the Sport build: the Mitschrift pinned at the bottom of a training's page writes
 // straight into the set cells — no sheet, the text leaves the field, „Rückgängig“ brings back sets and
@@ -52,6 +52,7 @@ async function start(page: Page, sport: string, name: string): Promise<void> {
   if (await tid(page, 'training-start-empty').isVisible())
     await tid(page, 'training-start-empty').click();
   await tid(page, 'training-start-name').fill(name);
+  await chooseTermin(page);
   await tid(page, 'training-start').click();
   await expect(tid(page, 'workout-page')).toBeVisible();
 }

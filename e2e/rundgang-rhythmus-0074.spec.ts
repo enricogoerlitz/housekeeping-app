@@ -1,4 +1,4 @@
-import { expect, freshSeed, open, test, tid, toastMessage } from './helpers';
+import { expect, freshSeed, open, test, tid } from './helpers';
 import { seedIds } from './seed-ids';
 
 // Spec 0074, REQ-001: „Monatlich“ also on the n-th weekday — „Shakshuka“ on the first Friday of
@@ -31,7 +31,8 @@ test('AC-001: „Monatlich“ → „am ersten Freitag“ plans Shakshuka on eve
   await tid(page, 'repeat-month-by-1').click();
   await expect(tid(page, 'repeat-summary')).toContainText('monatlich am ersten Freitag');
   await tid(page, 'add-entry-save').click();
-  await expect(toastMessage(page)).toContainText('am ersten Freitag');
+  // Spec 0172, REQ-001: planned without a hint; the window closes and the Termine stand there.
+  await expect(tid(page, 'add-entry-sheet')).toBeHidden();
 
   await open(page, `/kalender?tag=${next}`);
   await expect(

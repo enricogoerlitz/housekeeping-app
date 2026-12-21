@@ -106,7 +106,10 @@ test('REQ-001 to REQ-006, REQ-009: one calendar, a training at a new activity, t
   await expect(tid(page, 'sport-entry-trainings')).toBeVisible();
   // Spec 0170, AC-027: my training's row opens it (no „Mein Training öffnen“ beside it).
   await expect(tid(page, 'sport-entry-action')).toHaveCount(0);
-  await tid(page, 'sport-entry-trainings').getByText(`Enrico · ${PREFIX} Push`).click();
+  // The window names the person in full („Enrico (Test) · …“).
+  await tid(page, 'sport-entry-trainings')
+    .getByText(new RegExp(`^Enrico.* · ${PREFIX} Push`))
+    .click();
 
   // REQ-009, AC-026: „Termin ändern“ to today at a new Termin of the same activity.
   await tid(page, 'workout-calendar-change').click();

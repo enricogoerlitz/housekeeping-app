@@ -927,7 +927,15 @@ export function Stars(props: StarsProps) {
         props.disabled ? { opacity: 0.45 } : null,
         interactive ? [keyboardFocusRing(theme, focused), STAR_PAN] : null,
       ]}
-      {...(interactive ? ({ onKeyDown } as object) : null)}
+      {...(interactive
+        ? ({
+            onKeyDown,
+            // Spec 0167, REQ-016: a window holds the focus itself; a mouse press that moved it to
+            // the stars blurred the window, and react-native-web ends every gesture inside a
+            // blurred element, so the click set nothing. The focus stays where it is.
+            onMouseDown: (event: { preventDefault: () => void }) => event.preventDefault(),
+          } as object)
+        : null)}
       // Spec 0104, REQ-002: on the web a press of a surrounding Pressable comes from the click,
       // which a tap on the stars sends too; the stars keep it to themselves.
       {...(props.onChange

@@ -355,8 +355,10 @@ export function NewRecipeSheet(props: NewRecipeSheetProps) {
       onSubmitEditing={collection || !features.aiRecipes ? save : searchTitle}
       returnKeyType={collection || !features.aiRecipes ? 'done' : 'search'}
       submitsWindow={collection || !features.aiRecipes}
-      // The hits are what one looks at then; no keyboard over them.
-      autoFocus={live && !props.webSearch}
+      // The hits are what one looks at then; no keyboard over them. Back on „Websuche“ with hits
+      // the field mounts anew and the window now honours a late `autoFocus` (spec 0167, REQ-001):
+      // only without hits (spec 0055, AC-005).
+      autoFocus={live && !props.webSearch && !search.preview && search.state.status !== 'results'}
       error={error}
       inputRef={collection || !live ? undefined : tabs.webField}
       right={

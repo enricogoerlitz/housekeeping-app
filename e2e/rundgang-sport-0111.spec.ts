@@ -1,7 +1,7 @@
 import type { Browser, Page } from '@playwright/test';
 
 import { E2E_SPORT_PORT } from './global-setup';
-import { day, expect, isPhone, setNetwork, test, tid } from './helpers';
+import { chooseTermin, day, expect, isPhone, setNetwork, test, tid } from './helpers';
 import { seedIds } from './seed-ids';
 
 // Spec 0111 on the Sport build (global-setup.ts serves it on its own port): entering, seeing,
@@ -74,6 +74,7 @@ async function enter(
   if (await tid(page, 'training-start-empty').count())
     await tid(page, 'training-start-empty').click();
   await tid(page, 'training-start-name').fill(name);
+  await chooseTermin(page);
   await tid(page, 'training-start').click();
   await expect(tid(page, 'workout-page')).toBeVisible();
   await tid(page, 'workout-page-duration').click();

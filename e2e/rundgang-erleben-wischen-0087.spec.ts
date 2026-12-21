@@ -33,7 +33,11 @@ async function recordSearch(page: Page, id: string) {
     const loop = () => {
       frames.push(
         [...document.querySelectorAll(`[data-testid="${testId}"]`)]
-          .filter((node) => !node.closest('[inert]'))
+          // Spec 0169, AC-017: the neighbour beside the swipe is an inert picture, still drawn.
+          .filter((node) => {
+            const hidden = node.closest('[inert]');
+            return !hidden || /^tab-swipe-preview/.test(hidden.getAttribute('data-testid') ?? '');
+          })
           .map((node) => node.getBoundingClientRect())
           .filter((rect) => rect.width > 0 && rect.height > 0)
           .map((rect) => ({ x: Math.round(rect.x), y: Math.round(rect.y) })),

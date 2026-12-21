@@ -229,6 +229,11 @@ Gründen unter Entscheidungen 7–10. Quelle: SP-08, SP-09, SP-18, SP-20, SP-24,
 12. SP-17: Der gewählte Chip in `packages/ui` behält seinen 1-px-Rand (nur in seiner Farbe), damit
     sich beim Wählen nichts verschiebt; Chips mit Ton bleiben randlos.
 13. SP-23: Der Knopf heißt „Starten …“ (Auslassungspunkte: es folgt ein Blatt).
+14. AC-015 ersetzt Spec 0143, AC-012, im Teil „Für Nadja kopieren“ am gemeinsamen Training, und
+    Spec 0143, AC-010, am gemeinsamen Plan: wer schon dabei ist, bekommt keine Kopie. „Für mich
+    kopieren“ prüft die e2e jetzt an einem Plan ohne Nadja.
+15. REQ-004: Mit mehreren Terminen des Tages, keiner von der Sportart, wählt das Start-Blatt wie
+    bisher keinen vor (Spec 0158, Entscheidung 7); die e2e wählen dann selbst (`chooseTermin`).
 
 ## Daten
 
