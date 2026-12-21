@@ -8,6 +8,7 @@ import {
   day,
   deleteTestHousehold,
   expect,
+  freshSeed,
   isPhone,
   open,
   openInHousehold,
@@ -21,6 +22,9 @@ import {
 
 // Spec 0074, REQ-002: a planned entry on the Übersicht opens its calendar entry, and a Notiz shows
 // as a symbol that reveals it; the photo and title still open the recipe.
+
+// Spec 0166: the shards no longer run files in name order; the seeded calendar must be pristine.
+freshSeed();
 
 test('AC-004: the entry button opens the entry window, the note symbol opens the Notiz as a dialog, the card what is planned', async ({
   page,

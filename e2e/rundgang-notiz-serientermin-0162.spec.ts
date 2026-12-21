@@ -127,6 +127,8 @@ test('AC-001, AC-016: the Termin window shows its own Notiz in the size of the t
   await tid(page, 'occurrence-notes-save').click();
   await expect(text).toHaveText('Nur für heute', SYNC);
   await tid(page, 'occurrence-sheet-close').click();
+  // Closing changes the address; a goto during that is aborted (e2e run 50773923591).
+  await expect(tid(page, 'occurrence-sheet')).toBeHidden();
 
   // The next Termin has none (AC-001).
   await page.goto(`/kalender?tag=${day(7)}`);
