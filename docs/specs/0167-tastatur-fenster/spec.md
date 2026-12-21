@@ -227,6 +227,10 @@ kein eigener Zustand nötig ist (D-06); Skill `mobile-sheets-keyboard`. Quelle: 
 16. REQ-018: Ein neuer Schritt beginnt oben (wie ein neuer Eintrag, 0107 REQ-005), und die beim
     Tippen gemerkte Rollstelle (0091 N-17) gilt nur für den Schritt, in dem getippt wurde: Sie
     ließ die Übersicht vom Platz des Felds „Zusatz“ hergleiten, bis die Tastatur weg war.
+17. Zusammenführung mit 0168: Der Inhalt gleitet weiter nach Bildern (Entsch. 8); 0168s Zeiten
+    bleiben (Heben 300 ms ab dem zweiten Bild, AC-016; Sinken 100 ms `ease-out`, AC-006). Deren
+    Tests prüfen jetzt die Bild-Gleitung statt einer CSS-Animation, ebenso 0117 AC-010 mit der
+    gezeichneten Verschiebung.
 
 ## Daten
 
@@ -256,7 +260,7 @@ Entfällt: nur Bedienung, keine Daten, kein Schema.
   AC-007, AC-009, AC-011, AC-012, AC-015 – AC-017), `keyboard.test.tsx` (AC-012 – AC-014),
   `keyboard-glide.test.tsx` (AC-018), `glide.test.ts` (AC-008, AC-012), `overlay-transitions.test.tsx`
   (AC-008, AC-011). Nachgereicht rot, dann grün (`red-ac021-022.txt`): AC-021 – AC-023 in
-  `sheet-keyboard.test.tsx`, `title-fit.test.ts`, `use-title-fit.test.tsx`. AC-020: alle 2419 Tests
+  `sheet-keyboard.test.tsx`, `title-fit.test.ts`, `use-title-fit.test.tsx`. AC-020: alle 2447 Tests
   in `packages/ui` grün, Abdeckung ui 96 %.
 - **iPhone-Simulator** (Bild für Bild mit einer Messsonde, nur lokal; Aufnahmen in
   `tmp/ux-review-5/fix-0167/`):
