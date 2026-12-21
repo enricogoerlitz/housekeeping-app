@@ -1071,6 +1071,12 @@ export interface TextFieldProps extends Pick<
 /** Marks a text field with its label for the keyboard (`keyboard.web.ts`, `reveal`). */
 const FIELD_GROUP = { dataSet: { fieldGroup: 'true' } } as object;
 
+/**
+ * Spread on a `View` around a text field and its own buttons ("Abbrechen", "Speichern" under a
+ * comment): the keyboard reveals them together (spec 0167, REQ-008).
+ */
+export const FIELD_WITH_ACTIONS = { dataSet: { fieldActions: 'true' } } as object;
+
 function FieldRow(props: { framed: boolean; style: ViewStyle; children: ReactNode }) {
   return props.framed ? <View style={props.style}>{props.children}</View> : <>{props.children}</>;
 }
@@ -1651,7 +1657,6 @@ export function InlineField(props: {
   placeholder?: string;
   maxLength?: number;
   editable?: boolean;
-  autoFocus?: boolean;
   /** Bold digits for values, normal text for a note. */
   strong?: boolean;
   testID?: string;
@@ -1688,7 +1693,6 @@ export function InlineField(props: {
       autoComplete={autofill.autoComplete as TextInputProps['autoComplete']}
       value={editing ?? props.value}
       editable={editable}
-      autoFocus={props.autoFocus}
       accessibilityLabel={words(props.accessibilityLabel)}
       placeholder={props.placeholder === undefined ? undefined : words(props.placeholder)}
       placeholderTextColor={placeholderColor}

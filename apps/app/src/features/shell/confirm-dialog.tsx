@@ -1,4 +1,4 @@
-import { createRequestSlot, Sheet, Stack, Text } from '@housekeeping/ui';
+import { createRequestSlot, focusFieldBelow, Sheet, Stack, Text } from '@housekeeping/ui';
 import { useState, useSyncExternalStore } from 'react';
 
 import { useOnlineOnly } from './offline';
@@ -161,7 +161,13 @@ export function ConfirmHost() {
         if (!hint) confirmSlot.close(request);
         return hint;
       }}
-      onCancel={() => confirmSlot.close(request)}
+      // "Weiter bearbeiten" gives the window below its field back, with the keyboard if it was up
+      // (spec 0167, REQ-003); Escape or a tap outside only close.
+      onCancel={() => {
+        focusFieldBelow();
+        confirmSlot.close(request);
+      }}
+      onDismiss={() => confirmSlot.close(request)}
       testID={request.testID ?? 'confirm-delete'}
     />
   );

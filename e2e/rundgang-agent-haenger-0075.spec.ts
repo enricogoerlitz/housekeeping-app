@@ -278,8 +278,8 @@ test('AC-004, spec 0069 AC-014: the recipe opened from the card scrolls, and "Ko
   await recipe.hover();
   await page.mouse.wheel(0, 300);
   await expect.poll(async () => (await recipe.boundingBox())?.y ?? 0).toBeLessThan(before - 100);
-  // REQ-002: ✕ stays in reach, whatever is scrolled.
-  await expect(tid(page, 'recipe-close')).toBeInViewport({ ratio: 1 });
+  // REQ-002: ✕ stays in reach, whatever is scrolled (the window's own since spec 0167).
+  await expect(tid(page, 'agent-open-window-close')).toBeInViewport({ ratio: 1 });
   await page.mouse.wheel(0, -2000);
   await tid(page, 'start-cooking').click();
   await expect(tid(page, 'cooking-screen')).toBeVisible();

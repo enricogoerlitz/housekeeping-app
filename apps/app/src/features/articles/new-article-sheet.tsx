@@ -72,7 +72,8 @@ export function NewArticleSheet(props: {
           label="Name des Artikels"
           placeholder="Name, z. B. Drachenfrucht"
           clearLabel="Eingabe leeren"
-          autoFocus
+          // A draft of the agent opens calm, its name filled in (spec 0167, F-03), like a chore.
+          autoFocus={!props.seed}
           hits={result.matches.map(({ item, matchedSynonym }) => ({
             key: item.id,
             title: item.name,

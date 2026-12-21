@@ -316,7 +316,7 @@ test.describe('on a touch phone', () => {
       };
       requestAnimationFrame(tick);
     });
-    await tid(page, 'recipe-close').click();
+    await tid(page, 'agent-open-window-close').click();
     await expect(page.locator('[data-testid="agent-open-window"]')).toHaveCount(0);
     await page.waitForTimeout(200);
     const seen = await page.evaluate(() => {

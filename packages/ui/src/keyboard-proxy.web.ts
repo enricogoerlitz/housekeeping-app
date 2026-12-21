@@ -15,12 +15,7 @@ import { expectKeyboard } from './keyboard';
 import { finePointer } from './pointer';
 import { focusQuietly } from './sheet-focus';
 
-/**
- * How long a tap's keyboard waits for its window (spec 0033, decision 10).
- *
- * @public The tests wait for it.
- */
-export const HANDOVER_MS = 1500;
+import { HANDOVER_MS } from './sheet-timing';
 
 let proxy: HTMLInputElement | null = null;
 let timer: ReturnType<typeof setTimeout> | undefined;
@@ -117,6 +112,19 @@ export interface OpenKeyboardOptions {
   enterKeyHint?: 'done' | 'send' | 'search';
 }
 
+// When a tap last asked for the keyboard, on every device: a window with a field to fill in tells
+// in development whether its tap did (spec 0167, REQ-002).
+let askedAt = Number.NEGATIVE_INFINITY;
+
+/**
+ * True when `openKeyboardNow` ran within the last `HANDOVER_MS`, on any device.
+ *
+ * @public Metro resolves the import of the native twin to this file on the web.
+ */
+export function keyboardAskedRecently(): boolean {
+  return Date.now() - askedAt < HANDOVER_MS;
+}
+
 /**
  * Call synchronously in the tap that opens a window to create or edit something: on iPhone and
  * iPad the keyboard opens now and goes to the window's first field (`handOverKeyboard`). For a
@@ -126,6 +134,7 @@ export interface OpenKeyboardOptions {
  * @public Metro resolves the import of the native twin to this file on the web.
  */
 export function openKeyboardNow(options: OpenKeyboardOptions = {}): void {
+  askedAt = Date.now();
   if (typeof document === 'undefined' || !isAppleTouchBrowser(navigator)) return;
   const input = proxyField();
   if (options.inputMode) input.setAttribute('inputmode', options.inputMode);

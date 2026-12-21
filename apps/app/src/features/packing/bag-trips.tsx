@@ -29,14 +29,13 @@ import {
   Text,
   toast,
 } from '@housekeeping/ui';
-import { useState } from 'react';
 import { View } from 'react-native';
 
 import { undoAction, useOnlineOnly } from '@/features/shell/offline';
 import { useTripWindow } from '@/features/trips/trip-window';
 
 import { messageOf } from './packing-labels';
-import { ConfirmDialog } from '@/features/shell/confirm-dialog';
+import { confirmFirst } from '@/features/shell/confirm-dialog';
 
 /**
  * "Kommende Packlisten" on top of "Reisetaschen" (spec 0022, REQ-013, AC-039, AC-040): one row
@@ -112,7 +111,6 @@ export function BagDeviationHints(props: { bagId: Id }) {
   const items = usePackingItems();
   const today = useToday();
   const online = useOnlineOnly();
-  const [asking, setAsking] = useState<BagDeviation>();
   const bag = bags.find((candidate) => candidate.id === props.bagId);
   if (!bag) return null;
   const deviations = bagDeviations({
@@ -126,7 +124,6 @@ export function BagDeviationHints(props: { bagId: Id }) {
   if (deviations.length === 0) return null;
 
   const adopt = (deviation: BagDeviation) => {
-    setAsking(undefined);
     if (online.disabled) return;
     const restore = snapshot();
     try {
@@ -160,24 +157,22 @@ export function BagDeviationHints(props: { bagId: Id }) {
                 variant="secondary"
                 disabled={online.disabled}
                 hint={online.hint}
-                onPress={() => setAsking(deviation)}
+                onPress={() =>
+                  confirmFirst({
+                    title: `In „${deviation.title}“ übernehmen?`,
+                    message: adoptBagDialog(deviation),
+                    confirmLabel: 'Übernehmen',
+                    needsNetwork: true,
+                    onConfirm: () => adopt(deviation),
+                    testID: 'bag-adopt-dialog',
+                  })
+                }
                 testID={`bag-deviation-${deviation.tripId}-adopt`}
               />
             </View>
           </Stack>
         ))}
       </Stack>
-      {asking ? (
-        <ConfirmDialog
-          title={`In „${asking.title}“ übernehmen?`}
-          message={adoptBagDialog(asking)}
-          confirmLabel="Übernehmen"
-          needsNetwork
-          onConfirm={() => adopt(asking)}
-          onCancel={() => setAsking(undefined)}
-          testID="bag-adopt-dialog"
-        />
-      ) : null}
     </View>
   );
 }

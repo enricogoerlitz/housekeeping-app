@@ -42,7 +42,7 @@ import {
 import { useMemo, useState } from 'react';
 import { View } from 'react-native';
 
-import { ConfirmDialog } from '@/features/shell/confirm-dialog';
+import { confirmFirst } from '@/features/shell/confirm-dialog';
 import { useOriginBack, usePageParams } from '@/lib/url-state';
 import { useOnlineOnly } from '@/features/shell/offline';
 import { errorMessage } from '@/features/shell/error-message';
@@ -281,9 +281,23 @@ function FeedbackCard(props: { entry: FeedbackEntry }) {
   const voteLabel = entry.votes.length > 0 ? `+1 · ${entry.votes.length}` : '+1';
   const actions = feedbackActions(entry, me);
   const [editing, setEditing] = useState(false);
-  const [deleting, setDeleting] = useState(false);
   const names = new Map(Object.values(membersById).map((member) => [member.id, member.name]));
   const prompt = feedbackDeletePrompt(entry, names);
+  const askDelete = () =>
+    confirmFirst({
+      title: prompt.title,
+      message: prompt.message,
+      confirmLabel: 'Löschen',
+      needsNetwork: true,
+      onConfirm: () => {
+        try {
+          deleteFeedback(entry.id);
+        } catch (error) {
+          toast.show({ message: errorMessage(error) });
+        }
+      },
+      testID: 'fb-delete-dialog',
+    });
 
   return (
     <Surface testID={`fb-entry-${entry.id}`} style={{ gap: 10 }}>
@@ -317,30 +331,12 @@ function FeedbackCard(props: { entry: FeedbackEntry }) {
               disabled: online.disabled,
               hint: online.hint,
             }))}
-            onChange={(action) => (action === 'edit' ? setEditing(true) : setDeleting(true))}
+            onChange={(action) => (action === 'edit' ? setEditing(true) : askDelete())}
             testID={`fb-more-${entry.id}`}
           />
         ) : null}
       </Row>
       {editing ? <EditFeedbackSheet entry={entry} onClose={() => setEditing(false)} /> : null}
-      {deleting ? (
-        <ConfirmDialog
-          title={prompt.title}
-          message={prompt.message}
-          confirmLabel="Löschen"
-          needsNetwork
-          onConfirm={() => {
-            setDeleting(false);
-            try {
-              deleteFeedback(entry.id);
-            } catch (error) {
-              toast.show({ message: errorMessage(error) });
-            }
-          }}
-          onCancel={() => setDeleting(false)}
-          testID="fb-delete-dialog"
-        />
-      ) : null}
       <Row justify="space-between" gap={10}>
         <Row gap={6}>
           <Badge

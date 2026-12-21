@@ -38,6 +38,7 @@ import { Platform, View } from 'react-native';
 
 import { PlanPlaceSheet } from '@/features/meal-plan/plan-place-sheet';
 import { RouteSheet } from '@/features/restaurants/route-sheet';
+import { useClosedByWindow } from '@/features/shell/closed-by-window';
 import { DetailPage, DetailTitle } from '@/features/shell/detail-page';
 import { RememberButton } from '@/features/shell/corner-toggle';
 import { FavoriteButton } from '@/features/shell/favorite-button';
@@ -117,6 +118,7 @@ export function ActivityDetail(props: ActivityDetailProps) {
 
 function ActivityDetailBody(props: ActivityDetailProps & { activity: Activity }) {
   const theme = useTheme();
+  const closedByWindow = useClosedByWindow();
   const { activity } = props;
   const online = useOnlineOnly();
   const kindsById = useActivityKindsById();
@@ -223,7 +225,7 @@ function ActivityDetailBody(props: ActivityDetailProps & { activity: Activity })
             justify="space-between"
             style={{ marginBottom: 8, ...stickyTopStyle(Platform.OS, theme.colors.bg) }}
           >
-            {props.onClose ? (
+            {props.onClose && !closedByWindow ? (
               <IconButton
                 icon="x"
                 label="Aktivität schließen"

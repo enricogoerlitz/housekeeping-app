@@ -11,7 +11,7 @@ export function expectKeyboard(_ms: number): void {
 }
 
 /** A window closed while the keyboard was open (web only, B-03). */
-export function keyboardLeaving(): void {
+export function keyboardLeaving(_drawFirst = false): void {
   return undefined;
 }
 

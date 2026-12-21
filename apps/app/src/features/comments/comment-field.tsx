@@ -1,7 +1,14 @@
 import { checkComment } from '@housekeeping/core';
-import { Button, focusAfterChange, Row, Stack, TextField } from '@housekeeping/ui';
+import {
+  Button,
+  FIELD_WITH_ACTIONS,
+  focusAfterChange,
+  Row,
+  Stack,
+  TextField,
+} from '@housekeeping/ui';
 import { useRef, useState, type ComponentRef, type Ref } from 'react';
-import type { TextInput } from 'react-native';
+import { View, type TextInput } from 'react-native';
 
 import { errorMessage } from '@/features/shell/error-message';
 import { useOnlineOnly } from '@/features/shell/offline';
@@ -60,42 +67,45 @@ export function CommentField(props: {
     }
   };
   return (
-    <Stack gap={8}>
-      <TextField
-        accessibilityLabel={props.label}
-        placeholder="Kommentar"
-        value={text}
-        onChangeText={(value) => {
-          setText(value);
-          setError(undefined);
-          props.onChangeText?.(value);
-        }}
-        multiline
-        grow
-        growLines={8}
-        autoFocus={props.autoFocus ?? true}
-        inputRef={props.inputRef}
-        error={shownError}
-        testID={`${props.testID}-input`}
-      />
-      <Row gap={8} justify="flex-end">
-        <Button
-          label="Abbrechen"
-          variant="secondary"
-          size="sm"
-          onPress={props.onCancel}
-          testID={`${props.testID}-cancel`}
+    // Its buttons come into view with it above the keyboard (spec 0167, TF-07).
+    <View {...FIELD_WITH_ACTIONS}>
+      <Stack gap={8}>
+        <TextField
+          accessibilityLabel={props.label}
+          placeholder="Kommentar"
+          value={text}
+          onChangeText={(value) => {
+            setText(value);
+            setError(undefined);
+            props.onChangeText?.(value);
+          }}
+          multiline
+          grow
+          growLines={8}
+          autoFocus={props.autoFocus ?? true}
+          inputRef={props.inputRef}
+          error={shownError}
+          testID={`${props.testID}-input`}
         />
-        <Button
-          label="Speichern"
-          size="sm"
-          icon="check"
-          disabled={online.disabled || blocked}
-          hint={online.hint}
-          onPress={save}
-          testID={`${props.testID}-save`}
-        />
-      </Row>
-    </Stack>
+        <Row gap={8} justify="flex-end">
+          <Button
+            label="Abbrechen"
+            variant="secondary"
+            size="sm"
+            onPress={props.onCancel}
+            testID={`${props.testID}-cancel`}
+          />
+          <Button
+            label="Speichern"
+            size="sm"
+            icon="check"
+            disabled={online.disabled || blocked}
+            hint={online.hint}
+            onPress={save}
+            testID={`${props.testID}-save`}
+          />
+        </Row>
+      </Stack>
+    </View>
   );
 }

@@ -8,6 +8,7 @@ import { glides } from '../test/mocks/glide';
 import { finishAnimations, heldAnimations, reducedMotion } from '../test/mocks/reanimated';
 import { expectKeyboard } from './keyboard';
 import { handOverWindow, Sheet, ToastHost, toast } from './overlay';
+import { createRequestSlot } from './request-slot';
 import { Text } from './primitives';
 
 function setWindow(width: number, height: number) {
@@ -407,7 +408,7 @@ describe('Coming in on the compositor (U-27)', () => {
     expect(slide?.options.easing).toBe('cubic-bezier(0.32, 0.72, 0, 1)');
   });
 
-  it('spec 0116 AC-007 (R-09): with the keyboard coming the slide goes on by drawn frames, at most 25 ms each, so a stall of the page does not leave it run out unseen', () => {
+  it('spec 0116 AC-007 (R-09), spec 0167 AC-008: with the keyboard coming the slide goes on by drawn frames, at most 80 px each, so a stall of the page does not leave it run out unseen', () => {
     setWindow(390, 844);
     act(() => expectKeyboard(1500));
     const frames: FrameRequestCallback[] = [];
@@ -443,7 +444,15 @@ describe('Coming in on the compositor (U-27)', () => {
       // Safari draws nothing for 150 ms while the keyboard comes.
       run(1166);
       run(1182);
-      expect(times.slice(-4)).toEqual([0, 16, 41, 57]);
+      run(1198);
+      // Spec 0167, AC-008 (TF-01): the slide is linear in its time, the curve is drawn by the
+      // frames; none moves the window more than 80 of its 844 px, also right after the stall.
+      expect(times[0]).toBe(0);
+      for (let i = 1; i < times.length; i++) {
+        const moved = (((times[i] ?? 0) - (times[i - 1] ?? 0)) / 250) * 844;
+        expect(moved).toBeGreaterThan(0);
+        expect(moved).toBeLessThanOrEqual(80 + 1e-6);
+      }
     } finally {
       raf.mockRestore();
     }
@@ -638,6 +647,23 @@ describe('Leaving at the tap (REQ-001, AC-028)', () => {
     act(() => screen.getByTestId('sheet-close').click());
     await frames();
     expect(exits()[0]?.cancelled).toBe(true);
+  });
+
+  it('spec 0167, AC-011 (TF-04): with the keyboard open, a page that asks at once ("Änderungen verwerfen?") keeps the window where it stands: no dip', () => {
+    setWindow(390, 844);
+    const viewport = window.visualViewport as unknown as EventTarget & { visible?: number };
+    const questions = createRequestSlot<string>();
+    const onClose = vi.fn(() => questions.open('Änderungen verwerfen?'));
+    render(<Sheet visible onClose={onClose} title="Neu" size="m" testID="sheet" />);
+    viewport.visible = 464;
+    act(() => {
+      viewport.dispatchEvent(new Event('resize'));
+    });
+    act(() => screen.getByTestId('sheet-close').click());
+    // The page heard it within the tap and asked: the flight is taken back before any frame.
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(exits()[0]?.cancelled).toBe(true);
+    questions.close();
   });
 
   it('AC-030 (U-06): with the keyboard open ✕ starts the flight too, and the window keeps its place on the keyboard while it goes', async () => {
