@@ -1,4 +1,14 @@
-import { aiFixtures, expect, fulfilError, only, open, test, tid, tidPrefix } from './helpers';
+import {
+  aiFixtures,
+  expect,
+  freshSeed,
+  fulfilError,
+  only,
+  open,
+  test,
+  tid,
+  tidPrefix,
+} from './helpers';
 
 // Spec 0003 — short links (REQ-009). The edge functions are stubbed with contract-shaped replies
 // (helpers.ts), so the normal run never reaches Foundry.
@@ -6,6 +16,8 @@ import { aiFixtures, expect, fulfilError, only, open, test, tid, tidPrefix } fro
 // assistant behind features.ai is gone; replaced by the AI Agent, covered by its own specs).
 
 only('phone');
+// AC-031 creates „Café Kurzlink“, as the maps tests of other files do: start from the pristine seed.
+freshSeed();
 
 test('AC-031: a short link is resolved by the server: name and coordinates of the shared place', async ({
   page,
