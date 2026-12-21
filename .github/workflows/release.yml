@@ -6,7 +6,8 @@
 #                    → e2e ──────────────────────────────────────────┴→ sicherung
 #          → supabase-ausliefern → web-ausliefern → pruefen → veroeffentlichen → rueckfuehrung
 #
-# - A red e2e shard (e2e.yml, spec 0031, REQ-002): no backup, no delivery, no tag (AC-007).
+# - A red e2e shard (e2e.yml, spec 0031, REQ-002): no backup, no delivery, no tag (AC-007). Green
+#   by hand on exactly this tree before (spec 0166): the shards are skipped.
 # - Red checks: nothing is built or delivered (AC-028). A red build, scan or backup: no migration
 #   (AC-029). A failed migration: no web, no tag (AC-030). Tag and GitHub release only after the
 #   web delivery and the verification are green; "Re-run failed jobs" continues (AC-031).
@@ -277,8 +278,12 @@ jobs:
     needs: [checks, version]
     if: needs.version.outputs.release == 'true'
     uses: ./.github/workflows/e2e.yml
+    # Spec 0166: no second full run when develop was already green on this tree.
+    with:
+      skip-if-green: true
     permissions:
       contents: read
+      actions: read
 
   sicherung:
     name: Sicherung

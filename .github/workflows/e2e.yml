@@ -3,15 +3,23 @@
 # a branch, e.g. develop before the release PR. Not in checks.yml or preview.yml: pull requests stay
 # without e2e.
 #
-# - Six shards of `pnpm e2e` and the dev-mode smoke test `pnpm e2e:dev`, each on its own runner
-#   with its own local Supabase stack; every shard runs to the end. A red shard blocks until
-#   someone re-runs it (Playwright already retries a failed test once in CI). A shard that hangs
-#   stops after 40 minutes (the step), Playwright itself after 35 (globalTimeout in CI).
+# - Eight shards of `pnpm e2e`, split by measured duration (spec 0166, scripts/ci/e2e-shards.mjs,
+#   e2e/durations.json), and the dev-mode smoke test `pnpm e2e:dev`, each on its own runner with
+#   its own local Supabase stack; every shard runs to the end. A red shard blocks until someone
+#   re-runs it (Playwright already retries a failed test once in CI). A shard that hangs stops
+#   after 40 minutes (the step), Playwright itself after 35 (globalTimeout in CI).
+# - Spec 0166: the release passes skip-if-green. When a run started by hand was green on a commit
+#   with exactly this tree (same code, tests and migrations), the shards are skipped.
 # - No environment and no secret: only the public local defaults of the Supabase CLI.
 name: e2e
 
 on:
   workflow_call:
+    inputs:
+      skip-if-green:
+        description: 'Skip the shards when a run started by hand was green on the same tree'
+        type: boolean
+        default: false
   workflow_dispatch:
 
 permissions:
@@ -22,14 +30,46 @@ defaults:
     shell: bash
 
 jobs:
+  stand:
+    name: Schon grün?
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      green: ${{ steps.stand.outputs.green }}
+    steps:
+      - id: stand
+        if: inputs.skip-if-green
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        # Only runs started by hand count: a call from a release is never its own evidence.
+        run: |
+          tree=$(gh api "repos/$REPO/git/commits/$SHA" --jq .tree.sha)
+          runs=$(gh api "repos/$REPO/actions/workflows/e2e.yml/runs?event=workflow_dispatch&status=success&per_page=30" --jq '.workflow_runs[] | "\(.id) \(.head_sha)"')
+          while read -r run sha; do
+            [ -n "$sha" ] || continue
+            if [ "$(gh api "repos/$REPO/git/commits/$sha" --jq .tree.sha)" = "$tree" ]; then
+              echo "::notice::e2e war auf demselben Stand grün (Lauf $run, Commit $sha), die Shards entfallen"
+              echo "green=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          done <<< "$runs"
+          echo "green=false" >> "$GITHUB_OUTPUT"
+
   e2e:
     name: e2e (${{ matrix.suite }})
+    needs: stand
+    if: needs.stand.outputs.green != 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 50
     strategy:
       fail-fast: false
       matrix:
-        suite: ['1/6', '2/6', '3/6', '4/6', '5/6', '6/6', 'dev']
+        suite: ['1/8', '2/8', '3/8', '4/8', '5/8', '6/8', '7/8', '8/8', 'dev']
     env:
       TURBO_TELEMETRY_DISABLED: 1
       SUITE: ${{ matrix.suite }}
@@ -80,7 +120,13 @@ jobs:
           if [ "$SUITE" = dev ]; then
             pnpm e2e:dev
           else
-            pnpm e2e --shard="$SUITE"
+            mapfile -t files < <(node scripts/ci/e2e-shards.mjs "$SUITE")
+            # Without a filter Playwright would run the whole suite.
+            if [ "${#files[@]}" -eq 0 ]; then
+              echo "::error::Shard $SUITE hat keine Datei"
+              exit 1
+            fi
+            pnpm e2e "${files[@]}"
           fi
       - if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

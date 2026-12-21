@@ -169,9 +169,10 @@ Ablauf und Regeln: siehe `AGENTS.md`, Abschnitt „Workflow per feature“.
 | [0160](0160-sport-aktivitaet-vorschau/spec.md)              | Sport: jede Aktivität wählen, Training hinzufügen, Demo-Daten          | umgesetzt   |
 | [0161](0161-sport-bouldern-laufen/spec.md)                  | Sport: Bouldern als Verlauf, Laufen auf einen Blick                    | umgesetzt   |
 | [0162](0162-notiz-je-serientermin/spec.md)                  | Notiz je Serientermin und Kleinigkeiten (Quick-Release)                | umgesetzt   |
-| [0163](0163-reisetaschen-gruppen/spec.md)                   | Gruppen in Reisetaschen                                                | freigegeben |
-| [0164](0164-rezept-pdf/spec.md)                             | Rezept als PDF herunterladen und teilen                                | freigegeben |
-| [0165](0165-agent-sammlungen/spec.md)                       | KI-Agent: Sammlungen verwalten                                         | freigegeben |
+| [0163](0163-reisetaschen-gruppen/spec.md)                   | Gruppen in Reisetaschen                                                | umgesetzt   |
+| [0164](0164-rezept-pdf/spec.md)                             | Rezept als PDF herunterladen und teilen                                | umgesetzt   |
+| [0165](0165-agent-sammlungen/spec.md)                       | KI-Agent: Sammlungen verwalten                                         | umgesetzt   |
+| [0166](0166-e2e-schneller/spec.md)                          | e2e schneller: Shards nach Dauer, kein zweiter Lauf im Release         | umgesetzt   |
 
 ## Welle 2 (0019–0028): Bau-Reihenfolge und Regeln
 

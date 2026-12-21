@@ -824,20 +824,41 @@ describe('e2e.yml (spec 0031, REQ-002)', () => {
     for (const job of Object.values(e2e.doc.jobs)) assert.equal(job.environment, undefined);
   });
 
-  test('AC-007: six shards of the full suite and the dev-mode smoke test, all run to the end', () => {
+  test('AC-007, spec 0166 AC-005: eight shards by duration and the dev-mode smoke test, all run to the end', () => {
     assert.deepEqual(suite.strategy.matrix.suite, [
-      '1/6',
-      '2/6',
-      '3/6',
-      '4/6',
-      '5/6',
-      '6/6',
+      '1/8',
+      '2/8',
+      '3/8',
+      '4/8',
+      '5/8',
+      '6/8',
+      '7/8',
+      '8/8',
       'dev',
     ]);
     assert.equal(suite.strategy['fail-fast'], false);
     const script = runs(suite).join('\n');
-    assert.match(script, /pnpm e2e --shard="\$SUITE"/);
+    assert.match(script, /node scripts\/ci\/e2e-shards\.mjs "\$SUITE"/);
+    assert.match(script, /if \[ "\$\{#files\[@\]\}" -eq 0 \]; then[\s\S]*exit 1/);
+    assert.match(script, /pnpm e2e "\$\{files\[@\]\}"/);
+    assert.doesNotMatch(script, /--shard/);
     assert.match(script, /pnpm e2e:dev/);
+  });
+
+  test('spec 0166, AC-006: the shards are skipped only when a run by hand was green on the same tree', () => {
+    assert.equal(e2e.doc.on.workflow_call.inputs['skip-if-green'].default, false);
+    const stand = e2e.doc.jobs.stand;
+    assert.deepEqual(stand.permissions, { contents: 'read', actions: 'read' });
+    const step = stand.steps.find((entry) => entry.id === 'stand');
+    assert.equal(step.if, 'inputs.skip-if-green');
+    assert.match(
+      step.run,
+      /actions\/workflows\/e2e\.yml\/runs\?event=workflow_dispatch&status=success/,
+    );
+    assert.match(step.run, /git\/commits\/\$SHA" --jq \.tree\.sha/);
+    assert.match(step.run, /= "\$tree" \]; then[\s\S]*echo "green=true"/);
+    assert.deepEqual(needsOf(suite), ['stand']);
+    assert.equal(suite.if, "needs.stand.outputs.green != 'true'");
   });
 
   test('AC-007: against a local stack, before the suite', () => {
@@ -965,7 +986,8 @@ describe('release.yml (Task 8)', () => {
 
   test('AC-007, AC-010 (spec 0031): the e2e suite runs before backup, Supabase and web delivery', () => {
     assert.equal(jobs.e2e.uses, './.github/workflows/e2e.yml');
-    assert.deepEqual(jobs.e2e.permissions, { contents: 'read' });
+    assert.deepEqual(jobs.e2e.permissions, { contents: 'read', actions: 'read' });
+    assert.deepEqual(jobs.e2e.with, { 'skip-if-green': true });
     assert.deepEqual(needsOf(jobs.e2e).sort(), ['checks', 'version']);
     assert.equal(jobs.e2e.if, "needs.version.outputs.release == 'true'");
     assert.equal(jobs.e2e.secrets, undefined);
