@@ -1,5 +1,5 @@
 ---
-status: freigegeben
+status: umgesetzt
 datum: 2026-12-21
 ---
 
@@ -7,8 +7,9 @@ datum: 2026-12-21
 
 **Quelle:** UX-Review 5 vom 21.12.2026, Paket 0171 (`tmp/ux-review-5/PAKETE.md`): BL-02–BL-05,
 BL-07–BL-10, BL-12–BL-18, TF-10, TF-11, TF-12, TF-14, TF-21, TF-22, TS-13, WN-16. Enrico hat alle
-„sollte“ und Nice-to-have freigegeben. **Kritischer Pfad:** nein (BL-02 berührt den Haushaltswechsel
-im Gerätezustand, nicht Sync oder Cache, siehe Entscheidung 1).
+„sollte“ und Nice-to-have freigegeben. **Kritischer Pfad:** nur TF-21 (Löschen und Migration, REQ-012,
+siehe „Risiken“); BL-02 berührt den Haushaltswechsel im Gerätezustand, nicht Sync oder Cache
+(Entscheidung 1).
 
 ## Ziel
 
@@ -21,7 +22,6 @@ oben schieben die Seite nicht ruckartig.
 
 - Keine Änderung am Fensterkopf selbst (Titel in der Kopfzeile oder darunter, `useTitleFit`): das
   gehört zu Paket 0167 (Fenster und Tastatur).
-- Keine Migration: TF-21 (Aktivität mit Termin löschen) braucht eine, siehe Entscheidung 8.
 - Keine neuen Speichern-Wörter: „Anlegen“, „Einplanen“, „Speichern“ bleiben benannte Hauptknöpfe
   nach DESIGN.md („Fensterkopf“).
 - Kein neues Verhalten beim Wischen und Navigieren (BL-01, BL-06, BL-11: Paket 0169).
@@ -149,6 +149,16 @@ Offline: offline lesend („Neu“ ist offline grau wie bisher).
 - AC-026: Angenommen eine Auswahl mit Einträgen und ein Rezept im Bearbeiten-Modus · Wenn ich die
   Seite ansehe · Dann liegt kein Auswahl-Knopf über dem Titelfeld
 
+**REQ-012 — Löschen klappt auch mit Endzeit.** Eine Aktivität oder ein Restaurant lässt sich
+löschen, auch wenn ein vergangener Eintrag eine Endzeit hat („18:00–20:00“); der Eintrag wird
+Freitext ohne Zeiten, „Rückgängig“ bringt beide Zeiten zurück. Quelle: TF-21. Offline: offline
+lesend (Löschen ist ein Schreibvorgang).
+
+- AC-027: Angenommen „Kino“ steht gestern mit 18:00–20:00 im Kalender · Wenn ich „Kino“ lösche
+  und danach „Rückgängig“ tippe · Dann klappt das Löschen, der Eintrag ist zwischendurch Freitext
+  ohne Zeiten und danach wieder „Kino“ 18:00–20:00; ebenso ein Restaurant; ein Abgemeldeter und
+  ein Fremder können nicht löschen
+
 ## Entscheidungen
 
 1. BL-02 ließ sich nicht wieder erzeugen. Die Logik von `switchHousehold` und dem Abgleich hält auch,
@@ -167,10 +177,11 @@ Offline: offline lesend („Neu“ ist offline grau wie bisher).
    Seite und Hinweisbereich geschieht bei der Höhe der Statusleiste, darum ohne Sprung.
 7. „Erzeugen“ steht vor „Vorlage hochladen“ in einer Zeile; der Schalter „Aktuelles Foto als
    Vorlage“ steht darüber, weil er vor dem Erzeugen gilt.
-8. TF-21 nicht gebaut: `private.delete_activity` (und `delete_restaurant`) macht vergangene und
-   heutige Einträge zu Freitext, lässt aber `ends_at` stehen; das verletzt
-   `meal_plan_entries_ends_at_only_timed`. Die Lösung ist eine Migration, die dieses Paket nicht
-   machen darf: an den Lead gemeldet.
+8. TF-21: `private.delete_activity` und `delete_restaurant` machten vergangene und heutige Einträge
+   zu Freitext, ließen aber `ends_at` stehen; das verletzt `meal_plan_entries_ends_at_only_timed`,
+   das ganze Löschen schlug fehl. Eine additive Migration (nur Funktionsrümpfe) leert `ends_at` mit
+   `starts_at`, legt es im Schnappschuss ab und stellt es bei „Rückgängig“ wieder her. Ältere
+   Schnappschüsse ohne `ends_at` stellen es wie bisher als leer her.
 9. TF-22 nicht gebaut: lokal nicht wieder erzeugt (OFFEN). Der Chat entsteht über `create_ai_chat`
    in einer kurzen Transaktion; ohne Nachstellung wäre jede Änderung am Abgleich geraten.
 10. BL-10 auf der Liste (Korb-Knopf über einer Zeile beim Scrollen) bleibt: die Liste endet mit Platz
@@ -192,7 +203,17 @@ Offline: offline lesend („Neu“ ist offline grau wie bisher).
 
 ## Daten
 
-Keine Schema-Änderung. Neu in der Adresse: `/?fenster=neu-aufgabe` (Übersicht). Entfällt: –.
+Keine Tabelle ändert sich; die Migration `20261221185826_delete_converts_end_time` ersetzt drei
+Funktionen (`private.delete_activity`, `private.delete_restaurant`,
+`private.restore_converted_entries`). Neu in der Adresse: `/?fenster=neu-aufgabe` (Übersicht). Entfällt: –.
+
+## Risiken
+
+| Risiko                                                          | Gegenmaßnahme                                                                                | Test                                        |
+| --------------------------------------------------------------- | -------------------------------------------------------------------------------------------- | ------------------------------------------- |
+| Die neue Fassung öffnet das Löschen für Fremde oder Abgemeldete | Rümpfe 1:1 aus der letzten Fassung, nur `ends_at` ergänzt; `create or replace` behält Rechte | AC-027: anon 42501, Fremder löscht nicht    |
+| „Rückgängig“ stellt eine Endzeit ohne Startzeit her             | `starts_at` und `ends_at` kommen gemeinsam aus dem Schnappschuss                             | AC-027: Rückgängig gibt beide Zeiten zurück |
+| Alte Schnappschüsse brechen beim Rückgängig                     | fehlendes `ends_at` wird `null`, wie vor der Migration                                       | ganze pgTAP-Suite grün                      |
 
 ## Umsetzung
 
@@ -207,6 +228,7 @@ Keine Schema-Änderung. Neu in der Adresse: `/?fenster=neu-aufgabe` (Übersicht)
 - [x] 9. Hinweisleisten gleiten, eine Leiste offline (AC-020–AC-022)
 - [x] 10. Hinweis im ersten Bild am Platz (AC-023)
 - [x] 11. Foto-KI, „Neu“, Packliste, Auswahl-Knöpfe (AC-024–AC-026)
+- [x] 12. Löschen mit Endzeit: Migration und pgTAP (AC-027)
 - [x] Nachweis: `pnpm format:check && pnpm check && pnpm build:web` grün; iPhone-Simulator hell und
       dunkel, Desktop 1440 × 900 (Playwright)
 
@@ -241,3 +263,6 @@ Keine Schema-Änderung. Neu in der Adresse: `/?fenster=neu-aufgabe` (Übersicht)
   `s35-nored` (dunkel); Desktop `light-11-delete-nored` und dunkel: „Löschen“ in Tinte,
   „Abbrechen“ grau.
 - **Testdaten:** „r5 Notiztest“ und „R5 Aktivität“ wieder gelöscht.
+- **TF-21 (AC-027, 21.12.):** `supabase/tests/delete_with_end_time.test.sql` lief rot (23514
+  `meal_plan_entries_ends_at_only_timed`), nach der Migration grün; ganze pgTAP-Suite grün (97
+  Dateien, 4225 Tests).
