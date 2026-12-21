@@ -36,7 +36,7 @@ select is_empty(
 );
 
 -- ---------- Value ----------
-select is(public.min_app_version(), '2026.12.1', 'AC-025: the minimum version is 2026.12.1, the published release with the monthlyWeekday rule (spec 0074, decision 1)');
+select is(public.min_app_version(), '2026.12.14', 'AC-025: the minimum version is 2026.12.14, the published release without the series Notiz (spec 0162, Entscheidung 4)');
 
 select tests.authenticate_as_anon();
 select matches(

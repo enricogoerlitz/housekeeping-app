@@ -1,9 +1,10 @@
--- Spec 0119, REQ-002 (V-03): the Notiz of a series (activity_series.notes), as the Notiz of a plan
--- entry, so choosing a Rhythmus keeps it. Set and cleared through apply_changes (AC-007, AC-008).
--- Negative tests (AC-010): too long, control characters, empty, foreign household, signed out.
+-- Spec 0162, Entscheidung 4 (contract): the Notiz of a series (activity_series.notes, spec 0119) is
+-- gone; every Notiz is a Notiz of one Termin (activity_series_notes, tested in
+-- series_occurrence_notes.test.sql). Writing the old column is refused, the one-time move helpers
+-- are gone, and app versions that still wrote it are below the minimum version.
 begin;
 \ir _helpers.psql
-select plan(11);
+select plan(9);
 
 create temp table fx (key text primary key, id uuid not null default gen_random_uuid()) on commit drop;
 grant select on fx to anon, authenticated;
@@ -50,33 +51,22 @@ insert into public.activity_series (id, household_id, activity_id, rule, starts_
   (tests.fx('series'), tests.fx('home'), tests.fx('eislaufen'), '{"type": "weekly", "every": 1, "weekdays": [3]}',
    '2026-12-02', tests.fx('slot'), 'Halle');
 
-select has_column('public', 'activity_series', 'notes', 'REQ-002: a series has a Notiz');
+select hasnt_column('public', 'activity_series', 'notes', 'Entscheidung 4: a series has no Notiz any more');
+select hasnt_function('private', 'move_series_notes', 'Entscheidung 4: the one-time move is gone');
+select hasnt_function('private', 'series_note_day', E'Entscheidung 4: … and its day helper');
+select hasnt_function('private', 'series_rule_matches', E'Entscheidung 4: … and its rule helper');
+select is(public.min_app_version(), '2026.12.14',
+  'Entscheidung 4: 2026.12.14, the first release without the series Notiz, is the minimum version');
 
 select tests.authenticate_as(tests.fx('enrico'));
-select lives_ok(tests.insert_sql('home', 'weekly', 'Schlittschuhe schleifen'),
-  'AC-007: "Eislaufen" becomes a series with the Notiz "Schlittschuhe schleifen"');
-select is((select notes from public.activity_series where id = tests.fx('weekly')), 'Schlittschuhe schleifen',
-  'AC-007: … the series stores it');
-select lives_ok(tests.patch_sql('home', 'series', jsonb_build_object('notes', E'Handschuhe\n- Mütze')),
-  'AC-008: "Serie bearbeiten" changes the Notiz, several lines');
-select is((select note from public.activity_series where id = tests.fx('series')), 'Halle',
-  'AC-008: the Zusatz stays as it was');
-select lives_ok(tests.patch_sql('home', 'series', '{"notes": null}'),
-  'AC-008: the Notiz can be removed');
-select throws_ok(tests.patch_sql('home', 'series', jsonb_build_object('notes', repeat('a', 20001))),
-  '23514', null, 'AC-010: more than 20 000 characters are rejected (spec 0162, REQ-004)');
-select throws_ok(tests.patch_sql('home', 'series', jsonb_build_object('notes', E'a\u202Eb')),
-  '23514', null, 'AC-010: a direction-changing character is rejected');
-select throws_ok(tests.patch_sql('home', 'series', '{"notes": ""}'),
-  '23514', null, 'AC-010: an empty Notiz is stored as null by the app, never as ""');
-
-select tests.authenticate_as(tests.fx('ben'));
-select throws_ok(tests.patch_sql('home', 'series', '{"notes": "fremd"}'),
-  '42501', 'not_member', 'AC-010: a member of another household cannot write the Notiz');
-
-select tests.authenticate_as_anon();
-select throws_ok(tests.patch_sql('home', 'series', '{"notes": "anonym"}'),
-  '42501', null, 'AC-010: a signed-out caller cannot write the Notiz');
+select throws_ok(tests.insert_sql('home', 'weekly', 'Schlittschuhe schleifen'),
+  '22023', 'invalid_change', 'Entscheidung 4: a new series with a Notiz is refused');
+select throws_ok(tests.patch_sql('home', 'series', jsonb_build_object('notes', 'Handschuhe')),
+  '22023', 'invalid_change', 'Entscheidung 4: a Notiz patched onto a series is refused');
+select lives_ok(tests.patch_sql('home', 'series', jsonb_build_object('note', 'Eishalle')),
+  'Entscheidung 4: the rest of the series is still written');
+select is((select note from public.activity_series where id = tests.fx('series')), 'Eishalle',
+  E'Entscheidung 4: … and stored');
 
 select * from finish();
 rollback;
