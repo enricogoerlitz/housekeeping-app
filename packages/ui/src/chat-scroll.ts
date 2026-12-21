@@ -18,6 +18,11 @@ export interface ChatScroll {
   /** The chat stands at its end: no "Nach unten". */
   atBottom: boolean;
   /**
+   * The chat is taller than its area: in a new chat the field grew over its start (spec 0168,
+   * AC-009).
+   */
+  overflows: boolean;
+  /**
    * The least height of the newest question with its answer, so the question can stand at the top
    * (AC-030): the area without what comes after it, the room for the floating field included.
    */
@@ -86,6 +91,7 @@ export function useChatScroll(
   onNearStart?: (whenStill: () => Promise<void>) => void,
 ): ChatScroll {
   const [atBottom, setAtBottom] = useState(true);
+  const [overflows, setOverflows] = useState(false);
   const [room, setRoom] = useState(0);
 
   const last = useRef({ top: 0, height: 0, client: 0 });
@@ -116,12 +122,25 @@ export function useChatScroll(
     // `keepPlace` does it alike everywhere; Safari has no scroll anchoring, and both would add up.
     element.style.setProperty('overflow-anchor', 'none');
     const measure = () => {
+      const before = last.current;
+      // Spec 0168, AC-003 (TS-03): the chat stood at its end and the area got shorter (the
+      // keyboard reported, the field grew): the end stays in view, in the same frame. The agent's
+      // own `keepEnd` ran with the tap, before the page got shorter, and the last lines of the
+      // answer ended under the keyboard.
+      if (
+        element.clientHeight < before.client &&
+        before.height - before.top - before.client <= END_SLACK &&
+        !pinned.current?.isConnected
+      ) {
+        element.scrollTop = element.scrollHeight - element.clientHeight;
+      }
       const { scrollTop: top, scrollHeight: height, clientHeight: client } = element;
-      const resized = height !== last.current.height || client !== last.current.client;
+      const resized = height !== before.height || client !== before.client;
       last.current = { top, height, client };
       setRoom(roomIn(element, anchor.current, pinned.current));
       if (resized && pinned.current?.isConnected) toTop(element, pinned.current);
       setAtBottom(element.scrollHeight - element.scrollTop - element.clientHeight <= END_SLACK);
+      setOverflows(element.scrollHeight - element.clientHeight > 1);
     };
     const movement = moving.current;
     const onTouch = (event: TouchEvent) => {
@@ -192,5 +211,5 @@ export function useChatScroll(
     };
   }, [anchor]);
 
-  return { atBottom, room, toBottom, pin, isPinned, keepPlace, whenStill };
+  return { atBottom, overflows, room, toBottom, pin, isPinned, keepPlace, whenStill };
 }

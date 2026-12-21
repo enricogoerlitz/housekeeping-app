@@ -1560,6 +1560,14 @@ export interface NavItem {
   action?: boolean;
 }
 
+/**
+ * On the web: gives its room to the open keyboard together with the page height (spec 0168,
+ * AC-002; the rule lives in `keyboard.web.ts`).
+ */
+export const KEYBOARD_HIDES = (
+  Platform.OS === 'web' ? { dataSet: { keyboardHides: '' } } : {}
+) as object;
+
 /** The round action button in the tab bar (spec 0111). */
 const TAB_ACTION_SIZE = 50;
 
@@ -1577,10 +1585,13 @@ export function TabBar(props: TabBarProps) {
   const keyboard = useKeyboard();
   const c = theme.colors;
   // Spec 0091, AC-004: a keyboard only expected leaves it, until the keyboard comes (U-09).
-  if (keyboard.open && !keyboard.expected) return null;
+  // Spec 0168, AC-002: on the web it stays mounted and goes and comes back with the page height
+  // (`data-keyboard-hides`), not 200 ms later with the render.
+  if (Platform.OS !== 'web' && keyboard.open && !keyboard.expected) return null;
   return (
     <View
       accessibilityRole="tablist"
+      {...KEYBOARD_HIDES}
       style={{
         flexDirection: 'row',
         height: TAB_BAR_HEIGHT + bottom,

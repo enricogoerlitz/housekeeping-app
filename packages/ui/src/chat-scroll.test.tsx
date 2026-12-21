@@ -73,6 +73,47 @@ describe('useChatScroll (spec 0069, AC-030, REQ-015)', () => {
     expect(area.scrollTop).toBe(700);
   });
 
+  it('spec 0168, AC-009 (TS-09): tells whether the chat is taller than its area', () => {
+    const { area, result } = setup();
+    act(() => {
+      area.dispatchEvent(new Event('scroll'));
+    });
+    expect(result.current?.overflows).toBe(true);
+    act(() => {
+      Object.defineProperty(area, 'scrollHeight', { configurable: true, value: 600 });
+      area.dispatchEvent(new Event('scroll'));
+    });
+    expect(result.current?.overflows).toBe(false);
+  });
+
+  it('spec 0168, AC-003 (TS-03): at its end, the area getting shorter (the keyboard reported) keeps the end in view', () => {
+    const { area, result } = setup();
+    act(() => {
+      area.scrollTop = 1400;
+      area.dispatchEvent(new Event('scroll'));
+    });
+    expect(result.current?.atBottom).toBe(true);
+    act(() => {
+      Object.defineProperty(area, 'clientHeight', { configurable: true, value: 270 });
+      area.dispatchEvent(new Event('scroll'));
+    });
+    expect(area.scrollTop).toBe(2000 - 270);
+    expect(result.current?.atBottom).toBe(true);
+  });
+
+  it('spec 0168, AC-003: away from its end, the area getting shorter moves nothing', () => {
+    const { area } = setup();
+    act(() => {
+      area.scrollTop = 600;
+      area.dispatchEvent(new Event('scroll'));
+    });
+    act(() => {
+      Object.defineProperty(area, 'clientHeight', { configurable: true, value: 270 });
+      area.dispatchEvent(new Event('scroll'));
+    });
+    expect(area.scrollTop).toBe(600);
+  });
+
   it('spec 0075, AC-014: the first question of a chat stays where the page put it', () => {
     const { area, result, screen } = setup();
     area.scrollTop = 0;

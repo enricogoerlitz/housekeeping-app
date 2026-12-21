@@ -227,6 +227,11 @@ export function ListScreen() {
   const address = usePageParams('liste');
   const { params } = address;
   const focused = useIsFocused();
+  // Spec 0168, AC-014 (TS-14): "Einkaufen" starts the run as it slides in over the list; the list
+  // below keeps still instead of moving down by "Einkauf läuft", which it shows once it is back.
+  const [runSeen, setRunSeen] = useState(run !== undefined);
+  if (focused && runSeen !== (run !== undefined)) setRunSeen(run !== undefined);
+  const runShown = run !== undefined && (focused || runSeen);
   const pantryCheck = params.fenster === 'vorratscheck' && focused;
   const setPantryCheck = (open: boolean) =>
     open ? address.open({ fenster: 'vorratscheck' }) : address.close({ fenster: undefined });
@@ -475,21 +480,23 @@ export function ListScreen() {
   // when it is someone else (spec 0108, AC-018); without one, the hint alone as before.
   const progress = runProgress(run, items);
   const runLine = run ? (
-    <Notice
-      icon="shopping-basket"
-      text={shopper?.label ?? `Einkauf läuft · ${progress.done} von ${progress.total}`}
-      testID={shopper ? 'list-active-shopper' : 'list-run'}
-      action={
-        <Button
-          label="Beenden"
-          size="sm"
-          variant="link"
-          accessibilityLabel="Einkauf beenden"
-          testID="list-end-run"
-          onPress={() => askToEndRun()}
-        />
-      }
-    />
+    runShown ? (
+      <Notice
+        icon="shopping-basket"
+        text={shopper?.label ?? `Einkauf läuft · ${progress.done} von ${progress.total}`}
+        testID={shopper ? 'list-active-shopper' : 'list-run'}
+        action={
+          <Button
+            label="Beenden"
+            size="sm"
+            variant="link"
+            accessibilityLabel="Einkauf beenden"
+            testID="list-end-run"
+            onPress={() => askToEndRun()}
+          />
+        }
+      />
+    ) : null
   ) : shopper ? (
     <Notice icon="shopping-basket" text={shopper.label} testID="list-active-shopper" />
   ) : null;

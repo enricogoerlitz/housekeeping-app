@@ -105,9 +105,16 @@ function release() {
   if (proxy && document.activeElement === proxy) proxy.blur();
 }
 
-/** What the window's first field types (spec 0170, SP-01): its keyboard opens at once. */
+/**
+ * The keyboard of the window's first field, which takes it over (`openKeyboardNow`): iOS keeps
+ * the keyboard it opened, so it must be the field's own from the start. `inputMode` opens the
+ * number pad at once (spec 0170, SP-01); suggestions and the return key as the field has them
+ * (spec 0168, TS-12).
+ */
 export interface OpenKeyboardOptions {
   inputMode?: 'numeric' | 'decimal';
+  autoCorrect?: boolean;
+  enterKeyHint?: 'done' | 'send' | 'search';
 }
 
 /**
@@ -123,6 +130,9 @@ export function openKeyboardNow(options: OpenKeyboardOptions = {}): void {
   const input = proxyField();
   if (options.inputMode) input.setAttribute('inputmode', options.inputMode);
   else input.removeAttribute('inputmode');
+  input.setAttribute('autocorrect', options.autoCorrect ? 'on' : 'off');
+  if (options.enterKeyHint) input.setAttribute('enterkeyhint', options.enterKeyHint);
+  else input.removeAttribute('enterkeyhint');
   holdFocus();
   opening = true;
   input.focus({ preventScroll: true });

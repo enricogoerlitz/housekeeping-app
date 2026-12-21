@@ -1238,6 +1238,8 @@ export function TextField(props: TextFieldProps) {
     !props.multiline &&
     props.onSubmitEditing === undefined &&
     submitsWindow !== false;
+  // Spec 0168, AC-010 (TS-10): a search word is no word of the language; iOS made „Lasa“ „Lass“.
+  const search = props.returnKeyType === 'search';
   const own = useRef<ComponentRef<typeof TextInput> | null>(null);
   useEffect(() => {
     if (!autoFocus || !claimFocus || !own.current) return;
@@ -1454,7 +1456,7 @@ export function TextField(props: TextFieldProps) {
             autoCapitalize={autofill.autoCapitalize}
             // A composer corrects like a chat app; off for shorthand (the Mitschrift „Dips 3x12“,
             // which iOS made „Duos“, spec 0149).
-            autoCorrect={autoCorrect ?? (composer ? true : autofill.autoCorrect)}
+            autoCorrect={autoCorrect ?? (composer ? true : search ? false : autofill.autoCorrect)}
             inputMode={autofill.inputMode}
             {...(composer
               ? {
@@ -1463,6 +1465,7 @@ export function TextField(props: TextFieldProps) {
                   importantForAutofill: 'no' as const,
                 }
               : {})}
+            {...(search ? { spellCheck: autoCorrect ?? false } : {})}
             {...input}
             // No autofill from contacts on titles, amounts and notes (spec 0032, AC-010; 0033).
             autoComplete={autofill.autoComplete as TextInputProps['autoComplete']}

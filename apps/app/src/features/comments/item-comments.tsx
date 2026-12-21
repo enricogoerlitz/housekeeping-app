@@ -43,7 +43,7 @@ import { HouseholdRating } from '@/features/shell/household-rating';
 import { errorMessage } from '@/features/shell/error-message';
 import { useOnlineOnly } from '@/features/shell/offline';
 
-import { CommentField } from './comment-field';
+import { CommentField, useOpenComment } from './comment-field';
 
 /** The comments of one recipe, restaurant or activity, newest first (spec 0098, REQ-004). */
 function useItemCommentLines(kind: RatableKind, itemId: Id): CommentLine[] {
@@ -274,6 +274,9 @@ function CommentRow(props: {
   const membersById = useMembersById();
   const online = useOnlineOnly();
   const [editing, setEditing] = useState(false);
+  // Spec 0168, AC-005 (TS-05): "Bearbeiten" gives the field the cursor within the tap, at the end
+  // of the text, so the keyboard comes at once and the page reveals the field once.
+  const { input, openComment } = useOpenComment(() => setEditing(true));
   const own = line.comment !== undefined && canChangeComment(line.comment, me.id);
   // Spec 0109: one of a member who left every member may delete, nobody edit.
   const deletable = line.comment !== undefined && canDeleteComment(line.comment, me.id);
@@ -294,7 +297,7 @@ function CommentRow(props: {
     const comment = line.comment;
     if (!comment) return;
     if (action === 'edit') {
-      setEditing(true);
+      openComment();
       return;
     }
     confirmFirst({
@@ -347,6 +350,8 @@ function CommentRow(props: {
             setEditing(false);
           }}
           onCancel={() => setEditing(false)}
+          inputRef={input}
+          autoFocus={false}
           testID={`${props.testID}-edit`}
         />
       ) : (
