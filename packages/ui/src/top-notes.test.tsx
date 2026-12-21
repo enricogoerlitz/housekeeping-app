@@ -1,16 +1,25 @@
 import { act, render, renderHook, screen } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { reducedMotion } from '../test/mocks/reanimated';
 import { Text } from './primitives';
 import { NOTES_GLIDE_MS, NotesArea, useNotesPresence } from './top-notes';
 
-const frames = () =>
-  act(async () => {
-    await new Promise((resolve) => setTimeout(resolve, 50));
+// Fake frames and timers: no real waiting, so a busy machine cannot make the frame late.
+const advance = (ms: number) =>
+  act(() => {
+    vi.advanceTimersByTime(ms);
   });
+const frames = () => advance(100);
+
+beforeEach(() => {
+  vi.useFakeTimers({
+    toFake: ['requestAnimationFrame', 'cancelAnimationFrame', 'setTimeout', 'clearTimeout'],
+  });
+});
 
 afterEach(() => {
+  vi.useRealTimers();
   reducedMotion.value = false;
 });
 
@@ -20,38 +29,34 @@ describe('useNotesPresence (spec 0171, REQ-009)', () => {
     expect(result.current).toEqual({ present: true, open: true });
   });
 
-  it('AC-020: coming notes start closed and open a frame later', async () => {
+  it('AC-020: coming notes start closed and open a frame later', () => {
     const { result, rerender } = renderHook((shown: boolean) => useNotesPresence(shown), {
       initialProps: false,
     });
     expect(result.current.present).toBe(false);
     rerender(true);
     expect(result.current).toEqual({ present: true, open: false });
-    await frames();
+    frames();
     expect(result.current).toEqual({ present: true, open: true });
   });
 
-  it('AC-020: going notes close at once and leave after their glide', async () => {
+  it('AC-020: going notes close at once and leave after their glide', () => {
     const { result, rerender } = renderHook((shown: boolean) => useNotesPresence(shown), {
       initialProps: true,
     });
     rerender(false);
     expect(result.current).toEqual({ present: true, open: false });
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, NOTES_GLIDE_MS + 50));
-    });
+    advance(NOTES_GLIDE_MS + 50);
     expect(result.current.present).toBe(false);
   });
 
-  it('AC-020: notes that come back while leaving open again and stay', async () => {
+  it('AC-020: notes that come back while leaving open again and stay', () => {
     const { result, rerender } = renderHook((shown: boolean) => useNotesPresence(shown), {
       initialProps: true,
     });
     rerender(false);
     rerender(true);
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, NOTES_GLIDE_MS + 50));
-    });
+    advance(NOTES_GLIDE_MS + 50);
     expect(result.current).toEqual({ present: true, open: true });
   });
 

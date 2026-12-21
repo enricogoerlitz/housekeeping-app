@@ -139,10 +139,10 @@ export interface ButtonProps {
    */
   quiet?: boolean;
   /**
-   * Deletes, removes or takes back for good: the text in red, never in the accent (spec 0171,
-   * REQ-007). For the main action of a question; not with `variant="primary"`.
+   * Grey text: the way back beside a main action that deletes, so "Löschen" in ink stands out
+   * without red (spec 0171, REQ-007). Not with `variant="primary"`.
    */
-  danger?: boolean;
+  muted?: boolean;
 }
 
 export function Button(props: ButtonProps) {
@@ -156,8 +156,8 @@ export function Button(props: ButtonProps) {
     ? 'text'
     : variant === 'primary'
       ? 'onAccent'
-      : props.danger
-        ? 'danger'
+      : props.muted
+        ? 'muted'
         : variant === 'link' && !props.quiet
           ? 'accent'
           : 'text';

@@ -185,7 +185,7 @@ describe('Sheet asking before it deletes (review 03.12., finding 41)', () => {
   });
 });
 
-describe('Sheet deleting in red (spec 0171, REQ-007)', () => {
+describe('Sheet deleting without red (spec 0171, REQ-007)', () => {
   const asking = (
     <ThemeProvider themeId="markthalle" mode="light">
       <Sheet
@@ -206,18 +206,19 @@ describe('Sheet deleting in red (spec 0171, REQ-007)', () => {
   const colorOf = (name: string) =>
     within(screen.getByRole('button', { name })).getByText(name).style.color;
 
-  it('AC-015: on phones "Löschen" is red and "Abbrechen" in ink, not in the accent', () => {
+  it('AC-015: on phones "Löschen" is in ink and "Abbrechen" grey, neither red nor accent', () => {
     setWindow(390, 844);
     render(asking);
-    // markthalle light: removedText #A8231C, text #2B2119, accent #B4411F.
-    expect(colorOf('Löschen')).toBe('rgb(168, 35, 28)');
-    expect(colorOf('Abbrechen')).toBe('rgb(43, 33, 25)');
+    // markthalle light: text #2B2119, textMuted #6F6152.
+    expect(colorOf('Löschen')).toBe('rgb(43, 33, 25)');
+    expect(colorOf('Abbrechen')).toBe('rgb(111, 97, 82)');
   });
 
-  it('AC-015: on wider screens "Löschen" is red as well', () => {
+  it('AC-015: on wider screens "Löschen" is the filled button in ink, "Abbrechen" grey', () => {
     setWindow(1440, 900);
     render(asking);
-    expect(colorOf('Löschen')).toBe('rgb(168, 35, 28)');
+    expect(colorOf('Löschen')).toBe('rgb(43, 33, 25)');
+    expect(colorOf('Abbrechen')).toBe('rgb(111, 97, 82)');
   });
 
   it('AC-015: a window that does not delete keeps "Abbrechen" in the accent', () => {

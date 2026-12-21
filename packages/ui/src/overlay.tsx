@@ -1416,7 +1416,7 @@ function SheetActionsHeader(props: {
             <HeaderAction
               action={cancel}
               withIcon
-              quiet={props.actions.primary?.destructive === true}
+              muted={props.actions.primary?.destructive === true}
             />
           ) : (
             // Without "Abbrechen" as wide as the right button, so the title stays centred
@@ -1447,7 +1447,7 @@ function SheetActionsHeader(props: {
   );
 }
 
-function HeaderAction(props: { action: SheetAction; withIcon?: boolean; quiet?: boolean }) {
+function HeaderAction(props: { action: SheetAction; withIcon?: boolean; muted?: boolean }) {
   const { action } = props;
   // A Button aligns itself to the start; the wrapper centres it on the title's line.
   return (
@@ -1456,9 +1456,9 @@ function HeaderAction(props: { action: SheetAction; withIcon?: boolean; quiet?: 
         label={action.label}
         icon={props.withIcon ? action.icon : undefined}
         variant="link"
-        // Spec 0171, REQ-007 (TS-13): deleting in red, its "Abbrechen" in ink.
-        quiet={props.quiet}
-        danger={action.destructive}
+        // Spec 0171, REQ-007 (TS-13): deleting in ink, never red; its "Abbrechen" grey.
+        quiet={action.destructive}
+        muted={props.muted}
         size="sm"
         disabled={action.disabled}
         hint={action.hint}
@@ -1486,7 +1486,9 @@ function SheetActionsFooter(props: { actions: SheetActions; onClose: () => void 
         <View style={{ flex: 1 }}>
           <Button
             label={cancel.label}
-            variant="secondary"
+            // Spec 0171, REQ-007: beside "Löschen" the way back is the quiet one.
+            variant={primary?.destructive ? 'ghost' : 'secondary'}
+            muted={primary?.destructive}
             full
             disabled={cancel.disabled}
             hint={cancel.hint}
@@ -1500,8 +1502,7 @@ function SheetActionsFooter(props: { actions: SheetActions; onClose: () => void 
           <Button
             label={primary.label}
             icon={primary.icon}
-            variant={primary.destructive ? 'ghost' : 'primary'}
-            danger={primary.destructive}
+            variant={primary.destructive ? 'secondary' : 'primary'}
             full
             disabled={primary.disabled}
             hint={primary.hint}

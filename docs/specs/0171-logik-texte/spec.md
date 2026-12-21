@@ -14,7 +14,7 @@ im Gerätezustand, nicht Sync oder Cache, siehe Entscheidung 1).
 
 Was die App meldet, stimmt: Ein Haushaltswechsel wird nur gemeldet, wenn er geschehen ist; Reste
 sagen, was es gibt; Getipptes geht nicht ohne Rückfrage verloren. Gleiche Dinge heißen gleich und
-sehen gleich aus (Löschen rot, „KI-Agent“), Knöpfe stehen dort, wo man sie braucht, und Hinweise
+sehen gleich aus (Löschen in Tinte, „KI-Agent“), Knöpfe stehen dort, wo man sie braucht, und Hinweise
 oben schieben die Seite nicht ruckartig.
 
 ## Nicht-Ziele
@@ -92,12 +92,12 @@ Offline: offline vollständig.
 
 ### Texte und Aussehen
 
-**REQ-007 — Löschen ist rot, Abbrechen neutral.** In Rückfragen und Fenstern, deren Hauptknopf
-löscht, entfernt oder zurückzieht, steht dieser in Rot (`danger`), „Abbrechen“ in Tinte. Quelle:
+**REQ-007 — Löschen in Tinte, Abbrechen grau.** In Rückfragen und Fenstern, deren Hauptknopf
+löscht, entfernt oder zurückzieht, steht dieser kräftig in Tinte, „Abbrechen“ grau; nie Rot. Quelle:
 TS-13, WN-16, TF-14. Offline: –.
 
 - AC-015: Angenommen die Rückfrage „„R5 Testposten“ löschen?“ · Wenn sie erscheint · Dann ist
-  „Löschen“ rot und „Abbrechen“ nicht im Akzent; „Verwerfen“ bleibt im Akzent
+  „Löschen“ in Tinte und „Abbrechen“ grau, keines rot oder im Akzent; „Verwerfen“ bleibt im Akzent
 
 **REQ-008 — Einheitliche Wörter.** „KI-Agent“ statt „AI Agent“ in der ganzen Oberfläche; in
 „Einkaufen“ heißt der Ausgang „Zur Liste“, solange noch etwas offen ist, sonst „Fertig“; im
@@ -158,9 +158,9 @@ Offline: offline lesend („Neu“ ist offline grau wie bisher).
 2. Der Rest-Name entsteht in `entryName` (core), also gilt er auch für Mitteilungen. Ein SQL-Spiegel
    existiert seit `notices_instead_of_push` nicht mehr. Ersetzt Spec 0020, AC-019 („Reste von
    Donnerstag“ im Kalender) für Reste mit bekanntem Gericht.
-3. Rot ist ein Farbwort `danger` mit dem Rot von `removedText` (je Theme schon 4,5:1 geprüft); kein
-   neuer Theme-Wert. Ergänzt Spec 0156, REQ-001: „nie im Akzent“ bleibt, Rot ist kein Akzent.
-   DESIGN.md, Grundsatz 3 („Kein Rot“), bekommt dafür eine zweite Ausnahme neben der Glocke.
+3. Kein Rot (Enrico, 21.12.; DESIGN.md Grundsatz 3 bleibt): „Löschen“ steht kräftig in Tinte
+   (am Handy Text-Knopf `quiet`, ab Tablet gefüllter `secondary`), „Abbrechen“ daneben grau
+   (`Button muted`, ab Tablet `ghost`). Ergänzt Spec 0156, REQ-001: „nie im Akzent“ bleibt.
 4. „KI-Agent“ ersetzt Spec 0067, Entscheidung 35 („AI Agent“), passend zum Glossar.
 5. „Passt so“ heißt „Übernehmen“ (ändert Spec 0020, REQ-009, nur das Wort).
 6. Die Hinweisleisten gleiten mit CSS-Übergang der Höhe; der Wechsel des oberen Abstands zwischen
@@ -202,7 +202,7 @@ Keine Schema-Änderung. Neu in der Adresse: `/?fenster=neu-aufgabe` (Übersicht)
 - [x] 4. Rückfragen vor dem Verwerfen (AC-009–AC-012)
 - [x] 5. Keine Dublette des eben Angelegten (AC-013)
 - [x] 6. Cursor ans Ende im Fenster (AC-014)
-- [x] 7. `danger` und rote Löschknöpfe (AC-015)
+- [x] 7. Löschknöpfe in Tinte, „Abbrechen“ grau (AC-015)
 - [x] 8. Wörter (AC-016–AC-019) und e2e-Texte angepasst
 - [x] 9. Hinweisleisten gleiten, eine Leiste offline (AC-020–AC-022)
 - [x] 10. Hinweis im ersten Bild am Platz (AC-023)
@@ -222,8 +222,7 @@ Keine Schema-Änderung. Neu in der Adresse: `/?fenster=neu-aufgabe` (Übersicht)
   `s33` dunkel); „Neuer Haushalt“ mit „R5 WG“ fragt bei ✕ (`s06`), leer nicht (`s07`); Wechsel
   nach „Test“: der Hinweis steht ab dem ersten Bild oben (`s08-switch-strip`); „Reste von
   Mango-Curry“ im Kalender und im Fenster mit Foto und „Rezept öffnen“ (`s11`, `s12`); Tipp rechts
-  neben „notizx“ und „Y“ ergibt „notizxY“ (`s14`); „Entfernen“ rot, „Abbrechen“ in Tinte (`s16`,
-  `s16-compare`, dunkel `s31`); offline nur „Offline – …“ statt Tipp darüber (`s20-off-strip`);
+  neben „notizx“ und „Y“ ergibt „notizxY“ (`s14`); Lösch-Rückfrage „Entfernen“ in Tinte, „Abbrechen“ grau (`s34-nored`, dunkel `s35-nored`); offline nur „Offline – …“ statt Tipp darüber (`s20-off-strip`);
   „KI-Agent“ in Verwalten (`s18`); Artikelfenster „Eigene Menge“, „Speichern“, ohne leere
   „Menge“ (`s22`); „Einkaufen“ mit „Zur Liste“ (`s23`); „Kommende Packlisten“ öffnet die Reise an
   der Packliste (`s25`); Reiter „KI“ mit „Erzeugen“ neben „Vorlage hochladen“ (`s27`).
@@ -233,8 +232,12 @@ Keine Schema-Änderung. Neu in der Adresse: `/?fenster=neu-aufgabe` (Übersicht)
   Auswahl-Knopf da → im Bearbeiten-Modus weg → nach „Abbrechen“ wieder da (`*-06-recipe-edit`);
   „Sommerfest“ › „Rezept hinzufügen“ › „Abbrechen“ lässt keinen Bearbeiten-Modus zurück;
   „R5 Aktivität“ anlegen: in keinem Bild des gehenden Fensters „Gibt es schon“; „Reisetasche
-  anlegen“ mit „R5 Drei“ fragt beim Abbrechen, leer nicht; Lösch-Rückfrage mit rotem „Löschen“
-  (`light-09-delete-dialog`).
+  anlegen“ mit „R5 Drei“ fragt beim Abbrechen, leer nicht; Lösch-Rückfrage ohne Rot
+  (`light-11-delete-nored`).
 - **Nicht im Simulator geklickt:** „Serie bearbeiten › Zurück“ (AC-009, AC-010; keine Serie im
   lokalen Bestand), derselbe `discardFirst`-Weg wie die geprüften Fenster.
+- **Ohne Rot (Enrico, 21.12.):** die neuen AC-015-Tests liefen gegen die rote Fassung rot
+  (`tmp/ux-review-5/fix-0171/red-no-red.log`), danach grün. Simulator `s34-nored` (hell),
+  `s35-nored` (dunkel); Desktop `light-11-delete-nored` und dunkel: „Löschen“ in Tinte,
+  „Abbrechen“ grau.
 - **Testdaten:** „r5 Notiztest“ und „R5 Aktivität“ wieder gelöscht.
