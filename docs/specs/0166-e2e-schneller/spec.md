@@ -11,12 +11,12 @@ Vorschlag vom 20.12. am 21.12. freigegeben. **Kritischer Pfad:** ja: Infrastrukt
 ## Ziel
 
 Eine Veröffentlichung wartet nicht mehr eine halbe Stunde auf Tests, die auf demselben Stand
-schon grün waren, und ein e2e-Lauf dauert etwa halb so lange wie bisher. Kein Test geht dabei
-verloren.
+schon grün waren, und ein e2e-Lauf dauert etwa halb so lange wie bisher. Kein Schutz geht dabei
+verloren: gelöscht wird nur, was ersetzt, doppelt oder nie ausgeführt ist.
 
 ## Nicht-Ziele
 
-- Kein Test wird gelöscht oder abgeschwächt (Ausmisten siehe Entscheidung 4).
+- Kein Test wird abgeschwächt; gelöscht wird nur, was ersetzt, doppelt oder nie ausgeführt ist (Entscheidung 4).
 - Keine Parallelität innerhalb eines Shards: alle Tests teilen sich eine lokale Datenbank.
 - Kein e2e auf Pull-Requests oder in der Vorschau (bleibt wie Spec 0031).
 
@@ -67,10 +67,12 @@ e2e-Lauf. Quelle: Lauf 50698487700 und 50778971392 (`packages.microsoft.com` 403
    gelten. Runner-Abbild und datumsabhängige Tests stehen nicht im Baum, daher die Frist.
 3. `e2e/durations.json` wird nicht bei jedem Lauf geschrieben; nach größeren Änderungen aus den
    Protokollen eines grünen Laufs neu erzeugt (`node scripts/ci/e2e-shards.mjs --update <logs>`).
-4. Ausmisten (Animations- und Einzel-Spec-Rundgänge) kommt nicht in diese Spec: die Messung zeigt,
-   dass Shards und der übersprungene zweite Lauf den größten Teil bringen, und viele
-   Wisch-Tests sichern Befunde aus Enricos Reviews. OFFEN: Liste der Kandidaten in
-   `tmp/e2e-slim/report.md`, Entscheidung nach einigen Läufen mit der neuen Aufteilung.
+4. Ausmisten (Freigabe 21.12.): Eine Prüfung aller 181 Dateien nach vier Gründen (ersetzt, doppelt,
+   schon im Unit-Test, nie ausgeführt) fand nur 2,4 % der Testzeit, weil ältere Dateien bei jeder
+   späteren Spec angepasst wurden. Gelöscht sind 25 laufende Tests (93 s) und 7 nie ausgeführte; die
+   Belege je Test stehen in der PR. Nicht gelöscht: 7 Tests, die erst einen Umbau bräuchten (41 s), und
+   die Desktop-Läufe ohne breitenabhängige Prüfung (etwa 90 s): sie prüfen bewusst das Desktop-Layout
+   (Liste mit Seitenspalte statt Fenster, Kommentar in `playwright.config.ts`).
 
 ## Risiken
 

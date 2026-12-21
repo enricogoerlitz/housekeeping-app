@@ -21,7 +21,6 @@ import {
 import { seedIds } from './seed-ids';
 
 const MANGO = seedIds['rec-mango-curry'];
-const LASAGNE = seedIds['rec-lasagne'];
 const card = (slug: keyof typeof seedIds) => `recipe-card-${seedIds[slug]}`;
 /** Ingredient and variant ids of the seed recipes: `mango-curry-i1`, `mango-curry-v2`, … */
 const nested = nestedSeedId;
@@ -114,32 +113,6 @@ test('AC-019 (0001) / AC-015 (0008): search tolerates typos and synonyms and sur
   await expect(tid(page, 'recipe-search')).toHaveValue('Karotten');
   await tid(page, 'recipe-search').fill('xyzzy');
   await expect(tid(page, 'recipes-no-results')).toContainText('Keine Rezepte für „xyzzy“');
-});
-
-test('AC-020 (0001): portions scale the amounts, the variant swaps the ingredient and the diet', async ({
-  page,
-}) => {
-  await open(page, `/rezept/${MANGO}`);
-  await expect(tid(page, 'servings-value')).toHaveText('4');
-  await expect(tid(page, `variant-${nested('mango-curry-v1')}`)).toHaveAttribute(
-    'aria-checked',
-    'true',
-  );
-  const coconut = tid(page, `ingredient-amount-${nested('mango-curry-i1')}`);
-  await expect(tid(page, `ingredient-${nested('mango-curry-i1')}`)).toContainText('Kokosmilch');
-  await expect(coconut).toHaveText('400 ml');
-  await expect(tid(page, 'recipe-diet')).toHaveText('vegan');
-  await tid(page, 'servings-plus').click();
-  await tid(page, 'servings-plus').click();
-  await expect(tid(page, 'servings-value')).toHaveText('6');
-  await expect(coconut).toHaveText('600 ml');
-
-  const ingredients = ingredientRows(tid(page, 'recipe-ingredients'));
-  await expect(ingredients.filter({ hasText: 'Räuchertofu' })).toHaveCount(1);
-  await tid(page, `variant-${nested('mango-curry-v2')}`).click();
-  await expect(ingredients.filter({ hasText: 'Hähnchen' })).toHaveCount(1);
-  await expect(ingredients.filter({ hasText: 'Tofu' })).toHaveCount(0);
-  await expect(tid(page, 'recipe-diet')).toHaveText('mit Fleisch');
 });
 
 test('AC-021 (0001) / AC-003 (0008) / AC-060 (0006): "Neu" → "Rezept" creates "Linsen-Dal", first under "Neu"; no title, no recipe', async ({
@@ -357,15 +330,6 @@ test('AC-021 (0008): an unknown recipe address shows "Dieses Rezept gibt es nich
   await expect(tid(page, 'recipe-not-found')).toContainText('Dieses Rezept gibt es nicht mehr');
   await tid(page, 'recipe-not-found-back').click();
   await expect(tid(page, 'recipes-screen')).toBeVisible();
-});
-
-test('AC-038 (0008): "Auf die Liste" keeps me on the recipe page', async ({ page }) => {
-  await open(page, `/rezept/${LASAGNE}`);
-  await tid(page, 'recipe-to-list').click();
-  await expect(tid(page, 'pantry-check-sheet')).toContainText('Was brauchst du wirklich?');
-  await tid(page, 'pc-apply').click();
-  await expect(tid(page, 'pantry-check-sheet')).toBeHidden();
-  await expect(tid(page, 'recipe-title')).toHaveText('Lasagne');
 });
 
 test('AC-001 / AC-007 / AC-008 (0009): a new collection, a new recipe while adding, and "Zu Sammlung hinzufügen"', async ({

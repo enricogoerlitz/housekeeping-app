@@ -265,19 +265,6 @@ test.describe('phone', () => {
     await expect(tid(page, 'smart-dismiss')).toBeVisible();
   });
 
-  test('AC-010: "Neuer Chat" puts the cursor into the field', async ({ page }) => {
-    await fakeAgent(page);
-    await open(page, '/ki-agent');
-    await tid(page, 'agent-input').fill('Hallo');
-    await tid(page, 'agent-send').click();
-    await pushEvents(page, 0, [{ type: 'text', delta: 'Guten Tag' }, { type: 'done' }]);
-    await expect(tid(page, 'agent-turn-1-text')).toHaveText('Guten Tag');
-    await tid(page, 'agent-input').blur();
-    await tid(page, 'agent-new').tap();
-    await expect(tid(page, 'agent-turn-1-text')).toHaveCount(0);
-    await expect.poll(() => isFocused(tid(page, 'agent-input'))).toBe(true);
-  });
-
   test.describe('an ingredient in the read view (REQ-004)', () => {
     const row = (page: Page) => tid(page, `ingredient-${LENTILS_ROW}-open`);
 

@@ -308,14 +308,6 @@ test.describe('shell at phone width', () => {
     await expect.poll(() => chores.count()).toBeGreaterThanOrEqual(8);
   });
 
-  test('AC-013: typing "Karot" suggests "Möhren · auch: Karotten"', async ({ page }) => {
-    // The catalog size (≥ 250 articles with area and diet) is a data property and is pinned by
-    // the unit tests of packages/api, not by this walk-through.
-    await open(page, '/liste');
-    await tid(page, 'smart-input').fill('Karot');
-    await expect(tid(page, 'smart-suggestions')).toContainText('Möhren · auch: Karotten');
-  });
-
   // Spec 0003 AC-014 replaces spec 0001 AC-014 ("reloading restores the demo data").
   test('AC-014 (0003): "Spülmittel" on the shopping list is still there after a reload', async ({
     page,

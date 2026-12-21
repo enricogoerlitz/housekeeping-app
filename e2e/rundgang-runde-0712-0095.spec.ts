@@ -152,15 +152,6 @@ test.describe('phone', () => {
       await expect(tagChips(page)).toHaveCount(21);
       await expect(tagChips(page).first()).toHaveAttribute('data-testid', lastId ?? '');
     });
-
-    test('AC-010: with 20 or fewer tags there is no „Mehr anzeigen“', async ({ page }) => {
-      await setLasagneTags(LASAGNE_TAGS);
-      await open(page, '/rezepte');
-      await openFilter(page);
-      await expect(tagChips(page)).not.toHaveCount(0);
-      await expect(tid(page, 'recipe-filter-tag-more')).toHaveCount(0);
-      await expect(tid(page, 'recipe-filter-cuisine-more')).toHaveCount(0);
-    });
   });
 
   test('AC-011 / AC-012: the cooking mode has the portions stepper, amounts and head follow it', async ({

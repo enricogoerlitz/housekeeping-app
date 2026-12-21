@@ -213,12 +213,3 @@ test('REQ-018: nobody is moved who went elsewhere meanwhile; "Neuer Chat" stays 
   await expect(tid(page, 'agent-start')).toBeVisible();
   await expect(tid(page, 'agent-handover')).toHaveCount(0);
 });
-
-test('AC-040: 36 photos in 8 messages are no long chat', async ({ page }) => {
-  const id = chatRow('Kurz 0075');
-  await openAgent(page);
-  await storeChat(page, id, photoChat(9));
-  await openFromHistory(page, id);
-  await expect(tid(page, 'agent-turn-7-text')).toHaveText('Vorschläge 4');
-  await expect(tid(page, 'agent-long-hint')).toHaveCount(0);
-});
