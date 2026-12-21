@@ -185,6 +185,8 @@ fc8e6100. Offline: nur online (Chat).
 | Serie eines anderen Haushalts als Ziel einer Notiz | Fremdschlüssel (`household_id`, `series_id`)                                           | pgTAP                          |
 | Teilung der Serie verliert Notizen                 | gleicher Aufruf zieht Notizen ab dem Teilungstag um                                    | Vitest AC-005                  |
 | Kontext-Filter schneidet Text der Person weg       | nur ein Block am Anfang einer Textstelle wird entfernt                                 | Vitest AC-028                  |
+| Contract löscht eine noch nicht umgezogene Notiz   | Migration zieht erneut um und bricht ab, wenn danach eine Serie noch eine Notiz hat    | Probelauf (s. Nachweis)        |
+| Ältere App schreibt die entfernte Spalte           | Mindestversion 2026.12.14 sperrt ältere Versionen beim Schreiben; Server lehnt ab      | pgTAP `activity_series_notes`  |
 
 ## Umsetzung
 
@@ -197,6 +199,8 @@ fc8e6100. Offline: nur online (Chat).
 - [x] 7. Lila App-Symbol (AC-023)
 - [x] 8. Mit Freunden teilen (AC-024–AC-026)
 - [x] 9. Kontext-Block im Chat (AC-027, AC-028)
+- [x] 10. Contract nach v2026.12.14 (Entscheidung 4): `activity_series.notes`, die Umzugshelfer und der
+      Eintrag in `apply_changes` entfallen; Mindestversion 2026.12.14
 - [x] Nachweis: `pnpm format:check && pnpm check && pnpm build:web`, `pnpm exec supabase test db`,
       volle e2e-Suite vor dem Release, `/security-check` über den Diff
 
@@ -213,3 +217,7 @@ fc8e6100. Offline: nur online (Chat).
   Rohzeichen, Negativtest Umhängen auf fremde Serie).
 - e2e: neu `rundgang-notiz-serientermin-0162`, angepasst 0119/0126; volle Suite vor dem Release
   (`e2e.yml` auf `develop`).
+- Contract (Aufgabe 10, Migration `20261221091551_contract_series_notes`): pgTAP rot zuerst
+  (`activity_series_notes` 6 von 8 rot), danach alle 96 Dateien grün. Produktion am 21.12.: 0 Serien
+  mit Notiz, 1 Termin-Notiz. Der Abbruch der Migration ist an einer Serie ohne Termin geprüft
+  (Transaktion, zurückgerollt).
