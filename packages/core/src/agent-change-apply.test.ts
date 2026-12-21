@@ -71,6 +71,7 @@ const trip: Trip = {
 
 const data: ProposalData = {
   today: '2026-11-27',
+  collectionRecipes: [],
   memberId: 'enrico',
   members: [
     { id: 'enrico', name: 'Enrico' },

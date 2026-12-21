@@ -31,7 +31,7 @@ import {
   defaultEaterIds,
   removePlanEntry,
 } from './commands-plan';
-import { updateRecipe } from './commands-recipes';
+import { deleteRecipe, updateRecipe } from './commands-recipes';
 import { createRecurringItem, deleteRecurringItem } from './commands-recurring';
 import { createRestaurant, toggleRestaurantFavorite } from './commands-restaurants';
 import { addShoppingItemFromText, removeShoppingItem } from './commands-shopping';
@@ -56,6 +56,7 @@ function dataOf(state: AppState): ProposalData | undefined {
     areas: data.areas,
     activityKinds: data.activityKinds,
     trips: data.trips,
+    collectionRecipes: data.collectionRecipes,
   };
 }
 
@@ -197,6 +198,16 @@ function runCommand(command: AgentCommand): Touched | Promise<undefined> {
       if (!getData().recurringItems.some((item) => item.id === command.recurringId))
         throw new Error('Den Dauerposten gibt es nicht mehr.');
       deleteRecurringItem(command.recurringId);
+      return;
+    case 'deleteCollection':
+      // Spec 0165, REQ-008: the recipe page's delete; the recipes it contains stay.
+      if (
+        !getData().recipes.some(
+          (recipe) => recipe.id === command.collectionId && recipe.kind === 'collection',
+        )
+      )
+        throw new Error('Die Sammlung gibt es nicht mehr.');
+      deleteRecipe(command.collectionId);
       return;
   }
 }

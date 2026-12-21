@@ -118,6 +118,13 @@ const copies = [
     allowedImports: [],
   },
   {
+    // Spec 0165: a collection change checked in the household before its card shows.
+    source: 'packages/core/src/agent-collections.ts',
+    target: 'supabase/functions/_shared/agent-collections.gen.ts',
+    allowedImports: [],
+    siblings: { './agent-changes': './agent-changes.gen.ts', './text': './text.gen.ts' },
+  },
+  {
     source: 'packages/core/src/agent-changes.ts',
     target: 'supabase/functions/_shared/agent-changes.gen.ts',
     allowedImports: ['zod'],

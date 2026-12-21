@@ -690,6 +690,8 @@ export interface PackingBagItem {
   /** The quantity is per day of the trip ("1 je Tag"); needs a quantity. */
   perDay: boolean;
   sort: number;
+  /** Spec 0163: its group as a path ("Kleidung/Warm"); undefined = none. */
+  group?: string;
 }
 
 /** "Tasche der Packliste": one bag attached to a trip, with a copy of its name and member. */
@@ -722,6 +724,8 @@ export interface PackingItem {
   bagItemId?: Id;
   /** It came from the Reisetasche (copied or saved there too); false = added by hand. */
   fromBag?: boolean;
+  /** Spec 0163: its group as a path, copied from the Reisetasche; undefined = none. Display only. */
+  group?: string;
 }
 
 // ---------- Notifications (spec 0013) ----------

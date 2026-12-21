@@ -59,6 +59,8 @@ describe('sendAgentMessage', () => {
         drafts: true,
         // Spec 0127, AC-022: the app opens trip, chore, Dauerposten and article drafts too.
         forms: true,
+        // Spec 0165, AC-023: the app shows collection lines.
+        collections: true,
       }),
     ]);
     expect((sent[0] as { timeZone: string }).timeZone).toMatch(/\w/);

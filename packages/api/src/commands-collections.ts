@@ -7,7 +7,9 @@
 // row removed meanwhile (row_not_found). Each refusal jumps back with "Hat nicht geklappt – bitte
 // noch einmal versuchen" (ADR-0011).
 import {
+  COLLECTION_LIMITS,
   contentsChanges,
+  contentsDraftOf,
   newCollectionRecipes,
   validateContentsDraft,
   type CollectionRecipe,
@@ -16,7 +18,7 @@ import {
   type Recipe,
 } from '@housekeeping/core';
 
-import { createRecipe } from './commands-recipes';
+import { createRecipe, updateRecipe } from './commands-recipes';
 import {
   commit,
   commitConfirmed,
@@ -183,4 +185,63 @@ export function applyContents(collectionId: Id, draft: ContentsDraft): void {
       return [next];
     }),
   }));
+}
+
+/**
+ * Spec 0165, REQ-007: a collection line of the agent – title and portions (updateRecipe), the
+ * recipes it contains afterwards in their order with portions and variant (putIn, applyContents) –
+ * as one apply_changes; without `collectionId` a new collection (createCollection). The line was
+ * checked in core (agent-collections.ts) against the data now; the server refuses the rest like
+ * the page's commands. Returns the collection. Throws OfflineError, "Sammlung nicht gefunden",
+ * "Höchstens 20 Rezepte auf einmal entfernen" before anything changes.
+ */
+export function changeCollection(
+  collectionId: Id | undefined,
+  change: {
+    title?: string;
+    servings?: number;
+    contents?: readonly { recipeId: Id; servings?: number; variantId?: Id }[];
+  },
+): Id {
+  if (isOffline()) throw new OfflineError();
+  const contents = change.contents;
+  if (collectionId === undefined) {
+    if (!change.title) throw new Error('Titel fehlt');
+    const { title, servings } = change;
+    return commit({ path: 'diff' }, () => {
+      const id = createCollection({
+        title,
+        ...(servings === undefined ? {} : { servings }),
+        recipeIds: (contents ?? []).map((content) => content.recipeId),
+      });
+      if (contents) applyContents(id, contentsDraftOf(id, getData().collectionRecipes, contents));
+      return id;
+    });
+  }
+  collectionOf(collectionId);
+  const removed = contents
+    ? removedContents(contentsDraftOf(collectionId, getData().collectionRecipes, contents))
+    : 0;
+  if (removed > COLLECTION_LIMITS.removeAtOnce)
+    throw new Error(`Höchstens ${COLLECTION_LIMITS.removeAtOnce} Rezepte auf einmal entfernen`);
+  return commit({ path: 'diff', maxDeletes: { collection_recipes: removed } }, () => {
+    const { title, servings } = change;
+    if (title !== undefined || servings !== undefined)
+      updateRecipe(collectionId, {
+        ...(title === undefined ? {} : { title }),
+        ...(servings === undefined ? {} : { servings }),
+      });
+    if (contents) {
+      assertRecipes(contents.map((content) => content.recipeId));
+      putIn(
+        collectionId,
+        contents.map((content) => content.recipeId),
+      );
+      applyContents(
+        collectionId,
+        contentsDraftOf(collectionId, getData().collectionRecipes, contents),
+      );
+    }
+    return collectionId;
+  });
 }

@@ -389,6 +389,11 @@ const DraftsSchema = z.literal(true).optional();
  * their own. Without it the function sends them as lines "Neu anlegen" of a collect card.
  */
 const FormsSchema = z.literal(true).optional();
+/**
+ * Spec 0165, REQ-010: the app knows collection lines (entity `collection`, `delete_collection`).
+ * Without it the function leaves them out of a card.
+ */
+const CollectionsSchema = z.literal(true).optional();
 
 export const AgentSendRequestSchema = z
   .strictObject({
@@ -435,6 +440,7 @@ export const AgentSendRequestSchema = z
     edits: EditsSchema,
     drafts: DraftsSchema,
     forms: FormsSchema,
+    collections: CollectionsSchema,
     /** Spec 0069, REQ-027: the app shows surveys; without it their questions come as text. */
     surveys: z.literal(true).optional(),
   })
@@ -473,6 +479,7 @@ export const AgentRequestSchema = z.discriminatedUnion('action', [
     edits: EditsSchema,
     drafts: DraftsSchema,
     forms: FormsSchema,
+    collections: CollectionsSchema,
   }),
   z.strictObject({ action: z.literal('delete'), householdId: Uuid, chatId: Uuid }),
   /** "Haushalt endgültig löschen" (REQ-010): every chat of the household. */
@@ -966,6 +973,10 @@ export type AgentExtra = z.infer<typeof AgentExtraSchema>;
 const MAX_EXTRAS = 40;
 const LEGACY_EXTRAS = 10;
 
+/** Spec 0165, REQ-010: a line an app from before it does not know. */
+const isCollectionLine = (action: { kind: string; entity?: string }) =>
+  action.entity === 'collection' || action.kind === 'delete_collection';
+
 /**
  * An extra as the app reads it: from before spec 0069 (`full`) the legacy one, from before spec
  * 0103 (`edits`) without the fields to fix, from before spec 0123 (`drafts`) drafts as plan lines;
@@ -973,8 +984,17 @@ const LEGACY_EXTRAS = 10;
  */
 export function extraForApp(
   extra: AgentExtra,
-  app: { full?: boolean; edits?: boolean; drafts?: boolean },
+  app: { full?: boolean; edits?: boolean; drafts?: boolean; collections?: boolean },
 ): AgentExtra | undefined {
+  if (
+    extra.kind === 'proposal' &&
+    !app.collections &&
+    extra.proposal.actions.some(isCollectionLine)
+  ) {
+    const actions = extra.proposal.actions.filter((action) => !isCollectionLine(action));
+    if (actions.length === 0) return undefined;
+    return extraForApp({ ...extra, proposal: { ...extra.proposal, actions } }, app);
+  }
   if (extra.kind === 'drafts' && !app.drafts) {
     // Spec 0127, AC-022: the forms as lines "Neu anlegen" beside the plan lines.
     const actions = [...legacyDraftActions(extra.drafts), ...legacyFormActions(extra.drafts)];
@@ -998,7 +1018,13 @@ export function extraForApp(
  */
 export function extrasForApp(
   extra: AgentExtra,
-  app: { full?: boolean; edits?: boolean; drafts?: boolean; forms?: boolean },
+  app: {
+    full?: boolean;
+    edits?: boolean;
+    drafts?: boolean;
+    forms?: boolean;
+    collections?: boolean;
+  },
 ): AgentExtra[] {
   if (extra.kind === 'drafts' && app.drafts && !app.forms) {
     const forms = new Set(formDrafts(extra.drafts).map((draft) => draft.line));
@@ -1587,6 +1613,8 @@ export function messagesFromItems(
     drafts?: boolean;
     /** Spec 0127: see FormsSchema. */
     forms?: boolean;
+    /** Spec 0165: see CollectionsSchema. */
+    collections?: boolean;
     /** Spec 0069, AC-012: calls with the same key are one step row (agent-tools agentStepKey). */
     stepKey?: (name: string, args: string) => string | undefined;
     /** Spec 0069, REQ-027: the app shows surveys; else their questions are text (AC-075). */

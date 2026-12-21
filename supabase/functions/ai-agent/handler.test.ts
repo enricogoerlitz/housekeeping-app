@@ -4461,3 +4461,229 @@ describe('ai-agent: form drafts (spec 0127)', () => {
     });
   });
 });
+
+describe('ai-agent: collections (spec 0165)', () => {
+  const SILVESTER = '6f1c0f5e-0000-4000-8000-0000000016a1';
+  const WEIHNACHTEN = '6f1c0f5e-0000-4000-8000-0000000016a2';
+  const FONDUE = '6f1c0f5e-0000-4000-8000-0000000016b1';
+  const WAFFELN = '6f1c0f5e-0000-4000-8000-0000000016b2';
+  const FOREIGN = '6f1c0f5e-0000-4000-8000-0000000016c1';
+  const recipe = (id: string, title: string, kind = 'recipe', household = HOUSEHOLD_ID) => ({
+    household_id: household,
+    id,
+    kind,
+    title,
+    servings: 4,
+    variants: [],
+  });
+  const tables = {
+    recipes: [
+      recipe(SILVESTER, 'Silvester', 'collection'),
+      recipe(WEIHNACHTEN, 'Weihnachten', 'collection'),
+      recipe(FONDUE, 'Fondue'),
+      recipe(WAFFELN, 'Raclette-Waffeln'),
+      recipe(FOREIGN, 'Fremde Sammlung', 'collection', FOREIGN_HOUSEHOLD),
+    ],
+    collection_recipes: [
+      {
+        household_id: HOUSEHOLD_ID,
+        id: '6f1c0f5e-0000-4000-8000-0000000016d1',
+        collection_id: SILVESTER,
+        recipe_id: FONDUE,
+        servings: null,
+        variant_id: null,
+        sort: 0,
+      },
+    ],
+  };
+  const app = { full: true, edits: true, drafts: true, forms: true, collections: true };
+  const change = (entries: unknown[], mode = 'change') => ({
+    name: 'propose_changes',
+    callId: 'call_s',
+    args: { title: 'Silvester', mode, entity: 'collection', entries, more: null },
+  });
+  const run = async (
+    call: { name: string; callId: string; args: unknown },
+    over: Record<string, unknown> = app,
+  ) => {
+    const { deps, state, client } = setup({ tables, state: { stream: toolTurn([call]) } });
+    const all = await events(await handler(send({ chatId: CHAT_ID, ...over }), deps));
+    return {
+      all,
+      client,
+      output: JSON.parse(outputOf(state, call.callId)) as Record<string, unknown>,
+    };
+  };
+
+  it('AC-005, AC-012: a recipe into a collection is a card; one already in it is a note; nothing is written', async () => {
+    const { all, client, output } = await run(
+      change([
+        {
+          id: SILVESTER,
+          name: 'Silvester',
+          fields: [
+            { field: 'add_recipe', value: 'Raclette-Waffeln' },
+            { field: 'add_recipe', value: 'Fondue' },
+          ],
+        },
+      ]),
+    );
+    expect(extrasOf(all)).toEqual([
+      {
+        kind: 'proposal',
+        proposal: {
+          id: 'call_s',
+          title: 'Silvester',
+          actions: [
+            {
+              kind: 'change_entry',
+              entity: 'collection',
+              id: SILVESTER,
+              name: 'Silvester',
+              fields: [
+                { field: 'add_recipe', value: 'Raclette-Waffeln' },
+                { field: 'add_recipe', value: 'Fondue' },
+              ],
+            },
+          ],
+        },
+      },
+    ]);
+    expect(output).toMatchObject({
+      shown: true,
+      entries: 1,
+      collections: [
+        {
+          line: 1,
+          name: 'Silvester',
+          changes: ['+ Raclette-Waffeln'],
+          notes: ['Fondue ist schon drin'],
+        },
+      ],
+      note: expect.stringContaining('Nichts ist geändert'),
+    });
+    expect(writes(client)).toEqual([]);
+  });
+
+  it('AC-010, AC-011: an unknown recipe or a collection shows no card; the model hears why and how', async () => {
+    const { all, output } = await run(
+      change([
+        {
+          id: SILVESTER,
+          name: 'Silvester',
+          fields: [
+            { field: 'add_recipe', value: 'Raclette Waffeln' },
+            { field: 'add_recipe', value: 'Weihnachten' },
+          ],
+        },
+      ]),
+    );
+    expect(extrasOf(all)).toEqual([]);
+    expect(output).toMatchObject({
+      shown: false,
+      entries: 0,
+      problems: [
+        {
+          line: 1,
+          name: 'Silvester',
+          field: 'add_recipe',
+          value: 'Raclette Waffeln',
+          problem: 'Rezept „Raclette Waffeln“ gibt es nicht',
+          fix: expect.stringContaining('Raclette-Waffeln'),
+        },
+        {
+          field: 'add_recipe',
+          problem: '„Weihnachten“ ist eine Sammlung – eine Sammlung enthält nur Rezepte',
+        },
+      ],
+      hint: expect.stringContaining('Korrigier'),
+    });
+  });
+
+  it('AC-015: a collection of another household is not found', async () => {
+    const { all, output } = await run(
+      change([
+        {
+          id: FOREIGN,
+          name: 'Fremde Sammlung',
+          fields: [{ field: 'add_recipe', value: 'Fondue' }],
+        },
+      ]),
+    );
+    expect(extrasOf(all)).toEqual([]);
+    expect(output).toMatchObject({
+      shown: false,
+      problems: [{ field: 'id', problem: 'Die Sammlung gibt es nicht' }],
+    });
+  });
+
+  it('AC-002, AC-003: a new collection is a card; one of an existing name is not', async () => {
+    const made = await run(
+      change(
+        [{ id: null, name: 'Neujahr', fields: [{ field: 'add_recipe', value: 'Fondue' }] }],
+        'create',
+      ),
+    );
+    expect(extrasOf(made.all)).toMatchObject([
+      { proposal: { actions: [{ kind: 'create_entry', entity: 'collection', name: 'Neujahr' }] } },
+    ]);
+    const twice = await run(change([{ id: null, name: 'Silvester', fields: [] }], 'create'));
+    expect(extrasOf(twice.all)).toEqual([]);
+    expect(twice.output).toMatchObject({
+      shown: false,
+      problems: [
+        {
+          field: 'name',
+          problem: 'Eine Sammlung „Silvester“ habt ihr schon',
+          fix: expect.stringContaining(SILVESTER),
+        },
+      ],
+    });
+  });
+
+  it('AC-023: an app without `collections` gets no collection line; the model hears it', async () => {
+    const { all, output } = await run(
+      change([
+        {
+          id: SILVESTER,
+          name: 'Silvester',
+          fields: [{ field: 'add_recipe', value: 'Raclette-Waffeln' }],
+        },
+      ]),
+      { full: true, edits: true, drafts: true, forms: true },
+    );
+    expect(extrasOf(all)).toEqual([]);
+    expect(output).toMatchObject({ error: 'app_too_old' });
+  });
+
+  it('AC-020, AC-021: deleting a collection only when the person asks for it', async () => {
+    const deletion = {
+      name: 'propose_actions',
+      callId: 'call_x',
+      args: {
+        title: null,
+        actions: [
+          { kind: 'delete_collection', target: null, id: SILVESTER, name: 'Silvester', date: null },
+        ],
+        more: null,
+      },
+    };
+    const asked = await run(deletion, { ...app, message: 'Lösche die Sammlung Silvester' });
+    expect(extrasOf(asked.all)).toMatchObject([
+      { proposal: { actions: [{ kind: 'delete_collection', id: SILVESTER, name: 'Silvester' }] } },
+    ]);
+    const not = await run(deletion, { ...app, message: 'Was ist in Silvester?' });
+    expect(extrasOf(not.all)).toEqual([]);
+    expect(not.output).toMatchObject({ deletes_refused: 1 });
+    // Security check 0165 (hint): an app without `collections` shows nothing; the model hears it.
+    const old = await run(deletion, {
+      full: true,
+      edits: true,
+      drafts: true,
+      forms: true,
+      message: 'Lösche die Sammlung Silvester',
+    });
+    expect(extrasOf(old.all)).toEqual([]);
+    expect(old.output).toMatchObject({ error: 'app_too_old' });
+  });
+});

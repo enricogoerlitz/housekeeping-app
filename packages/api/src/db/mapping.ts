@@ -885,6 +885,7 @@ const packingBagItemRow = (householdId: string, item: PackingBagItem) =>
     quantity: item.quantity ?? null,
     per_day: item.perDay,
     sort: item.sort,
+    item_group: item.group ?? null,
   }));
 
 const packingListBagRow = (householdId: string, bag: PackingListBag) =>
@@ -913,6 +914,7 @@ const packingItemRow = (householdId: string, item: PackingItem) =>
     pack_seq: item.packSeq,
     bag_item_id: item.bagItemId ?? null,
     from_bag: item.fromBag ?? false,
+    item_group: item.group ?? null,
   }));
 
 const settingsRow = (householdId: string, settings: NotificationSettings) =>
@@ -1774,6 +1776,7 @@ function toPackingBagItem(row: Row): PackingBagItem {
     quantity: opt(r.quantity),
     perDay: r.per_day === true,
     sort: r.sort ?? 0,
+    group: opt(r.item_group),
   };
 }
 
@@ -1804,6 +1807,7 @@ function toPackingItem(row: Row): PackingItem {
     sort: r.sort ?? 0,
     bagItemId: opt(r.bag_item_id),
     fromBag: r.from_bag === true,
+    group: opt(r.item_group),
   };
 }
 

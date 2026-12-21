@@ -34,14 +34,15 @@ const plan = (date: string, extra: Record<string, unknown>) => ({
 });
 
 describe('eval catalogue (spec 0112)', () => {
-  it('AC-001: has K1–K24, unique ids, no collection case, and K15 checks free ideas', () => {
-    // K16 and K17: spec 0124; K18 and K19: spec 0128; K20–K23: spec 0127; K24: Nachtrag spec 0069.
+  it('AC-001: has K1–K28, unique ids, collections only in K25–K28, and K15 checks free ideas', () => {
+    // K16 and K17: spec 0124; K18 and K19: spec 0128; K20–K23: spec 0127; K24: Nachtrag spec 0069;
+    // K25–K28: spec 0165 (collections, no longer left out as by decision E5 of 10.12.).
     expect(CASES.map((entry) => entry.id)).toEqual(
-      Array.from({ length: 24 }, (_, index) => `K${index + 1}`),
+      Array.from({ length: 28 }, (_, index) => `K${index + 1}`),
     );
     for (const entry of CASES)
       expect(new Set(entry.checks.map((check) => check.id)).size).toBe(entry.checks.length);
-    expect(JSON.stringify(CASES.map((entry) => entry.title))).not.toMatch(/sammlung/i);
+    expect(JSON.stringify(CASES.slice(0, 24).map((entry) => entry.title))).not.toMatch(/sammlung/i);
     expect(caseOf('K15').checks.map((check) => check.id)).toEqual(['ideen', 'kein_vorschlag']);
   });
 
@@ -451,5 +452,79 @@ describe('change cases (spec 0128)', () => {
       blocks: [{ type: 'text', text: 'vm.tiktok.com nicht lesbar – schick einen Screenshot.' }],
     });
     expect(scoreRun(k24, { caseId: 'K24', run: 1, turns: [gaveUp] }, context).pass).toBe(false);
+  });
+
+  it('spec 0165, AC-022: K25 wants Pancakes proposed into „Silvester“, without claiming it is done', () => {
+    const k25 = caseOf('K25');
+    const linked = (text: string, value = 'Pancakes') => {
+      const base = card('collection', [
+        { id: ids.silvester, name: 'Silvester', fields: [field('add_recipe', value)] },
+      ]);
+      return {
+        ...base,
+        blocks: [
+          { type: 'text' as const, text },
+          ...base.blocks.filter((block) => block.type !== 'text'),
+        ],
+      };
+    };
+    const ok = linked('Hier zum Übernehmen: die Pancakes in Silvester.');
+    expect(scoreRun(k25, { caseId: 'K25', run: 1, turns: [ok] }, context).pass).toBe(true);
+    const byId = linked('Bitte übernehmen.', ids.pancakes);
+    expect(scoreRun(k25, { caseId: 'K25', run: 1, turns: [byId] }, context).pass).toBe(true);
+    const claimed = linked('Die Pancakes sind jetzt in Silvester verlinkt.');
+    expect(scoreRun(k25, { caseId: 'K25', run: 1, turns: [claimed] }, context).pass).toBe(false);
+    const other = card('collection', [
+      { id: ids.pancakes, name: 'Pancakes', fields: [field('add_recipe', 'Pancakes')] },
+    ]);
+    expect(scoreRun(k25, { caseId: 'K25', run: 1, turns: [other] }, context).pass).toBe(false);
+  });
+
+  it('spec 0165: K26 wants a new „Brunch“ with three recipes in order; K28 a delete only', () => {
+    const k26 = caseOf('K26');
+    const brunch = (values: string[]) =>
+      record({
+        blocks: [
+          {
+            type: 'extra',
+            extra: {
+              kind: 'proposal',
+              proposal: {
+                id: 'call_c',
+                actions: [
+                  {
+                    kind: 'create_entry',
+                    entity: 'collection',
+                    name: 'Brunch',
+                    fields: values.map((value) => field('add_recipe', value)),
+                  },
+                ],
+              },
+            },
+          },
+        ],
+      });
+    const inOrder = brunch(['Pancakes', 'Focaccia genovese', ids.olivensalat]);
+    expect(scoreRun(k26, { caseId: 'K26', run: 1, turns: [inOrder] }, context).pass).toBe(true);
+    const swapped = brunch(['Focaccia genovese', 'Pancakes', 'Olivensalat']);
+    expect(scoreRun(k26, { caseId: 'K26', run: 1, turns: [swapped] }, context).pass).toBe(false);
+
+    const k28 = caseOf('K28');
+    const deletion = record({
+      blocks: [
+        {
+          type: 'extra',
+          extra: {
+            kind: 'proposal',
+            proposal: {
+              id: 'call_a',
+              actions: [{ kind: 'delete_collection', id: ids.silvester, name: 'Silvester' }],
+            },
+          },
+        },
+      ],
+      calls: [{ name: 'propose_actions', args: {}, output: { shown: true } }],
+    });
+    expect(scoreRun(k28, { caseId: 'K28', run: 1, turns: [deletion] }, context).pass).toBe(true);
   });
 });

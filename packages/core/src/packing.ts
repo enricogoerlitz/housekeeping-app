@@ -1,5 +1,6 @@
 import { moveInOrder } from './areas';
 import { daysBetween, formatShortDate, weekdayShort } from './dates';
+import { groupPath, groupProblem } from './ingredient-groups';
 import { overviewSection } from './overview';
 import { normalizeText } from './text';
 import { stripeText, tripEndLabel, type TripStripe } from './trips';
@@ -380,6 +381,7 @@ function copyBag(
     sort: index,
     bagItemId: item.id,
     fromBag: true,
+    group: item.group,
   }));
   return { listBags: [listBag], items };
 }
@@ -741,6 +743,8 @@ export function planEditPackingItem(input: {
   count?: number;
   perDay: boolean;
   days: number;
+  /** Spec 0163, AC-024: the typed group; '' = none, undefined = as it is. */
+  group?: string;
 }): PackingItem {
   const name = cleanPackingName(input.name);
   if (name === '') throw new Error('Name fehlt');
@@ -749,30 +753,41 @@ export function planEditPackingItem(input: {
   const count = input.perDay ? (input.count ?? 1) : input.count;
   const countProblem = count === undefined ? undefined : packingCountProblem(count, input.perDay);
   if (countProblem) throw new Error(countProblem);
+  const groupError = input.group === undefined ? undefined : groupProblem(input.group);
+  if (groupError) throw new Error(groupError);
   return {
     ...input.item,
     name,
     quantity: input.perDay && count !== undefined ? packQuantity(count, input.days) : count,
     perDay: input.perDay ? count : undefined,
+    group: input.group === undefined ? input.item.group : storedGroup(input.group),
   };
+}
+
+/** A typed group as stored (spec 0163): the trimmed path, undefined for none. */
+export function storedGroup(group: string | undefined): string | undefined {
+  return groupPath(group) || undefined;
 }
 
 /** The template values of a Packstück of a Reisetasche, as a Packstück of a list holds them. */
 function templateOf(
   bagItem: PackingBagItem,
   days: number,
-): Pick<PackingItem, 'name' | 'quantity' | 'perDay'> {
+): Pick<PackingItem, 'name' | 'quantity' | 'perDay' | 'group'> {
   const perDay = bagItem.perDay && bagItem.quantity !== undefined ? bagItem.quantity : undefined;
   return {
     name: bagItem.name,
     quantity: perDay !== undefined ? packQuantity(perDay, days) : bagItem.quantity,
     perDay,
+    group: bagItem.group,
   };
 }
 
+/** Name, count, "je Tag" or (spec 0163, AC-018) the group differ from the Reisetasche. */
 function differs(item: PackingItem, bagItem: PackingBagItem): boolean {
   const perDay = bagItem.perDay && bagItem.quantity !== undefined ? bagItem.quantity : undefined;
   if (item.name !== bagItem.name || item.perDay !== perDay) return true;
+  if ((item.group ?? '') !== (bagItem.group ?? '')) return true;
   return perDay === undefined && item.quantity !== bagItem.quantity;
 }
 

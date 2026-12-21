@@ -15,6 +15,7 @@ import {
   updateActivity,
 } from './commands-activities';
 import { createArticle, resolveArticle, updateArticle } from './commands-articles';
+import { changeCollection } from './commands-collections';
 import { createChore, updateChore } from './commands-chores';
 import { movePlanEntry, saveEntry, updatePlanEntry } from './commands-plan';
 import { applySection, rateRecipe, toggleFavorite } from './commands-recipes';
@@ -213,5 +214,8 @@ export function runChange(command: ChangeCommand): AgentEntityRef | Promise<unde
     case 'trip':
       changeTrip(command);
       return undefined;
+    case 'collection':
+      // Spec 0165: the collection comes back for its card in the chat.
+      return { kind: 'collection', id: changeCollection(command.id, command.patch) };
   }
 }

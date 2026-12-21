@@ -1,3 +1,4 @@
+import { isoWeekday } from '@housekeeping/core';
 import type { Browser, Page } from '@playwright/test';
 
 import { E2E_SPORT_PORT } from './global-setup';
@@ -96,7 +97,7 @@ test('REQ-001 to REQ-006, REQ-009: one calendar, a training at a new activity, t
   // REQ-003, AC-006: both trainings stand under the Termin.
   await page.goto(`${SPORT}/sport/kalender`);
   // On a Sunday tomorrow is in next week.
-  if (new Date().getDay() === 0) await tid(page, 'week-next').click();
+  if (isoWeekday(TODAY) === 7) await tid(page, 'week-next').click();
   await expect(page.getByText(`Enrico · ${PREFIX} Push`).first()).toBeVisible({ timeout: 30_000 });
   await expect(page.getByText(`Nadja · ${PREFIX} Beine`).first()).toBeVisible();
 

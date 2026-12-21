@@ -21,8 +21,10 @@ const create = JSON.stringify({
 });
 
 describe('propose_changes without "create" (spec 0127, REQ-002)', () => {
-  it('AC-006: the tool knows only the mode "change"', () => {
-    expect(CHANGE_PARAMETERS.properties.mode.enum).toEqual(['change']);
+  // Spec 0165, decision 2: "create" stays only for a collection, which has no window to draft in.
+  it('AC-006: the tool knows "change", and "create" only for a collection', () => {
+    expect(CHANGE_PARAMETERS.properties.mode.enum).toEqual(['change', 'create']);
+    expect(CHANGE_PARAMETERS.properties.mode.description).toMatch(/nur bei entity collection/);
     expect(CHANGE_PARAMETERS.properties.mode.description).toMatch(/propose_drafts/);
   });
 

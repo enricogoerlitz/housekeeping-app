@@ -27,6 +27,8 @@ import { useAssistant } from '@/lib/assistant';
 import { features } from '@/lib/features';
 import { errorMessage } from '@/features/shell/error-message';
 
+import type { RecipePdfAction } from './use-recipe-pdf';
+
 /** Why "Auf die Liste" is greyed out when there is nothing to buy (spec 0008, AC-060). */
 export const NO_INGREDIENTS_HINT = 'Noch keine Zutaten';
 
@@ -244,11 +246,12 @@ export function RecipePhotoStatus(props: { photo: RecipePhotoState }) {
   );
 }
 
-type MoreAction = 'selection' | 'import' | 'collection' | 'delete';
+type MoreAction = 'selection' | 'import' | 'collection' | 'pdf-download' | 'pdf-share' | 'delete';
 
 /**
  * ⋯ of the recipe and collection page (AC-020): only what the page does not show (spec 0054,
- * REQ-003) — outside the "Auswahlmodus" "Zur Auswahl hinzufügen" (spec 0070, AC-042), "Zu Sammlung hinzufügen" for a recipe only (spec 0009, AC-008, AC-009), then
+ * REQ-003) — outside the "Auswahlmodus" "Zur Auswahl hinzufügen" (spec 0070, AC-042), "Zu Sammlung hinzufügen" for a recipe only (spec 0009, AC-008, AC-009),
+ * "Als PDF herunterladen" and "Als PDF teilen" for a recipe only (spec 0164, REQ-001), then
  * "Löschen". "Teilen" and "Foto ändern" stand under the photo, "Foto entfernen" in its window.
  */
 export function RecipeMoreMenu(props: {
@@ -258,6 +261,8 @@ export function RecipeMoreMenu(props: {
   onAddToCollection?: () => void;
   /** "Rezept importieren" (link or text) without the edit mode first (spec 0074, REQ-009). */
   onImport?: () => void;
+  /** The PDF of what the page shows (spec 0164); works offline. */
+  onPdf?: (action: RecipePdfAction) => void;
 }) {
   const online = useOnlineOnly();
   const selection = useSelectionMenuOption('recipe', props.recipe.id);
@@ -278,6 +283,12 @@ export function RecipeMoreMenu(props: {
       hint: online.hint,
     });
   }
+  if (props.recipe.kind === 'recipe' && props.onPdf) {
+    options.push(
+      { value: 'pdf-download', label: 'Als PDF herunterladen' },
+      { value: 'pdf-share', label: 'Als PDF teilen' },
+    );
+  }
   options.push({ value: 'delete', label: 'Löschen', disabled: online.disabled, hint: online.hint });
   return (
     <Menu<MoreAction>
@@ -290,6 +301,8 @@ export function RecipeMoreMenu(props: {
         if (action === 'selection') selection.run();
         else if (action === 'import') props.onImport?.();
         else if (action === 'collection') props.onAddToCollection?.();
+        else if (action === 'pdf-download') props.onPdf?.('download');
+        else if (action === 'pdf-share') props.onPdf?.('share');
         else props.onDelete();
       }}
       testID="recipe-more"
