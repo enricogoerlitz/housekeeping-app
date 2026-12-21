@@ -2,7 +2,12 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { useContext, useLayoutEffect, type ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { finishAnimations, heldAnimations, reducedMotion } from '../test/mocks/reanimated';
+import {
+  finishAnimations,
+  heldAnimations,
+  reducedMotion,
+  sharedLog,
+} from '../test/mocks/reanimated';
 import { pointer } from '../test/setup';
 import { ViewTabs } from './choice';
 import { Button, Stars } from './controls';
@@ -10,10 +15,11 @@ import { DragContext } from './drag-context';
 import type { DragController } from './drag-controller';
 import { InfiniteList } from './infinite-list';
 import { Text } from './primitives';
+import { TextInput } from 'react-native';
 import { SwipeArea } from './swipe-area';
 import { PageScrollContext, Screen, ScreenHeader } from './shell';
 import { SwipeToRemove } from './swipe-row';
-import { TabSwipeArea, arrivingChrome } from './tab-swipe-area';
+import { TabSwipeArea, arriveFromSide, arrivingChrome } from './tab-swipe-area';
 import { tabSwipe, type TabSwipe } from './tab-swipe';
 
 type LayoutNode = HTMLElement & {
@@ -311,6 +317,38 @@ describe('TabSwipeArea (spec 0029, REQ-003)', () => {
     expect(onStep).toHaveBeenLastCalledWith(-1);
   });
 
+  it('spec 0169, AC-022: a period chosen by a tap arrives from the side it lies on, like a swipe', () => {
+    const onStep = vi.fn();
+    const { rerender } = render(
+      <TabSwipeArea swipe={{ index: 1, count: 3, key: '2026-12-28', onStep }}>
+        <Text>Nächste Woche</Text>
+      </TabSwipeArea>,
+    );
+    sharedLog.on = true;
+    sharedLog.values = [];
+    try {
+      arriveFromSide(-1);
+      rerender(
+        <TabSwipeArea swipe={{ index: 1, count: 3, key: '2026-12-21', onStep }}>
+          <Text>Diese Woche</Text>
+        </TabSwipeArea>,
+      );
+      // From the left, 30 % of the width away, fading in, to its place.
+      expect(sharedLog.values).toEqual(expect.arrayContaining([-117, 0]));
+      expect(sharedLog.values.indexOf(-117)).toBeLessThan(sharedLog.values.lastIndexOf(0));
+      // A tap without it stays put.
+      sharedLog.values = [];
+      rerender(
+        <TabSwipeArea swipe={{ index: 1, count: 3, key: '2026-12-14', onStep }}>
+          <Text>Vorige Woche</Text>
+        </TabSwipeArea>,
+      );
+      expect(sharedLog.values).not.toContain(-117);
+    } finally {
+      sharedLog.on = false;
+    }
+  });
+
   it('AC-035/AC-036 (spec 0034): a tab reached by a swipe is announced once, one changed otherwise not', () => {
     const onStep = vi.fn();
     const onArrive = vi.fn();
@@ -454,6 +492,27 @@ describe('TabSwipeArea with the neighbour beside it (spec 0034, REQ-007)', () =>
     expect(preview).not.toHaveBeenCalledWith(-1);
     // A picture only: not read out and not touched.
     expect(neighbour()?.getAttribute('aria-hidden')).toBe('true');
+  });
+
+  it('spec 0169, AC-017: nothing in the neighbour beside the content takes the focus or a tap', () => {
+    const { content } = renderPreview();
+    hold(content, HALF);
+    expect(neighbour()?.hasAttribute('inert')).toBe(true);
+  });
+
+  it('spec 0169, AC-012: the swipe of a page takes the cursor from its field when it takes the finger', () => {
+    const onStep = vi.fn();
+    render(
+      <TabSwipeArea swipe={{ index: 0, count: 2, onStep }}>
+        <TextInput testID="search" />
+        <Button label="Liste" onPress={() => undefined} />
+      </TabSwipeArea>,
+    );
+    const field = screen.getByTestId('search');
+    field.focus();
+    expect(document.activeElement).toBe(field);
+    hold(screen.getByRole('button', { name: 'Liste' }), HALF);
+    expect(document.activeElement).not.toBe(field);
   });
 
   it('spec 0089, AC-031, AC-029: with the neighbour beside it the area clips without becoming a scroller, so sticky heads keep their place', () => {

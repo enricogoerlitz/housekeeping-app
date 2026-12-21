@@ -9,6 +9,7 @@ import {
 } from '@housekeeping/core';
 import {
   EmptyState,
+  handOverWindow,
   Icon,
   IconButton,
   Sheet,
@@ -110,16 +111,33 @@ function Bell(props: { notices: Notice[] }) {
           />
         </WithBadge>
       )}
-      <NoticesSheet
-        visible={open}
-        notices={notices}
-        onClose={() => setOpen(false)}
-        onShow={(target) => {
-          setOpen(false);
-          afterWindowGone('notices-sheet', () => setShown(target));
-        }}
-      />
-      {shown ? <TargetSheet target={shown} onClose={() => setShown(undefined)} /> : null}
+      {/* Only while open: a window handed over (spec 0169, REQ-013) is one removed. */}
+      {open ? (
+        <NoticesSheet
+          visible
+          notices={notices}
+          onClose={() => setOpen(false)}
+          onShow={(target) => {
+            // Spec 0169, REQ-013 (BL-06): the entry's window grows out of "Mitteilungen" instead of
+            // the page standing bare between the two.
+            handOverWindow();
+            setOpen(false);
+            afterWindowGone('notices-sheet', () => setShown(target));
+          }}
+        />
+      ) : null}
+      {shown ? (
+        <TargetSheet
+          target={shown}
+          onClose={() => {
+            setShown(undefined);
+            // „Fertig“ of an entry's window goes back to where it came from: "Mitteilungen".
+            if (shown.screen !== 'calendar') return;
+            handOverWindow();
+            setOpen(true);
+          }}
+        />
+      ) : null}
     </>
   );
 }

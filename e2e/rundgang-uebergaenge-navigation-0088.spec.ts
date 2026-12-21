@@ -330,7 +330,7 @@ test.describe('on a touch phone', () => {
     expect(seen.filter((frame) => frame.endsWith('nochat'))).toEqual([]);
   });
 
-  test('AC-015, AC-016: a notice of an entry opens its window over the Übersicht, closing stays there', async ({
+  test('AC-015, AC-016: a notice of an entry opens its window over the Übersicht, „Fertig“ leads back to the notices there (spec 0169, AC-026)', async ({
     page,
   }) => {
     await open(page, '/');
@@ -346,6 +346,7 @@ test.describe('on a touch phone', () => {
     await expect(page).toHaveURL(/\/$/);
     await tid(page, 'entry-done').click();
     await expect(tid(page, 'entry-sheet')).toBeHidden();
+    await expect(tid(page, 'notices-sheet')).toBeVisible();
     await expect(tid(page, 'today-screen')).toBeVisible();
     await expect(page).toHaveURL(/\/$/);
   });

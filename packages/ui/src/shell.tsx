@@ -42,6 +42,7 @@ import {
   type HeaderPull,
 } from './header-scroll';
 import { bottomInset } from './bottom-inset';
+import { RowExitGate } from './check';
 import { IconButton, keyboardFocusRing } from './controls';
 import { CountBadge } from './count-badge';
 import { useKeyboard } from './keyboard';
@@ -830,65 +831,67 @@ export function Screen(props: ScreenProps) {
     const previewInset = bar ? preview.inset - bar.height + ownBar : preview.inset;
     return (
       <AreaToneContext.Provider value={props.tone}>
-        <View style={[{ flex: 1, overflow: 'hidden' }, fill]}>
-          {props.scroll === false ? (
-            <View style={{ flex: 1, marginTop: preview.top }}>
-              <PageScrollContext.Provider
-                value={{
-                  inset: previewInset,
-                  onScroll: ignoreScroll,
-                  onStart: (y) => {
-                    setPreviewStart(y);
-                    preview.onStart?.(y);
-                  },
-                }}
+        <RowExitGate>
+          <View style={[{ flex: 1, overflow: 'hidden' }, fill]}>
+            {props.scroll === false ? (
+              <View style={{ flex: 1, marginTop: preview.top }}>
+                <PageScrollContext.Provider
+                  value={{
+                    inset: previewInset,
+                    onScroll: ignoreScroll,
+                    onStart: (y) => {
+                      setPreviewStart(y);
+                      preview.onStart?.(y);
+                    },
+                  }}
+                >
+                  {content}
+                </PageScrollContext.Provider>
+              </View>
+            ) : (
+              // A scroller of its own, so a page that opens at a place (the calendar at today)
+              // stands there; nobody touches it.
+              <ScrollView
+                ref={previewScroll}
+                style={{ flex: 1, marginTop: preview.top }}
+                contentContainerStyle={{ paddingTop: previewInset }}
+                showsVerticalScrollIndicator={false}
               >
                 {content}
-              </PageScrollContext.Provider>
-            </View>
-          ) : (
-            // A scroller of its own, so a page that opens at a place (the calendar at today)
-            // stands there; nobody touches it.
-            <ScrollView
-              ref={previewScroll}
-              style={{ flex: 1, marginTop: preview.top }}
-              contentContainerStyle={{ paddingTop: previewInset }}
-              showsVerticalScrollIndicator={false}
-            >
-              {content}
-            </ScrollView>
-          )}
-          {bar && props.toolbar ? (
-            <View
-              onLayout={(event) => {
-                const measuredHeight = event.nativeEvent.layout.height;
-                setPreviewToolbar(measuredHeight);
-                preview.onToolbar?.(measuredHeight);
-              }}
-              style={[
-                {
-                  position: 'absolute',
-                  top: bar.top,
-                  left: 0,
-                  right: 0,
-                  paddingTop: 8,
-                  paddingBottom: 8,
-                },
-                pageFill(theme, height, bar.top),
-                // Spec 0089, REQ-006: slid away as far as on the page once it arrives there.
-                previewStart > 0
-                  ? {
-                      transform: [
-                        { translateY: -toolbarOffset(0, previewStart, previewStart, 0, ownBar) },
-                      ],
-                    }
-                  : null,
-              ]}
-            >
-              <View style={inner}>{props.toolbar}</View>
-            </View>
-          ) : null}
-        </View>
+              </ScrollView>
+            )}
+            {bar && props.toolbar ? (
+              <View
+                onLayout={(event) => {
+                  const measuredHeight = event.nativeEvent.layout.height;
+                  setPreviewToolbar(measuredHeight);
+                  preview.onToolbar?.(measuredHeight);
+                }}
+                style={[
+                  {
+                    position: 'absolute',
+                    top: bar.top,
+                    left: 0,
+                    right: 0,
+                    paddingTop: 8,
+                    paddingBottom: 8,
+                  },
+                  pageFill(theme, height, bar.top),
+                  // Spec 0089, REQ-006: slid away as far as on the page once it arrives there.
+                  previewStart > 0
+                    ? {
+                        transform: [
+                          { translateY: -toolbarOffset(0, previewStart, previewStart, 0, ownBar) },
+                        ],
+                      }
+                    : null,
+                ]}
+              >
+                <View style={inner}>{props.toolbar}</View>
+              </View>
+            ) : null}
+          </View>
+        </RowExitGate>
       </AreaToneContext.Provider>
     );
   }
@@ -1021,74 +1024,85 @@ export function Screen(props: ScreenProps) {
   if (!overlay) {
     return (
       <AreaToneContext.Provider value={props.tone}>
-        <View
-          {...SCREEN_PART}
-          testID={props.testID}
-          style={[{ flex: 1, paddingTop: insets.top }, fill]}
-        >
-          {hasChrome ? (
-            <View style={{ zIndex: 1, paddingTop: 8 }}>
-              {header}
-              {tabs}
-              {props.toolbar ? (
-                <View style={[inner, { paddingTop: 8, paddingBottom: 8 }]}>{props.toolbar}</View>
-              ) : null}
-            </View>
-          ) : null}
-          {props.aside ? (
-            <View style={{ flex: 1, flexDirection: 'row', overflow: 'hidden' }}>
-              <View style={{ flex: 1 }}>{body}</View>
-              {aside}
-            </View>
-          ) : (
-            body
-          )}
-          {footer}
-        </View>
+        <RowExitGate>
+          <View
+            {...SCREEN_PART}
+            testID={props.testID}
+            style={[{ flex: 1, paddingTop: insets.top }, fill]}
+          >
+            {hasChrome ? (
+              <View style={{ zIndex: 1, paddingTop: 8 }}>
+                {header}
+                {tabs}
+                {props.toolbar ? (
+                  <View style={[inner, { paddingTop: 8, paddingBottom: 8 }]}>{props.toolbar}</View>
+                ) : null}
+              </View>
+            ) : null}
+            {props.aside ? (
+              <View style={{ flex: 1, flexDirection: 'row', overflow: 'hidden' }}>
+                <View style={{ flex: 1 }}>{body}</View>
+                {aside}
+              </View>
+            ) : (
+              body
+            )}
+            {footer}
+          </View>
+        </RowExitGate>
       </AreaToneContext.Provider>
     );
   }
 
   return (
     <AreaToneContext.Provider value={props.tone}>
-      <View {...SCREEN_PART} testID={props.testID} style={[{ flex: 1 }, fill]}>
-        <View style={{ flex: 1, overflow: 'hidden' }}>
-          {body}
-          {toolbarSwipes ? null : toolbar}
-          {/* Spec 0086: transparent itself, so the content shows where the big part slid away;
+      <RowExitGate>
+        <View {...SCREEN_PART} testID={props.testID} style={[{ flex: 1 }, fill]}>
+          <View style={{ flex: 1, overflow: 'hidden' }}>
+            {body}
+            {toolbarSwipes ? null : toolbar}
+            {/* Spec 0086: transparent itself, so the content shows where the big part slid away;
               the bar, the big part and the tabs paint the page ground. */}
-          <View
-            ref={chromeNode}
-            testID="screen-chrome"
-            onLayout={onChromeLayout}
-            pointerEvents="box-none"
-            style={[
-              {
-                position: 'absolute',
-                top: 0,
-                left: 0,
-                right: 0,
-                paddingTop: insets.top,
-                zIndex: 1,
-              },
-              chrome.bar === undefined ? fill : null,
-            ]}
-          >
-            {/* The status bar stays opaque above everything that slides under the bar. */}
             <View
-              pointerEvents="none"
+              ref={chromeNode}
+              testID="screen-chrome"
+              onLayout={onChromeLayout}
+              pointerEvents="box-none"
               style={[
-                { position: 'absolute', top: 0, left: 0, right: 0, height: insets.top, zIndex: 3 },
-                fill,
+                {
+                  position: 'absolute',
+                  top: 0,
+                  left: 0,
+                  right: 0,
+                  paddingTop: insets.top,
+                  zIndex: 1,
+                },
+                chrome.bar === undefined ? fill : null,
               ]}
-            />
-            {header}
-            {tabs}
+            >
+              {/* The status bar stays opaque above everything that slides under the bar. */}
+              <View
+                pointerEvents="none"
+                style={[
+                  {
+                    position: 'absolute',
+                    top: 0,
+                    left: 0,
+                    right: 0,
+                    height: insets.top,
+                    zIndex: 3,
+                  },
+                  fill,
+                ]}
+              />
+              {header}
+              {tabs}
+            </View>
+            {aside}
           </View>
-          {aside}
+          {footer}
         </View>
-        {footer}
-      </View>
+      </RowExitGate>
     </AreaToneContext.Provider>
   );
 }

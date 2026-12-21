@@ -11,6 +11,7 @@ import {
   placeAfter,
   placeQuery,
   quickViewOrigin,
+  replacingPlace,
   sectionHref,
   tabPressAction,
   windowClosedByBack,
@@ -177,6 +178,38 @@ describe('openerOf', () => {
     const place = placeAfter(EMPTY_PLACE, `/rezept/${LASAGNE}`, { id: LASAGNE, schritt: '2' });
     expect(openerOf(place, `/rezept/${LASAGNE}`)).toBeUndefined();
     expect(openerOf(EMPTY_PLACE, `/rezept/${LASAGNE}`)).toBeUndefined();
+  });
+});
+
+describe('replacingPlace (spec 0169, REQ-005)', () => {
+  const list = placeAfter(EMPTY_PLACE, '/erleben', {});
+  const lasagne = placeAfter(list, `/rezept/${LASAGNE}`, { id: LASAGNE });
+
+  it('AC-009: a page that replaces the one shown keeps its opener, the list', () => {
+    const replacing = replacingPlace(lasagne);
+    expect(openerOf(replacing, `/rezept/${CURRY}`)).toEqual({ href: '/erleben', section: 'essen' });
+    const curry = placeAfter(replacing, `/rezept/${CURRY}`, { id: CURRY });
+    expect(curry.previous).toEqual({ href: '/erleben', section: 'essen' });
+    // A second swipe still finds the list.
+    expect(openerOf(replacingPlace(curry), `/rezept/${LASAGNE}`)).toEqual({
+      href: '/erleben',
+      section: 'essen',
+    });
+  });
+
+  it('AC-010: opened from a collection, the collection stays the opener', () => {
+    const collection = placeAfter(list, `/rezept/${CURRY}`, { id: CURRY });
+    const first = placeAfter(collection, `/rezept/${LASAGNE}`, { id: LASAGNE });
+    const replacing = replacingPlace(first);
+    const third = '8b3f4e5d-6c7a-4b82-8c9d-1e2f3a4b5c6d';
+    expect(openerOf(replacing, `/rezept/${third}`)?.href).toBe(`/rezept/${CURRY}`);
+  });
+
+  it('AC-011: without a replace the page before is the opener', () => {
+    expect(openerOf(lasagne, `/rezept/${CURRY}`)?.href).toBe(`/rezept/${LASAGNE}`);
+    // The mark is gone after the next address.
+    const after = placeAfter(replacingPlace(lasagne), `/rezept/${CURRY}`, { id: CURRY });
+    expect(openerOf(after, `/rezept/${LASAGNE}`)?.href).toBe(`/rezept/${CURRY}`);
   });
 });
 

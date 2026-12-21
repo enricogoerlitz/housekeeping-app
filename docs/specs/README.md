@@ -173,6 +173,7 @@ Ablauf und Regeln: siehe `AGENTS.md`, Abschnitt „Workflow per feature“.
 | [0164](0164-rezept-pdf/spec.md)                             | Rezept als PDF herunterladen und teilen                                | umgesetzt   |
 | [0165](0165-agent-sammlungen/spec.md)                       | KI-Agent: Sammlungen verwalten                                         | umgesetzt   |
 | [0166](0166-e2e-schneller/spec.md)                          | e2e schneller: Shards nach Dauer, kein zweiter Lauf im Release         | umgesetzt   |
+| [0169](0169-wischen-navigation/spec.md)                     | Wischen und Navigation (UX-Review 5)                                   | umgesetzt   |
 | [0170](0170-sport-review-5/spec.md)                         | Sport: Befunde aus UX-Review 5                                         | umgesetzt   |
 
 ## Welle 2 (0019–0028): Bau-Reihenfolge und Regeln

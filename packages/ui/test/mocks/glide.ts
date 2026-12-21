@@ -13,9 +13,12 @@ export {
 
 /** Every glide started, for tests that check its length. */
 export const glides: { duration: number }[] = [];
+/** The curve of every glide started, for tests that check how it begins. */
+export const glideCurves: ((t: number) => number)[] = [];
 
 export function glide(options: GlideOptions): () => void {
   glides.push({ duration: options.duration });
+  if (options.easing) glideCurves.push(options.easing);
   let stopped = false;
   options.onFrame(1);
   const done = (finished?: boolean) => {

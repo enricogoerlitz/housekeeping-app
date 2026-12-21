@@ -33,6 +33,8 @@ import {
   type AddEntryAction,
   type AddEntryChoice,
   type AddEntryContext,
+  type AddEntryState,
+  type AddEntryTab,
   type AddEntryTarget,
   type CalendarDraftSeed,
   type EntryReminder,
@@ -42,7 +44,18 @@ import {
   type SelectionItem,
   variantRows,
 } from '@housekeeping/core';
-import { Notice, Sheet, Text, toast, useListDragDismiss, type SheetAction } from '@housekeeping/ui';
+import {
+  Notice,
+  Sheet,
+  TabSwipeContent,
+  TabSwipeMotionContext,
+  Text,
+  tabSwipe,
+  toast,
+  useListDragDismiss,
+  useTabSwipeMotion,
+  type SheetAction,
+} from '@housekeeping/ui';
 import { useReducer, useState } from 'react';
 import { View } from 'react-native';
 
@@ -54,7 +67,7 @@ import { OFFLINE_EDIT_HINT, undoAction, useOnlineOnly } from '@/features/shell/o
 
 import { AddEntryCreateBody, addEntryCreateAction, useAddEntryCreate } from './add-entry-create';
 import { AddEntryDetails } from './add-entry-details';
-import { AddEntrySearch, AddEntrySearchHeader } from './add-entry-search';
+import { AddEntrySearch, AddEntrySearchHeader, addEntryTabs } from './add-entry-search';
 import { addSheetTitle } from './labels';
 import { PLAN_ONLINE_HINT } from './plan-suggestions';
 import { useReminderForm } from './reminder-block';
@@ -337,6 +350,27 @@ export function AddEntrySheet(props: {
   }
 
   const searching = !choice && !creating;
+  const withLeftovers = props.target.date !== null;
+  const tabOptions = addEntryTabs(withLeftovers);
+  const tabMotion = useTabSwipeMotion(tabOptions.length);
+  const chooseTab = (tab: AddEntryTab) => dispatch({ type: 'setTab', tab });
+  const search = (shown: AddEntryState) => (
+    <AddEntrySearch
+      state={shown}
+      slots={slots}
+      offline={online.disabled}
+      onChoose={choose}
+      onCreate={create.start}
+      onTab={chooseTab}
+      onToggleOlder={() => dispatch({ type: 'toggleOlderLeftovers' })}
+      onPlanSuggestion={planSuggestion}
+      onPlanPick={planPick}
+      onMoveParked={moveParked}
+      planHint={online.offline ? PLAN_ONLINE_HINT : online.hint}
+    />
+  );
+  // Beside a swipe the neighbouring tab's hits, as the tab would show them.
+  const tabsSwipe = tabSwipe(tabOptions, state.tab, chooseTab, (tab) => search({ ...state, tab }));
   return (
     <Sheet
       visible
@@ -347,13 +381,15 @@ export function AddEntrySheet(props: {
       // Search and tabs stay at the top; switching tabs keeps the window's size (AC-022).
       header={
         searching ? (
-          <AddEntrySearchHeader
-            query={state.query}
-            tab={state.tab}
-            withLeftovers={props.target.date !== null}
-            onQuery={(query) => dispatch({ type: 'setQuery', query })}
-            onTab={(tab) => dispatch({ type: 'setTab', tab })}
-          />
+          <TabSwipeMotionContext.Provider value={tabMotion}>
+            <AddEntrySearchHeader
+              query={state.query}
+              tab={state.tab}
+              withLeftovers={withLeftovers}
+              onQuery={(query) => dispatch({ type: 'setQuery', query })}
+              onTab={chooseTab}
+            />
+          </TabSwipeMotionContext.Provider>
         ) : undefined
       }
       actions={actions}
@@ -389,19 +425,10 @@ export function AddEntrySheet(props: {
         />
       ) : (
         <View {...dragDismiss}>
-          <AddEntrySearch
-            state={state}
-            slots={slots}
-            offline={online.disabled}
-            onChoose={choose}
-            onCreate={create.start}
-            onTab={(tab) => dispatch({ type: 'setTab', tab })}
-            onToggleOlder={() => dispatch({ type: 'toggleOlderLeftovers' })}
-            onPlanSuggestion={planSuggestion}
-            onPlanPick={planPick}
-            onMoveParked={moveParked}
-            planHint={online.offline ? PLAN_ONLINE_HINT : online.hint}
-          />
+          {/* F-10 (spec 0169, REQ-007): the tabs "Art" swipe like a page's, the neighbour beside. */}
+          <TabSwipeContent swipe={tabsSwipe} motion={tabMotion} testID="add-entry-swipe">
+            {search(state)}
+          </TabSwipeContent>
         </View>
       )}
     </Sheet>

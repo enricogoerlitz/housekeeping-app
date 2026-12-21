@@ -75,6 +75,11 @@ const TABS: { value: AddEntryTab; label: string }[] = [
   { value: 'leftovers', label: 'Reste' },
 ];
 
+/** The tabs "Art" of the window; "Reste" only with a day to plan them on (spec 0021, REQ-011). */
+export function addEntryTabs(withLeftovers: boolean): { value: AddEntryTab; label: string }[] {
+  return withLeftovers ? TABS : TABS.filter((option) => option.value !== 'leftovers');
+}
+
 /** Hits per kind; the middle scrolls, the window keeps its size (AC-022). */
 const MAX_RESULTS = 60;
 /** Spec 0021, REQ-011: the youngest leftovers above the hits in "Alle". */
@@ -148,7 +153,7 @@ export function AddEntrySearchHeader(props: {
         label="Art"
         value={props.tab}
         onChange={props.onTab}
-        options={props.withLeftovers ? TABS : TABS.filter((option) => option.value !== 'leftovers')}
+        options={addEntryTabs(props.withLeftovers)}
         testID="add-entry-tab"
       />
     </View>
