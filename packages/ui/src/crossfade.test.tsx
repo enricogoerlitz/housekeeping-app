@@ -145,3 +145,57 @@ describe('crossfadeScreen (spec 0090, REQ-010, U-37)', () => {
     expect(document.querySelector('[data-crossfade]')).toBeNull();
   });
 });
+
+describe('crossfadeScreen onFaded (spec 0171, REQ-010)', () => {
+  it('AC-023: what is told after the change waits until the copy is gone', async () => {
+    let told = 0;
+    function Page() {
+      const anchor = useRef(null);
+      return (
+        <Screen testID="page">
+          <Pressable
+            ref={anchor}
+            testID="go"
+            onPress={() =>
+              crossfadeScreen(
+                anchor.current,
+                () => undefined,
+                undefined,
+                undefined,
+                () => {
+                  told += 1;
+                },
+              )
+            }
+          >
+            <Text>Seite</Text>
+          </Pressable>
+        </Screen>
+      );
+    }
+    render(<Page />);
+    heldAnimations.on = true;
+    act(() => screen.getByTestId('go').click());
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    });
+    expect(glides).toContainEqual({ duration: 260 });
+    expect(told).toBe(0);
+    act(() => finishAnimations());
+    expect(told).toBe(1);
+  });
+
+  it('AC-023: without a page to copy it is told right after the change', () => {
+    let told = 0;
+    crossfadeScreen(
+      null,
+      () => undefined,
+      undefined,
+      undefined,
+      () => {
+        told += 1;
+      },
+    );
+    expect(told).toBe(1);
+  });
+});

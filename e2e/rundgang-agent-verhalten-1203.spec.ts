@@ -210,7 +210,7 @@ for (const [where, use] of [
       await openAgent(page);
       await tid(page, 'agent-history-open').click();
       await expect(tid(page, 'agent-history-empty')).toContainText('Noch keine Chats');
-      await expect(tid(page, 'agent-history-empty')).toContainText('AI Agent');
+      await expect(tid(page, 'agent-history-empty')).toContainText('KI-Agent');
       await page.keyboard.press('Escape');
       const id = chatRow(`Brunch ${suffix}`);
       await page.reload();

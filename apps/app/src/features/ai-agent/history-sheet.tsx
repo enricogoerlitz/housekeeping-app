@@ -72,7 +72,7 @@ export function HistorySheet(props: {
         <EmptyState
           icon="history"
           title="Noch keine Chats"
-          text="Was ihr den AI Agent fragt, steht hier – für alle im Haushalt."
+          text="Was ihr den KI-Agenten fragt, steht hier – für alle im Haushalt."
           testID="agent-history-empty"
         />
       ) : (

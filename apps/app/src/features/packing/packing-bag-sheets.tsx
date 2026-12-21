@@ -23,7 +23,7 @@ import { Button, Row, Sheet, Stack, SwitchRow, Text, TextField, toast } from '@h
 import { useState } from 'react';
 
 import { Stepper } from '@/features/chores/stepper';
-import { confirmFirst } from '@/features/shell/confirm-dialog';
+import { confirmFirst, discardFirst } from '@/features/shell/confirm-dialog';
 import { useOnlineOnly } from '@/features/shell/offline';
 
 import { PackingGroupField } from './packing-group-field';
@@ -49,6 +49,9 @@ export function BagNameSheet(props: {
   const [error, setError] = useState<{ message: string; existing?: PackingBag } | undefined>();
   const renaming = props.bag !== undefined;
   const testID = renaming ? 'bag-rename-sheet' : 'bag-new-sheet';
+  // Spec 0171, REQ-004 (TF-10): a typed name is not dropped without asking.
+  const dirty = name.trim() !== (props.bag?.name ?? '').trim();
+  const close = () => discardFirst(dirty, props.onClose);
 
   const submit = () => {
     if (online.disabled) return;
@@ -77,7 +80,7 @@ export function BagNameSheet(props: {
       visible
       size="s"
       title={renaming ? 'Reisetasche umbenennen' : 'Reisetasche anlegen'}
-      onClose={props.onClose}
+      onClose={close}
       testID={testID}
       actions={{
         primary: {
@@ -88,7 +91,7 @@ export function BagNameSheet(props: {
           testID: `${testID}-save`,
         },
         // Kept for its testID, which the e2e smoke test taps.
-        cancel: { label: 'Abbrechen', onPress: props.onClose, testID: `${testID}-cancel` },
+        cancel: { label: 'Abbrechen', onPress: close, testID: `${testID}-cancel` },
       }}
     >
       <Stack gap={8}>

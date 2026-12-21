@@ -1,7 +1,7 @@
 import type { Activity, Id, MealPlanEntry, Recipe, Restaurant } from './types';
 
 // The photo at the top of a plan entry's window (spec 0047, REQ-004): only where there is one,
-// never a placeholder. Text entries and leftovers have none.
+// never a placeholder. Text entries have none; leftovers show their dish's (spec 0171).
 
 export type PlanEntryPhoto =
   /** A recipe's own or sample photo, or a collection's own photo or collage of its recipes. */
@@ -17,7 +17,8 @@ export function planEntryPhoto(
     activitiesById: Record<Id, Activity>;
   },
 ): PlanEntryPhoto | undefined {
-  if (entry.kind === 'recipe' && entry.recipeId) {
+  // Spec 0171, REQ-002: leftovers show the photo of their dish.
+  if ((entry.kind === 'recipe' || entry.kind === 'leftovers') && entry.recipeId) {
     const recipe = lookups.recipesById[entry.recipeId];
     if (!recipe) return undefined;
     // A collection without a photo of its own may still show its recipes' collage.

@@ -40,6 +40,7 @@ import {
 } from 'react';
 import { BackHandler, Platform } from 'react-native';
 
+import { useHideSelectionFab } from '@/features/selection/fab-hidden';
 import type { ChangeProposal } from '@/features/shell/change-proposal';
 import { confirmFirst } from '@/features/shell/confirm-dialog';
 import { errorMessage, FAILED_MESSAGE } from '@/features/shell/error-message';
@@ -507,6 +508,7 @@ export function usePageEditor(
     return () => back.remove();
   }, []);
   const editing = state.draft !== undefined;
+  useHideSelectionFab(editing);
   // Reloading or closing the tab with changes asks the browser's own question.
   const onUnload = useEffectEvent((event: BeforeUnloadEvent) => {
     if (changed) event.preventDefault();

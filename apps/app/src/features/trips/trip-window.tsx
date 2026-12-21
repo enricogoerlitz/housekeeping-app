@@ -30,6 +30,7 @@ import {
   EmptyState,
   Menu,
   ProgressBar,
+  revealInScrollParent,
   Row,
   Sheet,
   Stack,
@@ -37,8 +38,8 @@ import {
   toast,
   useBreakpoint,
 } from '@housekeeping/ui';
-import { useState } from 'react';
-import { View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { Platform, View, type HostInstance } from 'react-native';
 
 import { AddToCalendar, appLink } from '@/features/calendar/add-to-calendar';
 import { FAILED, messageOf } from '@/features/packing/packing-labels';
@@ -80,10 +81,15 @@ export function useTripWindow(page: TripWindowPage): {
   };
 }
 
-/** Renders the trip window of the address over the current page. */
-export function TripWindowHost(props: { page: TripWindowPage }) {
+/**
+ * Renders the trip window of the address over the current page; `atPackingList` opens it scrolled
+ * to its Packliste ("Kommende Packlisten", spec 0171, REQ-011, BL-14).
+ */
+export function TripWindowHost(props: { page: TripWindowPage; atPackingList?: boolean }) {
   const { tripId, close } = useTripWindow(props.page);
-  return tripId ? <TripWindow key={tripId} tripId={tripId} onClose={close} /> : null;
+  return tripId ? (
+    <TripWindow key={tripId} tripId={tripId} onClose={close} atPackingList={props.atPackingList} />
+  ) : null;
 }
 
 function fieldsOf(trip: Trip): TripFieldValues {
@@ -128,8 +134,26 @@ export function TripWindow(props: {
    * closes the window; closing without it writes nothing.
    */
   proposal?: ChangeProposal & { row: Trip };
+  /** Opens scrolled so the Packliste stands on top (spec 0171, REQ-011). */
+  atPackingList?: boolean;
 }) {
   const { proposal } = props;
+  const packingList = useRef<HostInstance>(null);
+  const atPackingList = props.atPackingList === true;
+  useEffect(() => {
+    if (!atPackingList || Platform.OS !== 'web') return undefined;
+    // After the window laid out its content, before it finished sliding in.
+    let second: number | undefined;
+    const first = requestAnimationFrame(() => {
+      second = requestAnimationFrame(() =>
+        revealInScrollParent(packingList.current, { align: 'start' }),
+      );
+    });
+    return () => {
+      cancelAnimationFrame(first);
+      if (second !== undefined) cancelAnimationFrame(second);
+    };
+  }, [atPackingList]);
   const trips = useTrips();
   const members = useMembers();
   const today = useToday();
@@ -371,7 +395,7 @@ export function TripWindow(props: {
         />
 
         {packs && sections.length > 0 ? (
-          <Stack gap={8}>
+          <View ref={packingList} style={{ gap: 8 }}>
             <Text variant="bodyStrong" testID="trip-progress">
               {`Packliste · ${progress.label}`}
             </Text>
@@ -383,7 +407,7 @@ export function TripWindow(props: {
                 testID="trip-progress-bar"
               />
             </Row>
-          </Stack>
+          </View>
         ) : null}
 
         {packs ? (

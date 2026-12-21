@@ -597,7 +597,7 @@ function AgentPage(props: { chatId: Id | undefined }) {
   const header = (
     <>
       <ScreenHeader
-        title="AI Agent"
+        title="KI-Agent"
         subtitle={
           inChat
             ? (title ?? (chat.load.status === 'loading' ? 'Wird geladen …' : undefined))

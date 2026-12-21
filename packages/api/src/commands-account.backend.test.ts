@@ -201,7 +201,7 @@ describe('Haushalt löschen (REQ-005)', () => {
     ]) {
       fx.server.failNext('ai-agent', failure);
       await expect(deleteHousehold(wg)).rejects.toThrow(
-        'Löschen nicht abgeschlossen – „WG Köln“ ist noch da. AI Agent gerade nicht erreichbar – später noch einmal löschen.',
+        'Löschen nicht abgeschlossen – „WG Köln“ ist noch da. KI-Agent gerade nicht erreichbar – später noch einmal löschen.',
       );
       expect(getState().households[wg]).toBeDefined();
     }

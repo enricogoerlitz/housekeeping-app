@@ -71,9 +71,13 @@ export function ContentsSection(props: {
   // "+ Rezept" in the read view opens the edit mode with the window (spec 0037, REQ-001).
   const { intent, clearIntent, addContents } = editor;
   const picking = pickingHere || intent?.kind === 'recipes';
-  const closePicking = () => {
+  const closePicking = (taken: boolean) => {
     setPicking(false);
-    if (intent?.kind === 'recipes') clearIntent();
+    if (intent?.kind !== 'recipes') return;
+    clearIntent();
+    // Spec 0171, REQ-003 (BL-05): the edit mode opened only for the window ends with it when
+    // nothing was taken over; after "Übernehmen" it stays for portions and order (spec 0037).
+    if (!taken) editor.cancel();
   };
   // The window puts the recipes in at once (spec 0009, AC-006): they join the draft as stored rows.
   const editing = draft !== undefined;

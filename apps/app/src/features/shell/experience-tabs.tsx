@@ -2,12 +2,14 @@ import { useSyncState } from '@housekeeping/api';
 import { highlightedTab, type Origin } from '@housekeeping/core';
 import {
   KEYBOARD_HIDES,
+  NotesArea,
   OfflineBanner,
   TAB_BAR_HEIGHT,
   TabBar,
   useBottomInset,
   useBreakpoint,
   useKeyboard,
+  useNotesPresence,
   useTheme,
   type NavItem,
 } from '@housekeeping/ui';
@@ -99,6 +101,16 @@ export function ExperienceTabs(props: ExperienceTabsProps) {
   }, [shown, pathname, reducedMotion]);
   const insets = useSafeAreaInsets();
   const notesVisible = useShellNotesVisible(props.hideOfflineNote?.(segments) ?? false);
+  // Spec 0171, REQ-009 (BL-03): the notes glide in and out; going ones keep what they said.
+  const presence = useNotesPresence(notesVisible !== undefined);
+  const [lastNotes, setLastNotes] = useState(notesVisible);
+  if (
+    notesVisible &&
+    (notesVisible.offline !== lastNotes?.offline || notesVisible.install !== lastNotes.install)
+  ) {
+    setLastNotes(notesVisible);
+  }
+  const notes = notesVisible ?? lastNotes;
   return (
     // In landscape the notch and the rounded corners sit left and right (spec 0019, REQ-008).
     <View
@@ -109,15 +121,19 @@ export function ExperienceTabs(props: ExperienceTabsProps) {
         paddingRight: insets.right,
       }}
     >
-      {notesVisible ? (
-        <ShellNotes
-          offline={notesVisible.offline}
-          offlineText={props.offlineText ?? OFFLINE_BANNER_TEXT}
-        />
+      {presence.present && notes ? (
+        // Closed it is as high as the status bar, the room the pages keep free without notes.
+        <NotesArea open={presence.open} collapsedHeight={insets.top} testID="shell-notes">
+          <ShellNotes
+            offline={notes.offline}
+            install={notes.install}
+            offlineText={props.offlineText ?? OFFLINE_BANNER_TEXT}
+          />
+        </NotesArea>
       ) : null}
       {/* The notes already keep the status bar clear; the pages below must not do it again. */}
       <SafeAreaInsetsContext.Provider
-        value={{ ...insets, top: notesVisible ? 0 : insets.top, left: 0, right: 0 }}
+        value={{ ...insets, top: presence.present ? 0 : insets.top, left: 0, right: 0 }}
       >
         <BarLeavesWith.Provider
           value={shown.kind === 'push' && coversBar(segments) ? shown.from : undefined}
@@ -152,18 +168,20 @@ export function ExperienceTabs(props: ExperienceTabsProps) {
 
 /**
  * Which notes stand above the pages: offline (not where `hideOffline`), update, install; undefined
- * when none.
+ * when none. Offline the install tip waits, so two notes do not stack (spec 0171, REQ-009, BL-18).
  */
-function useShellNotesVisible(hideOffline: boolean): { offline: boolean } | undefined {
+function useShellNotesVisible(
+  hideOffline: boolean,
+): { offline: boolean; install: boolean } | undefined {
   // No network: not the version lock, which disables editing too but has its own hint.
   const offline = useSyncState().status === 'offline' && !hideOffline;
-  const showInstallHint = useInstallHintVisible();
+  const install = useInstallHintVisible() && !offline;
   const showUpdate = useUpdateBannerVisible();
-  return offline || showInstallHint || showUpdate ? { offline } : undefined;
+  return offline || install || showUpdate ? { offline, install } : undefined;
 }
 
 /** The notes above the pages of an experience: offline, update, install (spec 0019, REQ-010). */
-function ShellNotes(props: { offline: boolean; offlineText: string }) {
+function ShellNotes(props: { offline: boolean; install: boolean; offlineText: string }) {
   const { isPhone } = useBreakpoint();
   const theme = useTheme();
   const insets = useSafeAreaInsets();
@@ -178,7 +196,7 @@ function ShellNotes(props: { offline: boolean; offlineText: string }) {
     >
       {props.offline ? <OfflineBanner text={props.offlineText} /> : null}
       <UpdateBanner />
-      <InstallHint />
+      {props.install ? <InstallHint /> : null}
     </View>
   );
 }

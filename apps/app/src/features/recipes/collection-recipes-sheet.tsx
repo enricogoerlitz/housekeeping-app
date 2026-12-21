@@ -29,7 +29,11 @@ import { errorMessage, FAILED_MESSAGE } from '@/features/shell/error-message';
  * "n Rezepte übernehmen" puts the ticked ones in at the end, in the order they were ticked, as one
  * write. At most 50 recipes per collection (E15).
  */
-export function CollectionRecipesSheet(props: { collection: Recipe; onClose: () => void }) {
+export function CollectionRecipesSheet(props: {
+  collection: Recipe;
+  /** `taken`: "Übernehmen" put recipes in; false for "Abbrechen", ✕ and the like (spec 0171). */
+  onClose: (taken: boolean) => void;
+}) {
   const { collection } = props;
   const online = useOnlineOnly();
   const recipes = useRecipes();
@@ -102,7 +106,7 @@ export function CollectionRecipesSheet(props: { collection: Recipe; onClose: () 
   const takeOver = () => {
     try {
       addRecipesToCollection(collection.id, chosen);
-      props.onClose();
+      props.onClose(true);
     } catch (cause) {
       setError(failure(cause));
     }
@@ -113,7 +117,7 @@ export function CollectionRecipesSheet(props: { collection: Recipe; onClose: () 
       visible
       size="l"
       title={`Rezepte zu „${collection.title}“`}
-      onClose={props.onClose}
+      onClose={() => props.onClose(false)}
       testID="collection-recipes-sheet"
       header={
         <SearchOrCreate

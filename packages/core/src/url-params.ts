@@ -168,6 +168,8 @@ export const PAGE_PARAMS = {
         'neu-reise',
         'neu-reisetasche',
         'neu-artikel',
+        // Spec 0171, AC-024: "Aufgabe" of "Neu".
+        'neu-aufgabe',
       ]),
     ),
     reise: one(Uuid),

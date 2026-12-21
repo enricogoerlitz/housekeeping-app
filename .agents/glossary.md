@@ -1430,7 +1430,7 @@ gespeichert, bevor die Person „Speichern“ tippt.
 
 ### Einbettung
 
-Der Vektor, der die Bedeutung eines Rezepts, Restaurants oder einer Aktivität für die Suche des AI Agent festhält (Spec 0078,
+Der Vektor, der die Bedeutung eines Rezepts, Restaurants oder einer Aktivität für die Suche des KI-Agenten festhält (Spec 0078,
 ADR-0022). Reine Ableitung aus dem Text des Eintrags; veraltet, sobald sich der Text ändert, dann wird sie „nachgezogen“.
 In der App heißt das „in der Suche“ oder „wird vorbereitet“.
 
@@ -1452,7 +1452,7 @@ den Lese-Werkzeugen der Haushaltsdaten (`household-agent` in `foundry/agents/`, 
 
 ### Slash-Suche
 
-Suche im Web aus dem AI Agent ohne Modelllauf (Spec 0069, REQ-005): `/rezept-suche`, `/restaurant-suche`,
+Suche im Web aus dem KI-Agenten ohne Modelllauf (Spec 0069, REQ-005): `/rezept-suche`, `/restaurant-suche`,
 `/aktivität-suche`. Der Agent erfährt davon nur durch eine Notiz im Kontext der nächsten Nachricht.
 
 - **Im Code:** `AGENT_SEARCHES`, `AgentSearchNote`, `useChatSearches`
@@ -1590,7 +1590,7 @@ Vorschlag nach.
 
 ### Gespeicherter Prompt
 
-Ein Text für den AI Agent, unter einem Titel gespeichert, für den ganzen Haushalt (Spec 0101). Über
+Ein Text für den KI-Agenten, unter einem Titel gespeichert, für den ganzen Haushalt (Spec 0101). Über
 „+“ im Eingabefeld → „Prompts“; ein Tipp setzt den Text ins Eingabefeld, gesendet wird nichts. Alle im
 Haushalt dürfen jeden anlegen, bearbeiten und löschen; der Autor bleibt. „Als Prompt speichern“ an
 einer eigenen Nachricht legt einen aus ihrem Text an.

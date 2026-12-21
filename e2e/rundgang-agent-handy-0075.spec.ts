@@ -220,7 +220,7 @@ test('AC-028: a file that only calls itself a PDF is refused, a PDF opens as one
   await attach('rezept.pdf', 'application/pdf', '%PDF-1.4 Rezept');
   await expect(tile).toHaveCount(1);
   await tid(page, 'agent-close').click();
-  await page.getByRole('button', { name: 'AI Agent' }).first().click();
+  await page.getByRole('button', { name: 'KI-Agent' }).first().click();
   await expect(tid(page, 'agent-input')).toBeVisible();
   expect((await pdfs()).length).toBe(await tile.count());
   if ((await tile.count()) === 0) await attach('rezept.pdf', 'application/pdf', '%PDF-1.4 Rezept');

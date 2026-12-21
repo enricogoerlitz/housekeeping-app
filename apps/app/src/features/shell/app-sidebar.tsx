@@ -28,6 +28,7 @@ import { HouseholdList } from '@/features/household/members-screen';
 import { manageGroups, SHOWROOM_ENTRY } from '@/features/manage/manage-entries';
 import { useOpenManageEntry } from '@/features/manage/navigation';
 import { NoticeBell } from '@/features/notices/notice-bell';
+import { discardFirst } from '@/features/shell/confirm-dialog';
 import { authConfig } from '@/lib/auth-config';
 import { useAssistant } from '@/lib/assistant';
 import { features } from '@/lib/features';
@@ -51,6 +52,12 @@ export function AppSidebar(props: AppSidebarProps) {
   const offline = useOffline();
   const open = useOpenManageEntry();
   const [switching, setSwitching] = useState(false);
+  // Spec 0171, REQ-004 (TF-10): a typed "Neuer Haushalt" asks before ✕ drops it.
+  const [typed, setTyped] = useState(false);
+  const leaveSwitching = () => {
+    setSwitching(false);
+    setTyped(false);
+  };
   const view = useAppView();
 
   const groups: SidebarGroup[] = [
@@ -134,14 +141,14 @@ export function AppSidebar(props: AppSidebarProps) {
       {/* A sheet, not a menu: next to the households it holds the form for a new one. */}
       <Sheet
         visible={switching}
-        onClose={() => setSwitching(false)}
+        onClose={() => discardFirst(typed, leaveSwitching)}
         title="Haushalt wechseln"
         testID="household-switch-sheet"
         size="s"
       >
         <Stack gap={16}>
-          <HouseholdList testIDPrefix="brand-household" onSwitched={() => setSwitching(false)} />
-          <CreateHouseholdForm />
+          <HouseholdList testIDPrefix="brand-household" onSwitched={leaveSwitching} />
+          <CreateHouseholdForm onDirtyChange={setTyped} />
         </Stack>
       </Sheet>
     </>

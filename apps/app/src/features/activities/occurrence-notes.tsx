@@ -82,20 +82,23 @@ export function OccurrenceNotes(props: {
           }
           testID="occurrence-notes-input"
         />
-        <Row gap={10} wrap>
+        {/* Spec 0171, REQ-008 (TF-14): "Abbrechen · Speichern" at the right, as a comment. */}
+        <Row gap={8} justify="flex-end">
+          <Button
+            label="Abbrechen"
+            variant="secondary"
+            size="sm"
+            onPress={stop}
+            testID="occurrence-notes-cancel"
+          />
           <Button
             label="Speichern"
+            size="sm"
             icon="check"
             onPress={save}
             disabled={props.disabled || saving}
             hint={props.hint}
             testID="occurrence-notes-save"
-          />
-          <Button
-            label="Abbrechen"
-            variant="secondary"
-            onPress={stop}
-            testID="occurrence-notes-cancel"
           />
         </Row>
       </View>

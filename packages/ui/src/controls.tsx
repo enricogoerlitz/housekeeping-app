@@ -138,6 +138,11 @@ export interface ButtonProps {
    * main action carries the accent (spec 0054, REQ-008). Only with `variant="link"`.
    */
   quiet?: boolean;
+  /**
+   * Grey text: the way back beside a main action that deletes, so "Löschen" in ink stands out
+   * without red (spec 0171, REQ-007). Not with `variant="primary"`.
+   */
+  muted?: boolean;
 }
 
 export function Button(props: ButtonProps) {
@@ -151,9 +156,11 @@ export function Button(props: ButtonProps) {
     ? 'text'
     : variant === 'primary'
       ? 'onAccent'
-      : variant === 'link' && !props.quiet
-        ? 'accent'
-        : 'text';
+      : props.muted
+        ? 'muted'
+        : variant === 'link' && !props.quiet
+          ? 'accent'
+          : 'text';
   const c = theme.colors;
   const hintRef = useHint(props.hint);
   return (
@@ -1182,6 +1189,64 @@ function useTapFocusInPlace(
   }, [field, active, holdStill, writable]);
 }
 
+/** How long after its tap a field's focus still counts as the tap's (spec 0171, REQ-006). */
+const TAP_FOCUS_MS = 600;
+
+/**
+ * Spec 0171, REQ-006 (TF-11): in Safari a tapped field of a window places its caret natively, but
+ * the keyboard's shield (keyboard.web.ts) moves the field as it takes the focus, and iOS then puts
+ * the caret before the first character ("XR5 Notiz"). Left there by a tap, it goes to the end, as
+ * in the installed app; a caret iOS placed inside the text stays.
+ */
+function useCaretNotAtStart(field: { current: unknown }, active: boolean) {
+  useEffect(() => {
+    const node = field.current;
+    if (!active) return;
+    if (!(node instanceof HTMLTextAreaElement || node instanceof HTMLInputElement)) return;
+    const target: HTMLElement = node;
+    let start: { x: number; y: number } | undefined;
+    let tappedAt = 0;
+    let frame: number | undefined;
+    const onStart = (event: TouchEvent) => {
+      const touch = event.touches[0];
+      start =
+        touch && event.touches.length === 1 && document.activeElement !== node
+          ? { x: touch.clientX, y: touch.clientY }
+          : undefined;
+    };
+    const onEnd = (event: TouchEvent) => {
+      const touch = event.changedTouches[0];
+      const from = start;
+      start = undefined;
+      if (!from || !touch) return;
+      if (Math.hypot(touch.clientX - from.x, touch.clientY - from.y) > TAP_SLOP) return;
+      tappedAt = Date.now();
+    };
+    const onFocus = () => {
+      if (Date.now() - tappedAt > TAP_FOCUS_MS) return;
+      tappedAt = 0;
+      frame = requestAnimationFrame(() => {
+        frame = requestAnimationFrame(() => {
+          frame = undefined;
+          if (document.activeElement !== node || node.selectionStart === null) return;
+          const end = node.value.length;
+          if (end === 0 || node.selectionStart !== 0 || node.selectionEnd !== 0) return;
+          node.setSelectionRange(end, end);
+        });
+      });
+    };
+    target.addEventListener('touchstart', onStart, { passive: true });
+    target.addEventListener('touchend', onEnd, { passive: true });
+    target.addEventListener('focus', onFocus);
+    return () => {
+      target.removeEventListener('touchstart', onStart);
+      target.removeEventListener('touchend', onEnd);
+      target.removeEventListener('focus', onFocus);
+      if (frame !== undefined) cancelAnimationFrame(frame);
+    };
+  }, [field, active]);
+}
+
 export function TextField(props: TextFieldProps) {
   const theme = useTheme();
   const c = theme.colors;
@@ -1261,6 +1326,7 @@ export function TextField(props: TextFieldProps) {
     composer === true,
     input.editable !== false,
   );
+  useCaretNotAtStart(own, inWindow && !composer && onAppleTouch() && !installedOnAppleTouch());
   useLayoutEffect(() => {
     const node = own.current as unknown;
     if (Platform.OS !== 'web' || !(node instanceof HTMLElement)) return;

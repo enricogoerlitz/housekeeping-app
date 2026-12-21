@@ -185,6 +185,65 @@ describe('Sheet asking before it deletes (review 03.12., finding 41)', () => {
   });
 });
 
+describe('Sheet deleting without red (spec 0171, REQ-007)', () => {
+  const asking = (
+    <ThemeProvider themeId="markthalle" mode="light">
+      <Sheet
+        visible
+        onClose={() => undefined}
+        title="„R5 Testposten“ löschen?"
+        size="s"
+        testID="sheet"
+        actions={{
+          cancel: { label: 'Abbrechen', onPress: () => undefined },
+          primary: { label: 'Löschen', destructive: true, onPress: () => undefined },
+        }}
+      >
+        <Text>Weg ist weg.</Text>
+      </Sheet>
+    </ThemeProvider>
+  );
+  const colorOf = (name: string) =>
+    within(screen.getByRole('button', { name })).getByText(name).style.color;
+
+  it('AC-015: on phones "Löschen" is in ink and "Abbrechen" grey, neither red nor accent', () => {
+    setWindow(390, 844);
+    render(asking);
+    // markthalle light: text #2B2119, textMuted #6F6152.
+    expect(colorOf('Löschen')).toBe('rgb(43, 33, 25)');
+    expect(colorOf('Abbrechen')).toBe('rgb(111, 97, 82)');
+  });
+
+  it('AC-015: on wider screens "Löschen" is the filled button in ink, "Abbrechen" grey', () => {
+    setWindow(1440, 900);
+    render(asking);
+    expect(colorOf('Löschen')).toBe('rgb(43, 33, 25)');
+    expect(colorOf('Abbrechen')).toBe('rgb(111, 97, 82)');
+  });
+
+  it('AC-015: a window that does not delete keeps "Abbrechen" in the accent', () => {
+    setWindow(390, 844);
+    render(
+      <ThemeProvider themeId="markthalle" mode="light">
+        <Sheet
+          visible
+          onClose={() => undefined}
+          title="Änderungen verwerfen?"
+          size="s"
+          testID="sheet"
+          actions={{
+            cancel: { label: 'Weiter bearbeiten', onPress: () => undefined },
+            primary: { label: 'Verwerfen', onPress: () => undefined },
+          }}
+        >
+          <Text>…</Text>
+        </Sheet>
+      </ThemeProvider>,
+    );
+    expect(colorOf('Verwerfen')).toBe('rgb(180, 65, 31)');
+  });
+});
+
 describe('Sheet heads on wider screens (review 03.12., finding 42)', () => {
   it('a window with only its main action has "Abbrechen" beside it, which closes like ✕', () => {
     setWindow(1440, 900);

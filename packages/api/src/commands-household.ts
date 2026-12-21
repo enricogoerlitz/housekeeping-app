@@ -16,6 +16,7 @@ import {
   getState,
   newId,
   nowISO,
+  peekState,
   queueStoreAction,
   rememberActiveHousehold,
   setState,
@@ -29,12 +30,22 @@ import { TransportError, type Transport } from './transport';
 // Each command is one change sent to the server (ADR-0011): `commit` with the diff path, an own
 // RPC, or the offline queue.
 
-/** Shows another household; the choice is kept on the device for the next start. */
-export function switchHousehold(householdId: Id): void {
+/**
+ * Shows another household; the choice is kept on the device for the next start. True when it is
+ * the active one now: only then may the app say so (spec 0171, REQ-001).
+ */
+export function switchHousehold(householdId: Id): boolean {
   setState((state) =>
     state.households[householdId] ? { ...state, activeHouseholdId: householdId } : state,
   );
-  if (getState().activeHouseholdId === householdId) rememberActiveHousehold(householdId);
+  const switched = getState().activeHouseholdId === householdId;
+  if (switched) rememberActiveHousehold(householdId);
+  return switched;
+}
+
+/** The household shown now, read at the moment a message names it (spec 0171, REQ-001). */
+export function activeHousehold(): Id | undefined {
+  return peekState()?.activeHouseholdId;
 }
 
 /** The offline switch (dev and e2e): blocks the transport, so the app behaves as without network. */
@@ -272,7 +283,7 @@ export async function deleteHousehold(householdId: Id): Promise<void> {
         !isNetworkOffline()
       ) {
         throw new Error(
-          `${notDone} AI Agent gerade nicht erreichbar – später noch einmal löschen.`,
+          `${notDone} KI-Agent gerade nicht erreichbar – später noch einmal löschen.`,
         );
       }
       throw error;

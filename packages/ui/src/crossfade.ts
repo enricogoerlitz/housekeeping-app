@@ -27,6 +27,11 @@ export function crossfadeScreen(
    * 0.3 s after it, while the copy's photos were drawn and the new page rendered.
    */
   fadeAfter?: (then: () => void) => void,
+  /**
+   * Spec 0171, REQ-010 (BL-07): runs once the copy is gone and the new page stands, e.g. a toast
+   * that finds its place on the page as it is then, not under the fading copy.
+   */
+  onFaded?: () => void,
 ): void {
   const page =
     typeof Element !== 'undefined' && anchor instanceof Element
@@ -37,6 +42,7 @@ export function crossfadeScreen(
     const now = () => {
       change();
       onFade?.();
+      onFaded?.();
     };
     if (fadeAfter) fadeAfter(now);
     else now();
@@ -119,7 +125,10 @@ export function crossfadeScreen(
         onFrame: (share) => {
           copy.style.opacity = String(1 - share);
         },
-        onDone: () => copy.remove(),
+        onDone: () => {
+          copy.remove();
+          onFaded?.();
+        },
       });
     };
     const waitForPhotos = () => {

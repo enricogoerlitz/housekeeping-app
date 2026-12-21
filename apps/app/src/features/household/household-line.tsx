@@ -2,6 +2,8 @@ import { Icon, Sheet, Stack, Text, keyboardFocusRing, useTheme } from '@housekee
 import { useRef, useState } from 'react';
 import { Pressable } from 'react-native';
 
+import { discardFirst } from '@/features/shell/confirm-dialog';
+
 import { CreateHouseholdForm } from './household-forms';
 import { HouseholdList } from './members-screen';
 
@@ -13,7 +15,13 @@ import { HouseholdList } from './members-screen';
 export function HouseholdLine(props: { name: string }) {
   const theme = useTheme();
   const [open, setOpen] = useState(false);
+  // Spec 0171, REQ-004 (TF-10): a typed "Neuer Haushalt" asks before ✕ drops it.
+  const [typed, setTyped] = useState(false);
   const anchor = useRef(null);
+  const leave = () => {
+    setOpen(false);
+    setTyped(false);
+  };
   return (
     <>
       <Pressable
@@ -43,19 +51,15 @@ export function HouseholdLine(props: { name: string }) {
       </Pressable>
       <Sheet
         visible={open}
-        onClose={() => setOpen(false)}
+        onClose={() => discardFirst(typed, leave)}
         title="Haushalt wechseln"
         testID="overview-household-sheet"
         // Grows with its content, so "Haushalt anlegen" shows whole (spec 0090, REQ-011).
         size="m"
       >
         <Stack gap={16}>
-          <HouseholdList
-            testIDPrefix="overview-household"
-            onSwitched={() => setOpen(false)}
-            pageAnchor={anchor}
-          />
-          <CreateHouseholdForm />
+          <HouseholdList testIDPrefix="overview-household" onSwitched={leave} pageAnchor={anchor} />
+          <CreateHouseholdForm onDirtyChange={setTyped} />
         </Stack>
       </Sheet>
     </>

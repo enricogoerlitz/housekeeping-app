@@ -166,6 +166,7 @@ function ItemEditor(props: {
   const name = article?.name ?? props.name;
   const area = areas.find((candidate) => candidate.id === article?.areaId);
   const count = itemCount(item);
+  const totalAmount = summarizeItem(item).amount;
   const tooLong = note.trim().length > ITEM_NOTE_MAX_LENGTH;
   const manualAmount = count === undefined ? parseItemAmount(manual) : {};
   const manualError = manualAmount === undefined ? AMOUNT_NOT_RECOGNIZED : undefined;
@@ -327,8 +328,9 @@ function ItemEditor(props: {
       footer={footer}
       step={0}
       actions={{
+        // Spec 0171, REQ-008 (BL-15): beside "Abbrechen" the button says what it does.
         primary: {
-          label: 'Fertig',
+          label: 'Speichern',
           disabled: tooLong || manualError !== undefined,
           onPress: done,
           testID: 'item-sheet-done',
@@ -337,36 +339,39 @@ function ItemEditor(props: {
       testID="item-sheet"
     >
       <Stack gap={18}>
-        <List>
-          <ListRow
-            title="Menge"
-            trailing={
-              count !== undefined ? (
-                <CountStepper
-                  itemId={item.id}
-                  name={name}
-                  count={count}
-                  onRemoved={props.onClose}
-                  testID="item-sheet-count"
-                />
-              ) : (
-                <Text variant="bodyStrong" testID="item-sheet-amount">
-                  {summarizeItem(item).amount}
-                </Text>
-              )
-            }
-          />
-        </List>
+        {/* Spec 0171, REQ-008 (BL-15): no empty "Menge" row. */}
+        {count !== undefined || totalAmount ? (
+          <List>
+            <ListRow
+              title="Menge"
+              trailing={
+                count !== undefined ? (
+                  <CountStepper
+                    itemId={item.id}
+                    name={name}
+                    count={count}
+                    onRemoved={props.onClose}
+                    testID="item-sheet-count"
+                  />
+                ) : (
+                  <Text variant="bodyStrong" testID="item-sheet-amount">
+                    {totalAmount}
+                  </Text>
+                )
+              }
+            />
+          </List>
+        ) : null}
         {count === undefined ? (
           <TextField
-            label="Von Hand"
+            label="Eigene Menge"
             value={manual}
             onChangeText={(value) => {
               setManual(value);
               setError(undefined);
             }}
             placeholder="z. B. 500 g oder 2"
-            hint={online.hint ?? 'Leer: nichts von Hand'}
+            hint={online.hint ?? 'Kommt zu den Mengen aus Rezepten dazu. Leer: keine eigene Menge'}
             editable={!online.disabled}
             error={manualError}
             returnKeyType="done"

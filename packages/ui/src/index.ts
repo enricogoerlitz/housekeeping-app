@@ -92,6 +92,7 @@ export { useTabPreview } from './tab-preview';
 export { Arriving, TabSwipeMotionContext, useArrival, type TabSwipeMotion } from './tab-arrival';
 export { SwapFade } from './swap-fade';
 export { GlideHeight } from './glide-height';
+export { NotesArea, useNotesPresence } from './top-notes';
 export { useFinePointer, useHover } from './pointer';
 export { pressedWithFinger } from './press-pointer';
 export { PHONE_MAX_WIDTH, type SheetSize } from './sheet-size';

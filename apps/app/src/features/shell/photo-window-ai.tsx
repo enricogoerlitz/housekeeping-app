@@ -187,6 +187,16 @@ export function PhotoWindowAi(props: {
           />
         ))}
       </Row>
+      {props.templatePath && !props.reference ? (
+        <SwitchRow
+          label="Aktuelles Foto als Vorlage"
+          description="Das Foto ist die Vorlage, z. B. um Text zu entfernen."
+          value={fromPhoto}
+          onValueChange={setFromPhoto}
+          disabled={disabled}
+          testID={`${id}-from-photo`}
+        />
+      ) : null}
       {props.reference ? (
         <Row gap={12}>
           <View testID={`${id}-reference-preview`}>
@@ -207,36 +217,9 @@ export function PhotoWindowAi(props: {
             testID={`${id}-reference-remove`}
           />
         </Row>
-      ) : (
-        <Stack gap={4} style={{ alignItems: 'flex-start' }}>
-          <Button
-            label="Vorlage hochladen"
-            icon="image"
-            variant="secondary"
-            size="sm"
-            disabled={disabled}
-            hint={online.hint}
-            onPress={props.onPickReference}
-            testID={`${id}-reference`}
-          />
-          {props.dropHint ? (
-            <Text variant="small" color="muted">
-              {`Oder ein Bild hierher ziehen bzw. mit ${props.dropHint} einfügen – die KI nimmt es als Vorlage.`}
-            </Text>
-          ) : null}
-        </Stack>
-      )}
-      {props.templatePath && !props.reference ? (
-        <SwitchRow
-          label="Aktuelles Foto als Vorlage"
-          description="Das Foto ist die Vorlage, z. B. um Text zu entfernen."
-          value={fromPhoto}
-          onValueChange={setFromPhoto}
-          disabled={disabled}
-          testID={`${id}-from-photo`}
-        />
       ) : null}
-      <View style={{ alignItems: 'flex-start' }}>
+      {/* Spec 0171, REQ-011 (BL-08): "Erzeugen" right under the styles, beside the upload. */}
+      <Row gap={8} wrap>
         <Button
           label={busy ? 'Wird erzeugt …' : result ? 'Neu erzeugen' : 'Erzeugen'}
           icon={result ? 'refresh-cw' : 'sparkles'}
@@ -247,7 +230,24 @@ export function PhotoWindowAi(props: {
           onPress={dictation.send}
           testID={`${id}-create`}
         />
-      </View>
+        {props.reference ? null : (
+          <Button
+            label="Vorlage hochladen"
+            icon="image"
+            variant="secondary"
+            size="sm"
+            disabled={disabled}
+            hint={online.hint}
+            onPress={props.onPickReference}
+            testID={`${id}-reference`}
+          />
+        )}
+      </Row>
+      {props.dropHint && !props.reference ? (
+        <Text variant="small" color="muted">
+          {`Oder ein Bild hierher ziehen bzw. mit ${props.dropHint} einfügen – die KI nimmt es als Vorlage.`}
+        </Text>
+      ) : null}
       <View ref={outcomeRef} style={{ gap: 12 }}>
         {busy ? (
           <Row gap={8}>

@@ -26,6 +26,7 @@ import { View } from 'react-native';
 import { ActivityFormSheet } from '@/features/activities/activity-form';
 import { useOpenActivity } from '@/features/activities/navigation';
 import { NewArticleSheet } from '@/features/articles/new-article-sheet';
+import { NewChoreSheet } from '@/features/chores/new-chore-sheet';
 import { AddEntrySheet } from '@/features/meal-plan/add-entry-sheet';
 import { BagNameSheet } from '@/features/packing/packing-bag-sheets';
 import { unsavedRecipe } from '@/features/recipes/ai-draft';
@@ -51,15 +52,25 @@ interface NewOption {
   typing?: boolean;
 }
 
+// Spec 0171, REQ-011 (BL-13): "Kalender" of its own, "Aufgabe" under "Haushalt".
 const GROUPS: { title: string; options: NewOption[] }[] = [
+  {
+    title: 'Kalender',
+    options: [
+      { value: 'neu-eintrag', label: 'Kalendereintrag', icon: 'calendar-plus', typing: true },
+    ],
+  },
   {
     title: 'Erleben',
     options: [
       { value: 'neu-rezept', label: 'Rezept', icon: 'chef-hat', typing: true },
       { value: 'neu-restaurant', label: 'Restaurant', icon: 'utensils', typing: true },
       { value: 'neu-aktivitaet', label: 'Aktivität', icon: 'mountain', typing: true },
-      { value: 'neu-eintrag', label: 'Kalendereintrag', icon: 'calendar-plus', typing: true },
     ],
+  },
+  {
+    title: 'Haushalt',
+    options: [{ value: 'neu-aufgabe', label: 'Aufgabe', icon: 'list-checks', typing: true }],
   },
   {
     title: 'Liste',
@@ -243,6 +254,7 @@ export function NewWindows(props: { shown: ISODate }) {
       <AddEntrySheet target={{ date: props.shown, slotId, slotChosen: false }} onClose={close} />
     ) : null;
   }
+  if (fenster === 'neu-aufgabe') return <NewChoreSheet visible onClose={close} />;
   if (fenster === 'rezeptzutaten') return <PantryCheckSheet fromRecipes onClose={close} />;
   if (fenster === 'aus-kalender')
     return <PantryCheckSheet weekDates={weekDates(today)} onClose={close} />;

@@ -268,7 +268,12 @@ export function SeriesOccurrenceSheet(props: {
       })
     : undefined;
   const notesDirty = notesDraft !== undefined && notesDraft.trim() !== (termin?.notes ?? '');
-  const close = () => discardFirst(notesDirty, props.onClose);
+  // Spec 0171, REQ-004 (TF-10): "Serie bearbeiten" asks before dropping what was changed.
+  const editDirty =
+    mode === 'edit' &&
+    draft !== undefined &&
+    JSON.stringify(draft) !== JSON.stringify(draftOf(series));
+  const close = () => discardFirst(notesDirty || editDirty, props.onClose);
 
   // Spec 0079, REQ-007: a past Termin is rated here as in "Wie war's?"; the stars make it an entry
   // of its own (Entscheidung 5), so the window closes and says so, without „Rückgängig“: the
@@ -345,7 +350,7 @@ export function SeriesOccurrenceSheet(props: {
               cancel: {
                 label: 'Zurück',
                 icon: 'chevron-left',
-                onPress: () => setMode('view'),
+                onPress: () => discardFirst(editDirty, () => setMode('view')),
                 testID: 'series-edit-back',
               },
               primary: {
