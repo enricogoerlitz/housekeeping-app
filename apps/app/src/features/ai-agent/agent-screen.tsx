@@ -128,6 +128,16 @@ function selectionFabBottom(chatWidth: number, fieldHeight: number): number | un
   return besideField >= FAB_RIGHT_WIDE + FAB_SIZE + 12 ? undefined : fieldHeight + ABOVE_FIELD;
 }
 
+/**
+ * Spec 0175, AC-009 (S6-08): an inserted prompt shows its end, where the cursor stands; the field
+ * keeps its scroll while it grows, so it showed the start.
+ */
+function showEnd(field: unknown) {
+  if (typeof HTMLTextAreaElement === 'undefined' || !(field instanceof HTMLTextAreaElement)) return;
+  field.setSelectionRange(field.value.length, field.value.length);
+  field.scrollTop = field.scrollHeight;
+}
+
 /** The greeting fading as the field grows over it (spec 0168, AC-009). */
 const FADE = (
   Platform.OS === 'web' ? { transitionProperty: 'opacity', transitionDuration: '150ms' } : null
@@ -662,7 +672,8 @@ function AgentPage(props: { chatId: Id | undefined }) {
     editing !== undefined ||
     dragging ||
     tooLong ||
-    attachError !== undefined;
+    attachError !== undefined ||
+    dictation.error !== undefined;
   // Spec 0069 (Gemini): on wide screens the field floats with room below it.
   // Enrico 01.12.: on phones as far from the edge as the tab bar's icons, clear of the rounded
   // corners of the installed app (the safe area and its gap, `useBottomInset`).
@@ -749,6 +760,12 @@ function AgentPage(props: { chatId: Id | undefined }) {
                 {attachError}
               </Text>
             ) : null}
+            {dictation.error ? (
+              // Spec 0175, AC-010 (S6-09): the microphone's hint with the others, above the field.
+              <Text variant="small" color="warn" testID="agent-input-mic-error">
+                {dictation.error}
+              </Text>
+            ) : null}
           </View>
         ) : null}
         {startSearches ? <AgentSearchStart onPick={pickSearch} disabled={!editable} /> : null}
@@ -786,6 +803,9 @@ function AgentPage(props: { chatId: Id | undefined }) {
           }}
           attachHint={disabled ? OFFLINE_AGENT_HINT : undefined}
           dictation={dictation}
+          // Spec 0175, AC-010 (S6-09): with hints above it and the keyboard up, the field stays
+          // short enough to leave the composer under the title.
+          growLines={isPhone && keyboard.open && hasHints ? 4 : 7}
           editable={editable}
           placeholder={
             searchCommand
@@ -953,8 +973,11 @@ function AgentPage(props: { chatId: Id | undefined }) {
           {attachmentPreview.viewer}
           <View ref={end} style={{ height: 1 }} />
           {/* Spec 0168, AC-011 (TS-11): the "Auswahl" floating above the field covers no message;
-              the chat ends above it. */}
-          {selectionOverChat ? <View style={{ height: FAB_SIZE + ABOVE_FIELD - 4 }} /> : null}
+              the chat ends above it. Spec 0175, AC-006, AC-007: only below messages, and it goes
+              with the keyboard as the button does, in the same task as the page height. */}
+          {selectionOverChat && inChat ? (
+            <View {...KEYBOARD_HIDES} style={{ height: FAB_SIZE + ABOVE_FIELD - 4 }} />
+          ) : null}
         </View>
         {prompts ? (
           <SavedPromptsSheet
@@ -969,7 +992,10 @@ function AgentPage(props: { chatId: Id | undefined }) {
               if (finePointer) {
                 insert();
                 afterSheetLeaves(() => input.current?.focus());
-              } else focusAfterChange(insert, () => input.current);
+              } else {
+                focusAfterChange(insert, () => input.current);
+                showEnd(input.current);
+              }
             }}
             onClose={() => setPrompts(undefined)}
           />

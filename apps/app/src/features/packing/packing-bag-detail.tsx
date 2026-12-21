@@ -47,9 +47,10 @@ import {
   TextField,
   toast,
   openKeyboardNow,
+  revealInScrollParent,
 } from '@housekeeping/ui';
 import { useRouter } from 'expo-router';
-import { useRef, useState, type ComponentRef } from 'react';
+import { useLayoutEffect, useRef, useState, type ComponentRef } from 'react';
 import { View, type TextInput } from 'react-native';
 
 import { IngredientGroupTree, useGroupFolding } from '@/features/recipes/ingredient-group-tree';
@@ -180,6 +181,15 @@ function BagItemInput(props: { bagId: Id }) {
   // A tap on "+" or a chip gives the cursor back to the same field within the tap, so the keyboard
   // stays open on the iPhone (code review 03.12.; spec 0055, REQ-001).
   const field = useRef<ComponentRef<typeof TextInput>>(null);
+  // Spec 0175, AC-014 (E6-05): the new Packstück makes the list longer above the field, which
+  // went half behind the keyboard; once the row is laid out, the field is put back in view.
+  const count = items.length;
+  useLayoutEffect(() => {
+    const input = field.current as unknown;
+    if (typeof document === 'undefined' || input !== document.activeElement) return;
+    if (!(input instanceof HTMLElement)) return;
+    revealInScrollParent(input.closest('[data-field-group]') ?? input, { align: 'nearest' });
+  }, [count]);
 
   const line = parsePackingLine(text);
   const suggestions = line ? packingNameSuggestions(line.name, props.bagId, items) : [];

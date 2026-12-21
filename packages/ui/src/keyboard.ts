@@ -19,3 +19,8 @@ export function keyboardLeaving(_drawFirst = false): void {
 export function onKeyboardLayout(_listener: (next: KeyboardState) => void): () => void {
   return () => undefined;
 }
+
+/** Where a field stands (web only: see `keyboard.web.ts`). */
+export function fieldBox(field: HTMLElement): DOMRect {
+  return field.getBoundingClientRect();
+}

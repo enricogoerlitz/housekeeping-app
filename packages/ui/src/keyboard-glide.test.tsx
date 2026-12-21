@@ -8,9 +8,9 @@ import { openKeyboardNow } from './keyboard-proxy';
 import type { KeyboardState } from './keyboard-state';
 
 // Spec 0075, Nachtrag 04.12.2026 (REQ-022): the agent's floating field rises and sinks with the
-// iPhone keyboard instead of jumping to its place. Spec 0091, round 2 (N-11, N-12, U-28): it rises
-// with the tap (the keyboard starts then, WebKit reports it half way up) and starts to move in the
-// same task as the page takes the keyboard, not when the app has rendered.
+// iPhone keyboard instead of jumping to its place. Spec 0091, round 2 (N-11, U-28): it starts to
+// move in the same task as the page takes the keyboard, not when the app has rendered. Spec 0175:
+// no longer with the tap (WebKit draws nothing until the report), on the keyboard's own curve.
 
 const CLOSED: KeyboardState = { open: false, inset: 0, visibleHeight: 844 };
 const EXPECTED: KeyboardState = { open: true, inset: 330, visibleHeight: 514, expected: true };
@@ -77,38 +77,50 @@ describe('useKeyboardGlide', () => {
     return { frames: call[0], timing: call[1] };
   };
 
-  it('AC-022 (N-12): with the tap it rises onto the keyboard still to come, before the page changes', () => {
+  it('spec 0175, AC-001 (S6-02): with the tap it stays where it is until the keyboard is reported', () => {
+    // WebKit draws nothing from the tap until it reports the keyboard: a lift with the tap showed
+    // as a jump of up to 245 pt ahead of the keyboard (simulator, 21.12.).
     const view = render(<Footer />);
     keyboard = EXPECTED;
-    // The page keeps its height: the layout does not move the footer.
     view.rerender(<Footer />);
-    // Its bottom (764) goes to the expected keyboard's top edge (514): 250 px up.
-    expect(lastGlide().frames).toEqual([
-      { transform: 'translateY(0px)' },
-      { transform: 'translateY(-250px)' },
-    ]);
-    expect(lastGlide().timing.duration).toBe(300);
+    expect(animate).not.toHaveBeenCalled();
+    expect(drawn(view.getByTestId('footer'))).toBe(0);
   });
 
-  it('spec 0168, AC-015 (TS-15): in the installed app the lift with the tap waits for the later keyboard', () => {
-    // From the home screen WebKit starts the keyboard about two frames after the tap: a lift at
-    // once ran ahead of it and left a gap below the field.
+  it("spec 0175, AC-002: reported, it glides on the keyboard's curve, as far ahead as the keyboard has risen", () => {
+    vi.spyOn(performance, 'now').mockReturnValue(1000);
     const view = render(<Footer />);
     keyboard = EXPECTED;
     view.rerender(<Footer />);
-    expect(lastGlide().timing.delay).toBe(0);
+    keyboard = OPEN;
+    layoutTop = 450;
+    layoutListener?.(OPEN);
+    expect(lastGlide().frames).toEqual([
+      { transform: 'translateY(250px)' },
+      { transform: 'translateY(0px)' },
+    ]);
+    expect(lastGlide().timing).toMatchObject({
+      duration: 350,
+      easing: 'cubic-bezier(0.25, 0.9, 0.3, 1)',
+    });
+    // In Safari the keyboard starts about 20 ms after the report; not held for frames either.
+    const glide = animate.mock.results.at(-1)?.value as { startTime: number; pause: () => void };
+    expect(glide.startTime).toBe(1000 + 20);
+    expect(glide.pause).not.toHaveBeenCalled();
     view.unmount();
+  });
+
+  it('spec 0175, AC-003: in the installed app the keyboard starts to sink a little later', () => {
+    vi.spyOn(performance, 'now').mockReturnValue(5000);
+    keyboard = OPEN;
+    layoutTop = 450;
     Object.defineProperty(navigator, 'standalone', { configurable: true, value: true });
     try {
-      keyboard = CLOSED;
-      const installed = render(<Footer />);
-      keyboard = EXPECTED;
-      installed.rerender(<Footer />);
-      expect(lastGlide().frames).toEqual([
-        { transform: 'translateY(0px)' },
-        { transform: 'translateY(-250px)' },
-      ]);
-      expect(lastGlide().timing.delay).toBe(60);
+      render(<Footer />);
+      layoutTop = 700;
+      layoutListener?.(CLOSED);
+      const glide = animate.mock.results.at(-1)?.value as { startTime: number };
+      expect(glide.startTime).toBe(5000 + 44);
     } finally {
       Reflect.deleteProperty(navigator, 'standalone');
     }
@@ -129,22 +141,6 @@ describe('useKeyboardGlide', () => {
     expect(animate).not.toHaveBeenCalled();
     proxy.remove();
     vi.useRealTimers();
-  });
-
-  it('AC-022 (N-12): the reported keyboard moves it where it already stands: no second jump', () => {
-    const view = render(<Footer />);
-    keyboard = EXPECTED;
-    view.rerender(<Footer />);
-    (animate.mock.results.at(-1)?.value as { onfinish: (() => void) | null }).onfinish?.();
-    const footer = view.getByTestId('footer');
-    expect(drawn(footer)).toBe(-250);
-    animate.mockClear();
-    // The page takes the keyboard (--app-height): the footer stands 250 px higher in the layout.
-    keyboard = OPEN;
-    layoutTop = 450;
-    layoutListener?.(OPEN);
-    expect(animate).not.toHaveBeenCalled();
-    expect(drawn(footer)).toBe(0);
   });
 
   it('AC-025 (N-11): as the keyboard goes it starts to glide down in the same task as the page changes, before the app renders', () => {
@@ -211,30 +207,25 @@ describe('useKeyboardGlide', () => {
       return { view, footer };
     }
 
-    it('AC-013: held at its start until Safari shows the new page (the second frame), then quick enough to catch the keyboard', () => {
-      vi.useFakeTimers();
-      vi.stubGlobal('requestAnimationFrame', (callback: () => void) => setTimeout(callback, 16));
-      try {
-        const { footer } = onList();
-        layoutTop = 700;
-        layoutListener?.(CLOSED);
-        const glide = animate.mock.results.at(-1)?.value as {
-          pause: ReturnType<typeof vi.fn>;
-          play: ReturnType<typeof vi.fn>;
-          playState: string;
-        };
-        glide.playState = 'paused';
-        expect(glide.pause).toHaveBeenCalled();
-        expect(drawn(footer)).toBe(-250);
-        vi.advanceTimersByTime(20);
-        expect(glide.play).not.toHaveBeenCalled();
-        vi.advanceTimersByTime(16);
-        expect(glide.play).toHaveBeenCalledTimes(1);
-        expect(lastGlide().timing).toMatchObject({ duration: 100, easing: 'ease-out' });
-      } finally {
-        vi.useRealTimers();
-        vi.unstubAllGlobals();
-      }
+    it("spec 0175, AC-003 (S6-03, S6-05): it sinks from the moment the field lost the cursor, on the keyboard's curve, not held for frames", () => {
+      vi.spyOn(performance, 'now').mockReturnValue(5000);
+      const { footer } = onList();
+      layoutTop = 700;
+      layoutListener?.(CLOSED);
+      const glide = animate.mock.results.at(-1)?.value as {
+        pause: ReturnType<typeof vi.fn>;
+        startTime: number;
+      };
+      // WebKit may draw the next frame 70 ms later: the glide is that far along then, as the
+      // keyboard is.
+      // The keyboard starts to sink about 36 ms after the field lost the cursor (simulator, 21.12.).
+      expect(glide.pause).not.toHaveBeenCalled();
+      expect(glide.startTime).toBe(5000 + 36);
+      expect(drawn(footer)).toBe(-250);
+      expect(lastGlide().timing).toMatchObject({
+        duration: 120,
+        easing: 'cubic-bezier(0.1, 0.1, 0.65, 1)',
+      });
     });
 
     it('AC-013: it sinks straight to where it stands once the tab bar is back, no second movement', () => {
@@ -350,22 +341,56 @@ describe('useKeyboardGlide', () => {
       ]);
     });
 
-    it('AC-013: the tab bar back while it still sinks, it goes on in the time left, not slowly from the start', () => {
+    it('spec 0175, AC-005 (E6-10): a part beside the field giving way gives width, not height: the field glides as far as the page moved', () => {
+      layoutTop = 700;
+      const view = render(<Footer />);
+      const footer = view.getByTestId('footer');
+      const row = document.createElement('div');
+      row.style.display = 'flex';
+      row.style.flexDirection = 'row';
+      const basket = document.createElement('div');
+      basket.setAttribute('data-keyboard-hides', '');
+      let basketHeight = 58;
+      Object.defineProperty(basket, 'offsetHeight', { get: () => basketHeight });
+      row.appendChild(basket);
+      footer.appendChild(row);
+      layoutListener?.({ ...CLOSED });
+      (
+        animate.mock.results.at(-1)?.value as { onfinish: (() => void) | null } | undefined
+      )?.onfinish?.();
+      animate.mockClear();
+      // The basket goes with the page height; the row keeps the field's height.
+      keyboard = OPEN;
+      basketHeight = 0;
+      layoutTop = 450;
+      layoutListener?.(OPEN);
+      expect(lastGlide().frames).toEqual([
+        { transform: 'translateY(250px)' },
+        { transform: 'translateY(0px)' },
+      ]);
+    });
+
+    it('spec 0175, AC-004: the room below back while it still sinks, it goes on from where the clock has it, in the time left', () => {
+      const now = vi.spyOn(performance, 'now').mockReturnValue(5000);
       const { view, footer } = onList();
       layoutTop = 700;
       layoutListener?.(CLOSED);
+      // WebKit drew no frame meanwhile: the running glide's own time says nothing (spec 0175).
       const running = animate.mock.results.at(-1)?.value as { currentTime: number };
-      running.currentTime = 50;
+      running.currentTime = 0;
+      now.mockReturnValue(5100);
       footer.parentElement?.removeAttribute('data-keyboard-room');
       keyboard = CLOSED;
       layoutTop = 636;
       view.rerender(<Footer />);
-      // Drawn at 700 − 250 = 450, now 186 above its new place.
-      expect(lastGlide().frames).toEqual([
-        { transform: 'translateY(-186px)' },
-        { transform: 'translateY(0px)' },
-      ]);
-      expect(lastGlide().timing).toMatchObject({ duration: 50, easing: 'ease-out' });
+      // At 64 of 120 ms the curve stands at 0.69: drawn at 700 − 250 + 0.69 × 186 ≈ 577, now 59
+      // above its new place, for the 56 ms left.
+      const [first, last] = lastGlide().frames;
+      expect(last).toEqual({ transform: 'translateY(0px)' });
+      const from = Number(/-?[\d.]+/.exec(String(first?.transform))?.[0]);
+      expect(from).toBeGreaterThan(-66);
+      expect(from).toBeLessThan(-52);
+      expect(lastGlide().timing).toMatchObject({ duration: 56, easing: 'ease-out' });
       expect(glideObject().pause).not.toHaveBeenCalled();
     });
 

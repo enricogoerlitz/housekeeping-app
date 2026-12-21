@@ -181,6 +181,7 @@ Ablauf und Regeln: siehe `AGENTS.md`, Abschnitt „Workflow per feature“.
 | [0172](0172-rueckgaengig-nur-bei-loeschen/spec.md)          | „Rückgängig“ nur bei Löschen und schnellen Änderungen                  | umgesetzt   |
 | [0173](0173-tippen-bei-offener-tastatur/spec.md)            | Tippen bei offener Tastatur trifft                                     | umgesetzt   |
 | [0174](0174-verwerfen-und-ruhiges-schliessen/spec.md)       | Getipptes geht nicht still verloren, Fenster gehen ruhig               | umgesetzt   |
+| [0175](0175-agent-chat-und-seiten-tastatur/spec.md)         | Agent-Chat und Seiten mit Tastatur                                     | umgesetzt   |
 
 ## Welle 2 (0019–0028): Bau-Reihenfolge und Regeln
 

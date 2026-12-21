@@ -43,7 +43,7 @@ import {
   useBottomInset,
 } from './shell';
 import { ToneContext, useBreakpoint, useTheme } from './theme-context';
-import { keyboardLeaving, onKeyboardLayout, useKeyboard } from './keyboard';
+import { fieldBox, keyboardLeaving, onKeyboardLayout, useKeyboard } from './keyboard';
 import { keyboardSheetFrame, sheetWindowHeight } from './keyboard-state';
 import {
   focusAfterChange,
@@ -1271,6 +1271,9 @@ export function Sheet(given: SheetProps) {
                     {
                       backgroundColor: c.bg,
                       outlineWidth: 0,
+                      // Spec 0175, AC-008 (S6-06): WebKit draws its ring for `auto` at any width;
+                      // `none` is a web value React Native's types do not list.
+                      ...({ outlineStyle: 'none' } as object),
                       borderTopLeftRadius: theme.shape.radius.sheet,
                       borderTopRightRadius: theme.shape.radius.sheet,
                       borderBottomLeftRadius: isPhone ? 0 : theme.shape.radius.sheet,
@@ -1851,7 +1854,7 @@ function focusedField(): Band | undefined {
   const field = document.activeElement;
   if (!(field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement))
     return undefined;
-  const rect = field.getBoundingClientRect();
+  const rect = fieldBox(field);
   return rect.height > 0 ? { top: rect.top, bottom: rect.bottom } : undefined;
 }
 

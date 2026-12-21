@@ -87,6 +87,8 @@ export interface AgentInputProps {
   /** Why attaching is greyed out (offline), under its line in the "+" menu. */
   attachHint?: string;
   dictation: PromptDictation;
+  /** How many lines the field grows to before it scrolls (spec 0175, AC-010). */
+  growLines: number;
   editable: boolean;
   placeholder: string;
   onSubmit: () => void;
@@ -451,7 +453,7 @@ export function AgentInput(props: AgentInputProps) {
         editable={props.editable}
         multiline
         grow
-        growLines={7}
+        growLines={props.growLines}
         round
         composer
         top={chips}
@@ -466,6 +468,9 @@ export function AgentInput(props: AgentInputProps) {
           />
         }
         dictation={props.dictation}
+        // Spec 0175, AC-010 (S6-09): over the field with the other hints, so the field does not
+        // grow upwards over the title.
+        errorBelow={false}
         onSubmitEditing={() => {
           const chosen = matches[at];
           if (menu && chosen) chosen.choose();
