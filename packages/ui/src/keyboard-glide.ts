@@ -29,22 +29,42 @@ const LIFT = { duration: 300, easing: 'cubic-bezier(0.25, 0.1, 0.25, 1)' } as co
  */
 const LEAVE = { duration: 100, easing: 'ease-out' } as const;
 
-/**
- * The room that comes back only once the app has rendered for the closed keyboard, each part
- * marked `data-keyboard-room`: the tab bar below the page (by the page around the node) and an
- * edge below the field (inside the node, the agent input's): the field sinks straight to where it
- * stands then, not first to the bottom and then up again (spec 0117, REQ-011).
- */
-function comingRoom(element: HTMLElement, now: KeyboardState): number {
-  if (now.open) return 0;
-  const marked = [
-    element.closest('[data-keyboard-room]'),
-    ...element.querySelectorAll('[data-keyboard-room]'),
-  ];
-  return marked.reduce((sum, node) => {
+/** The room marked `data-keyboard-room` on `nodes`. */
+function marked(nodes: (Element | null)[]): number {
+  return nodes.reduce((sum, node) => {
     const room = Number(node?.getAttribute('data-keyboard-room'));
     return Number.isFinite(room) ? sum + room : sum;
   }, 0);
+}
+
+/** The room marked inside the node: the agent input's edge below, missing while it is marked. */
+function roomInside(element: HTMLElement): number {
+  return marked([...element.querySelectorAll('[data-keyboard-room]')]);
+}
+
+/**
+ * The room inside the node that gives way to the keyboard (`data-keyboard-hides`, the agent
+ * input's edge below): it goes and comes in the same task as the page height, so the field moves
+ * within the node then (spec 0168, TS-15).
+ */
+function givingWay(element: HTMLElement): number {
+  let room = 0;
+  for (const node of element.querySelectorAll<HTMLElement>('[data-keyboard-hides]')) {
+    room += node.offsetHeight;
+  }
+  return room;
+}
+
+/**
+ * The room that comes back only once the app has rendered for the closed keyboard, each part
+ * marked `data-keyboard-room`: room below the page (by the page around the node) and an edge
+ * below the field (inside the node, the agent input's): the field sinks straight to where it
+ * stands then, not first to the bottom and then up again (spec 0117, REQ-011). The tab bar's room
+ * comes back with the page height (spec 0168, AC-002).
+ */
+function comingRoom(element: HTMLElement, now: KeyboardState): number {
+  if (now.open) return 0;
+  return marked([element.closest('[data-keyboard-room]')]) + roomInside(element);
 }
 
 /**
@@ -66,13 +86,20 @@ function unclip(element: HTMLElement): () => void {
 
 interface GlideMemory {
   state: KeyboardState;
-  /** Where the layout put the node last time, without the shift. */
-  top: number | undefined;
+  /**
+   * Where the layout put the node's bottom edge last time, without the shift. The bottom, not the
+   * top: the footer stands on the bottom and grows upwards when something above the field comes
+   * back with the render (the FAB on the list), which is no movement of the field (spec 0168,
+   * TS-01).
+   */
+  bottom: number | undefined;
   /** The shift it stands with when no glide runs. */
   shift: number;
   glide: Animation | undefined;
   /** The glide runs with the keyboard going (spec 0117, REQ-011). */
   leaving: boolean;
+  /** The room missing inside the node last time (`roomInside` less `givingWay`). */
+  inside: number | undefined;
   reclip: (() => void) | undefined;
 }
 
@@ -95,6 +122,17 @@ function rest(element: HTMLElement, seen: GlideMemory) {
 }
 
 /**
+ * The app from the home screen (`standalone` is Safari's own property). There WebKit starts the
+ * keyboard about two frames after the tap: the lift ran ahead of it and left a gap below the field;
+ * waiting for the report instead, the keyboard covered the field for two frames (spec 0168, TS-15).
+ */
+function installed(): boolean {
+  return (navigator as Navigator & { standalone?: boolean }).standalone === true;
+}
+/** How long the lift waits for the keyboard in the installed app (`installed`). */
+const INSTALLED_LIFT_DELAY_MS = 60;
+
+/**
  * Where the node should stand for `now`, relative to its layout: on a keyboard only expected (the
  * tap, before WebKit reports it and the page gets shorter) it rises onto it already (spec 0091,
  * N-12); otherwise the layout is right.
@@ -115,13 +153,18 @@ function place(element: HTMLElement, seen: GlideMemory, now: KeyboardState, redu
   seen.state = now;
   const shift = drawnShift(element, seen);
   const box = element.getBoundingClientRect();
-  const top = box.top - shift;
-  const moved = seen.top !== undefined && Math.round(top) !== Math.round(seen.top);
-  const drawn = (seen.top ?? top) + shift;
-  seen.top = top;
+  const bottom = box.bottom - shift;
+  const moved = seen.bottom !== undefined && Math.round(bottom) !== Math.round(seen.bottom);
+  const drawn = (seen.bottom ?? bottom) + shift;
+  // Spec 0168, AC-008 (TS-08): room inside the node came back (or went) with the render: the field
+  // in it moved within the node, whose bottom stays. Drawn on from where the field stands.
+  const inside = roomInside(element) - givingWay(element);
+  const roomBack = (seen.inside ?? inside) - inside;
+  seen.inside = inside;
+  seen.bottom = bottom;
   // Nothing new: a glide goes on, a lift stays. Resting, a change of its own (the field grew a
   // line) is followed at once; only the keyboard makes it glide.
-  if (before === now && (!moved || (!seen.glide && seen.shift === 0))) return;
+  if (before === now && roomBack === 0 && (!moved || (!seen.glide && seen.shift === 0))) return;
   // The keyboard going, the tab bar came back while the field still sinks: on to the same place
   // in the time left, without starting over slowly.
   const leftOfLeave =
@@ -135,7 +178,7 @@ function place(element: HTMLElement, seen: GlideMemory, now: KeyboardState, redu
     return;
   }
   const target = Math.round((reduced ? 0 : wanted(now, box.bottom - shift)) - room);
-  const from = Math.round(drawn - top);
+  const from = Math.round(drawn - bottom + roomBack);
   if (reduced || from === target || typeof element.animate !== 'function') {
     if (target === 0) rest(element, seen);
     else {
@@ -155,7 +198,7 @@ function place(element: HTMLElement, seen: GlideMemory, now: KeyboardState, redu
   const glide = element.animate(
     [{ transform: `translateY(${from}px)` }, { transform: `translateY(${target}px)` }],
     now.expected === true && target < from
-      ? { ...LIFT, fill: 'forwards' }
+      ? { ...LIFT, delay: installed() ? INSTALLED_LIFT_DELAY_MS : 0, fill: 'both' }
       : leftOfLeave > 0
         ? { duration: leftOfLeave, easing: 'ease-out', fill: 'forwards' }
         : going
@@ -192,10 +235,11 @@ export function useKeyboardGlide() {
   const reducedMotion = useReducedMotion();
   const memory = useRef<GlideMemory>({
     state: keyboard,
-    top: undefined,
+    bottom: undefined,
     shift: 0,
     glide: undefined,
     leaving: false,
+    inside: undefined,
     reclip: undefined,
   });
 

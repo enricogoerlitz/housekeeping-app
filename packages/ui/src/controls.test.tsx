@@ -1348,6 +1348,37 @@ describe('TextField composer (spec 0067, composer polish)', () => {
     expect(input.getAttribute('autocomplete')).toBe('off');
   });
 
+  it('spec 0168, AC-010 (TS-10): a search field neither corrects nor marks what is typed („Lasa“ stays)', () => {
+    render(
+      <TextField
+        accessibilityLabel="Rezepte suchen"
+        value=""
+        onChangeText={() => undefined}
+        returnKeyType="search"
+        testID="search"
+      />,
+    );
+    const input = screen.getByTestId('search');
+    expect(input.getAttribute('autocorrect')).toBe('off');
+    expect(input.getAttribute('spellcheck')).toBe('false');
+  });
+
+  it('spec 0168, AC-010: a search field asked to correct (a question in words) does', () => {
+    render(
+      <TextField
+        accessibilityLabel="Was möchtet ihr essen?"
+        value=""
+        onChangeText={() => undefined}
+        returnKeyType="search"
+        autoCorrect
+        testID="search"
+      />,
+    );
+    const input = screen.getByTestId('search');
+    expect(input.getAttribute('autocorrect')).toBe('on');
+    expect(input.getAttribute('spellcheck')).toBe('true');
+  });
+
   it('offers no autofill at all, but keeps autocorrect and spell checking', () => {
     render(<Composer />);
     const input = screen.getByTestId('agent');

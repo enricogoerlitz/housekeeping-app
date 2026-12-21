@@ -93,13 +93,32 @@ function remember(next: KeyboardState) {
 
 // ---------- Taking a new state ----------
 
+/**
+ * Parts that give their room to the keyboard (`data-keyboard-hides`: the tab bar and its room
+ * under the page) go and come back with the page height, by this rule, not when the app has
+ * rendered: the tab bar came back 200 ms after the keyboard, and "Was fehlt?" first sank to the
+ * bottom and then rose again (spec 0168, TS-01, TS-02).
+ */
+const HIDES_RULE = 'html[data-keyboard-up] [data-keyboard-hides] { display: none !important; }';
+
+function hidesRule() {
+  if (document.getElementById('keyboard-hides')) return;
+  const style = document.createElement('style');
+  style.id = 'keyboard-hides';
+  style.textContent = HIDES_RULE;
+  document.head.append(style);
+}
+
 function apply(next: KeyboardState) {
   const root = document.documentElement;
   // Spec 0091, REQ-002: a keyboard only expected leaves the page as it is; the page gets shorter
   // as WebKit reports the keyboard, which is when it starts to rise.
-  if (next.open && !next.expected) {
+  const up = next.open && !next.expected;
+  if (up) {
+    hidesRule();
     root.style.setProperty('--app-height', `${next.visibleHeight}px`);
   } else root.style.removeProperty('--app-height');
+  root.toggleAttribute('data-keyboard-up', up);
   // Also once it closes: else a window stands where iOS left the page, mid-screen (AC-009).
   scrollBack();
 }
@@ -260,8 +279,16 @@ export function keyboardLeaving(): void {
   leave(false);
 }
 
+/**
+ * The scroll area of the field the cursor just left on a page (spec 0168, TS-06): taller again as
+ * the keyboard goes, the browser takes back what it was scrolled beyond its new end.
+ */
+let leftArea: HTMLElement | undefined;
+
 /** `drawFirst`: the cursor left the last field (not a window closing), see `notify`. */
 function leave(drawFirst: boolean) {
+  const area = leftArea;
+  leftArea = undefined;
   if (typeof document === 'undefined' || !isAppleTouchBrowser(navigator)) return;
   if (!state.open || state.expected || isTextField(document.activeElement)) return;
   settler.cancel();
@@ -273,7 +300,13 @@ function leave(drawFirst: boolean) {
     leaving = undefined;
     take(read());
   }, LEAVING_MS);
+  const before = area?.scrollTop;
   take({ open: false, inset: 0, visibleHeight: windowHeight(), leaving: true }, drawFirst);
+  // Spec 0168, AC-006 (TS-06): a page scrolled to its end (a comment at the bottom) jumped down by
+  // the keyboard's height in one frame; drawn where it stood, it sinks with the keyboard.
+  if (area && before !== undefined && area.scrollTop < before) {
+    glideFrom(area, area.scrollTop - before, SINK, 2);
+  }
 }
 
 // ---------- Safari's own scroll to a focused field (spec 0091, REQ-001) ----------
@@ -461,7 +494,9 @@ function reveal(
   area.scrollTop = top;
   // A field of the page tapped before the keyboard (spec 0091, N-12, N-13): in place at once, so
   // iOS offers its visible neighbours to ˄ ˅, and drawn gliding there with the keyboard.
-  if (state.expected && (!shift || waits)) glideFrom(area, area.scrollTop - before);
+  // Spec 0168, AC-016 (TF-19): from the second frame on; the app renders for the coming keyboard
+  // right after the tap, and a glide started at once was drawn first most of the way up.
+  if (state.expected && (!shift || waits)) glideFrom(area, area.scrollTop - before, RISE, 2);
 }
 
 /**
@@ -469,11 +504,21 @@ function reveal(
  * starts a few frames after the tap, so the content rises evenly instead of running ahead of it.
  */
 const RISE = { duration: 300, easing: 'cubic-bezier(0.25, 0.1, 0.25, 1)' } as const;
+/**
+ * Sinking with the keyboard as it goes, held two frames until Safari shows the taller page (as
+ * `LEAVE` in `keyboard-glide.ts`).
+ */
+const SINK = { duration: 100, easing: 'ease-out' } as const;
 
 let contentGlide: { area: HTMLElement; animation: Animation } | undefined;
 
 /** Draws the content of `area`, just scrolled by `by`, where it was and lets it glide into place. */
-function glideFrom(area: HTMLElement, by: number) {
+function glideFrom(
+  area: HTMLElement,
+  by: number,
+  timing: KeyframeAnimationOptions = RISE,
+  frames = 1,
+) {
   const content = area.firstElementChild;
   if (by === 0 || !(content instanceof HTMLElement) || typeof content.animate !== 'function') {
     return;
@@ -482,10 +527,10 @@ function glideFrom(area: HTMLElement, by: number) {
   contentGlide?.animation.cancel();
   const animation = content.animate(
     [{ transform: `translateY(${by}px)` }, { transform: 'translateY(0)' }],
-    RISE,
+    timing,
   );
   contentGlide = { area, animation };
-  startNextFrame(animation);
+  startNextFrame(animation, frames);
 }
 
 /** How far the content of `area` is drawn from its place while it glides there. */
@@ -670,6 +715,10 @@ function onBlur(event: FocusEvent) {
     isAppleTouchBrowser(navigator)
   ) {
     clearTimeout(leavingCheck);
+    const area = event.target.closest('[data-sheet-part="panel"]')
+      ? null
+      : scrollArea(event.target);
+    leftArea = area ?? undefined;
     leavingCheck = setTimeout(() => leave(true), 0);
   }
   if (refocusing || !isTextField(next) || !isAppleTouchBrowser(navigator)) return;

@@ -452,6 +452,8 @@ function ErlebenView() {
           placeholder={aiSearch ? 'Was möchtet ihr essen?' : 'Rezepte suchen …'}
           accessibilityLabel="Rezepte suchen"
           returnKeyType="search"
+          // Spec 0168, AC-010: a question in words is corrected, a search word is not.
+          autoCorrect={aiSearch}
           onSubmitEditing={() => {
             if (aiSearch) runAi([]);
           }}

@@ -37,6 +37,12 @@ export function CommentField(props: {
   onChangeText?: (text: string) => void;
   /** The field, for `useOpenComment`. */
   inputRef?: Ref<ComponentRef<typeof TextInput>>;
+  /**
+   * Takes the cursor as it mounts (default). Off where the tap that shows it gives it the cursor
+   * (`useOpenComment`) on a page: `autoFocus` there came after the tap, left the cursor at the
+   * start and revealed the field twice (spec 0168, TS-05).
+   */
+  autoFocus?: boolean;
   testID: string;
 }) {
   const online = useOnlineOnly();
@@ -67,7 +73,7 @@ export function CommentField(props: {
         multiline
         grow
         growLines={8}
-        autoFocus
+        autoFocus={props.autoFocus ?? true}
         inputRef={props.inputRef}
         error={shownError}
         testID={`${props.testID}-input`}

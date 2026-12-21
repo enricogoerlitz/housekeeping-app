@@ -71,6 +71,17 @@ describe('openKeyboardNow (spec 0033, REQ-006, decision 10)', () => {
     expect(focused()?.getAttribute('autocapitalize')).toBe('sentences');
   });
 
+  it('spec 0168, AC-012 (TS-12): the keyboard of the tap has the traits of the field it goes to, as iOS keeps them on the hand-over', () => {
+    asIPhone();
+    openKeyboardNow({ autoCorrect: true, enterKeyHint: 'done' });
+    expect(focused()?.getAttribute('autocorrect')).toBe('on');
+    expect(focused()?.getAttribute('enterkeyhint')).toBe('done');
+    // Without traits the next tap's keyboard has nothing to correct, as before (I-03).
+    openKeyboardNow();
+    expect(focused()?.getAttribute('autocorrect')).toBe('off');
+    expect(focused()?.hasAttribute('enterkeyhint')).toBe(false);
+  });
+
   it('AC-018: until the window takes it, nothing but a text field gets the focus', () => {
     asIPhone();
     openKeyboardNow();

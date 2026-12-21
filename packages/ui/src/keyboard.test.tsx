@@ -224,6 +224,27 @@ describe('the cursor moving between fields on iPhone (spec 0044, REQ-005)', () =
     expect(area.scrollTop).toBe(1180);
   });
 
+  it('spec 0168, AC-016 (TF-19): the page rising with the tap starts at the second frame, after the render for the coming keyboard, so its first step is not drawn at once', () => {
+    asIPhone();
+    render(<Listener />);
+    const { area, field } = scrollArea(100, 700);
+    const content = document.createElement('div');
+    area.prepend(content);
+    const animation = { pause: vi.fn(), play: vi.fn(), cancel: vi.fn(), playState: 'paused' };
+    content.animate = vi.fn(() => animation) as unknown as HTMLElement['animate'];
+    act(() => field.focus());
+    expect(area.scrollTop).toBe(700 - 212);
+    expect(content.animate).toHaveBeenCalledWith(
+      [{ transform: 'translateY(488px)' }, { transform: 'translateY(0)' }],
+      expect.objectContaining({ duration: 300 }),
+    );
+    expect(animation.pause).toHaveBeenCalled();
+    act(() => vi.advanceTimersByTime(20));
+    expect(animation.play).not.toHaveBeenCalled();
+    act(() => vi.advanceTimersByTime(16));
+    expect(animation.play).toHaveBeenCalledTimes(1);
+  });
+
   it('spec 0117, AC-010 (R-10): as a tapped field takes the focus, the fields out of view once the keyboard is up take no hits, so iOS leaves ˄ ˅ off for them; a frame later they do again', () => {
     asIPhone();
     render(<Listener />);
@@ -543,6 +564,69 @@ describe('spec 0091: the keyboard coming and going on iPhone', () => {
     // Spec 0117, AC-014: once the keyboard has gone, see below.
     act(() => vi.advanceTimersByTime(KEYBOARD_GOING_MS));
     expect(view.getByTestId('open').textContent).toBe('false');
+  });
+
+  it('spec 0168, AC-002 (TS-01, TS-02): parts marked to give way to the keyboard go and come back with the page height, in the same task, before the app renders', () => {
+    asIPhone();
+    render(<Listener />);
+    const bar = document.createElement('div');
+    bar.setAttribute('data-keyboard-hides', '');
+    const field = document.createElement('input');
+    const button = document.createElement('button');
+    document.body.append(bar, field, button);
+    const shown = () => getComputedStyle(bar).display !== 'none';
+    expect(shown()).toBe(true);
+    act(() => field.focus());
+    // Only expected (the tap): the page and the bar stay.
+    expect(shown()).toBe(true);
+    keyboardTo(464);
+    expect(appHeight()).toBe('464px');
+    expect(shown()).toBe(false);
+    act(() => button.focus());
+    act(() => vi.advanceTimersByTime(0));
+    expect(appHeight()).toBe('');
+    expect(shown()).toBe(true);
+  });
+
+  it('spec 0168, AC-006 (TS-06): a page scrolled to its end as the cursor leaves glides down with the keyboard instead of jumping', () => {
+    asIPhone();
+    render(<Listener />);
+    // A page of 1,000 px, 600 high without the keyboard and 300 with it; the browser keeps its
+    // scroll within what the height allows.
+    const area = document.createElement('div');
+    area.style.overflowY = 'auto';
+    let scrolled = 0;
+    Object.defineProperty(area, 'clientHeight', { get: () => (appHeight() ? 300 : 600) });
+    Object.defineProperty(area, 'scrollHeight', { value: 1000 });
+    Object.defineProperty(area, 'scrollTop', {
+      get: () => Math.min(scrolled, 1000 - area.clientHeight),
+      set: (value: number) => {
+        scrolled = value;
+      },
+    });
+    const content = document.createElement('div');
+    const animation = { pause: vi.fn(), play: vi.fn(), cancel: vi.fn(), playState: 'running' };
+    const animate = vi.fn(() => animation);
+    content.animate = animate as unknown as HTMLElement['animate'];
+    const field = document.createElement('textarea');
+    const button = document.createElement('button');
+    content.append(field);
+    area.append(content);
+    document.body.append(area, button);
+    act(() => field.focus());
+    keyboardTo(464);
+    act(() => vi.advanceTimersByTime(200));
+    area.scrollTop = 700;
+    animate.mockClear();
+    act(() => button.focus());
+    act(() => vi.advanceTimersByTime(0));
+    // The page is as high as the window again and the browser scrolled it back by 300: drawn
+    // where it stood, it glides down from there.
+    expect(area.scrollTop).toBe(400);
+    expect(animate).toHaveBeenCalledWith(
+      [{ transform: 'translateY(-300px)' }, { transform: 'translateY(0)' }],
+      expect.objectContaining({ easing: 'ease-out' }),
+    );
   });
 
   it('spec 0117, AC-014 (REQ-011): the app renders only once the keyboard has gone: rendering while it went held the frames, and the field stood still and then jumped', () => {

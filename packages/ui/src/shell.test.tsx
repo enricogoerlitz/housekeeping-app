@@ -1323,6 +1323,12 @@ const items: NavItem[] = [
 ];
 
 describe('TabBar', () => {
+  /** On the web the bar stays mounted and gives way to the keyboard by a rule (spec 0168, AC-002). */
+  const barShown = () => {
+    const bar = screen.queryByRole('tablist');
+    return bar !== null && getComputedStyle(bar).display !== 'none';
+  };
+
   it('spec 0111, AC-008: an action entry is a round button in the bar, never a selected tab', () => {
     const onSelect = vi.fn();
     render(
@@ -1347,11 +1353,19 @@ describe('TabBar', () => {
 
   it('spec 0032, AC-001, AC-002: hidden while the keyboard is open, back once it closes', () => {
     render(<TabBar items={items} activeKey="today" onSelect={() => undefined} />);
-    expect(screen.getByRole('tablist')).toBeTruthy();
+    expect(barShown()).toBe(true);
     act(() => keyboard.open(400));
-    expect(screen.queryByRole('tablist')).toBeNull();
+    expect(barShown()).toBe(false);
     act(() => keyboard.close());
-    expect(screen.getByRole('tablist')).toBeTruthy();
+    expect(barShown()).toBe(true);
+  });
+
+  it('spec 0168, AC-002 (TS-02): stays mounted while the keyboard is open, so it comes back with the page height and not with the next render', () => {
+    render(<TabBar items={items} activeKey="today" onSelect={() => undefined} />);
+    act(() => keyboard.open(400));
+    expect(screen.getByRole('tablist', { hidden: true }).hasAttribute('data-keyboard-hides')).toBe(
+      true,
+    );
   });
 
   it('spec 0091, AC-004: stays while a keyboard is only expected, goes as it comes (U-09)', () => {
@@ -1364,9 +1378,9 @@ describe('TabBar', () => {
     try {
       render(<TabBar items={items} activeKey="today" onSelect={() => undefined} />);
       act(() => expectKeyboard(1500));
-      expect(screen.getByRole('tablist')).toBeTruthy();
+      expect(barShown()).toBe(true);
       act(() => keyboard.open(400));
-      expect(screen.queryByRole('tablist')).toBeNull();
+      expect(barShown()).toBe(false);
     } finally {
       act(() => vi.runOnlyPendingTimers());
       vi.useRealTimers();

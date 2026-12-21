@@ -85,6 +85,9 @@ const GROUPS: { title: string; options: NewOption[] }[] = [
   },
 ];
 
+/** The keyboard of the list's field „Was fehlt?“ (`SmartComposer`). */
+const LIST_FIELD_KEYBOARD = { autoCorrect: true, enterKeyHint: 'done' } as const;
+
 /**
  * "Neu" of the Übersicht (spec 0076, REQ-001): on phones "+" left of the bell with a window from
  * below, wider "Neu ▾" with a menu. Every entry opens the window of its own area over the
@@ -97,7 +100,9 @@ export function NewButton() {
   const router = useRouter();
   const open = (item: NewItem, typing = false) => {
     if (online.disabled) return;
-    if (typing) openKeyboardNow();
+    // Spec 0168, AC-012 (TS-12): the list's field keeps the keyboard of this tap; it gets the
+    // field's suggestions and ✓ from the start, as with a tap into the field.
+    if (typing) openKeyboardNow(item === 'neu-posten' ? LIST_FIELD_KEYBOARD : undefined);
     if (item === 'neu-posten') {
       if (isPhone) address.close({ fenster: undefined });
       afterWindowClosed(() =>

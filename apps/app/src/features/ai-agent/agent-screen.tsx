@@ -3,6 +3,7 @@ import {
   useActiveHouseholdId,
   useAiChats,
   useAppView,
+  useSelectionItems,
 } from '@housekeeping/api';
 import {
   addBadge,
@@ -28,6 +29,8 @@ import {
   focusOnArrival,
   glassStyle,
   IconButton,
+  KEYBOARD_HIDES,
+  keyboardLeaving,
   LoadingLines,
   Menu,
   openKeyboardNow,
@@ -55,7 +58,7 @@ import {
   type ComponentRef,
 } from 'react';
 import { useIsFocused, useRouter } from 'expo-router';
-import { View, type HostInstance, type TextInput } from 'react-native';
+import { Platform, View, type HostInstance, type TextInput, type ViewStyle } from 'react-native';
 
 import { FAB_RIGHT_WIDE, FAB_SIZE, SelectionFab } from '@/features/selection/selection-fab';
 import { agentInBar } from '@/features/shell/nav-items';
@@ -124,6 +127,11 @@ function selectionFabBottom(chatWidth: number, fieldHeight: number): number | un
   const besideField = (chatWidth - READING_WIDTH) / 2;
   return besideField >= FAB_RIGHT_WIDE + FAB_SIZE + 12 ? undefined : fieldHeight + ABOVE_FIELD;
 }
+
+/** The greeting fading as the field grows over it (spec 0168, AC-009). */
+const FADE = (
+  Platform.OS === 'web' ? { transitionProperty: 'opacity', transitionDuration: '150ms' } : null
+) as ViewStyle | null;
 
 const isPhoto = (file: File | undefined) => file?.type.startsWith('image/') === true;
 
@@ -487,6 +495,9 @@ function AgentPage(props: { chatId: Id | undefined }) {
     if (chatId !== chat.chatId) setBadges(undefined);
   };
   const inChat = chat.chatId !== undefined || turns.length > 0 || searches.entries.length > 0;
+  const selection = useSelectionItems();
+  const selectionOverChat =
+    selection.length > 0 && selectionFabBottom(isPhone ? 0 : chatWidth, fieldHeight) !== undefined;
   // Spec 0117, REQ-012: whenever the page opens with a new, empty chat (tab, menu, link, back),
   // the field takes the cursor – with a mouse or a trackpad only (spec 0121, `focusOnArrival`).
   // Not when a chat empties while the page stays (spec 0107, REQ-003).
@@ -663,16 +674,10 @@ function AgentPage(props: { chatId: Id | undefined }) {
         testID="agent-composer-field"
         pointerEvents={inSurvey && keyboard.open ? 'none' : 'box-none'}
         onLayout={(event) => setFieldHeight(event.nativeEvent.layout.height)}
-        // Spec 0117, REQ-011: the edge below comes back with the closed keyboard; the field sinks
-        // straight above it instead of settling once more after the render.
-        {...(keyboard.open && !keyboard.expected
-          ? ({ dataSet: { keyboardRoom: String(edgeBelow) } } as object)
-          : undefined)}
         style={{
           width: '100%',
           maxWidth: READING_WIDTH,
           alignSelf: 'center',
-          paddingBottom: keyboard.open ? 0 : edgeBelow,
           gap: 8,
           opacity: inSurvey && keyboard.open ? 0 : 1,
         }}
@@ -769,7 +774,16 @@ function AgentPage(props: { chatId: Id | undefined }) {
           }}
           oneMore={oneMore && attachments.length < AGENT_LIMITS.attachments}
           preparing={preparing}
-          onPrompts={() => setPrompts({ kind: 'list' })}
+          onPrompts={() => {
+            // Spec 0168, AC-004 (TS-04): on a phone the keyboard goes with this tap, and the app
+            // knows it at once, so the window opens for the closed keyboard in one movement; else
+            // it was laid out over the keyboard and dropped once the app heard it had gone.
+            if (!finePointer) {
+              input.current?.blur();
+              keyboardLeaving();
+            }
+            setPrompts({ kind: 'list' });
+          }}
           attachHint={disabled ? OFFLINE_AGENT_HINT : undefined}
           dictation={dictation}
           editable={editable}
@@ -806,6 +820,12 @@ function AgentPage(props: { chatId: Id | undefined }) {
             )
           }
         />
+        {/* Spec 0168, AC-015 (TS-15): the edge below goes and comes in the same task as the page
+            takes the keyboard, like the tab bar (spec 0117, REQ-011 marked it as room to come):
+            gone with the tap, the field dropped by it before the keyboard came. */}
+        {Platform.OS === 'web' || !keyboard.open || keyboard.expected ? (
+          <View {...KEYBOARD_HIDES} style={{ height: edgeBelow, marginTop: -8 }} />
+        ) : null}
       </View>
     </ComposerBar>
   );
@@ -819,12 +839,22 @@ function AgentPage(props: { chatId: Id | undefined }) {
         footer={composer}
         footerFloats
         clearFab={false}
-        compactHeader={keyboard.open || inChat}
+        // Spec 0168, AC-007 (TS-07): a chat has the narrow header with and without keyboard; a new,
+        // empty one keeps its big title, also while typing, instead of jumping between both.
+        compactHeader={inChat}
         maxWidth={CHAT_WIDTH}
       >
         <View>
           {!inChat && chat.load.status === 'idle' ? (
-            <AgentStart onPick={pickBadge} disabled={!editable} />
+            // Spec 0168, AC-009 (TS-09): a long text grows the field over the greeting; it fades
+            // away whole instead of peeking out half under the field or the header.
+            <View
+              aria-hidden={chatScroll.overflows}
+              pointerEvents={chatScroll.overflows ? 'none' : 'auto'}
+              style={[{ opacity: chatScroll.overflows ? 0 : 1 }, FADE]}
+            >
+              <AgentStart onPick={pickBadge} disabled={!editable} />
+            </View>
           ) : null}
           {chat.load.status === 'loading' ? (
             <LoadingLines label="Der Chat wird geladen …" testID="agent-loading" />
@@ -922,6 +952,9 @@ function AgentPage(props: { chatId: Id | undefined }) {
           />
           {attachmentPreview.viewer}
           <View ref={end} style={{ height: 1 }} />
+          {/* Spec 0168, AC-011 (TS-11): the "Auswahl" floating above the field covers no message;
+              the chat ends above it. */}
+          {selectionOverChat ? <View style={{ height: FAB_SIZE + ABOVE_FIELD - 4 }} /> : null}
         </View>
         {prompts ? (
           <SavedPromptsSheet

@@ -27,8 +27,8 @@ vi.mock('./keyboard', () => ({
   },
 }));
 
-/** The footer is 64 high; the window 844. */
-const HEIGHT = 64;
+/** The footer is 64 high (more with the FAB above the field); the window 844. */
+let HEIGHT = 64;
 
 describe('useKeyboardGlide', () => {
   /** Where the layout puts the field: above the tab bar without keyboard, on it with one. */
@@ -42,6 +42,7 @@ describe('useKeyboardGlide', () => {
   beforeEach(() => {
     keyboard = CLOSED;
     layoutTop = 700;
+    HEIGHT = 64;
     animate.mockReset().mockImplementation(() => ({
       cancel: vi.fn(),
       pause: vi.fn(),
@@ -86,6 +87,30 @@ describe('useKeyboardGlide', () => {
       { transform: 'translateY(-250px)' },
     ]);
     expect(lastGlide().timing.duration).toBe(300);
+  });
+
+  it('spec 0168, AC-015 (TS-15): in the installed app the lift with the tap waits for the later keyboard', () => {
+    // From the home screen WebKit starts the keyboard about two frames after the tap: a lift at
+    // once ran ahead of it and left a gap below the field.
+    const view = render(<Footer />);
+    keyboard = EXPECTED;
+    view.rerender(<Footer />);
+    expect(lastGlide().timing.delay).toBe(0);
+    view.unmount();
+    Object.defineProperty(navigator, 'standalone', { configurable: true, value: true });
+    try {
+      keyboard = CLOSED;
+      const installed = render(<Footer />);
+      keyboard = EXPECTED;
+      installed.rerender(<Footer />);
+      expect(lastGlide().frames).toEqual([
+        { transform: 'translateY(0px)' },
+        { transform: 'translateY(-250px)' },
+      ]);
+      expect(lastGlide().timing.delay).toBe(60);
+    } finally {
+      Reflect.deleteProperty(navigator, 'standalone');
+    }
   });
 
   it('AC-022 (N-12): the reported keyboard moves it where it already stands: no second jump', () => {
@@ -214,16 +239,96 @@ describe('useKeyboardGlide', () => {
       expect(footer.style.transform).toBe('');
     });
 
-    it('AC-013: room a field inside it gets back (the edge below the agent input) counts too, no settling after the render', () => {
-      const { footer } = onList();
+    it('spec 0168, AC-001: the footer growing upwards as the app renders (the FAB back) does not move the field', () => {
+      // The page has its room back at once; only the edge below the field (14) comes with the
+      // render, and with it the FAB above the field (70): the footer's top moves, its bottom stays.
+      keyboard = OPEN;
+      layoutTop = 450;
+      const view = render(<Footer />);
+      const footer = view.getByTestId('footer');
       const field = document.createElement('div');
       field.setAttribute('data-keyboard-room', '14');
       footer.appendChild(field);
       layoutTop = 700;
       layoutListener?.(CLOSED);
+      finish();
+      expect(drawn(footer)).toBe(-14);
+      animate.mockClear();
+      field.removeAttribute('data-keyboard-room');
+      keyboard = CLOSED;
+      // FAB (70) and edge (14) inside the footer: its bottom stays at 764.
+      HEIGHT = 148;
+      layoutTop = 616;
+      view.rerender(<Footer />);
+      expect(animate).not.toHaveBeenCalled();
+      expect(footer.style.transform).toBe('');
+    });
+
+    it('AC-013: room a field inside it gets back (the edge below the agent input) counts too, no settling after the render', () => {
+      const { view, footer } = onList();
+      const field = document.createElement('div');
+      field.setAttribute('data-keyboard-room', '14');
+      footer.appendChild(field);
+      // The input marks its edge in the render that takes the open keyboard; its field, now
+      // without the edge, glides on to its place.
+      view.rerender(<Footer />);
+      finish();
+      expect(drawn(footer)).toBe(0);
+      layoutTop = 700;
+      layoutListener?.(CLOSED);
       expect(lastGlide().frames).toEqual([
         { transform: 'translateY(-250px)' },
         { transform: 'translateY(-78px)' },
+      ]);
+    });
+
+    it('spec 0168, AC-008 (TS-08): the edge below the field coming back inside it ends the shift at once, the field stays where it is', () => {
+      keyboard = OPEN;
+      layoutTop = 450;
+      const view = render(<Footer />);
+      const footer = view.getByTestId('footer');
+      const field = document.createElement('div');
+      field.setAttribute('data-keyboard-room', '14');
+      footer.appendChild(field);
+      layoutTop = 700;
+      layoutListener?.(CLOSED);
+      finish();
+      expect(drawn(footer)).toBe(-14);
+      animate.mockClear();
+      // The render gives the field its edge below (inside the footer, whose bottom stays).
+      field.removeAttribute('data-keyboard-room');
+      HEIGHT = 78;
+      layoutTop = 686;
+      view.rerender(<Footer />);
+      expect(animate).not.toHaveBeenCalled();
+      expect(footer.style.transform).toBe('');
+    });
+
+    it('spec 0168, AC-015 (TS-15): the edge below giving way inside it with the page height, the field glides from where it stood', () => {
+      layoutTop = 700;
+      HEIGHT = 102;
+      const view = render(<Footer />);
+      const footer = view.getByTestId('footer');
+      const edge = document.createElement('div');
+      edge.setAttribute('data-keyboard-hides', '');
+      let edgeHeight = 38;
+      Object.defineProperty(edge, 'offsetHeight', { get: () => edgeHeight });
+      footer.appendChild(edge);
+      // The test adds the edge after the first render: the footer settles with it.
+      layoutListener?.({ ...CLOSED });
+      (animate.mock.results.at(-1)?.value as { onfinish: (() => void) | null }).onfinish?.();
+      expect(drawn(footer)).toBe(0);
+      animate.mockClear();
+      // The page takes the keyboard: the edge is hidden in the same task, the footer 38 lower.
+      keyboard = OPEN;
+      edgeHeight = 0;
+      HEIGHT = 64;
+      layoutTop = 450;
+      layoutListener?.(OPEN);
+      // The field stood at 700, now laid out at 450: 250, not the 288 its bottom moved.
+      expect(lastGlide().frames).toEqual([
+        { transform: 'translateY(250px)' },
+        { transform: 'translateY(0px)' },
       ]);
     });
 

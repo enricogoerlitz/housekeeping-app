@@ -3,9 +3,11 @@
 /** How long a tap's keyboard waits for its window (spec 0033, decision 10). */
 export const HANDOVER_MS = 1500;
 
-/** What the window's first field types (spec 0170, SP-01): its keyboard opens at once. */
+/** The keyboard of the window's first field (spec 0170, SP-01; spec 0168, TS-12); web only. */
 export interface OpenKeyboardOptions {
   inputMode?: 'numeric' | 'decimal';
+  autoCorrect?: boolean;
+  enterKeyHint?: 'done' | 'send' | 'search';
 }
 
 /** Call synchronously in the tap that opens a window to create or edit something. */
