@@ -32,14 +32,34 @@ function windowHeight(): number {
   return document.documentElement.clientHeight || window.innerHeight;
 }
 
+/**
+ * Spec 0173, REQ-001 (F6-01, TF-06): with the keyboard open, Safari's small address bar sits right
+ * below the visible area, and it takes a tap up to about 18 pt above it for itself: no
+ * `touchstart` reaches the page, the bar opens and the keyboard goes while the field keeps the
+ * cursor (simulator, 21.12.). The app ends this much higher, so nothing to tap lies there.
+ */
+const SAFARI_BAR_ROOM = 24;
+
+/** Safari on a phone, not the app from the home screen (`standalone` is Safari's own property). */
+function barRoom(): number {
+  if (!isAppleTouchBrowser(navigator)) return 0;
+  if ((navigator as Navigator & { standalone?: boolean }).standalone !== false) return 0;
+  if ((document.documentElement.clientWidth || window.innerWidth) >= PHONE_MAX_WIDTH) return 0;
+  return SAFARI_BAR_ROOM;
+}
+
 function read(): KeyboardState {
   const viewport = typeof window === 'undefined' ? null : window.visualViewport;
   if (!viewport) return NO_KEYBOARD;
-  return keyboardState({
+  const next = keyboardState({
     windowHeight: windowHeight(),
     visibleHeight: viewport.height,
     offsetTop: viewport.offsetTop,
   });
+  const room = next.open ? barRoom() : 0;
+  return room === 0
+    ? next
+    : { ...next, inset: next.inset + room, visibleHeight: next.visibleHeight - room };
 }
 
 /** iOS scrolls the layout to the focused field; the app stands at the top of the window. */
@@ -477,7 +497,10 @@ function reveal(
     // While the keyboard is only expected, the visible area is the one it will leave.
     visible: state.expected
       ? { top: 0, bottom: state.visibleHeight }
-      : { top: visibleTop, bottom: visibleTop + (viewport?.height ?? state.visibleHeight) },
+      : {
+          top: visibleTop,
+          bottom: visibleTop + (viewport ? viewport.height - barRoom() : state.visibleHeight),
+        },
     scrollTop: area.scrollTop,
     maxScrollTop: area.scrollHeight - (area.clientHeight + bottomShift - lift - pageShrink),
     next: next ? { top: next.top + lift, bottom: next.bottom + lift } : undefined,
@@ -811,7 +834,7 @@ function onBlur(event: FocusEvent) {
       ? null
       : scrollArea(event.target);
     leftArea = area ?? undefined;
-    leavingCheck = setTimeout(() => leave(true), 0);
+    leavingCheck = setTimeout(() => afterTap(() => leave(true)), 0);
   }
   if (refocusing || !isTextField(next) || !isAppleTouchBrowser(navigator)) return;
   refocusing = true;
@@ -830,6 +853,94 @@ function onWindowScroll() {
   if (state.open) scrollBack();
 }
 
+// ---------- A tap with the keyboard open (spec 0173) ----------
+
+/**
+ * iOS sends `mousedown`, `mouseup` and `click` together right after `touchend`; a click that has
+ * not come by then never comes (the finger moved).
+ */
+const TAP_CLICK_MS = 300;
+
+let touching = false;
+let lifted: ReturnType<typeof setTimeout> | undefined;
+let afterClick: (() => void) | undefined;
+
+function tapDone() {
+  clearTimeout(lifted);
+  lifted = undefined;
+  const run = afterClick;
+  afterClick = undefined;
+  run?.();
+}
+
+/**
+ * REQ-003 (S6-01): runs `run` once the tap under way has landed its click, else at once. The
+ * field losing the cursor in the tap (the chat sends the keyboard away on `touchend`) let the page
+ * take its full height before the click, and the click hit what had moved under the finger.
+ */
+function afterTap(run: () => void) {
+  if (!touching && lifted === undefined) {
+    run();
+    return;
+  }
+  afterClick = run;
+}
+
+function onTouchStart() {
+  touching = true;
+  clearTimeout(lifted);
+  lifted = undefined;
+}
+
+function onTouchEnd(event: Event) {
+  touching = false;
+  clearTimeout(lifted);
+  if (event.type === 'touchcancel') tapDone();
+  else lifted = setTimeout(tapDone, TAP_CLICK_MS);
+}
+
+function onClick() {
+  if (lifted === undefined && !touching) return;
+  touching = false;
+  clearTimeout(lifted);
+  // Sent before the click's own handlers (capture): the keyboard goes after them.
+  lifted = setTimeout(tapDone, 0);
+}
+
+/** Anything a tap can land on; the closest one decides. */
+const CONTROLS = '[tabindex], button, a[href], input, select, textarea';
+
+/**
+ * REQ-002 (F6-03, E6-01): a value control (`KEEPS_FIELD`: a chip with a selection, a checkbox, a
+ * switch, stars, a counter's "+") pressed with a finger while a field of the same window has the
+ * cursor leaves the cursor there, as iOS does: the keyboard stays and nothing moves under the
+ * finger. Taking the cursor, the keyboard went, the window sank by up to 320 pt and a second tap
+ * hit something else; a row that rebuilt itself on the blur lost the click altogether.
+ */
+function keepsField(target: EventTarget | null): boolean {
+  const active = document.activeElement;
+  if (!(target instanceof Element) || !isTextField(active)) return false;
+  const marked = target.closest('[data-keeps-field]');
+  if (!marked) return false;
+  const control = target.closest(CONTROLS);
+  if (control && !marked.contains(control)) return false;
+  const panel = '[data-sheet-part="panel"]';
+  return marked.closest(panel) === active.closest(panel);
+}
+
+/** The press now under way is a finger's (`mousedown` follows). */
+let finger = false;
+
+function onPressStart(event: Event) {
+  if (event.type === 'pointerdown') {
+    const type = (event as PointerEvent).pointerType;
+    finger = type === 'touch' || type === 'pen';
+  }
+  // iOS moves the click of a tap beside a control onto it: `mousedown` may hit another element
+  // than `pointerdown` did, and decides on its own.
+  if (finger && keepsField(event.target)) event.preventDefault();
+}
+
 // ---------- The store ----------
 
 function listen(on: boolean) {
@@ -840,12 +951,24 @@ function listen(on: boolean) {
     window.addEventListener('scroll', onWindowScroll);
     document.addEventListener('focusin', onFocusIn, true);
     document.addEventListener('blur', onBlur, true);
+    document.addEventListener('touchstart', onTouchStart, { capture: true, passive: true });
+    document.addEventListener('touchend', onTouchEnd, { capture: true, passive: true });
+    document.addEventListener('touchcancel', onTouchEnd, { capture: true, passive: true });
+    document.addEventListener('click', onClick, true);
+    document.addEventListener('pointerdown', onPressStart, true);
+    document.addEventListener('mousedown', onPressStart, true);
   } else {
     viewport?.removeEventListener('resize', update);
     viewport?.removeEventListener('scroll', update);
     window.removeEventListener('scroll', onWindowScroll);
     document.removeEventListener('focusin', onFocusIn, true);
     document.removeEventListener('blur', onBlur, true);
+    document.removeEventListener('touchstart', onTouchStart, true);
+    document.removeEventListener('touchend', onTouchEnd, true);
+    document.removeEventListener('touchcancel', onTouchEnd, true);
+    document.removeEventListener('click', onClick, true);
+    document.removeEventListener('pointerdown', onPressStart, true);
+    document.removeEventListener('mousedown', onPressStart, true);
   }
 }
 
@@ -874,6 +997,11 @@ function subscribe(listener: () => void): () => void {
       drift.cancel();
       endLeaving();
       clearTimeout(leavingCheck);
+      touching = false;
+      afterClick = undefined;
+      clearTimeout(lifted);
+      lifted = undefined;
+      finger = false;
       unshield();
       restoreReach();
       clearTimeout(notifying);

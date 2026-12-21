@@ -99,6 +99,7 @@ function Counter(props: {
       <IconButton
         icon="minus"
         variant="soft"
+        keepsField
         label={props.stepLabels?.[0] ?? `${props.label}: eine weniger`}
         disabled={!props.canMinus}
         onPress={() => props.onStep(-1)}
@@ -114,6 +115,7 @@ function Counter(props: {
       <IconButton
         icon="plus"
         variant="soft"
+        keepsField
         label={props.stepLabels?.[1] ?? `${props.label}: eine mehr`}
         disabled={!props.canPlus}
         onPress={() => props.onStep(1)}

@@ -1592,3 +1592,41 @@ describe('keepScrolls (spec 0162, REQ-006)', () => {
     outer.remove();
   });
 });
+
+describe('spec 0173, REQ-002: value controls leave the cursor in the field', () => {
+  const keeps = (testID: string) => screen.getByTestId(testID).dataset.keepsField;
+
+  it('AC-004: a chip with a selection is marked, an action chip is not', () => {
+    render(
+      <>
+        <Chip label="Monatlich" selected={false} onPress={() => undefined} testID="choice" />
+        <Chip label="Rezept wählen" onPress={() => undefined} testID="action" />
+      </>,
+    );
+    expect(keeps('choice')).toBe('true');
+    expect(keeps('action')).toBeUndefined();
+  });
+
+  it('AC-005: checkbox, switch, stars and a counter "+" are marked; a plain icon button is not', () => {
+    render(
+      <>
+        <Checkbox label="Milch" checked={false} onChange={() => undefined} testID="check" />
+        <SwitchRow label="Erinnern" value={false} onValueChange={() => undefined} testID="switch" />
+        <Stars value={0} onChange={() => undefined} label="Bewertung" testID="stars" />
+        <IconButton
+          icon="plus"
+          label="Ein Gast mehr"
+          keepsField
+          onPress={() => undefined}
+          testID="plus"
+        />
+        <IconButton icon="x" label="Schließen" onPress={() => undefined} testID="close" />
+      </>,
+    );
+    expect(keeps('check')).toBe('true');
+    expect(keeps('switch')).toBe('true');
+    expect(keeps('stars')).toBe('true');
+    expect(keeps('plus')).toBe('true');
+    expect(keeps('close')).toBeUndefined();
+  });
+});

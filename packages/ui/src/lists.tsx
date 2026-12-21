@@ -1,7 +1,7 @@
 import { Children, createContext, isValidElement, useContext, type ReactNode } from 'react';
 import { Pressable, View, type ViewStyle } from 'react-native';
 
-import { Checkbox, CheckboxMark, IconButton, keyboardFocusRing } from './controls';
+import { Checkbox, CheckboxMark, IconButton, KEEPS_FIELD, keyboardFocusRing } from './controls';
 import { useHover } from './pointer';
 import { Surface, Text } from './primitives';
 import { ToneContext, useTheme } from './theme-context';
@@ -250,6 +250,7 @@ export function ListRow(props: ListRowProps) {
       >
         <Pressable
           testID={props.testID ? `${props.testID}-open` : undefined}
+          {...(checkable ? KEEPS_FIELD : null)}
           accessibilityRole={checkable ? 'checkbox' : 'button'}
           accessibilityLabel={
             props.accessibilityLabel ?? (typeof props.title === 'string' ? props.title : undefined)
@@ -294,6 +295,8 @@ export function ListRow(props: ListRowProps) {
     return wrap(
       <Pressable
         testID={props.testID}
+        // Ticking is a value: the cursor stays in the field (spec 0173, REQ-002).
+        {...(checkable ? KEEPS_FIELD : null)}
         accessibilityRole={checkable ? 'checkbox' : 'button'}
         accessibilityLabel={
           props.accessibilityLabel ?? (typeof props.title === 'string' ? props.title : undefined)

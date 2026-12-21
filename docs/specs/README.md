@@ -179,6 +179,7 @@ Ablauf und Regeln: siehe `AGENTS.md`, Abschnitt „Workflow per feature“.
 | [0170](0170-sport-review-5/spec.md)                         | Sport: Befunde aus UX-Review 5                                         | umgesetzt   |
 | [0171](0171-logik-texte/spec.md)                            | Logik, Texte und Blätter (Review 5)                                    | umgesetzt   |
 | [0172](0172-rueckgaengig-nur-bei-loeschen/spec.md)          | „Rückgängig“ nur bei Löschen und schnellen Änderungen                  | umgesetzt   |
+| [0173](0173-tippen-bei-offener-tastatur/spec.md)            | Tippen bei offener Tastatur trifft                                     | umgesetzt   |
 
 ## Welle 2 (0019–0028): Bau-Reihenfolge und Regeln
 

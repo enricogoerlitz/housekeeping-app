@@ -204,6 +204,13 @@ export function Button(props: ButtonProps) {
   );
 }
 
+/**
+ * Spec 0173, REQ-002: a value control (a chip with a selection, a checkbox, a switch, stars, a
+ * counter's "+") pressed with a finger leaves the cursor in the field of its window, so the
+ * keyboard stays and nothing moves under the finger (`keyboard.web.ts`).
+ */
+export const KEEPS_FIELD = { dataSet: { keepsField: 'true' } } as object;
+
 export interface IconButtonProps {
   icon: IconName;
   /** Required: the accessible name of the button. */
@@ -221,6 +228,11 @@ export interface IconButtonProps {
   color?: ColorToken;
   /** Explains why the button is disabled or what it does (screen readers). */
   hint?: string;
+  /**
+   * A counter's "−" or "+" (spec 0173, REQ-002): a tap leaves the cursor in the field of the
+   * window, so the keyboard stays and the window does not move (`KEEPS_FIELD`).
+   */
+  keepsField?: boolean;
   testID?: string;
   /** E.g. to give the focus back to the button. */
   ref?: Ref<HostInstance>;
@@ -343,6 +355,7 @@ export function IconButton({ ref, ...props }: IconButtonProps) {
     <Pressable
       ref={mergeRefs(ref, hintRef, keepRef)}
       testID={props.testID}
+      {...(props.keepsField ? KEEPS_FIELD : null)}
       aria-pressed={variant === 'live' ? true : props.toggled}
       accessibilityRole="button"
       accessibilityLabel={props.label}
@@ -560,6 +573,8 @@ export function ChipView(props: ChipProps & { role: 'button' | 'radio' }) {
     <Pressable
       ref={mergeRefs(hintRef, own)}
       testID={props.testID}
+      // A chip with a selection sets a value; one without may open something (spec 0173).
+      {...(props.selected !== undefined || props.role === 'radio' ? KEEPS_FIELD : null)}
       accessibilityRole={props.role}
       accessibilityLabel={
         props.accessibilityLabel ??
@@ -630,6 +645,7 @@ export function Checkbox(props: CheckboxProps) {
   return (
     <Pressable
       testID={props.testID}
+      {...KEEPS_FIELD}
       accessibilityRole="checkbox"
       accessibilityLabel={props.label}
       accessibilityState={{ checked: props.checked, disabled: !!props.disabled }}
@@ -749,6 +765,7 @@ export function SwitchRow(props: SwitchRowProps) {
       )}
       <RNSwitch
         testID={props.testID}
+        {...KEEPS_FIELD}
         accessibilityLabel={names.switchLabel}
         value={props.value}
         onValueChange={props.onValueChange}
@@ -875,6 +892,7 @@ export function Stars(props: StarsProps) {
     <View
       ref={hintRef}
       testID={props.testID}
+      {...(props.onChange ? KEEPS_FIELD : null)}
       accessible
       accessibilityRole={props.onChange ? 'adjustable' : 'image'}
       accessibilityLabel={props.onChange && props.label ? props.label : valueText}

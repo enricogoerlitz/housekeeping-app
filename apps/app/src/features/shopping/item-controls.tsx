@@ -46,6 +46,7 @@ export function CountStepper(props: {
       <IconButton
         icon="minus"
         size={44}
+        keepsField
         label={`${props.name} weniger`}
         disabled={online.disabled}
         hint={online.hint}
@@ -62,6 +63,7 @@ export function CountStepper(props: {
       <IconButton
         icon="plus"
         size={44}
+        keepsField
         label={`${props.name} mehr`}
         // "+" works offline like typing the item in (offline queue, spec 0019, AC-030).
         disabled={props.count >= MAX_ITEM_COUNT}
