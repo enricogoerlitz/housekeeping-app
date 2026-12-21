@@ -453,8 +453,10 @@ describe('a step back with the keyboard open (TF-09)', () => {
       area.scrollTop = 300;
       area.dispatchEvent(new Event('scroll'));
     });
-    const animate = vi.fn(() => ({ finished: Promise.resolve(), cancel: () => undefined }));
-    (area.firstElementChild as HTMLElement & { animate: unknown }).animate = animate;
+    const animate = vi.fn(
+      () => ({ finished: Promise.resolve(), cancel: () => undefined }) as unknown as Animation,
+    );
+    (area.firstElementChild as HTMLElement).animate = animate;
     act(() => view.rerender(<Series step={0} />));
     expect(area.scrollTop).toBe(0);
     report(undefined);

@@ -45,7 +45,6 @@ import {
   variantRows,
 } from '@housekeeping/core';
 import {
-import {
   focusAfterChange,
   Notice,
   Sheet,

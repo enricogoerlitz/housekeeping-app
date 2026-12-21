@@ -7,7 +7,7 @@ datum: 2026-12-21
 
 **Quelle:** UX-Review 5 (`tmp/ux-review-5/`), Paket 0167: `code.md` F-02, F-03, F-04, F-05, F-08,
 F-09, Dubletten D-01, D-04, D-05, D-06 und der Skill-Entwurf (§4); `tastatur-fenster.md` TF-01 bis
-TF-08, TF-13, TF-15 bis TF-18, TF-20; nachgereicht aus 0170 SP-07 (Fokusfalle bei Fenstern aus
+TF-08, TF-13, TF-15 bis TF-18, TF-20; nachgereicht TF-09 (aus 0169), aus 0170 SP-07 (Fokusfalle bei Fenstern aus
 einem Menü) und aus 0171 TF-14 / BL-16 (Fensterkopf). Enrico hat am 21.12.2026 alle „sollte“ und Nice-to-have
 freigegeben. **Kritischer Pfad:** nein (Bedienung, keine Daten).
 
@@ -155,10 +155,18 @@ denselben Titel zeigt. Quelle: 0171 TF-14 („Einplanen“: ein Chip verschob de
   Wenn der Titel in der Mitte nicht passt · Dann steht er darunter und bleibt dort, auch wenn ein
   Chip den Knopf wieder kürzer macht (Und passt er, steht er in der Mitte des Kopfes)
 
+**REQ-018 — Schritt zurück mit Tastatur.** Geht ein Fenster mit offener Tastatur einen Schritt
+zurück, beginnt der Schritt oben und gleitet herein wie ohne Tastatur; er gleitet nicht von der
+Stelle, an der das Feld des anderen Schritts stand. Quelle: TF-09 („Serie bearbeiten“ › „Zurück“:
+Übersicht blass und verschoben, dann Schnitt). Offline: entfällt.
+
+- AC-023: Angenommen „Serie bearbeiten“ mit dem Cursor in „Zusatz“, nach unten gerollt · Wenn ich
+  „Zurück“ tippe · Dann steht die Übersicht oben, und wenn die Tastatur geht, gleitet nichts nach
+
 ### Aufräumen ohne Verhaltensänderung
 
 **REQ-015 — Code und Skill.** Kein `scrollIntoView` neben dem Aufdecken (F-08); Fenstertausch im
-Agent mit `handOverWindow` (F-09); `afterWindowGone` → `afterSheetLeaves` (D-01); Fenster-Zeiten aus
+Agent mit `handOverWindow` (F-09); Fenster-Zeiten aus
 einem Modul (D-04); `InlineField.autoFocus` weg (D-05); direkte `ConfirmDialog` → `confirmFirst`, wo
 kein eigener Zustand nötig ist (D-06); Skill `mobile-sheets-keyboard`. Quelle: code.md. Offline: entfällt.
 
@@ -193,9 +201,9 @@ kein eigener Zustand nötig ist (D-06); Skill `mobile-sheets-keyboard`. Quelle: 
 9. Schließt ein Fenster mit offener Tastatur (✕, „Abbrechen“), hört die Seite es noch im Tipp; öffnet
    sie dann eine Rückfrage, bleibt das Fenster stehen (TF-04). Ohne Tastatur bleibt der Ablauf aus
    0090 AC-028.
-10. D-01: „Mitteilungen“ → Eintrag wartet mit `afterSheetLeaves`, also bis das Fenster ganz weg ist
-    (wie 0116 Entsch. 5), nicht nur bis es aus dem DOM ist; eine Option `focusReturned` braucht es
-    dann nicht.
+10. D-01 entfällt: 0169 (REQ-013) hat „Mitteilungen“ → Eintrag inzwischen auf `handOverWindow`
+    umgebaut (das Eintragsfenster wächst aus „Mitteilungen“); dort bleibt `afterWindowGone`, wie
+    0169 es gebaut hat.
 11. Agent-Fenster: der Eintrag lässt sein eigenes ✕ weg (`ClosedByWindow`), es schließt das ✕ des
     Fensters (`agent-open-window-close`); sonst stünden zwei ✕ übereinander.
 12. D-06 nur, wo die Rückfrage keinen eigenen Zustand braucht und nichts anderes tut: Feedback
@@ -216,6 +224,10 @@ kein eigener Zustand nötig ist (D-06); Skill `mobile-sheets-keyboard`. Quelle: 
     brauchst du wirklich?“ ist zu lang für die Mitte, steht also gewollt darunter; „schon auf der
     Liste“ trotzdem angehakt ist Logik (0171).
 
+16. REQ-018: Ein neuer Schritt beginnt oben (wie ein neuer Eintrag, 0107 REQ-005), und die beim
+    Tippen gemerkte Rollstelle (0091 N-17) gilt nur für den Schritt, in dem getippt wurde: Sie
+    ließ die Übersicht vom Platz des Felds „Zusatz“ hergleiten, bis die Tastatur weg war.
+
 ## Daten
 
 Entfällt: nur Bedienung, keine Daten, kein Schema.
@@ -234,6 +246,7 @@ Entfällt: nur Bedienung, keine Daten, kein Schema.
 - [x] 10. iPhone-Simulator hell und dunkel, TF-Abläufe 3× gemessen (Lücken unter „Offen“)
 - [x] 11. Fenster aus einem Menü nimmt selbst den Fokus (AC-021)
 - [x] 12. Fensterkopf: Titel mittig, darunter bleibt darunter (AC-022)
+- [x] 13. Schritt zurück mit Tastatur beginnt oben (AC-023)
 - [x] Nachweis: `pnpm format:check && pnpm check && pnpm build:web` grün
 
 ## Nachweis
@@ -242,8 +255,8 @@ Entfällt: nur Bedienung, keine Daten, kein Schema.
   19 failed | 81 passed), danach grün. Neu: `sheet-keyboard.test.tsx` (AC-001 – AC-003, AC-005,
   AC-007, AC-009, AC-011, AC-012, AC-015 – AC-017), `keyboard.test.tsx` (AC-012 – AC-014),
   `keyboard-glide.test.tsx` (AC-018), `glide.test.ts` (AC-008, AC-012), `overlay-transitions.test.tsx`
-  (AC-008, AC-011). Nachgereicht rot, dann grün (`red-ac021-022.txt`): AC-021 und AC-022 in
-  `sheet-keyboard.test.tsx`, `title-fit.test.ts`, `use-title-fit.test.tsx`. AC-020: alle 2408 Tests
+  (AC-008, AC-011). Nachgereicht rot, dann grün (`red-ac021-022.txt`): AC-021 – AC-023 in
+  `sheet-keyboard.test.tsx`, `title-fit.test.ts`, `use-title-fit.test.tsx`. AC-020: alle 2419 Tests
   in `packages/ui` grün, Abdeckung ui 96 %.
 - **iPhone-Simulator** (Bild für Bild mit einer Messsonde, nur lokal; Aufnahmen in
   `tmp/ux-review-5/fix-0167/`):
@@ -262,7 +275,9 @@ Entfällt: nur Bedienung, keine Daten, kein Schema.
 - **Nachgereicht im Simulator** (`r3`–`r13`): „Einplanen“ (Aktivität hell, Rezept dunkel) mit
   langem Knopf: Titel darunter; Chip „Ohne Tag vormerken“ macht den Knopf kurz, der Titel bleibt
   darunter. „Aktivität bearbeiten“ steht mittig im Kopf. „Zu Sammlung hinzufügen“ aus ⋯ öffnet
-  oben, ohne Fokusrahmen.
+  oben, ohne Fokusrahmen. TF-09 (`v/tf09*`, hell 1×, dunkel 2×, Serie danach gelöscht): nach
+  „Zurück“ mit Tastatur steht die Übersicht oben und gleitet in ~100 ms herein; vorher blass und
+  verschoben 0,4–0,5 s an falscher Rollstelle.
 - **Offen:** TF-06 „Sonstiges“: der Tipp direkt über Safaris schwebender Adresszeile erreicht die
   Seite nicht (kein `touchstart`), Safari schließt nur die Tastatur; in der App nicht lösbar. Andere
   Chips („Kultur“) sind beim ersten Tipp gewählt. TF-02: das Hinausfahren läuft auf dem Compositor
