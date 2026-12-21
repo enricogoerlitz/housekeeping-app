@@ -81,6 +81,8 @@ export function SmartComposer(props: {
   inputRef?: RefObject<ComponentRef<typeof TextInput> | null>;
   /** Runs after an item went on the list, e.g. for a hint in "Einkaufen". */
   onAdded?: (added: AddedItem) => void;
+  /** Right of the field, e.g. the list's "Einkaufen" (spec 0175, AC-013). */
+  beside?: ReactNode;
 }) {
   const articles = useArticles();
   const [text, setText] = useState('');
@@ -188,65 +190,70 @@ export function SmartComposer(props: {
           ) : null}
         </>
       ) : null}
-      <TextField
-        inputRef={field}
-        value={text}
-        onChangeText={(value) => {
-          setText(value);
-          setError(undefined);
-          setBrake(undefined);
-        }}
-        placeholder={props.placeholder ?? 'Was fehlt? z. B. 2 Käse (Gouda)'}
-        accessibilityLabel={props.label ?? 'Artikel hinzufügen'}
-        returnKeyType="done"
-        blurOnSubmit={false}
-        onSubmitEditing={() => submit(text, false)}
-        onFocus={() => setFocused(true)}
-        onBlur={() => setFocused(false)}
-        error={error}
-        round
-        testID={props.inputTestID ?? 'smart-input'}
-        right={
-          <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-            {props.onAssistant ? (
-              <IconButton
-                icon="sparkles"
-                label="Assistent"
-                testID="list-assistant"
-                onPress={props.onAssistant}
-              />
-            ) : null}
-            {props.onDictate ? (
-              <IconButton
-                icon="mic"
-                label={props.dictating ? 'Aufnahme beenden' : 'Sprechen'}
-                variant={props.dictating ? 'filled' : 'plain'}
-                disabled={props.dictateDisabled}
-                testID="dictate"
-                onPress={props.onDictate}
-              />
-            ) : null}
-            {closesKeyboard ? (
-              <IconButton
-                icon="chevron-down"
-                label="Tastatur schließen"
-                variant="soft"
-                testID={submitTestID.replace(/submit$/, 'dismiss')}
-                onPress={() => field.current?.blur()}
-              />
-            ) : (
-              <IconButton
-                icon="plus"
-                label="Hinzufügen"
-                variant="filled"
-                disabled={empty}
-                testID={submitTestID}
-                onPress={() => submit(text, true)}
-              />
-            )}
-          </View>
-        }
-      />
+      <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 8 }}>
+        <View style={{ flex: 1 }}>
+          <TextField
+            inputRef={field}
+            value={text}
+            onChangeText={(value) => {
+              setText(value);
+              setError(undefined);
+              setBrake(undefined);
+            }}
+            placeholder={props.placeholder ?? 'Was fehlt? z. B. 2 Käse (Gouda)'}
+            accessibilityLabel={props.label ?? 'Artikel hinzufügen'}
+            returnKeyType="done"
+            blurOnSubmit={false}
+            onSubmitEditing={() => submit(text, false)}
+            onFocus={() => setFocused(true)}
+            onBlur={() => setFocused(false)}
+            error={error}
+            round
+            testID={props.inputTestID ?? 'smart-input'}
+            right={
+              <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                {props.onAssistant ? (
+                  <IconButton
+                    icon="sparkles"
+                    label="Assistent"
+                    testID="list-assistant"
+                    onPress={props.onAssistant}
+                  />
+                ) : null}
+                {props.onDictate ? (
+                  <IconButton
+                    icon="mic"
+                    label={props.dictating ? 'Aufnahme beenden' : 'Sprechen'}
+                    variant={props.dictating ? 'filled' : 'plain'}
+                    disabled={props.dictateDisabled}
+                    testID="dictate"
+                    onPress={props.onDictate}
+                  />
+                ) : null}
+                {closesKeyboard ? (
+                  <IconButton
+                    icon="chevron-down"
+                    label="Tastatur schließen"
+                    variant="soft"
+                    testID={submitTestID.replace(/submit$/, 'dismiss')}
+                    onPress={() => field.current?.blur()}
+                  />
+                ) : (
+                  <IconButton
+                    icon="plus"
+                    label="Hinzufügen"
+                    variant="filled"
+                    disabled={empty}
+                    testID={submitTestID}
+                    onPress={() => submit(text, true)}
+                  />
+                )}
+              </View>
+            }
+          />
+        </View>
+        {props.beside}
+      </View>
     </>
   );
 

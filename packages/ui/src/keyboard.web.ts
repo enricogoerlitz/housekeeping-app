@@ -362,6 +362,16 @@ function unshieldedBox(field: HTMLElement): DOMRect {
   return box;
 }
 
+/**
+ * Where a field stands, also in the frame Safari sees it far above the screen: a toast shown with
+ * the tap that put the cursor into it was placed on the field (spec 0175, AC-015, E6-06).
+ *
+ * @public `overlay.tsx` calls it through `./keyboard`.
+ */
+export function fieldBox(field: HTMLElement): DOMRect {
+  return unshieldedBox(field);
+}
+
 function shield(field: HTMLElement) {
   unshield();
   const transform = field.style.transform;
@@ -895,7 +905,10 @@ function onTouchStart() {
 function onTouchEnd(event: Event) {
   touching = false;
   clearTimeout(lifted);
-  if (event.type === 'touchcancel') tapDone();
+  // Spec 0175, AC-003 (S6-03): on no control (the empty chat) iOS sends no click, and nothing can
+  // move away under it: waiting held the agent's field up for 300 ms as the keyboard sank.
+  const onControl = event.target instanceof Element && event.target.closest(CONTROLS) !== null;
+  if (event.type === 'touchcancel' || !onControl) tapDone();
   else lifted = setTimeout(tapDone, TAP_CLICK_MS);
 }
 

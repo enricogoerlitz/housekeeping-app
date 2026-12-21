@@ -20,7 +20,17 @@ import {
   type PlaceValues,
   type Restaurant,
 } from '@housekeeping/core';
-import { Button, Chip, Icon, Notice, Row, Stack, Text, TextField } from '@housekeeping/ui';
+import {
+  Button,
+  Chip,
+  Icon,
+  Notice,
+  Row,
+  Stack,
+  Text,
+  TextField,
+  useRevealOnShow,
+} from '@housekeeping/ui';
 import { useState, type ComponentRef, type ReactNode, type Ref } from 'react';
 import { View, type TextInput } from 'react-native';
 
@@ -291,6 +301,9 @@ export function RestaurantFormFields(props: {
         .join(' · ')
     : undefined;
   const taken = new Set(form.tags.map(normalizeText));
+  // Spec 0175, AC-016 (S6-15): "Notiz hinzufügen" opens the window at the note, not at the name
+  // to jump down once the note takes the cursor.
+  const notes = useRevealOnShow(props.focus === 'notes');
   return (
     <Stack gap={16}>
       <TextField
@@ -452,15 +465,17 @@ export function RestaurantFormFields(props: {
         aiContext={restaurantImageContext({ name: form.name, cuisine: form.cuisine })}
         testPrefix="restaurant"
       />
-      <TextField
-        label="Notiz"
-        value={form.notes}
-        onChangeText={form.setNotes}
-        placeholder="z. B. Am Wochenende reservieren"
-        multiline
-        autoFocus={props.focus === 'notes'}
-        testID="restaurant-notes"
-      />
+      <View ref={notes}>
+        <TextField
+          label="Notiz"
+          value={form.notes}
+          onChangeText={form.setNotes}
+          placeholder="z. B. Am Wochenende reservieren"
+          multiline
+          autoFocus={props.focus === 'notes'}
+          testID="restaurant-notes"
+        />
+      </View>
     </Stack>
   );
 }

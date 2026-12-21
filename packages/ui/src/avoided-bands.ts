@@ -32,9 +32,47 @@ export function avoidedBands(inside?: Node): Band[] {
   return bands;
 }
 
+/** What a finger may tap or type into, as the browser and react-native-web mark it. */
+const CONTROL =
+  'input, textarea, select, button, a[href], [role="button"], [role="link"], [role="checkbox"], [role="switch"]';
+/** A control covered by more than this share of it is hard to tap (spec 0175, AC-012). */
+const COVERED_SHARE = 0.25;
+const SAMPLES = [0.2, 0.5, 0.8];
+/** A page change has settled, its slide-in included, after this much quiet. */
+const SETTLED_MS = 500;
+
+function share(control: DOMRect, own: DOMRect): number {
+  const width = Math.min(control.right, own.right) - Math.max(control.left, own.left);
+  const height = Math.min(control.bottom, own.bottom) - Math.max(control.top, own.top);
+  const area = control.width * control.height;
+  return width > 0 && height > 0 && area > 0 ? (width * height) / area : 0;
+}
+
 /**
- * Spec 0116, REQ-011 (V-28): whether the element of `ref` stands on registered buttons now; looked
- * at again as anything scrolls or the window changes, once per frame.
+ * Spec 0175, AC-012 (S6-14): whether the element covers a text field, or a good part of a small
+ * control (a heart, "Notiz hinzufügen"); a little of a large card leaves it tappable.
+ */
+function coversControl(node: HTMLElement, own: DOMRect): boolean {
+  if (typeof document.elementsFromPoint !== 'function') return false;
+  for (const x of SAMPLES) {
+    for (const y of SAMPLES) {
+      const below = document
+        .elementsFromPoint(own.left + own.width * x, own.top + own.height * y)
+        .find((hit) => !node.contains(hit));
+      const control = below?.closest(CONTROL);
+      if (!control || control.contains(node)) continue;
+      if (control instanceof HTMLInputElement || control instanceof HTMLTextAreaElement)
+        return true;
+      if (share(control.getBoundingClientRect(), own) > COVERED_SHARE) return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Spec 0116, REQ-011 (V-28): whether the element of `ref` stands on registered buttons now, or on
+ * a control it would hide (spec 0175, AC-012); looked at again as anything scrolls, the window
+ * changes or a page opens (and once more when it has settled), once per frame.
  */
 export function useOnAvoided(ref: RefObject<unknown>): boolean {
   const [on, setOn] = useState(false);
@@ -47,18 +85,34 @@ export function useOnAvoided(ref: RefObject<unknown>): boolean {
       const node = ref.current;
       if (typeof HTMLElement === 'undefined' || !(node instanceof HTMLElement)) return;
       const own = node.getBoundingClientRect();
-      setOn(avoidedBands(node).some((band) => band.top < own.bottom && band.bottom > own.top));
+      setOn(
+        avoidedBands(node).some((band) => band.top < own.bottom && band.bottom > own.top) ||
+          coversControl(node, own),
+      );
     };
     const soon = () => {
       frame ??= requestAnimationFrame(look);
     };
+    // Spec 0175, AC-012 (S6-14): a page opened under it ("Sushi Kyoto") neither scrolls nor
+    // resizes the window, and it slides into place after its content has arrived.
+    let quiet: ReturnType<typeof setTimeout> | undefined;
+    const changed = () => {
+      soon();
+      clearTimeout(quiet);
+      quiet = setTimeout(soon, SETTLED_MS);
+    };
     soon();
     document.addEventListener('scroll', soon, { capture: true, passive: true });
     window.addEventListener('resize', soon);
+    const pages =
+      typeof MutationObserver === 'undefined' ? undefined : new MutationObserver(changed);
+    pages?.observe(document.body, { childList: true, subtree: true });
     return () => {
       if (frame !== undefined) cancelAnimationFrame(frame);
+      clearTimeout(quiet);
       document.removeEventListener('scroll', soon, { capture: true });
       window.removeEventListener('resize', soon);
+      pages?.disconnect();
     };
   }, [ref]);
   return on;

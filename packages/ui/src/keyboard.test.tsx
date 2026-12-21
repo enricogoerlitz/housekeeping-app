@@ -4,7 +4,7 @@ import { act, render } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { glides } from '../test/mocks/glide';
-import { expectKeyboard, useKeyboard } from './keyboard';
+import { expectKeyboard, fieldBox, useKeyboard } from './keyboard';
 
 /** The keyboard going and the field gliding along (simulator, 10.12.). */
 const KEYBOARD_GOING_MS = 200;
@@ -339,6 +339,16 @@ describe('the keyboard leaving on iPhone (iPhone click-through 27.11., B-03)', (
     expect(appHeight()).toBe('');
   });
 
+  it('spec 0175, AC-011: a click giving a field the cursor again keeps the keyboard', () => {
+    asIPhone();
+    render(<Listener />);
+    const { field, button } = typingThenButton();
+    button.addEventListener('click', () => field.focus());
+    act(() => button.click());
+    act(() => vi.advanceTimersByTime(0));
+    expect(appHeight()).toBe('464px');
+  });
+
   it('AC-010: a field taking the cursor again within the tap ("Titel fehlt") keeps the keyboard', () => {
     asIPhone();
     render(<Listener />);
@@ -426,6 +436,21 @@ describe('spec 0091: the keyboard coming and going on iPhone', () => {
     expect(field.style.transform).toBe('translateY(-2000px)');
     act(() => vi.advanceTimersByTime(20));
     expect(field.style.transform).toBe('scale(1)');
+  });
+
+  it('spec 0175, AC-015 (E6-06): measured in that frame, the field is where it stands, not where Safari sees it', () => {
+    asIPhone();
+    render(<Listener />);
+    const field = document.createElement('input');
+    field.getBoundingClientRect = () => {
+      const top = field.style.transform.includes('-2000px') ? 326 - 2000 : 326;
+      return { top, bottom: top + 44, height: 44 } as DOMRect;
+    };
+    document.body.append(field);
+    act(() => field.focus());
+    expect(field.style.transform).toBe('translateY(-2000px)');
+    expect(fieldBox(field)).toMatchObject({ top: 326, bottom: 370 });
+    expect(field.style.transform).toBe('translateY(-2000px)');
   });
 
   it('AC-002: elsewhere the field stays where it is', () => {
@@ -869,6 +894,24 @@ describe('spec 0173: a tap with the keyboard open lands', () => {
     act(() => vi.advanceTimersByTime(250));
     expect(appHeight()).toBe('464px');
     act(() => vi.advanceTimersByTime(60));
+    expect(appHeight()).toBe('');
+  });
+
+  it('spec 0175, AC-003 (S6-03): a tap on no control (the empty chat) sends no click to wait for: the keyboard goes at once', () => {
+    asIPhone();
+    render(<Listener />);
+    const field = document.createElement('input');
+    const chat = document.createElement('div');
+    document.body.append(field, chat);
+    act(() => field.focus());
+    keyboardTo(464);
+    act(() => vi.advanceTimersByTime(200));
+    act(() => {
+      chat.dispatchEvent(new Event('touchstart', { bubbles: true }));
+      chat.dispatchEvent(new Event('touchend', { bubbles: true }));
+    });
+    act(() => field.blur());
+    act(() => vi.advanceTimersByTime(0));
     expect(appHeight()).toBe('');
   });
 });

@@ -31,6 +31,16 @@ afterEach(async () => {
 });
 
 describe('Sheet (AC-029)', () => {
+  it('spec 0175, AC-008 (S6-06): the window taking the focus itself draws no ring, also in Safari', () => {
+    render(
+      <Sheet visible onClose={() => undefined} title="Prompts" size="m" testID="sheet">
+        <Text>Inhalt</Text>
+      </Sheet>,
+    );
+    // WebKit draws its own ring for `outline-style: auto` whatever the width.
+    expect(screen.getByTestId('sheet').style.outlineStyle).toBe('none');
+  });
+
   it('a modal window named by its title, with "Schließen"', () => {
     const onClose = vi.fn();
     render(
