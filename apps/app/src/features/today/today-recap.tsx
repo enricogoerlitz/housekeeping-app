@@ -240,7 +240,6 @@ export function TodayRecap(props: { today: ISODate; slotOrder: string[] }) {
     rateRow(target, stars, comment);
     setValues((current) => withoutKey(current, rowId(target)));
     setOpened(undefined);
-    toast.show({ message: visitRatedMessage(stars, target.title) });
   };
   const count = ids.length;
   // Leafing works offline too (AC-008); the last leads to the first (AC-004).

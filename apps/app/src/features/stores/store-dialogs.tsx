@@ -14,7 +14,7 @@ import {
   type Id,
   type Store,
 } from '@housekeeping/core';
-import { SearchOrCreate, Sheet, Stack, Text, TextField, toast } from '@housekeeping/ui';
+import { SearchOrCreate, Sheet, Stack, Text, TextField } from '@housekeeping/ui';
 import { useState, type ReactNode } from 'react';
 
 import { useOnlineOnly } from '@/features/shell/offline';
@@ -212,7 +212,6 @@ export function AddAreaSheet(props: { storeId: Id; onClose: () => void }) {
       setError(messageOf(caught));
       return;
     }
-    toast.show({ message: `„${area.name}“ ist wieder sichtbar` });
     props.onClose();
   };
   const create = () => {
@@ -227,7 +226,6 @@ export function AddAreaSheet(props: { storeId: Id; onClose: () => void }) {
       setError(messageOf(caught));
       return;
     }
-    toast.show({ message: `„${name}“ angelegt` });
     props.onClose();
   };
 

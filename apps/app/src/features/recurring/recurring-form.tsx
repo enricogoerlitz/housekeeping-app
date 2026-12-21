@@ -238,7 +238,6 @@ export function useRecurringForm(props: RecurringFormProps): RecurringForm {
         proposal?.onSaved();
       } else {
         createRecurringItem({ articleId, amount, note, rule, paused }, today);
-        toast.show({ message: `Dauerposten „${article?.name ?? ''}“ angelegt` });
         props.onSaved?.();
       }
       props.onDone();

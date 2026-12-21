@@ -13,7 +13,6 @@ import {
   ScreenHeader,
   Text,
   tabSwipe,
-  toast,
   useBreakpoint,
   ViewTabs,
   openKeyboardNow,
@@ -108,7 +107,6 @@ function StoresList(props: {
             }
             setCreating(false);
             setCopyFrom('');
-            toast.show({ message: `„${name.trim()}“ angelegt` });
             props.onSelect(storeId);
             return undefined;
           }}

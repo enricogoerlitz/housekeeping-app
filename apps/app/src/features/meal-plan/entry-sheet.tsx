@@ -21,7 +21,6 @@ import {
 import {
   defaultRepeat,
   repeatRule,
-  seriesRuleLabel,
   type RepeatDraft,
   showsRoute,
   slotForTime,
@@ -616,7 +615,6 @@ export function EntrySheet(props: {
       setRefused(errorMessage(caught, FAILED_MESSAGE));
       return false;
     }
-    toast.show({ message: `„${title}“ ${seriesRuleLabel(repeatAs, entry.date)} eingeplant` });
     return true;
   };
 

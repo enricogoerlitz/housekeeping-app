@@ -7,7 +7,7 @@ import {
   type ChoreDraftErrors,
   type TimeOfDay,
 } from '@housekeeping/core';
-import { Sheet, Text, toast } from '@housekeeping/ui';
+import { Sheet, Text } from '@housekeeping/ui';
 import { useState } from 'react';
 
 import { DraftProblems } from '@/features/ai-agent/draft-problems';
@@ -58,7 +58,6 @@ export function NewChoreSheet(props: {
       setErrors({ title: errorMessage(error, FAILED_MESSAGE) });
       return;
     }
-    toast.show({ message: `„${draft.title.trim()}“ angelegt` });
     props.onSaved?.();
     close();
   };

@@ -21,7 +21,6 @@ import {
   tid,
   tidPrefix,
   TODAY,
-  toastMessage,
 } from './helpers';
 import { seedIds } from './seed-ids';
 
@@ -174,7 +173,6 @@ test.describe('Haushalt and Übersicht at phone width', () => {
     await expect(tid(page, 'chore-done-chosen')).toContainText('Fenster Küche');
     await tid(page, 'chore-done-save').click();
     await expect(tid(page, 'chore-done-sheet')).toBeHidden();
-    await expect(toastMessage(page)).toHaveText('„Fenster Küche“ eingetragen');
 
     await nav(page, 'haushalt');
     await tid(page, 'chores-tab-all').click();

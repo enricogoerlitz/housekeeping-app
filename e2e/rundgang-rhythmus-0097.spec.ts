@@ -59,7 +59,6 @@ test('AC-009: a new activity is created first, then planned weekly in the second
   await expect(tid(page, 'repeat-kind')).toHaveCount(0);
   await expect(tid(page, 'add-entry-new-activity-save')).toHaveText('Anlegen');
   await tid(page, 'add-entry-new-activity-save').click();
-  await expect(toastMessage(page)).toContainText('„Yoga im Park“ angelegt – jetzt einplanen');
   await expect(tid(page, 'add-entry-activity-chosen')).toHaveText('Yoga im Park');
   await tid(page, 'add-entry-time-hour').selectOption('7');
   await tid(page, 'repeat-kind-weekly').click();

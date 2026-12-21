@@ -91,7 +91,7 @@ test('AC-001, AC-003, AC-004, AC-006: a holiday leaves the chore, as a trip it m
   await pick(page, 'from', day(2));
   await pick(page, 'to', day(5));
   await tid(page, 'trip-save').click();
-  await expect(toastMessage(page)).toHaveText('Urlaub eingetragen');
+  await expect(tid(page, 'trip-sheet')).toHaveCount(0);
 
   await page.goto(chore);
   await expect(tid(page, 'chore-next')).toContainText(choreDayLabel(DUE, TODAY));
@@ -102,7 +102,8 @@ test('AC-001, AC-003, AC-004, AC-006: a holiday leaves the chore, as a trip it m
   await expect(tid(page, 'trip-window')).not.toContainText('Packliste');
   await tid(page, 'trip-kind-trip').click();
   await tid(page, 'trip-save').click();
-  await expect(toastMessage(page)).toHaveText('Reise geändert · 1 Aufgabe verschiebt sich');
+  // Spec 0172, REQ-001: only the chore that moves is said, not the saving.
+  await expect(toastMessage(page)).toHaveText('1 Aufgabe verschiebt sich');
   await expect(tid(page, 'trip-window')).toContainText('Noch keine Packliste');
 
   await page.goto(chore);

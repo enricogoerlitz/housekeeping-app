@@ -236,7 +236,6 @@ test('AC-031 / AC-033 / AC-034: an item, a bag added and a bag removed after ask
 
   await tid(page, `trip-add-bag-open-${MALLORCA}`).click();
   await tid(page, `trip-add-bag-option-${seedIds['bag-technik']}`).click();
-  await expect(toastMessage(page)).toHaveText('„Technik“ hinzugefügt');
   await expect(tripBag(page, 'Technik')).toBeVisible();
 
   const technik = tripBag(page, 'Technik');

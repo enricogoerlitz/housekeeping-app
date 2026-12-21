@@ -107,7 +107,6 @@ export function useAddEntryCreate(options: {
   }
   const take = (kind: 'recipe' | 'restaurant' | 'activity', id: Id, title: string) => {
     setCreated({ kind, id });
-    toast.show({ message: `„${title.trim()}“ angelegt – jetzt einplanen` });
   };
 
   const saveRecipePhoto = (recipeId: Id) =>

@@ -222,7 +222,7 @@ test('AC-006: offline ⊘ and „Rückgängig“ go through the offline queue; o
   await expect(tid(page, `sm-not-here-${milch}`)).toBeVisible();
 });
 
-test('AC-007, AC-008, AC-009: setting stars says what was saved, without „Rückgängig“; no × (0146)', async ({
+test('AC-007, AC-008, AC-009: stars on the card and the Termin say what was saved, without „Rückgängig“, the window says nothing (0172); no × (0146)', async ({
   page,
 }) => {
   test.setTimeout(150_000);
@@ -303,9 +303,9 @@ test('AC-007, AC-008, AC-009: setting stars says what was saved, without „Rüc
   await tid(page, 'recap-sheet-stars-3').click();
   await tid(page, 'recap-sheet-comment').fill('Vorschau ok');
   await tid(page, 'recap-sheet-save').click();
-  await expect(toastMessage(page)).toHaveText('★ 3 für Vorschau Mario');
-  // Counted at once: toHaveCount(0) would wait for the toast to run out.
-  expect(await tid(page, 'toast-action').count()).toBe(0);
+  // Spec 0172, REQ-001: „Speichern“ in the window closes it without a hint.
+  await expect(tid(page, 'recap-sheet')).toBeHidden();
+  await expect(tid(page, `recap-${second}`)).toHaveCount(0);
 
   // AC-009: a Termin of a series rated in its window.
   await page.goto(`/kalender?tag=${termin}`);

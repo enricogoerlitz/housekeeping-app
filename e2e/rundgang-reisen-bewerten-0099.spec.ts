@@ -11,7 +11,6 @@ import {
   supabaseFetch,
   test,
   tid,
-  toastMessage,
   unique,
 } from './helpers';
 import { seedIds } from './seed-ids';
@@ -74,7 +73,6 @@ test('AC-001 to AC-007: "Mallorca" in "Wie war\'s?" and in the trip window', asy
     await tid(page, 'recap-sheet-stars-5').click();
     await tid(page, 'recap-sheet-comment').fill('Traumhaft');
     await tid(page, 'recap-sheet-save').click();
-    await expect(toastMessage(page)).toHaveText('★ 5 für Mallorca');
     await expect(tid(page, row)).toHaveCount(0);
 
     // AC-001: the trip shows the average and everyone's stars and comment.

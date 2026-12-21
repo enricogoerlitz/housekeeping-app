@@ -166,5 +166,5 @@ test('AC-050: a new store takes the walking order of dm', async ({ page }) => {
   await tid(page, 'store-new-copy').click();
   await page.getByRole('menuitemradio', { name: 'dm Drogerie' }).click();
   await tid(page, 'store-new-sheet-save').click();
-  await expect(toastMessage(page)).toHaveText('„Rossmann“ angelegt');
+  await expect(tid(page, 'store-order-screen')).toContainText('Rossmann');
 });

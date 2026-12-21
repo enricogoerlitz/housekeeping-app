@@ -1,7 +1,6 @@
 import {
   logDone,
   OfflineError,
-  snapshot,
   useChores,
   useCurrentMember,
   useMembers,
@@ -23,21 +22,11 @@ import {
   type Id,
   type ISODate,
 } from '@housekeeping/core';
-import {
-  Chip,
-  Menu,
-  Row,
-  SearchOrCreate,
-  Sheet,
-  Stack,
-  Text,
-  toast,
-  Unfold,
-} from '@housekeeping/ui';
+import { Chip, Menu, Row, SearchOrCreate, Sheet, Stack, Text, Unfold } from '@housekeeping/ui';
 import { useMemo, useState } from 'react';
 
 import { errorMessage, FAILED_MESSAGE } from '@/features/shell/error-message';
-import { undoAction, useOnlineOnly } from '@/features/shell/offline';
+import { useOnlineOnly } from '@/features/shell/offline';
 import { PlanDateCalendar } from '@/lib/plan-date-calendar';
 
 import { AssignmentField, RhythmField, useChoreDraft } from './chore-form';
@@ -132,7 +121,6 @@ export function DoneSheet(props: { visible: boolean; onClose: () => void }) {
       choice.kind === 'chore'
         ? { choreId: choice.chore.id }
         : { title: choice.title, ...plannedFieldsOf(draft, members) };
-    const restore = snapshot();
     try {
       if (!logDone(target, { doneOn, doneBy })) {
         setError('Diese Aufgabe gibt es nicht mehr.');
@@ -142,12 +130,7 @@ export function DoneSheet(props: { visible: boolean; onClose: () => void }) {
       setError(caught instanceof OfflineError ? online.hint : errorMessage(caught, FAILED_MESSAGE));
       return;
     }
-    const name = choice.kind === 'chore' ? choice.chore.title : choice.title;
-    toast.show({
-      message: `„${name}“ eingetragen`,
-      actionLabel: 'Rückgängig',
-      onAction: undoAction(restore),
-    });
+    // Spec 0172, REQ-001: a deliberate „Eintragen“ closes the window without a hint.
     close();
   };
 

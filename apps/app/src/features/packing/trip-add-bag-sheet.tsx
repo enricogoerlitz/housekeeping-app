@@ -55,7 +55,6 @@ export function TripAddBagSheet(props: { tripId: Id; onClose: () => void }) {
       setError(messageOf(failure));
       return;
     }
-    toast.show({ message: `„${name.trim()}“ hinzugefügt` });
     props.onClose();
   };
 
@@ -67,7 +66,6 @@ export function TripAddBagSheet(props: { tripId: Id; onClose: () => void }) {
       toast.show({ message: messageOf(failure) });
       return;
     }
-    toast.show({ message: `„${name}“ hinzugefügt` });
     props.onClose();
   };
 
