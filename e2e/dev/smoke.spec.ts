@@ -119,12 +119,15 @@ test('dev smoke: every screen renders without a React warning or error', async (
   await expect(tid(page, `collection-content-${seedIds['rec-nudelsalat']}`)).toBeVisible();
   await expect(tid(page, 'start-cooking')).toBeHidden();
   // "+ Rezept hinzufügen" opens the edit mode with "Rezepte zu …" and "schon enthalten" (AC-010;
-  // spec 0037): the rows of "Enthält" have ⋯, "Speichern" closes the edit mode again.
+  // spec 0037); closed without taking over, the edit mode ends with it (spec 0171, AC-007).
   await tid(page, 'collection-add-recipes').click();
   await expect(tid(page, `collection-recipes-row-${seedIds['rec-nudelsalat']}`)).toContainText(
     'schon enthalten',
   );
   await tid(page, 'collection-recipes-sheet-close').click();
+  await expect(tid(page, 'collection-rows-list')).toHaveCount(0);
+  // In the edit mode the rows of "Enthält" have ⋯, "Speichern" closes it again.
+  await tid(page, 'recipe-edit').click();
   await expect(tid(page, 'collection-rows-list')).toBeVisible();
   await tid(page, 'recipe-edit-save').click();
   await expect(tid(page, 'recipe-edit')).toBeVisible();

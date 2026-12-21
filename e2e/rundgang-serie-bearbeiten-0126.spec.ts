@@ -108,9 +108,10 @@ test('AC-001 to AC-006: "Serie bearbeiten" like an entry\'s window, with "Speich
     ).toBeVisible();
   }
 
-  // AC-005: "Zurück" drops the change.
+  // AC-005: "Zurück" drops the change, since spec 0171 (AC-009) after "Änderungen verwerfen?".
   await tid(page, 'series-edit-note').fill('Halle A');
   await tid(page, 'series-edit-back').click();
+  await tid(page, 'confirm-discard-confirm').click();
   await expect(tid(page, 'occurrence-sheet-title')).toHaveText('Dialog Bouldern');
   await tid(page, 'series-edit').click();
   await expect(tid(page, 'series-edit-note')).toHaveValue('');

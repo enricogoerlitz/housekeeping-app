@@ -200,6 +200,7 @@ lesend (Löschen ist ein Schreibvorgang).
 15. BL-13: „Aufgabe“ öffnet das bestehende Fenster „Aufgabe anlegen“ über der Übersicht.
 16. TF-14: „Abbrechen · Speichern“ rechts gilt für die Notiz eines Serientermins; die übrigen
     Speichern-Wörter bleiben (Nicht-Ziele).
+17. AC-009 ersetzt Spec 0126, AC-005 („Zurück“ verwirft ohne Frage): mit Änderung fragt es erst.
 
 ## Daten
 

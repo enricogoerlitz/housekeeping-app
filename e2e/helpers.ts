@@ -1079,6 +1079,24 @@ export async function nameNewActivity(
   if (await field.isVisible()) await field.fill(name);
 }
 
+/**
+ * Spec 0170, REQ-004: the start sheet preselects only a Termin of the training's Sportart. With
+ * other walk-throughs' Termine of other sports that day it preselects none: online this takes
+ * „Neuer Termin“ (with the activity the sheet offers), offline – where no new one can be made –
+ * the first Termin of the day.
+ */
+export async function chooseTermin(page: Page, testIDPrefix = 'training-start'): Promise<void> {
+  const button = tid(page, testIDPrefix);
+  if (!(await button.isDisabled())) return;
+  await tid(page, `${testIDPrefix}-entry-new`).click();
+  if (!(await button.isDisabled())) return;
+  await tid(page, `${testIDPrefix}-entry`)
+    .getByRole('radio')
+    .filter({ hasNotText: 'Neuer Termin' })
+    .first()
+    .click();
+}
+
 /** Deletes the activities named `prefix …` a walk-through created, with their calendar entries. */
 export function removeActivities(prefix: string): void {
   sql(

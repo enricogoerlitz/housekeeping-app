@@ -53,7 +53,8 @@ async function record(page: Page, probes: Record<string, Probe>): Promise<() => 
       for (const [name, probe] of Object.entries(all)) {
         const node = [...document.querySelectorAll(probe.selector)].find(
           (element) =>
-            !element.closest('[inert]') &&
+            // Spec 0169, AC-017: the neighbour beside the swipe is an inert picture, still drawn.
+            (probe.beside ? true : !element.closest('[inert]')) &&
             !!element.closest('[data-testid^="tab-swipe-preview"]') === !!probe.beside,
         );
         if (!node) {

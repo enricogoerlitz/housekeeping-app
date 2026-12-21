@@ -107,6 +107,9 @@ test('AC-009 to AC-012, AC-015: weight on „Körper“, changed and deleted wit
   await tid(page, 'weight-save').click();
   await expect(tid(page, 'weight-sheet')).toHaveCount(0);
   await expect(tid(page, 'body-weight-last')).toHaveText('78,4 kg');
+  // Spec 0170, AC-016: the toast comes once the window is gone; wait for it, or it would replace
+  // the one of the deletion below.
+  await expect(tid(page, 'toast-message')).toContainText('Gewicht gespeichert');
 
   // AC-011
   await entryRow(page, '78,4 kg').click();

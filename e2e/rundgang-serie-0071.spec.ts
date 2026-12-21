@@ -16,8 +16,8 @@ test('REQ-007: "Shakshuka" every Friday stands in the calendar; "Übernehmen" ma
   await tid(page, `add-entry-recipe-${seedIds['rec-shakshuka']}`).click();
   await tid(page, 'repeat-kind-weekly').click();
   await tid(page, 'add-entry-save').click();
-  await expect(toastMessage(page)).toContainText('Shakshuka');
-  await expect(toastMessage(page)).toContainText('wöchentlich');
+  // Spec 0172, REQ-001: planned without a hint; the Termin below shows it.
+  await expect(tid(page, 'add-entry-sheet')).toBeHidden();
 
   const termin = page
     .locator(`[data-testid^="entry-"][data-testid$=":${friday}"]`)

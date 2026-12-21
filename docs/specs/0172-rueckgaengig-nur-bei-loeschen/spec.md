@@ -74,7 +74,10 @@ offline vollständig, sonst offline lesend).
    „Reise eingetragen“/„Reise geändert“); Spec 0056, AC-001 und AC-007 („Gespeichert“); Spec 0080,
    Hinweis „Reise geändert · 1 Aufgabe verschiebt sich“ (nur noch der zweite Teil); Spec 0097,
    AC-009 („… angelegt – jetzt einplanen“); Spec 0120, AC-008 („★ 3 für …“ nach dem Fenster);
-   Spec 0062, AC-017 („angelegt“).
+   Spec 0062, AC-017 („angelegt“). Nachgetragen mit der vollen e2e-Suite: Spec 0071, REQ-007,
+   Spec 0074, AC-001, Spec 0097, AC-001 und AC-009, Spec 0119, AC-007 (je der Hinweis „„…“
+   wöchentlich/monatlich … eingeplant“ nach dem Einplanen einer Serie); Spec 0075, AC-004 (der
+   Hinweis „Gespeichert“, durch den der Finger den Chat scrollt).
 3. **Hinweise mit „Rückgängig“ (Haushalts-App) — Entscheidung je Stelle:**
 
    | Stelle (`apps/app/src/features/…`)                       | Auslöser                                | Entscheidung       |
