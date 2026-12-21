@@ -7,7 +7,8 @@ datum: 2026-12-21
 
 **Quelle:** UX-Review 5 (`tmp/ux-review-5/`), Paket 0167: `code.md` F-02, F-03, F-04, F-05, F-08,
 F-09, Dubletten D-01, D-04, D-05, D-06 und der Skill-Entwurf (§4); `tastatur-fenster.md` TF-01 bis
-TF-08, TF-13, TF-15 bis TF-18, TF-20. Enrico hat am 21.12.2026 alle „sollte“ und Nice-to-have
+TF-08, TF-13, TF-15 bis TF-18, TF-20; nachgereicht aus 0170 SP-07 (Fokusfalle bei Fenstern aus
+einem Menü) und aus 0171 TF-14 / BL-16 (Fensterkopf). Enrico hat am 21.12.2026 alle „sollte“ und Nice-to-have
 freigegeben. **Kritischer Pfad:** nein (Bedienung, keine Daten).
 
 ## Ziel
@@ -137,6 +138,23 @@ Quelle: F-05. Offline: offline lesend (wie die Einträge).
 - AC-019: Angenommen ein Rezept-Treffer im Chat am Handy · Wenn ich ihn öffne und schließe · Dann ist
   es das Fenster `agent-open-window` (Sheet), und der Chat steht an derselben Stelle
 
+**REQ-016 — Fenster aus einem Menü bleibt oben.** Öffnet ein Fenster ohne Textfeld aus einem Menü
+(der Fokus liegt wieder auf „⋯“), nimmt das Fenster selbst den Fokus; die Fokusfalle von
+react-native-web springt nicht ans letzte Element und rollt den Inhalt nicht ans Ende. Quelle: 0170
+SP-07 (dort nur für das Zirkel-Fenster gelöst). Offline: entfällt.
+
+- AC-021: Angenommen ein Menü gibt den Fokus an „⋯“ zurück · Wenn daraus ein Fenster ohne Textfeld
+  öffnet · Dann liegt der Fokus auf dem Fenster selbst und sein Inhalt steht oben
+
+**REQ-017 — Ruhiger Fensterkopf.** Der Titel steht in der Mitte des Kopfes; passt er dort nicht
+neben den breiteren Knopf, steht er in eigener Zeile darunter und bleibt dort, solange das Fenster
+denselben Titel zeigt. Quelle: 0171 TF-14 („Einplanen“: ein Chip verschob den Kopf), BL-16
+(wechselnde Zahl in „10 übernehmen“). Offline: entfällt.
+
+- AC-022: Angenommen das Fenster „Einplanen“ mit „Abbrechen“ und einem breiteren rechten Knopf ·
+  Wenn der Titel in der Mitte nicht passt · Dann steht er darunter und bleibt dort, auch wenn ein
+  Chip den Knopf wieder kürzer macht (Und passt er, steht er in der Mitte des Kopfes)
+
 ### Aufräumen ohne Verhaltensänderung
 
 **REQ-015 — Code und Skill.** Kein `scrollIntoView` neben dem Aufdecken (F-08); Fenstertausch im
@@ -187,6 +205,17 @@ kein eigener Zustand nötig ist (D-06); Skill `mobile-sheets-keyboard`. Quelle: 
 13. Die Tastatur-Zeiten (`SHEET_OPEN_MS`, `HANDOVER_MS`) stehen in `sheet-timing.ts`; Feld und
     Knöpfe markiert `FIELD_WITH_ACTIONS` (`dataSet.fieldActions`), genutzt am Kommentarfeld.
 
+14. REQ-016 zentral im `Sheet`: hat beim Öffnen weder ein Textfeld noch etwas im Fenster den
+    Fokus und meldet sich kein `autoFocus`, fokussiert das Fenster sein Panel (`tabIndex -1`,
+    `preventScroll`). Dann findet die Falle den Fokus im Fenster und lässt ihn. Die lokale Lösung im
+    Zirkel-Fenster (0170) bleibt, sie ist jetzt doppelt, aber harmlos.
+15. REQ-017: Der Titel wird mittig gesetzt (die schmalere Seite wird auf die breitere aufgefüllt),
+    also braucht er auf beiden Seiten so viel Platz wie der breitere Knopf (`titleOnOwnLine` mit
+    `centred`). Einmal darunter, bleibt er dort bis zu einem neuen Titel (`useTitleFit` mit
+    `keepBelow`): höchstens ein Wechsel je Titel statt Hin und Her. BL-16 „Kopf ohne Titel“: „Was
+    brauchst du wirklich?“ ist zu lang für die Mitte, steht also gewollt darunter; „schon auf der
+    Liste“ trotzdem angehakt ist Logik (0171).
+
 ## Daten
 
 Entfällt: nur Bedienung, keine Daten, kein Schema.
@@ -203,6 +232,8 @@ Entfällt: nur Bedienung, keine Daten, kein Schema.
 - [x] 8. Agent-Fenster als `Sheet` (AC-019)
 - [x] 9. Aufräumen D-01, D-04, D-05, D-06 (teilweise, Entsch. 12), F-08, F-09; Skill und AGENTS.md/README (AC-020)
 - [x] 10. iPhone-Simulator hell und dunkel, TF-Abläufe 3× gemessen (Lücken unter „Offen“)
+- [x] 11. Fenster aus einem Menü nimmt selbst den Fokus (AC-021)
+- [x] 12. Fensterkopf: Titel mittig, darunter bleibt darunter (AC-022)
 - [x] Nachweis: `pnpm format:check && pnpm check && pnpm build:web` grün
 
 ## Nachweis
@@ -211,7 +242,9 @@ Entfällt: nur Bedienung, keine Daten, kein Schema.
   19 failed | 81 passed), danach grün. Neu: `sheet-keyboard.test.tsx` (AC-001 – AC-003, AC-005,
   AC-007, AC-009, AC-011, AC-012, AC-015 – AC-017), `keyboard.test.tsx` (AC-012 – AC-014),
   `keyboard-glide.test.tsx` (AC-018), `glide.test.ts` (AC-008, AC-012), `overlay-transitions.test.tsx`
-  (AC-008, AC-011). AC-020: alle 2402 Tests in `packages/ui` grün, Abdeckung ui 96 %.
+  (AC-008, AC-011). Nachgereicht rot, dann grün (`red-ac021-022.txt`): AC-021 und AC-022 in
+  `sheet-keyboard.test.tsx`, `title-fit.test.ts`, `use-title-fit.test.tsx`. AC-020: alle 2408 Tests
+  in `packages/ui` grün, Abdeckung ui 96 %.
 - **iPhone-Simulator** (Bild für Bild mit einer Messsonde, nur lokal; Aufnahmen in
   `tmp/ux-review-5/fix-0167/`):
 
@@ -226,6 +259,10 @@ Entfällt: nur Bedienung, keine Daten, kein Schema.
   | TF-08 Cursor beim Gleiten                | 3–6 Bilder neben dem Feld                         | verborgen, nach ~350 ms Ruhe zurück                        |
   | TF-02 „Anlegen“ mit Tastatur             | Stand 0,1–0,25 s über leerer Fläche, Satz ~440 pt | keine leere Fläche; ein Schritt ~150 pt nach Safaris Pause |
 
+- **Nachgereicht im Simulator** (`r3`–`r13`): „Einplanen“ (Aktivität hell, Rezept dunkel) mit
+  langem Knopf: Titel darunter; Chip „Ohne Tag vormerken“ macht den Knopf kurz, der Titel bleibt
+  darunter. „Aktivität bearbeiten“ steht mittig im Kopf. „Zu Sammlung hinzufügen“ aus ⋯ öffnet
+  oben, ohne Fokusrahmen.
 - **Offen:** TF-06 „Sonstiges“: der Tipp direkt über Safaris schwebender Adresszeile erreicht die
   Seite nicht (kein `touchstart`), Safari schließt nur die Tastatur; in der App nicht lösbar. Andere
   Chips („Kultur“) sind beim ersten Tipp gewählt. TF-02: das Hinausfahren läuft auf dem Compositor

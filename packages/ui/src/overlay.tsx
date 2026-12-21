@@ -992,6 +992,21 @@ export function Sheet(given: SheetProps) {
       if (focusTarget.current === input) focusTarget.current = null;
     };
   }, []);
+  // Spec 0167, REQ-016 (SP-07): a window without a field to type in takes the focus itself as it
+  // opens. Opened from a menu, the menu gives the focus back to its button once it has faded out;
+  // react-native-web's focus trap then takes it into the window again, to its last control when
+  // its first one had it already, and scrolled the window to its end. Holding the focus on the
+  // window, the trap goes to its first control (the scrim) instead.
+  useEffect(() => {
+    if (!props.visible || !mounted || focusTarget.current) return;
+    const node = panel.current as unknown;
+    if (typeof HTMLElement === 'undefined' || !(node instanceof HTMLElement)) return;
+    const active = document.activeElement;
+    // A field with the cursor (the tap's keyboard, the page's field) keeps it: the window's own
+    // field or the field's leaving decide.
+    if (isTextInput(active) || (active instanceof Node && node.contains(active))) return;
+    node.focus({ preventScroll: true });
+  }, [props.visible, mounted]);
   function focusLate(input: unknown) {
     if (typeof document === 'undefined') {
       focusQuietly(input);
@@ -1221,6 +1236,8 @@ export function Sheet(given: SheetProps) {
                   } as object)}
                   ref={panel}
                   testID={props.testID}
+                  // Focusable by script only, without a ring (REQ-016).
+                  {...({ tabIndex: -1 } as object)}
                   accessibilityViewIsModal
                   pointerEvents={props.visible ? 'auto' : 'none'}
                   onLayout={(event) => {
@@ -1231,6 +1248,7 @@ export function Sheet(given: SheetProps) {
                   style={[
                     {
                       backgroundColor: c.bg,
+                      outlineWidth: 0,
                       borderTopLeftRadius: theme.shape.radius.sheet,
                       borderTopRightRadius: theme.shape.radius.sheet,
                       borderBottomLeftRadius: isPhone ? 0 : theme.shape.radius.sheet,
@@ -1538,7 +1556,16 @@ function SheetActionsHeader(props: {
     titleRef,
     onTitle,
     onAction,
-  } = useTitleFit({ padding: 2 * HEADER_PADDING, gap: HEADER_GAP, actions: 2 });
+  } = useTitleFit({
+    padding: 2 * HEADER_PADDING,
+    gap: HEADER_GAP,
+    actions: 2,
+    // The title sits in the middle of the head, or on its own line when it does not fit there;
+    // once below, it stays below while the window is open (spec 0167, TF-14 and BL-16: a chip
+    // that makes "Einplanen" longer or a changing count must not move the head back and forth).
+    centred: true,
+    keepBelow: props.title,
+  });
   const [cancelWidth, setCancelWidth] = useState(0);
   const [primaryWidth, setPrimaryWidth] = useState(0);
   const cancel =
@@ -1551,7 +1578,22 @@ function SheetActionsHeader(props: {
         });
   const title = (
     // Keyed by the text: a new title is measured anew, even where its box keeps its size.
-    <View key={`title-${props.title}`} style={{ flex: 1, minWidth: 0 }} onLayout={onTitle}>
+    // In the row, the narrower side is padded to the wider one, so the title is centred on the
+    // head, not between buttons of different widths (spec 0167, TF-14).
+    <View
+      key={`title-${props.title}`}
+      style={
+        titleBelow
+          ? { flex: 1, minWidth: 0 }
+          : {
+              flex: 1,
+              minWidth: 0,
+              paddingLeft: Math.max(0, primaryWidth - cancelWidth),
+              paddingRight: Math.max(0, cancelWidth - primaryWidth),
+            }
+      }
+      onLayout={onTitle}
+    >
       <Text
         ref={titleRef}
         variant="rowTitle"

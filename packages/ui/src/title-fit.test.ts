@@ -48,6 +48,15 @@ describe('titleOnOwnLine (review 0003: "Einplan…" and "Q…" beside long actio
     );
   });
 
+  it('spec 0167, AC-022 (TF-14): a centred title needs as much room on both sides as the wider action', () => {
+    // "Abbrechen" 70 and "Am Mo 21.12. Vormittag einplanen" 150 leave 126 beside them, but centred
+    // over the window "Einplanen" (120) has only 46: it stood squeezed off-centre.
+    const bar = { row: 402, padding: 32, gap: 12, actions: [70, 150], title: 120 };
+    expect(titleOnOwnLine(bar)).toBe(false);
+    expect(titleOnOwnLine({ ...bar, centred: true })).toBe(true);
+    expect(titleOnOwnLine({ ...bar, actions: [70, 80], title: 100, centred: true })).toBe(false);
+  });
+
   it('nothing is decided before the row and the title are measured', () => {
     expect(titleOnOwnLine({ row: 0, padding: 24, gap: 8, actions: [80, 80], title: 500 })).toBe(
       false,

@@ -359,3 +359,64 @@ describe('going and coming (REQ-010 – REQ-012)', () => {
     expect(screen.getByTestId('toast').style.opacity).toBe('1');
   });
 });
+
+describe('a window opened from a menu (REQ-016)', () => {
+  it('AC-021: the menu giving the focus back to its button leaves the window at its top, not at its last control', () => {
+    setWindow(390, 844);
+    const menuButton = document.createElement('button');
+    document.body.append(menuButton);
+    menuButton.focus();
+    render(
+      <Sheet visible onClose={() => undefined} title="Zirkel-Timer" size="l" testID="sheet">
+        <Pressable accessibilityRole="button" onPress={() => undefined} testID="first">
+          <Text>Vorlage</Text>
+        </Pressable>
+        <Pressable accessibilityRole="button" onPress={() => undefined} testID="last">
+          <Text>Ton</Text>
+        </Pressable>
+      </Sheet>,
+    );
+    act(() => vi.advanceTimersByTime(0));
+    // The menu has faded out and gives the focus back to ⋯: react-native-web's trap takes it back
+    // into the window, to its last control when its first one had it already.
+    act(() => menuButton.focus());
+    expect(document.activeElement).not.toBe(screen.getByTestId('last'));
+    menuButton.remove();
+  });
+});
+
+describe('the head of a phone window (TF-14)', () => {
+  type Laid = HTMLElement & {
+    __reactLayoutHandler?: (event: {
+      nativeEvent: { layout: { x: number; y: number; width: number; height: number } };
+    }) => void;
+  };
+  const lay = (node: Element | null | undefined, width: number) =>
+    act(() => {
+      (node as Laid | null)?.__reactLayoutHandler?.({
+        nativeEvent: { layout: { x: 0, y: 0, width, height: 44 } },
+      });
+    });
+
+  it('spec 0167, AC-022: the title sits in the middle of the head, not between buttons of different widths', () => {
+    setWindow(402, 874);
+    render(
+      <Sheet
+        visible
+        onClose={() => undefined}
+        title="Einplanen"
+        size="m"
+        testID="sheet"
+        actions={{ primary: { label: 'Wöchentlich einplanen', onPress: () => undefined } }}
+      />,
+    );
+    act(() => vi.advanceTimersByTime(400));
+    const row = screen.getByTestId('sheet-header').firstElementChild;
+    const [cancel, title, primary] = Array.from(row?.children ?? []);
+    lay(row, 402);
+    lay(cancel, 90);
+    lay(primary, 150);
+    expect((title as HTMLElement).style.paddingLeft).toBe('60px');
+    expect((title as HTMLElement).style.paddingRight).toBe('0px');
+  });
+});
