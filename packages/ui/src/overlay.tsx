@@ -907,6 +907,11 @@ export function Sheet(given: SheetProps) {
   const stepBox = useRef<HostInstance>(null);
   useLayoutEffect(() => {
     if (stepMove.direction === 0) return undefined;
+    // Spec 0167, TF-09: a step starts at its top. Where the field of the step before stood with the
+    // keyboard open belongs to that step: the new one must not glide from there as the keyboard
+    // goes (N-17), it stood shifted and pale until it jumped into place.
+    typedScroll.current = undefined;
+    content.current?.scrollTo({ y: 0, animated: false });
     const shift = slide ? stepMove.direction * Math.round(width * STEP_SHIFT) : 0;
     stepShift.set(shift);
     stepFade.set(0);

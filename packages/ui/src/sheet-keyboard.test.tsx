@@ -420,3 +420,45 @@ describe('the head of a phone window (TF-14)', () => {
     expect((title as HTMLElement).style.paddingRight).toBe('0px');
   });
 });
+
+describe('a step back with the keyboard open (TF-09)', () => {
+  function Series(props: { step: number }) {
+    return (
+      <Sheet
+        visible
+        onClose={() => undefined}
+        title="Serie bearbeiten"
+        size="m"
+        step={props.step}
+        testID="sheet"
+      >
+        {props.step === 1 ? (
+          <TextField label="Zusatz" testID="zusatz" />
+        ) : (
+          <Text>Termin absagen</Text>
+        )}
+      </Sheet>
+    );
+  }
+
+  it('spec 0167, AC-023: the first step starts at its top and does not glide from where the field was', () => {
+    asIPhone();
+    setWindow(402, 874);
+    const view = render(<Series step={1} />);
+    act(() => vi.advanceTimersByTime(400));
+    act(() => screen.getByTestId('zusatz').focus());
+    report(464);
+    const area = screen.getByTestId('sheet-content');
+    act(() => {
+      area.scrollTop = 300;
+      area.dispatchEvent(new Event('scroll'));
+    });
+    const animate = vi.fn(() => ({ finished: Promise.resolve(), cancel: () => undefined }));
+    (area.firstElementChild as HTMLElement & { animate: unknown }).animate = animate;
+    act(() => view.rerender(<Series step={0} />));
+    expect(area.scrollTop).toBe(0);
+    report(undefined);
+    act(() => vi.advanceTimersByTime(500));
+    expect(animate).not.toHaveBeenCalled();
+  });
+});
