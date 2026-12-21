@@ -417,6 +417,28 @@ describe('change cases (spec 0128)', () => {
     expect(scoreRun(k18, { caseId: 'K18', run: 1, turns: [other] }, context).pass).toBe(false);
   });
 
+  it('AC-027: on a Monday, K18 also takes the Thursday of the Termin’s week, not a later one', () => {
+    const k18 = caseOf('K18');
+    const monday: EvalContext = { today: '2026-12-21', days: daysFrom('2026-12-21'), ids };
+    const movedTo = (day: string) =>
+      card('calendar', [
+        {
+          id: ids.zahnarztTermin,
+          name: 'Zahnarzt',
+          fields: [field('date', day), field('starts_at', '15:00')],
+        },
+      ]);
+    for (const [day, pass] of [
+      ['2026-12-24', true],
+      ['2026-12-31', true],
+      ['2027-01-07', false],
+    ] as const) {
+      expect(scoreRun(k18, { caseId: 'K18', run: 1, turns: [movedTo(day)] }, monday).pass).toBe(
+        pass,
+      );
+    }
+  });
+
   it('AC-028: K19 changes exactly the two Leipzig addresses in one card', () => {
     const k19 = caseOf('K19');
     const both = card('restaurant', [
