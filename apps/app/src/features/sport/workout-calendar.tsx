@@ -4,9 +4,17 @@ import {
   useActivitySeriesExceptions,
   usePlanEntries,
   useToday,
+  useWorkoutsAtEntry,
   type WorkoutListItem,
 } from '@housekeeping/api';
-import { addDays, choreDayLabel, hasLink, linkedEntry, type ISODate } from '@housekeeping/core';
+import {
+  addDays,
+  choreDayLabel,
+  hasLink,
+  linkedEntry,
+  type ISODate,
+  type MealPlanEntry,
+} from '@housekeeping/core';
 import { Button, GroupLabel, Icon, ListRow, Row, Sheet, Stack, Text } from '@housekeeping/ui';
 import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
@@ -28,14 +36,9 @@ export function WorkoutCalendar(props: { workout: WorkoutListItem; readOnly: boo
   const { workout } = props;
   const router = useRouter();
   const address = usePageParams('trainingseinheit');
-  const entries = usePlanEntries();
-  const series = useActivitySeries();
-  const exceptions = useActivitySeriesExceptions();
   const nameOf = useEntryName();
   const today = useToday();
-  const linked = hasLink(workout)
-    ? linkedEntry(workout, { entries, series, exceptions })
-    : undefined;
+  const linked = useLinkedEntry(workout);
   const [asking, setAsking] = useState(
     () => address.params.eintragen === '1' && !props.readOnly && !linked,
   );
@@ -79,6 +82,26 @@ export function WorkoutCalendar(props: { workout: WorkoutListItem; readOnly: boo
       ) : null}
     </Stack>
   );
+}
+
+/** The entry or Termin a training hangs at, if any. */
+function useLinkedEntry(workout: WorkoutListItem): MealPlanEntry | undefined {
+  const entries = usePlanEntries();
+  const series = useActivitySeries();
+  const exceptions = useActivitySeriesExceptions();
+  return hasLink(workout) ? linkedEntry(workout, { entries, series, exceptions }) : undefined;
+}
+
+/**
+ * Spec 0170, AC-022 (SP-27): the name of the Termin that stays in the calendar when this training
+ * goes and no other one hangs at it; the Termin itself is never deleted with it.
+ */
+export function useTerminLeftAlone(workout: WorkoutListItem): string | undefined {
+  const linked = useLinkedEntry(workout);
+  const nameOf = useEntryName();
+  const at = useWorkoutsAtEntry(linked);
+  if (!linked || at.some((other) => other.id !== workout.id)) return undefined;
+  return nameOf(linked);
 }
 
 /**

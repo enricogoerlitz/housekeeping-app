@@ -33,13 +33,14 @@ import {
   useBreakpoint,
 } from '@housekeeping/ui';
 import { useRouter } from 'expo-router';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 
 import { confirmFirst } from '@/features/shell/confirm-dialog';
 import { errorMessage } from '@/features/shell/error-message';
 import { OFFLINE_EDIT_HINT, undoAction, useOnlineOnly } from '@/features/shell/offline';
 import { useOpenerBack, usePageParams } from '@/lib/url-state';
 
+import { useSheetOpening } from './sheet-opening';
 import { useMemberNames } from './sport-labels';
 import { TemplateNameSheet } from './template-name-sheet';
 import { useTrainingStart } from './training-start';
@@ -85,8 +86,7 @@ export function TemplateScreen() {
   const trainingStart = useTrainingStart();
   const start = useStartTemplate();
   const { isPhone } = useBreakpoint();
-  const [renaming, setRenaming] = useState<number>();
-  const [renameVisible, setRenameVisible] = useState(false);
+  const renaming = useSheetOpening();
   const templateId = template?.id;
 
   const change: TrainingChange = useCallback(
@@ -183,10 +183,8 @@ export function TemplateScreen() {
     trainingStart.open(template.sportKey, undefined, { date: day.date, template: template.id });
   };
 
-  const openRename = () => {
-    setRenaming((before) => (before ?? 0) + 1);
-    setRenameVisible(true);
-  };
+  // Spec 0170, AC-002 (SP-02, F-01): the keyboard comes with the tap on the pencil.
+  const openRename = () => renaming.open(undefined, true);
 
   const rename = isPhone ? (
     <IconButton
@@ -228,7 +226,8 @@ export function TemplateScreen() {
             <>
               {rename}
               <Button
-                label="Jetzt starten"
+                // Spec 0170, AC-021 (SP-23): it opens „Training starten“ first.
+                label="Starten …"
                 icon="play"
                 size="sm"
                 onPress={() => start(template)}
@@ -283,17 +282,17 @@ export function TemplateScreen() {
           />
         </Row>
       </Stack>
-      {renaming !== undefined ? (
+      {renaming.shown ? (
         <TemplateNameSheet
-          key={renaming}
-          visible={renameVisible}
+          key={renaming.shown.opening}
+          visible={renaming.shown.visible}
           title="Vorlage umbenennen"
           initialName={template.name}
           onSave={(name) => {
             renameWorkoutTemplate(template.id, name);
-            setRenameVisible(false);
+            renaming.close();
           }}
-          onClose={() => setRenameVisible(false)}
+          onClose={renaming.close}
           testID="template-rename"
         />
       ) : null}

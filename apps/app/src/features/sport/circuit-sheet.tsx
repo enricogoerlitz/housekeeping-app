@@ -26,8 +26,8 @@ import {
   Text,
   TextField,
 } from '@housekeeping/ui';
-import { useState } from 'react';
-import { ScrollView, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { ScrollView, View, type HostInstance } from 'react-native';
 
 import { confirmFirst } from '@/features/shell/confirm-dialog';
 
@@ -43,6 +43,17 @@ type CountKey = 'rounds' | 'stations';
  */
 export function CircuitSheet(props: { visible: boolean; onClose: () => void }) {
   const setup = useCircuitSetup();
+  // Spec 0170, AC-018 (SP-07): opened from ⋯, the menu gives the focus back to its button once it
+  // has faded out. react-native-web's focus trap then focuses the window's first element and,
+  // when that one had the focus already, its last one (the sound switch), scrolling the window
+  // to its end. The form takes the focus quietly before, so the trap stays at the top.
+  const top = useRef<HostInstance>(null);
+  useEffect(() => {
+    const node = top.current as unknown;
+    if (props.visible && typeof HTMLElement !== 'undefined' && node instanceof HTMLElement) {
+      node.focus({ preventScroll: true });
+    }
+  }, [props.visible]);
   return (
     <Sheet
       visible={props.visible}
@@ -63,7 +74,9 @@ export function CircuitSheet(props: { visible: boolean; onClose: () => void }) {
         },
       }}
     >
-      {setup.form}
+      <View ref={top} tabIndex={-1}>
+        {setup.form}
+      </View>
     </Sheet>
   );
 }

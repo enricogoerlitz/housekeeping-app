@@ -17,6 +17,7 @@ import {
   recentSportKeys,
   SPORT_TYPES,
   sportTypeOf,
+  sportUsesExercises,
   isStartDay,
   startActionLabel,
   startSportKeys,
@@ -39,6 +40,8 @@ import {
 } from '@housekeeping/ui';
 import { useRouter } from 'expo-router';
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react';
+
+import { useSheetOpening } from './sheet-opening';
 
 import { DayChoice } from './day-choice';
 import { EntryChoice, useEntryChoice } from './plan-choice';
@@ -101,21 +104,17 @@ interface StartRequest {
   sportKey?: string;
   atEntry?: StartAtEntry;
   options?: StartOptions;
-  opening: number;
 }
 
 export function TrainingStartProvider(props: { children: ReactNode }) {
   const router = useRouter();
-  const [shown, setShown] = useState<StartRequest>();
-  const [visible, setVisible] = useState(false);
+  const { shown, open, close } = useSheetOpening<StartRequest>();
   const value = useMemo(
     () => ({
-      open: (sportKey?: string, atEntry?: StartAtEntry, options?: StartOptions) => {
-        setShown((before) => ({ sportKey, atEntry, options, opening: (before?.opening ?? 0) + 1 }));
-        setVisible(true);
-      },
+      open: (sportKey?: string, atEntry?: StartAtEntry, options?: StartOptions) =>
+        open({ sportKey, atEntry, options }),
     }),
-    [],
+    [open],
   );
   return (
     <StartContext.Provider value={value}>
@@ -123,11 +122,11 @@ export function TrainingStartProvider(props: { children: ReactNode }) {
       {shown ? (
         <StartSheet
           key={shown.opening}
-          visible={visible}
-          request={shown}
-          onClose={() => setVisible(false)}
+          visible={shown.visible}
+          request={shown.value}
+          onClose={close}
           onOpen={(id) => {
-            setVisible(false);
+            close();
             router.push(workoutHref(id));
           }}
         />
@@ -188,6 +187,7 @@ function StartSheet(props: {
     initial: options?.template ? { kind: 'template', id: options.template } : undefined,
   });
   const { resolved } = sources;
+  const withExercises = sportKey !== undefined && sportUsesExercises(sportKey, sportTypes);
   const plan = resolved.plan;
   // Spec 0158, REQ-005, REQ-006: always a Termin of the day, a new one written first.
   const termin = useEntryChoice({
@@ -374,7 +374,8 @@ function StartSheet(props: {
             <EntryChoice choice={termin} testIDPrefix="training-start" />
             <TextField
               label="Name (optional)"
-              placeholder="z. B. Oberkörper"
+              // Spec 0170, REQ-011 (SP-15): an example that fits the Sportart.
+              placeholder={withExercises ? 'z. B. Oberkörper' : 'z. B. Feierabend'}
               value={name}
               onChangeText={setTypedName}
               maxLength={WORKOUT_NAME_MAX}
@@ -384,7 +385,9 @@ function StartSheet(props: {
         )}
         {forWhom.kind === 'together' ? (
           <Text variant="small" color="muted" testID="training-start-together-hint">
-            {`${others.map((member) => firstName(member.name)).join(', ')} bekommt dieselben Übungen mit den eigenen letzten Werten.`}
+            {withExercises
+              ? `${others.map((member) => firstName(member.name)).join(', ')} bekommt dieselben Übungen mit den eigenen letzten Werten.`
+              : `${others.map((member) => firstName(member.name)).join(', ')} ist mit dabei.`}
           </Text>
         ) : null}
         {error ? (

@@ -11,10 +11,14 @@ import { Button, Row, Sheet, Stack, Text, TextField, useTheme } from '@housekeep
 import { useState } from 'react';
 import { Pressable, View, type TextInputProps } from 'react-native';
 
+import { discardFirst } from '@/features/shell/confirm-dialog';
+
+// Spec 0170, AC-004 (SP-11): a time takes the number pad with its comma („1,30“ = „1:30“); Safari
+// has no pad with a colon and showed the letters for „numbers-and-punctuation“.
 const KEYBOARDS: Record<SetFormField['keyboard'], TextInputProps['keyboardType']> = {
   number: 'number-pad',
   decimal: 'decimal-pad',
-  time: 'numbers-and-punctuation',
+  time: 'decimal-pad',
 };
 
 /** What the sheet „Satz N“ edits (spec 0159, REQ-003, REQ-005). */
@@ -48,6 +52,10 @@ export function SetSheet(props: {
   const theme = useTheme();
   const [texts, setTexts] = useState<SetFormTexts>(request.texts);
   const [note, setNote] = useState(request.note);
+  // Spec 0170, AC-006, AC-007 (SP-03): typed values are not lost by a tap beside the sheet.
+  const dirty =
+    note !== request.note ||
+    request.fields.some((field) => (texts[field.key] ?? '') !== (request.texts[field.key] ?? ''));
   const read = readSetSheet(texts, request.exercise);
   const reopening = request.reopens && read.empty;
   const save = () => {
@@ -67,7 +75,7 @@ export function SetSheet(props: {
   return (
     <Sheet
       visible={props.visible}
-      onClose={props.onClose}
+      onClose={() => discardFirst(dirty, props.onClose, 'set-sheet-discard')}
       title={request.title}
       size="s"
       testID="set-sheet"

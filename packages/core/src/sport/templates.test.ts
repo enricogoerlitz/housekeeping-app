@@ -207,8 +207,10 @@ describe('Vorlagen unter „Pläne“ (REQ-002)', () => {
     const six = template(4, {
       exercises: Array.from({ length: 6 }, (_, index) => exercise(10 + index, [])),
     });
-    expect(templateSubtitle(six, history, '2026-12-11')).toBe('6 Übungen · zuletzt Mo 7.12.');
-    expect(templateSubtitle(template(5), [], '2026-12-11')).toBe('1 Übung');
+    expect(templateSubtitle(six, history, '2026-12-11')).toBe('6\u00a0Übungen · zuletzt Mo 7.12.');
+    expect(templateSubtitle(template(5), [], '2026-12-11')).toBe('1\u00a0Übung');
+    // Spec 0170, AC-030: number and word stay on one line.
+    expect(templateSubtitle(six, history, '2026-12-11')).toMatch(/^6\u00a0Übungen/);
     expect(templateSubtitle(template(6, { exercises: [] }), [], '2026-12-11')).toBe('Keine Übung');
   });
 

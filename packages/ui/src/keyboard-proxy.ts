@@ -3,8 +3,13 @@
 /** How long a tap's keyboard waits for its window (spec 0033, decision 10). */
 export const HANDOVER_MS = 1500;
 
+/** What the window's first field types (spec 0170, SP-01): its keyboard opens at once. */
+export interface OpenKeyboardOptions {
+  inputMode?: 'numeric' | 'decimal';
+}
+
 /** Call synchronously in the tap that opens a window to create or edit something. */
-export function openKeyboardNow(): void {
+export function openKeyboardNow(_options: OpenKeyboardOptions = {}): void {
   return undefined;
 }
 

@@ -301,7 +301,8 @@ function SportEntryTraining(props: {
   return (
     <Stack gap={8}>
       <Text variant="smallStrong">Trainings</Text>
-      {training.action === 'none' ? null : (
+      {/* Spec 0170, REQ-013 (SP-22): my training's row below opens it; no second way. */}
+      {training.action === 'none' || training.action === 'open' ? null : (
         <Row>
           <Button
             label={ACTION_LABEL[training.action]}

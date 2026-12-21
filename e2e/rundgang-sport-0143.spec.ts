@@ -258,10 +258,10 @@ test('AC-012, AC-020, AC-023 to AC-025, AC-029, AC-032, AC-033: gemeinsam traini
   await expect(tid(page, `workout-page-more-copy:${NADJA_ID}`)).toContainText('Für Nadja kopieren');
   await page.keyboard.press('Escape');
   await page.goto(termin);
-  await expect(tid(page, `entry-training-${mine}`)).toContainText('fertig · gemeinsam', {
+  await expect(tid(page, `entry-training-${mine}`)).toContainText('heute · gemeinsam', {
     timeout: 30_000,
   });
-  await expect(tid(page, `entry-training-${hers}`)).toContainText('fertig · gemeinsam', {
+  await expect(tid(page, `entry-training-${hers}`)).toContainText('heute · gemeinsam', {
     timeout: 30_000,
   });
   await nadja.context.close();

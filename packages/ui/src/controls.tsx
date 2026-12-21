@@ -479,8 +479,9 @@ export function ChipView(props: ChipProps & { role: 'button' | 'radio' }) {
     paddingHorizontal: props.size === 'sm' ? 10 : 13,
     borderRadius: theme.shape.radius.chip,
     backgroundColor: background,
-    borderWidth: props.selected || tone ? 0 : 1,
-    // A filled chip keeps its border when chosen, in its own colour (see fillChipStyle).
+    // Spec 0170 (SP-17): a chosen chip keeps its border, in its own colour, so it keeps its width
+    // and a row of chips does not wrap anew when one is chosen.
+    borderWidth: tone ? 0 : 1,
     borderColor: props.selected || tone ? background : c.border,
     alignSelf: 'flex-start',
     ...(props.fill ? fillChipStyle() : null),

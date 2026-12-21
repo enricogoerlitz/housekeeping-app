@@ -246,6 +246,26 @@ export interface CaptureSet {
 export interface ParsedCaptureLine {
   name: string;
   sets: CaptureSet[];
+  /**
+   * Spec 0170, REQ-003 (SP-04): a lone „NxM“ read as N sets × M repetitions, which at an exercise
+   * „Gewicht × Wdh.“ may mean M kg (`byLogType`).
+   */
+  pair?: { first: number; second: number };
+}
+
+/** Above these a lone „NxM“ at a weight exercise is repetitions × kg (spec 0170, Entscheidung 1). */
+const PAIR_REPS_MAX = 20;
+const PAIR_SETS_MAX = 10;
+
+/**
+ * Spec 0170, REQ-003 (SP-04): the sets of a parsed line for the exercise it lands at: at a weight
+ * exercise „8x40“ is 8 repetitions × 40 kg, „3x10“ stays three sets of 10.
+ */
+function byLogType(parsed: ParsedCaptureLine, logType: string): CaptureSet[] {
+  const { pair } = parsed;
+  if (!pair || exerciseLogType({ logType }) !== 'weight_reps') return parsed.sets;
+  if (pair.second <= PAIR_REPS_MAX && pair.first <= PAIR_SETS_MAX) return parsed.sets;
+  return [{ values: { reps: pair.first, weightKg: pair.second } }];
 }
 
 const NUMBER = String.raw`\d+(?:[.,]\d{1,2})?`;
@@ -460,7 +480,12 @@ export function parseCaptureLine(line: string): ParsedCaptureLine | undefined {
     sets.push(...parsed);
   }
   if (sets.length === 0 || sets.length > WORKOUT_SETS_MAX) return undefined;
-  return { name, sets };
+  const lone = /^(\d+)x(\d+)$/.exec(values);
+  const pair =
+    lone && sets.every((set) => set.values.weightKg === undefined)
+      ? { first: Number(lone[1]), second: Number(lone[2]) }
+      : undefined;
+  return pair ? { name, sets, pair } : { name, sets };
 }
 
 // --- A line of a Strecke (spec 0139, REQ-006) ---------------------------------------------------
@@ -772,7 +797,8 @@ export function readCaptureLocally(
       continue;
     }
     read.push(line);
-    exercises.push(readExercise(parsed.name, 'local', parsed.sets, catalog, training));
+    const exercise = readExercise(parsed.name, 'local', parsed.sets, catalog, training);
+    exercises.push({ ...exercise, sets: byLogType(parsed, exercise.choice.logType) });
   }
   const reading: CaptureReading = {
     lines: read,

@@ -15,7 +15,7 @@ import {
 } from '@housekeeping/core';
 
 import { householdCall } from './backend';
-import { commit, commitConfirmed, getData, getState, newId, updateData } from './store';
+import { commit, commitConfirmed, getData, getState, newId, snapshot, updateData } from './store';
 
 export interface ExerciseDraft {
   name: string;
@@ -82,14 +82,19 @@ export function updateExercise(id: Id, patch: Partial<ExerciseDraft>): void {
   );
 }
 
-/** AC-013: the exercise goes; trainings keep their copy of its name (REQ-005). */
-export function deleteExercise(id: Id): void {
+/**
+ * AC-013: the exercise goes; trainings keep their copy of its name (REQ-005). Returns
+ * „Rückgängig“, which inserts it again with its id (spec 0170, AC-029).
+ */
+export function deleteExercise(id: Id): () => void {
+  const undo = snapshot();
   commit({ path: 'diff', maxDeletes: { exercises: 1 } }, () =>
     updateData((data) => ({
       ...data,
       exercises: data.exercises.filter((exercise) => exercise.id !== id),
     })),
   );
+  return undo;
 }
 
 // ---------- Geräte (REQ-004) ----------

@@ -52,6 +52,19 @@ describe('openKeyboardNow (spec 0033, REQ-006, decision 10)', () => {
     expect(proxy?.getAttribute('autocomplete')).toBe('off');
   });
 
+  it('spec 0170, AC-001: a window with a number field first gets the number pad at once (SP-01)', () => {
+    asIPhone();
+    openKeyboardNow({ inputMode: 'numeric' });
+    expect(focused()?.getAttribute('inputmode')).toBe('numeric');
+    act(() => vi.runAllTimers());
+    openKeyboardNow({ inputMode: 'decimal' });
+    expect(focused()?.getAttribute('inputmode')).toBe('decimal');
+    act(() => vi.runAllTimers());
+    // A text window after it gets the letters again.
+    openKeyboardNow();
+    expect(focused()?.hasAttribute('inputmode')).toBe(false);
+  });
+
   it('spec 0091, AC-017: the keyboard of the tap starts with a capital, as a title or a name needs it (U-23)', () => {
     asIPhone();
     openKeyboardNow();

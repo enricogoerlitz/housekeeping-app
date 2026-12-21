@@ -433,6 +433,17 @@ describe('Chip', () => {
     expect(height('normal')).toBe(36);
   });
 
+  it('spec 0170 (SP-17): choosing a chip keeps its width, so a row of chips does not wrap anew', () => {
+    render(
+      <>
+        <Chip label="Bouldern" onPress={() => undefined} testID="off" />
+        <Chip label="Bouldern" selected onPress={() => undefined} testID="on" />
+      </>,
+    );
+    const border = (id: string) => screen.getByTestId(id).style.borderTopWidth;
+    expect(border('on')).toBe(border('off'));
+  });
+
   it('a fine pointer hovering an unselected chip shades it', () => {
     pointer.fine = true;
     render(<Chip label="Vegan" onPress={() => undefined} />);

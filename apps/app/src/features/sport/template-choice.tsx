@@ -83,7 +83,8 @@ export function useStartSources(input: {
       plans: dayPlans(workouts, memberId, date, today).filter((plan) => plan.sportKey === sportKey),
       earlier:
         exercises && sportKey !== undefined
-          ? earlierTrainings(workouts, { memberId, sportKey })
+          ? // Spec 0170, AC-014 (SP-16): nothing after the new training's day.
+            earlierTrainings(workouts, { memberId, sportKey, until: date })
           : [],
       templates:
         exercises && sportKey !== undefined ? templateChoices(all, sportKey, workouts) : [],
