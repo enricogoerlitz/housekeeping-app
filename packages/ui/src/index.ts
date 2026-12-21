@@ -14,6 +14,7 @@ export {
   Stars,
   TextField,
   InlineField,
+  FIELD_WITH_ACTIONS,
   keyboardFocusRing,
   type TextFieldProps,
   useKeepFieldFocus,
@@ -70,6 +71,7 @@ export {
 } from './page-exit';
 export {
   afterSheetLeaves,
+  focusFieldBelow,
   handOverWindow,
   Sheet,
   toast,

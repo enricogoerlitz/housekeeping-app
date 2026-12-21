@@ -45,6 +45,7 @@ import {
   variantRows,
 } from '@housekeeping/core';
 import {
+  focusAfterChange,
   Notice,
   Sheet,
   TabSwipeContent,
@@ -56,8 +57,8 @@ import {
   useTabSwipeMotion,
   type SheetAction,
 } from '@housekeeping/ui';
-import { useReducer, useState } from 'react';
-import { View } from 'react-native';
+import { useReducer, useRef, useState, type ComponentRef } from 'react';
+import { TextInput, View } from 'react-native';
 
 import { useMoveEntry } from '@/features/calendar/move-entry';
 import { DEFAULT_SERVINGS } from '@/features/recipes/recipe-form';
@@ -192,6 +193,18 @@ export function AddEntrySheet(props: {
     // Spec 0123, AC-020: after "Neu" (or another pick) the draft's values stay in the second step.
     if (props.seed) dispatch({ type: 'applyDraft', values: props.seed.values, context });
     reminder.reset();
+  };
+  // "Freitext eintragen" without a search: its field takes the cursor within the tap (spec 0167,
+  // F-02); an autofocus in the open window came too late, and the search's keyboard went.
+  const textField = useRef<ComponentRef<typeof TextInput>>(null);
+  const searchField = useRef<ComponentRef<typeof TextInput>>(null);
+  const chooseFromSearch = (next: AddEntryChoice) => {
+    if (next.kind === 'text' && !state.query.trim() && !props.seed) {
+      focusAfterChange(
+        () => choose(next),
+        () => textField.current,
+      );
+    } else choose(next);
   };
   // What is planned leaves the "Auswahl" (spec 0070, AC-031; spec 0076, REQ-012).
   const takeFromSelection = useTakeFromSelection();
@@ -359,7 +372,7 @@ export function AddEntrySheet(props: {
       state={shown}
       slots={slots}
       offline={online.disabled}
-      onChoose={choose}
+      onChoose={chooseFromSearch}
       onCreate={create.start}
       onTab={chooseTab}
       onToggleOlder={() => dispatch({ type: 'toggleOlderLeftovers' })}
@@ -388,6 +401,7 @@ export function AddEntrySheet(props: {
               withLeftovers={withLeftovers}
               onQuery={(query) => dispatch({ type: 'setQuery', query })}
               onTab={chooseTab}
+              inputRef={searchField}
             />
           </TabSwipeMotionContext.Provider>
         ) : undefined
@@ -407,7 +421,18 @@ export function AddEntrySheet(props: {
         </View>
       ) : null}
       {creating ? (
-        <AddEntryCreateBody state={state} dispatch={dispatch} create={create} onChoose={choose} />
+        <AddEntryCreateBody
+          state={state}
+          dispatch={dispatch}
+          create={create}
+          onChoose={choose}
+          onBack={() =>
+            focusAfterChange(
+              () => dispatch({ type: 'stopCreating' }),
+              () => searchField.current,
+            )
+          }
+        />
       ) : choice ? (
         <AddEntryDetails
           state={state}
@@ -421,6 +446,7 @@ export function AddEntrySheet(props: {
           remindable={remindable}
           online={online}
           onSave={save}
+          textRef={textField}
           repeat={{ value: repeat, onChange: setRepeat }}
         />
       ) : (

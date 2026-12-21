@@ -27,12 +27,13 @@ import {
   KIND_ICONS,
   List,
   ListRow,
+  revealInScrollParent,
   Text,
   TextField,
   useTheme,
 } from '@housekeeping/ui';
-import { useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { useState, type ComponentRef, type Ref } from 'react';
+import { Pressable, TextInput, View } from 'react-native';
 
 import { PortionFields } from '@/features/meal-plan/plan-fields';
 import { useOnlineOnly } from '@/features/shell/offline';
@@ -185,8 +186,8 @@ function DayHead(props: {
  * it and its counters (spec 0076, AC-023).
  */
 function reveal(node: unknown): void {
-  const element = node as { scrollIntoView?: (options: object) => void } | null;
-  requestAnimationFrame(() => element?.scrollIntoView?.({ block: 'nearest' }));
+  // Only the window's own scroll area (spec 0167, F-08): `scrollIntoView` moved the page as well.
+  requestAnimationFrame(() => revealInScrollParent(node, { align: 'nearest' }));
 }
 
 /**
@@ -350,7 +351,11 @@ function nothingToBuy(recipe: Recipe, book: RecipeBook): string | undefined {
 }
 
 /** "Rezept wählen …" (AC-053): search a recipe or a collection that is not in the plan. */
-export function RecipeSearch(props: { onChoose: (recipe: Recipe) => void }) {
+export function RecipeSearch(props: {
+  onChoose: (recipe: Recipe) => void;
+  /** For the tap that shows the search in an open window (`focusAfterChange`, spec 0167, F-02). */
+  inputRef?: Ref<ComponentRef<typeof TextInput>>;
+}) {
   const recipes = useRecipes();
   const book = useRecipeBook();
   const articlesById = useArticlesById();
@@ -366,6 +371,7 @@ export function RecipeSearch(props: { onChoose: (recipe: Recipe) => void }) {
         value={query}
         onChangeText={setQuery}
         autoFocus
+        {...(props.inputRef ? { inputRef: props.inputRef } : {})}
         round
         testID="pick-recipe-search"
       />

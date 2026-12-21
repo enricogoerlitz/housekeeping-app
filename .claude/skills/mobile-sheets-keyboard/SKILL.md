@@ -1,0 +1,84 @@
+---
+name: mobile-sheets-keyboard
+description: The house rules for windows (Sheet), text fields, the iPhone keyboard and swiping in this app - which component or hook to use so a window does not jump, the keyboard comes with the tap, a field is never hidden and tabs swipe like everywhere else. Use whenever you add or change a window, a dialog or confirm, a text field with autoFocus, a step inside a window, view tabs, or anything a finger swipes - in every feature, including new ones (Sport, AI agent, packing, comments).
+---
+
+# Windows, keyboard and swiping
+
+The hard parts live in `packages/ui` and are shared. Feature code never re-implements them. If
+something is missing, extend `packages/ui` first (`40-ui.md`). The general skills `gestures`,
+`mobile-native` and `animate-expo` explain the principles; this one names this repository's parts.
+
+## Rules
+
+1. **Every window is a `Sheet`** (`@housekeeping/ui`). No `Modal` from react-native, no own overlay,
+   no `position: fixed` layer. Nearly full height on phones: `Sheet` with `phoneShare` (the agent's
+   entry window uses 0.94). A window that stays open under another page: `suspended`.
+   Questions: `confirmFirst` / `discardFirst` (`features/shell/confirm-dialog.tsx`), never an own
+   `ConfirmDialog` with its own state unless it needs a separate cancel action. They work over an
+   open keyboard, and "Weiter bearbeiten" gives the window below its field back
+   (`focusFieldBelow`).
+2. **Keyboard with the tap.** A window that opens with a focused field (`TextField autoFocus`,
+   `SearchOrCreate autoFocus`) must be opened by a handler that calls `openKeyboardNow()`
+   **synchronously, first line**, in the tap: buttons, ⋯ menu actions and list rows alike. A window
+   that should open calm (a draft to check, view first) gives the field no `autoFocus`
+   (`autoFocus={!props.seed}`, or `autoFocus={useFinePointer()}` for desktop only). In development
+   `Sheet` warns ("opened by a tap without openKeyboardNow") on a touch device when this is missed.
+3. **`autoFocus` works only when the window opens.** A field that appears later inside an open
+   window (second step, "Ändern", a tapped amount, "Zur Suche") gets the cursor only via
+   `focusAfterChange(() => setState(...), () => ref.current)` (`TextField inputRef`); for a swipe
+   use `{ onlyWhenTyping: true }`. `Sheet` focuses such a late `autoFocus` itself only where no tap
+   is needed (desktop, or a keyboard already up) and otherwise warns in development.
+   A page (not a window) with a field to type in: `focusOnArrival`.
+   A window without a field takes focus itself when it opens (spec 0167, REQ-016), so a window
+   opened from a ⋯ menu stays at its top; no own `focus()` or scroll reset for that.
+4. **Window to window.** The next window or a page change waits with `afterSheetLeaves(() => …)`.
+   If the new window replaces the old one in place, call `handOverWindow()` before the swap. Never
+   close one and open another in the same render.
+5. **No own keyboard logic.** No `visualViewport` listener, no `--app-height`, no timers that guess
+   when the keyboard is up or gone, no `scrollIntoView` next to a focused field. The engine
+   (`keyboard.web.ts`) reveals the field with the cursor, moves by frames (at most `MAX_FRAME_MOVE`
+   per frame, `glide.ts`) and hides the caret while the field moves. Buttons that belong to a field
+   ("Abbrechen", "Speichern" under a comment) go into one `View` with `dataSet={{ fieldActions:
+   'true' }}` so they are revealed with it. To show something else inside a scroll area use
+   `revealInScrollParent` / `useRevealOnShow`. Read the state only through `useKeyboard()`.
+   Buttons inside or beside a field: `useKeepFieldFocus`. Chats: `useChatKeyboard`. Bottom
+   spacing: `useBottomInset`. Rows a toast or the FAB must not cover: `useToastAvoid`.
+6. **Times are shared.** Window and keyboard timings come from `packages/ui/src/sheet-timing.ts`;
+   never copy a number such as 250 or 1500 ms into another module.
+7. **Swiping.** Every page with `ViewTabs` passes `tabSwipe={tabSwipe(options, value, onChange)}`
+   to `Screen`. If each tab is its own `Screen`, pass `switcher` and `swipe` to both (see
+   `recipes-screen.tsx`). Tabs inside a window: `TabSwipeContent`. Previous/next element (day,
+   step): `SwipeArea` with `neighbours`. Delete in a list: `SwipeToRemove`. Never a `PanResponder`
+   or a gesture handler in feature code; sideways scrollers are respected automatically.
+
+## Before you call it done
+
+- `rg -n "autoFocus" <changed files>`: for each, name the handler that opens the window and confirm
+  it calls `openKeyboardNow()` or `focusAfterChange`, or that the field mounts with the window.
+- `rg -n "Modal|visualViewport|scrollIntoView|PanResponder|setTimeout\(.*focus" <changed files>`:
+  each hit needs a reason in a comment, or it goes.
+- Unit test in `packages/ui` for any change to `Sheet`/`keyboard*`, red first
+  (`sheet-keyboard.test.tsx`, `overlay-handy.test.tsx`, `keyboard.test.tsx`).
+- No development warning from `Sheet` in the browser console while clicking through.
+
+## iPhone simulator checklist (skill `ui-verify`, `references/ios-simulator.md`)
+
+Software keyboard on (I/O › Keyboard › Toggle Software Keyboard), Safari and Home-Screen app,
+light and dark. For each new or changed window:
+
+1. Open it with a tap. The keyboard and the window come **together**. The cursor is in the
+   intended field, or there is no cursor if it opens calm. Never a cursor without a keyboard.
+2. Type in the lowest field. It stays visible above the keyboard, and nothing jumps in stages.
+   ˄ ˅ are grey or work, never on and dead. No caret flashes beside the field.
+3. Close with ✕, with "Abbrechen", by dragging down, and by saving, each with the keyboard open.
+   One movement, no empty area, no jump of the page behind, no content changing while it leaves.
+4. With typed text, "Abbrechen" asks "Änderungen verwerfen?" at the bottom edge. The window below
+   does not move, "Weiter bearbeiten" brings its field and keyboard back, "Verwerfen" takes both
+   away calmly.
+5. Steps and tabs inside: the new field has the cursor and the keyboard stays. Swiping the tabs
+   works and does not open the keyboard.
+6. A window opened from a window, or a page from a window: no ghost, the old one is gone first.
+7. Page tabs: swipe left and right over the content, with rubber band at the ends.
+8. Record a video (`simctl io booted recordVideo`) and step through the frames for anything that
+   feels like a jolt; no frame should move a window or field more than about 80 pt.

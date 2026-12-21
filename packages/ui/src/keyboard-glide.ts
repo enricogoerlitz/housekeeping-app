@@ -3,6 +3,7 @@ import { Platform, type HostInstance } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
 
 import { onKeyboardLayout, useKeyboard } from './keyboard';
+import { keyboardAskedRecently } from './keyboard-proxy';
 import { startNextFrame } from './next-frame';
 import type { KeyboardState } from './keyboard-state';
 
@@ -137,8 +138,11 @@ const INSTALLED_LIFT_DELAY_MS = 60;
  * tap, before WebKit reports it and the page gets shorter) it rises onto it already (spec 0091,
  * N-12); otherwise the layout is right.
  */
-function wanted(now: KeyboardState, bottom: number): number {
+function wanted(now: KeyboardState, element: HTMLElement, bottom: number): number {
   if (!now.open || !now.expected) return 0;
+  // Spec 0167, REQ-013: the keyboard was asked for a window that opens now (`openKeyboardNow`), not
+  // for this node's field: rising, it floated over the window sliding in (TF-18).
+  if (keyboardAskedRecently() && !element.contains(document.activeElement)) return 0;
   const window = document.documentElement.clientHeight || globalThis.innerHeight;
   return -Math.max(0, now.inset - (window - bottom));
 }
@@ -177,7 +181,7 @@ function place(element: HTMLElement, seen: GlideMemory, now: KeyboardState, redu
     rest(element, seen);
     return;
   }
-  const target = Math.round((reduced ? 0 : wanted(now, box.bottom - shift)) - room);
+  const target = Math.round((reduced ? 0 : wanted(now, element, box.bottom - shift)) - room);
   const from = Math.round(drawn - bottom + roomBack);
   if (reduced || from === target || typeof element.animate !== 'function') {
     if (target === 0) rest(element, seen);

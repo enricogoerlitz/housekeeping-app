@@ -35,6 +35,7 @@ import {
   TextField,
   ViewTabs,
   focusAfterChange,
+  revealInScrollParent,
   toast,
   useTabSwipeMotion,
   type SheetAction,
@@ -159,10 +160,10 @@ export function NewRecipeSheet(props: NewRecipeSheetProps) {
       () => open('ingredients'),
       () => ingredientsField.current,
     );
+    // Only the window's own scroll area, and only if the field is still out of sight: with the
+    // keyboard the engine reveals it already; `scrollIntoView` moved the page too (spec 0167, F-08).
     requestAnimationFrame(() =>
-      (
-        ingredientsField.current as { scrollIntoView?: (options: object) => void } | null
-      )?.scrollIntoView?.({ block: 'nearest' }),
+      revealInScrollParent(ingredientsField.current, { align: 'nearest' }),
     );
   };
   const chooseKind = (next: RecipeKind) => {

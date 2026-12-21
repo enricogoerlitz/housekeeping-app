@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { reducedMotion } from '../test/mocks/reanimated';
 import { useKeyboardGlide } from './keyboard-glide';
+import { openKeyboardNow } from './keyboard-proxy';
 import type { KeyboardState } from './keyboard-state';
 
 // Spec 0075, Nachtrag 04.12.2026 (REQ-022): the agent's floating field rises and sinks with the
@@ -111,6 +112,23 @@ describe('useKeyboardGlide', () => {
     } finally {
       Reflect.deleteProperty(navigator, 'standalone');
     }
+  });
+
+  it('spec 0167, AC-018 (TF-18): a window opening with the keyboard of the tap leaves it where it is', () => {
+    const view = render(<Footer />);
+    // The tap asked for the keyboard and focused the hidden field of `openKeyboardNow`, not this
+    // footer's. Asked at the clock's start, so it is long past for the tests after this one.
+    vi.useFakeTimers({ now: 0, toFake: ['Date'] });
+    openKeyboardNow();
+    const proxy = document.createElement('input');
+    document.body.append(proxy);
+    proxy.focus();
+    keyboard = EXPECTED;
+    view.rerender(<Footer />);
+    expect(drawn(view.getByTestId('footer'))).toBe(0);
+    expect(animate).not.toHaveBeenCalled();
+    proxy.remove();
+    vi.useRealTimers();
   });
 
   it('AC-022 (N-12): the reported keyboard moves it where it already stands: no second jump', () => {

@@ -2,11 +2,13 @@ import { describe, expect, it } from 'vitest';
 
 import {
   ARRIVE_CURVE,
+  cappedShare,
   cubicBezier,
   glide,
   glideStep,
   GLIDE_MAX_STEP_MS,
   LEAVE_CURVE,
+  MAX_FRAME_MOVE,
 } from './glide';
 
 /** A frame scheduler the test drives: `run(now)` plays the waiting frame. */
@@ -112,5 +114,49 @@ describe('glide', () => {
     glide({ duration: 0, onFrame: (share) => shares.push(share) }, clock.schedule, () => 0);
     clock.run(5);
     expect(shares).toEqual([1]);
+  });
+
+  it('spec 0167, AC-012: with a distance, no frame moves more than MAX_FRAME_MOVE, and it still ends at 1', () => {
+    const clock = frames();
+    const shares: number[] = [];
+    let done = false;
+    glide(
+      {
+        duration: 250,
+        // Front-loaded like a window's arrival.
+        easing: ARRIVE_CURVE,
+        distance: 400,
+        onFrame: (share) => shares.push(share),
+        onDone: () => {
+          done = true;
+        },
+      },
+      clock.schedule,
+      () => 0,
+    );
+    let now = 0;
+    while (clock.pending) {
+      // Safari draws seldom while the keyboard comes.
+      now += 80;
+      clock.run(now);
+    }
+    expect(done).toBe(true);
+    expect(shares.at(-1)).toBe(1);
+    let before = 0;
+    for (const share of shares) {
+      expect((share - before) * 400).toBeLessThanOrEqual(MAX_FRAME_MOVE + 1e-9);
+      before = share;
+    }
+  });
+});
+
+describe('cappedShare', () => {
+  it('spec 0167, AC-008: a share that would jump further than MAX_FRAME_MOVE goes that far only', () => {
+    // 474 → 208 pt of a 702 pt slide in one frame (simulator, 21.12.).
+    expect(cappedShare(0.325, 0.7, 702)).toBeCloseTo(0.325 + MAX_FRAME_MOVE / 702, 6);
+    expect(cappedShare(0.3, 0.35, 702)).toBe(0.35);
+    // Nothing to move: at its end.
+    expect(cappedShare(0.2, 0.5, 0)).toBe(0.5);
+    expect(MAX_FRAME_MOVE).toBe(80);
   });
 });

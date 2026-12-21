@@ -5,11 +5,11 @@ import { TextField } from './controls';
 import {
   focusAfterChange,
   focusOnArrival,
-  HANDOVER_MS,
   handOverKeyboard,
   openKeyboardNow,
 } from './keyboard-proxy';
 import { Sheet } from './overlay';
+import { HANDOVER_MS } from './sheet-timing';
 import { pointer } from '../test/setup';
 
 const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 26_1 like Mac OS X) AppleWebKit/605.1.15';

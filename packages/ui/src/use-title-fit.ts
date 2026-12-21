@@ -36,8 +36,17 @@ export function useShrinkingTitle(size: number | undefined): {
  * title goes on a line of its own (`titleOnOwnLine`). The actions keep their size and the title
  * its natural width either way, so the answer never flips back and forth. The natural width of a
  * cut title is known on the web only (the DOM node's scrollWidth); elsewhere it stays in the row.
+ * With `keepBelow`, a title once put on its own line stays there until `keepBelow` changes (a
+ * new step, a new title): a window's head does not jump back up when its action gets shorter
+ * while it is open (spec 0167, TF-14).
  */
-export function useTitleFit(layout: { padding: number; gap: number; actions: number }): {
+export function useTitleFit(layout: {
+  padding: number;
+  gap: number;
+  actions: number;
+  centred?: boolean;
+  keepBelow?: string;
+}): {
   ownLine: boolean;
   onRow: Handler;
   titleRef: RefObject<HostInstance | null>;
@@ -51,8 +60,23 @@ export function useTitleFit(layout: { padding: number; gap: number; actions: num
     actions: Array.from({ length: layout.actions }, () => 0),
   }));
   const width = (event: LayoutChangeEvent) => Math.ceil(event.nativeEvent.layout.width);
+  const fits = titleOnOwnLine({
+    ...sizes,
+    padding: layout.padding,
+    gap: layout.gap,
+    centred: layout.centred,
+  });
+  const [kept, setKept] = useState<{ key: string | undefined; below: boolean }>({
+    key: layout.keepBelow,
+    below: false,
+  });
+  if (kept.key !== layout.keepBelow) setKept({ key: layout.keepBelow, below: false });
+  else if (layout.keepBelow !== undefined && fits && !kept.below)
+    setKept({ key: layout.keepBelow, below: true });
+  const ownLine =
+    fits || (layout.keepBelow !== undefined && kept.key === layout.keepBelow && kept.below);
   return {
-    ownLine: titleOnOwnLine({ ...sizes, padding: layout.padding, gap: layout.gap }),
+    ownLine,
     onRow: (event) => {
       const row = width(event);
       setSizes((current) => (current.row === row ? current : { ...current, row }));

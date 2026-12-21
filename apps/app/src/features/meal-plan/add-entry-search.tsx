@@ -51,8 +51,8 @@ import {
   ViewTabs,
   useBreakpoint,
 } from '@housekeeping/ui';
-import { useMemo } from 'react';
-import { View } from 'react-native';
+import { useMemo, type ComponentRef, type Ref } from 'react';
+import { TextInput, View } from 'react-native';
 
 import { activityPlaceLine } from '@/features/activities/labels';
 import { RecipeDescription } from '@/features/recipes/recipe-meta';
@@ -134,6 +134,8 @@ export function AddEntrySearchHeader(props: {
   withLeftovers: boolean;
   onQuery: (query: string) => void;
   onTab: (tab: AddEntryTab) => void;
+  /** For "Zur Suche", which gives the field the cursor within its tap (spec 0167, TF-20). */
+  inputRef?: Ref<ComponentRef<typeof TextInput>>;
 }) {
   // The cursor waits in the field on every device; the tap that opened the window brought the
   // keyboard on phones (review 03.12., finding 18; I-18 had no keyboard yet).
@@ -146,6 +148,7 @@ export function AddEntrySearchHeader(props: {
         accessibilityLabel="Was steht an?"
         round
         autoFocus
+        {...(props.inputRef ? { inputRef: props.inputRef } : {})}
         left={<Icon name="search" size={19} color="muted" />}
         testID="add-entry-search"
       />

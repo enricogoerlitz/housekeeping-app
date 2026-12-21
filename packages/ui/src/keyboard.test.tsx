@@ -3,6 +3,7 @@
 import { act, render } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { glides } from '../test/mocks/glide';
 import { expectKeyboard, useKeyboard } from './keyboard';
 
 /** The keyboard going and the field gliding along (simulator, 10.12.). */
@@ -230,29 +231,34 @@ describe('the cursor moving between fields on iPhone (spec 0044, REQ-005)', () =
     const { area, field } = scrollArea(100, 700);
     const content = document.createElement('div');
     area.prepend(content);
-    const animation = { pause: vi.fn(), play: vi.fn(), cancel: vi.fn(), playState: 'paused' };
-    content.animate = vi.fn(() => animation) as unknown as HTMLElement['animate'];
+    glides.length = 0;
     act(() => field.focus());
     expect(area.scrollTop).toBe(700 - 212);
-    expect(content.animate).toHaveBeenCalledWith(
-      [{ transform: 'translateY(488px)' }, { transform: 'translateY(0)' }],
-      expect.objectContaining({ duration: 300 }),
-    );
-    expect(animation.pause).toHaveBeenCalled();
-    act(() => vi.advanceTimersByTime(20));
-    expect(animation.play).not.toHaveBeenCalled();
+    // Drawn where it was, held until the glide (by frames, spec 0167 REQ-007) starts.
+    // `glide` takes its first step at the frame after it starts: here the second.
+    expect(content.style.transform).toBe('translateY(488px)');
+    expect(glides).toEqual([]);
     act(() => vi.advanceTimersByTime(16));
-    expect(animation.play).toHaveBeenCalledTimes(1);
+    expect(glides).toEqual([{ duration: 300, distance: 488 }]);
   });
 
   it('spec 0117, AC-010 (R-10): as a tapped field takes the focus, the fields out of view once the keyboard is up take no hits, so iOS leaves ˄ ˅ off for them; a frame later they do again', () => {
     asIPhone();
     render(<Listener />);
     const { area, field } = scrollArea(100, 700);
+    // As the browser draws it: with the shift of content still gliding into place.
+    const drawnShift = () =>
+      Number(
+        /translateY\((-?[\d.]+)px\)/.exec(
+          area.firstElementChild?.getAttribute('style') ?? '',
+        )?.[1] ?? 0,
+      );
     const at = (top: number) => {
       const neighbour = document.createElement('input');
-      neighbour.getBoundingClientRect = () =>
-        ({ top: top - area.scrollTop, bottom: top + 44 - area.scrollTop }) as DOMRect;
+      neighbour.getBoundingClientRect = () => {
+        const y = top - area.scrollTop + drawnShift();
+        return { top: y, bottom: y + 44 } as DOMRect;
+      };
       area.append(neighbour);
       return neighbour;
     };
@@ -605,9 +611,6 @@ describe('spec 0091: the keyboard coming and going on iPhone', () => {
       },
     });
     const content = document.createElement('div');
-    const animation = { pause: vi.fn(), play: vi.fn(), cancel: vi.fn(), playState: 'running' };
-    const animate = vi.fn(() => animation);
-    content.animate = animate as unknown as HTMLElement['animate'];
     const field = document.createElement('textarea');
     const button = document.createElement('button');
     content.append(field);
@@ -617,16 +620,15 @@ describe('spec 0091: the keyboard coming and going on iPhone', () => {
     keyboardTo(464);
     act(() => vi.advanceTimersByTime(200));
     area.scrollTop = 700;
-    animate.mockClear();
+    glides.length = 0;
     act(() => button.focus());
     act(() => vi.advanceTimersByTime(0));
     // The page is as high as the window again and the browser scrolled it back by 300: drawn
     // where it stood, it glides down from there.
     expect(area.scrollTop).toBe(400);
-    expect(animate).toHaveBeenCalledWith(
-      [{ transform: 'translateY(-300px)' }, { transform: 'translateY(0)' }],
-      expect.objectContaining({ easing: 'ease-out' }),
-    );
+    expect(content.style.transform).toBe('translateY(-300px)');
+    act(() => vi.advanceTimersByTime(40));
+    expect(glides).toContainEqual({ duration: 100, distance: 300 });
   });
 
   it('spec 0117, AC-014 (REQ-011): the app renders only once the keyboard has gone: rendering while it went held the frames, and the field stood still and then jumped', () => {
@@ -647,5 +649,66 @@ describe('spec 0091: the keyboard coming and going on iPhone', () => {
     expect(view.getByTestId('open').textContent).toBe('true');
     act(() => vi.advanceTimersByTime(KEYBOARD_GOING_MS - 160));
     expect(view.getByTestId('open').textContent).toBe('false');
+  });
+});
+
+describe('spec 0167: fields in windows moving with the keyboard', () => {
+  it('AC-013: a field marked with its buttons below is revealed with them', () => {
+    render(<Listener />);
+    const { area, field } = scrollArea(100, 700);
+    const group = document.createElement('div');
+    group.dataset.fieldActions = 'true';
+    area.append(group);
+    group.append(field);
+    // "Abbrechen" and "Speichern" below the field, 56 px further down.
+    group.getBoundingClientRect = () => {
+      const at = 700 - area.scrollTop;
+      return { top: at, bottom: at + 100 } as DOMRect;
+    };
+    act(() => field.focus());
+    keyboardTo(464);
+    frames();
+    // The field with its buttons (100 high) into the upper third: 116 + (332 − 100) / 3.
+    expect(area.scrollTop).toBe(Math.round(700 - (116 + 232 / 3)));
+  });
+
+  it('AC-014: while a tapped field in a window is carried to its place, its cursor is hidden, and shows once it is there', () => {
+    asIPhone();
+    render(<Listener />);
+    const panel = document.createElement('div');
+    panel.dataset.sheetPart = 'panel';
+    panel.dataset.keyboardTopGap = '12';
+    panel.getBoundingClientRect = () => ({ top: 400, bottom: 844 }) as DOMRect;
+    document.body.append(panel);
+    const { field } = scrollArea(400, 500, panel);
+    act(() => field.focus());
+    expect(field.style.caretColor).toBe('transparent');
+    keyboardTo(464);
+    act(() => vi.advanceTimersByTime(1000));
+    expect(field.style.caretColor).toBe('');
+  });
+
+  it('AC-012: the content of a tall window glides to the tapped field by frames, at most 80 pt each', () => {
+    asIPhone();
+    render(<Listener />);
+    const panel = document.createElement('div');
+    panel.dataset.sheetPart = 'panel';
+    panel.dataset.keyboardTopGap = '12';
+    panel.getBoundingClientRect = () => ({ top: 100, bottom: 844 }) as DOMRect;
+    document.body.append(panel);
+    const { area, field } = scrollArea(160, 0, panel);
+    Object.defineProperty(area, 'scrollHeight', { configurable: true, value: 2000 });
+    area.scrollTop = 1316;
+    const content = document.createElement('div');
+    area.prepend(content);
+    field.getBoundingClientRect = () => {
+      const at = 1900 - area.scrollTop;
+      return { top: at, bottom: at + 44 } as DOMRect;
+    };
+    glides.length = 0;
+    act(() => field.focus());
+    act(() => vi.advanceTimersByTime(16));
+    // Scrolled by 292 at once and drawn where it was: a glide by frames over that distance.
+    expect(glides).toContainEqual({ duration: 300, distance: 292 });
   });
 });

@@ -7,6 +7,27 @@
 /** The longest time one frame may advance a glide (about a frame at 40 Hz). */
 export const GLIDE_MAX_STEP_MS = 24;
 
+/**
+ * The farthest anything driven by frames moves in one drawn frame (spec 0167, decision 3): a normal
+ * arrival at 60 frames a second. After Safari stood still for the keyboard, a window or a field
+ * catches up in steps of this size instead of in one jump (TF-01: 474 → 208 pt in one frame).
+ */
+export const MAX_FRAME_MOVE = 80;
+
+/**
+ * The share of a move of `distance` px to draw now, wanting `wanted` and having drawn `before`:
+ * never more than `maxMove` px further.
+ */
+export function cappedShare(
+  before: number,
+  wanted: number,
+  distance: number,
+  maxMove = MAX_FRAME_MOVE,
+): number {
+  const most = distance > 0 ? before + maxMove / distance : Number.POSITIVE_INFINITY;
+  return Math.min(wanted, most);
+}
+
 /** Time of the glide after a frame at `now`, the previous one having been at `last`. */
 export function glideStep(elapsed: number, last: number, now: number): number {
   return elapsed + Math.min(Math.max(0, now - last), GLIDE_MAX_STEP_MS);
@@ -53,6 +74,11 @@ export interface GlideOptions {
   /** ms of frames, not of the clock. */
   duration: number;
   easing?: (t: number) => number;
+  /**
+   * How far the glide moves in px (spec 0167): then no frame moves it more than `MAX_FRAME_MOVE`,
+   * and it goes on past its duration until it has arrived.
+   */
+  distance?: number;
   /** The eased share (0..1) for each frame, the last being 1. */
   onFrame: (share: number) => void;
   onDone?: () => void;
@@ -87,6 +113,7 @@ export function glide(
   const easing = options.easing ?? LEAVE_CURVE;
   let elapsed = 0;
   let last = now();
+  let drawn = 0;
   let stop: (() => void) | undefined;
   let stopped = false;
   const frame = (time: number) => {
@@ -94,8 +121,10 @@ export function glide(
     elapsed = glideStep(elapsed, last, time);
     last = time;
     const t = options.duration > 0 ? Math.min(1, elapsed / options.duration) : 1;
-    options.onFrame(easing(t));
-    if (t >= 1) {
+    const wanted = easing(t);
+    drawn = options.distance === undefined ? wanted : cappedShare(drawn, wanted, options.distance);
+    options.onFrame(drawn);
+    if (t >= 1 && drawn >= 1) {
       options.onDone?.();
       return;
     }

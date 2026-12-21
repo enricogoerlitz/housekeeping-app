@@ -46,10 +46,11 @@ import {
   TextField,
   toast,
   expandableA11y,
+  focusAfterChange,
   Unfold,
 } from '@housekeeping/ui';
-import { useState } from 'react';
-import { Platform, Pressable, View } from 'react-native';
+import { useRef, useState, type ComponentRef } from 'react';
+import { Platform, Pressable, TextInput, View } from 'react-native';
 
 import { PortionFields } from '@/features/meal-plan/plan-fields';
 import { ArticleChoice } from '@/features/recurring/recurring-form';
@@ -98,6 +99,7 @@ function RowAmount(props: {
   const { row } = props;
   const [editing, setEditing] = useState(false);
   const [text, setText] = useState(row.amount);
+  const amountInput = useRef<ComponentRef<typeof TextInput>>(null);
   const [error, setError] = useState<string | undefined>();
   const testID = `pc-row-${rowKey(row)}`;
 
@@ -140,11 +142,18 @@ function RowAmount(props: {
         variant="link"
         size="sm"
         accessibilityLabel={`Menge von ${row.name}: ${row.amount || 'keine'}. Ändern`}
-        onPress={() => {
-          setText(row.amount);
-          setError(undefined);
-          setEditing(true);
-        }}
+        // The field takes the cursor within the tap (spec 0167, F-02): it saves on blur, and an
+        // autofocus in the open window came too late.
+        onPress={() =>
+          focusAfterChange(
+            () => {
+              setText(row.amount);
+              setError(undefined);
+              setEditing(true);
+            },
+            () => amountInput.current,
+          )
+        }
         testID={`${testID}-amount`}
       />
     );
@@ -168,7 +177,7 @@ function RowAmount(props: {
           setText(value);
           setError(undefined);
         }}
-        autoFocus
+        inputRef={amountInput}
         returnKeyType="done"
         onSubmitEditing={save}
         onBlur={save}
@@ -222,6 +231,7 @@ export function PantryCheckSheet(props: PantryCheckSheetProps) {
   const pickerInput = (start: ISODate) => ({ entries, ...book, items, today, start, slotOrder });
 
   const [step, setStep] = useState<Step>(direct ? 'check' : props.fromRecipes ? 'search' : 'pick');
+  const searchInput = useRef<ComponentRef<typeof TextInput>>(null);
   const [start, setStart] = useState<ISODate>(firstStart);
   const [selected, setSelected] = useState<Set<Id>>(
     () =>
@@ -398,7 +408,7 @@ export function PantryCheckSheet(props: PantryCheckSheetProps) {
               }
         }
       >
-        <RecipeSearch onChoose={chooseRecipe} />
+        <RecipeSearch onChoose={chooseRecipe} inputRef={searchInput} />
       </Sheet>
     );
   }
@@ -469,7 +479,13 @@ export function PantryCheckSheet(props: PantryCheckSheetProps) {
               label="Rezept wählen …"
               variant="ghost"
               testID="pick-choose-recipe"
-              onPress={() => setStep('search')}
+              // The search takes the cursor within the tap (spec 0167, F-02).
+              onPress={() =>
+                focusAfterChange(
+                  () => setStep('search'),
+                  () => searchInput.current,
+                )
+              }
             />
           </View>
         }

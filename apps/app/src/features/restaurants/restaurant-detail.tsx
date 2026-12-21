@@ -39,6 +39,7 @@ import { useRef, useState } from 'react';
 import { Platform, View } from 'react-native';
 
 import { PlanPlaceSheet } from '@/features/meal-plan/plan-place-sheet';
+import { useClosedByWindow } from '@/features/shell/closed-by-window';
 import { DetailPage, DetailTitle } from '@/features/shell/detail-page';
 import { FavoriteButton } from '@/features/shell/favorite-button';
 import { MemberRatings } from '@/features/shell/member-ratings';
@@ -118,6 +119,7 @@ export function RestaurantDetail(props: RestaurantDetailProps) {
 
 function RestaurantDetailBody(props: RestaurantDetailProps & { restaurant: Restaurant }) {
   const theme = useTheme();
+  const closedByWindow = useClosedByWindow();
   const { restaurant } = props;
   const online = useOnlineOnly();
   const me = useCurrentMember();
@@ -215,7 +217,7 @@ function RestaurantDetailBody(props: RestaurantDetailProps & { restaurant: Resta
             justify="space-between"
             style={{ marginBottom: 8, ...stickyTopStyle(Platform.OS, theme.colors.bg) }}
           >
-            {props.onClose ? (
+            {props.onClose && !closedByWindow ? (
               <IconButton
                 icon="x"
                 label="Restaurant schließen"
