@@ -46,13 +46,21 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           SHA: ${{ github.sha }}
-        # Only runs started by hand count: a call from a release is never its own evidence.
+        # Only runs started by hand in the last 7 days count: a call from a release is never its
+        # own evidence, and runner image and dated tests are not part of the tree.
         run: |
+          sha_ok() { [[ "$1" =~ ^[0-9a-f]{40}$ ]]; }
           tree=$(gh api "repos/$REPO/git/commits/$SHA" --jq .tree.sha)
-          runs=$(gh api "repos/$REPO/actions/workflows/e2e.yml/runs?event=workflow_dispatch&status=success&per_page=30" --jq '.workflow_runs[] | "\(.id) \(.head_sha)"')
+          if ! sha_ok "$tree"; then
+            echo "::error::Kein Git-Baum für $SHA"
+            exit 1
+          fi
+          since=$(date -u -d '7 days ago' +%Y-%m-%d)
+          runs=$(gh api "repos/$REPO/actions/workflows/e2e.yml/runs?event=workflow_dispatch&status=success&per_page=30&created=%3E%3D$since" --jq '.workflow_runs[] | "\(.id) \(.head_sha)"')
           while read -r run sha; do
-            [ -n "$sha" ] || continue
-            if [ "$(gh api "repos/$REPO/git/commits/$sha" --jq .tree.sha)" = "$tree" ]; then
+            sha_ok "$sha" || continue
+            candidate=$(gh api "repos/$REPO/git/commits/$sha" --jq .tree.sha)
+            if sha_ok "$candidate" && [ "$candidate" = "$tree" ]; then
               echo "::notice::e2e war auf demselben Stand grün (Lauf $run, Commit $sha), die Shards entfallen"
               echo "green=true" >> "$GITHUB_OUTPUT"
               exit 0

@@ -3,9 +3,12 @@
 //
 //   node --test scripts/ci/e2e-shards.test.mjs
 import assert from 'node:assert/strict';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { describe, test } from 'node:test';
 
-import { durationsFromLog, fileFilter, planShards } from './e2e-shards.mjs';
+import { durationsFromLog, fileFilter, planShards, specFiles } from './e2e-shards.mjs';
 
 describe('planShards', () => {
   test('AC-001: the longest files are spread first, each to the shortest shard', () => {
@@ -62,5 +65,26 @@ describe('durationsFromLog', () => {
       'rundgang-b.spec.ts': 3,
       'rundgang-c.spec.ts': 72,
     });
+  });
+});
+
+describe('specFiles', () => {
+  test('AC-002: finds spec files in subfolders too, but not the dev-mode smoke tests', () => {
+    const root = mkdtempSync(path.join(os.tmpdir(), 'e2e-shards-'));
+    try {
+      for (const file of [
+        'a.spec.ts',
+        'helpers.ts',
+        'sport/b.spec.ts',
+        'dev/smoke.spec.ts',
+        'node_modules/x/c.spec.ts',
+      ]) {
+        mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
+        writeFileSync(path.join(root, file), '');
+      }
+      assert.deepEqual(specFiles(root), ['a.spec.ts', 'sport/b.spec.ts']);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 });

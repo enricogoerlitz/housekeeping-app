@@ -55,8 +55,9 @@ ein von Hand gestarteter e2e-Lauf auf einem Commit mit genau diesem Baum grün w
 
 1. Acht statt sechs Shards: etwa 11,7 Minuten Tests je Shard statt bis zu 25,5; die Runner-Minuten
    bleiben etwa gleich (8 × 15,5 statt 131 Minuten).
-2. Nur von Hand gestartete Läufe zählen als Beleg, nie ein Aufruf aus einer Veröffentlichung; Vergleich
-   über den Git-Baum, so dass Merge-Commit und `develop`-Spitze als gleich gelten.
+2. Nur von Hand gestartete Läufe der letzten 7 Tage zählen als Beleg, nie ein Aufruf aus einer
+   Veröffentlichung; Vergleich über den Git-Baum, so dass Merge-Commit und `develop`-Spitze als gleich
+   gelten. Runner-Abbild und datumsabhängige Tests stehen nicht im Baum, daher die Frist.
 3. `e2e/durations.json` wird nicht bei jedem Lauf geschrieben; nach größeren Änderungen aus den
    Protokollen eines grünen Laufs neu erzeugt (`node scripts/ci/e2e-shards.mjs --update <logs>`).
 4. Ausmisten (Animations- und Einzel-Spec-Rundgänge) kommt nicht in diese Spec: die Messung zeigt,
@@ -89,3 +90,5 @@ ein von Hand gestarteter e2e-Lauf auf einem Commit mit genau diesem Baum grün w
 - Suche nach dem gleichen Baum lokal gegen GitHub geprüft: Commit mit grünem Hand-Lauf → `green=true`,
   `develop` und ein roter Lauf → `green=false`.
 - Simulation mit den Messwerten: acht Shards je 701–704 s.
+- `/security-check` über den Diff: 0 kritisch/hoch/mittel; beide „niedrig“ behoben (Spec-Dateien auch
+  in Unterordnern, Baum-Werte auf Format geprüft), Hinweis umgesetzt (7-Tage-Frist).

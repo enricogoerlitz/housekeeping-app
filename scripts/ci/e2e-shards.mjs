@@ -48,9 +48,13 @@ export function durationsFromLog(log) {
   return sums;
 }
 
-function specFiles() {
-  return readdirSync(E2E)
+/** Every spec file under `root` (paths relative to it), as playwright.config.ts finds them: the
+ * dev-mode smoke tests have their own config. */
+export function specFiles(root = E2E) {
+  return readdirSync(root, { recursive: true })
+    .map((name) => name.split(path.sep).join('/'))
     .filter((name) => name.endsWith('.spec.ts'))
+    .filter((name) => !/(^|\/)(dev|node_modules)\//.test(name))
     .sort();
 }
 

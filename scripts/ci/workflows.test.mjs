@@ -855,8 +855,15 @@ describe('e2e.yml (spec 0031, REQ-002)', () => {
       step.run,
       /actions\/workflows\/e2e\.yml\/runs\?event=workflow_dispatch&status=success/,
     );
+    assert.match(step.run, /since=\$\(date -u -d '7 days ago' \+%Y-%m-%d\)/);
+    assert.match(step.run, /&created=%3E%3D\$since/);
     assert.match(step.run, /git\/commits\/\$SHA" --jq \.tree\.sha/);
-    assert.match(step.run, /= "\$tree" \]; then[\s\S]*echo "green=true"/);
+    assert.match(step.run, /sha_ok\(\) \{ \[\[ "\$1" =~ \^\[0-9a-f\]\{40\}\$ \]\]; \}/);
+    assert.match(step.run, /if ! sha_ok "\$tree"; then[\s\S]*exit 1/);
+    assert.match(
+      step.run,
+      /sha_ok "\$candidate" && \[ "\$candidate" = "\$tree" \]; then[\s\S]*echo "green=true"/,
+    );
     assert.deepEqual(needsOf(suite), ['stand']);
     assert.equal(suite.if, "needs.stand.outputs.green != 'true'");
   });
