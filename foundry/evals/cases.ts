@@ -963,7 +963,8 @@ export const CASES: EvalCase[] = [
             ISO.test(day) &&
             isoWeekday(day) === 4 &&
             day >= c.today &&
-            day <= addDays(c.today, 8) &&
+            // „Donnerstag“ is the coming one or the one in the Termin's week (it is next Monday).
+            day <= addDays(nextWeekday(c.today, 1), 3) &&
             time === '15:00'
           );
         },
