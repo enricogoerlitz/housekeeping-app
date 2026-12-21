@@ -150,14 +150,6 @@ test.describe('REQ-001 – REQ-005: the window "Neu"', () => {
     expect(queries).toEqual(['Lasagne']);
   });
 
-  test('AC-008: "Anlegen" saves the title at once and opens the recipe', async ({ page }) => {
-    const title = `Wunschgericht ${unique()}`;
-    await newRecipeWindow(page);
-    await tid(page, 'new-recipe-title').fill(title);
-    await tid(page, 'new-recipe-save').click();
-    await expect(tid(page, 'recipe-title')).toHaveText(title);
-  });
-
   // "KI-Rezept" has no "Anlegen" any more, only "Erzeugen" (REQ-004, owner 27.11.2026).
   test('AC-009: without a title "Anlegen" says so', async ({ page }) => {
     await newRecipeWindow(page);

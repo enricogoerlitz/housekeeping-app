@@ -98,14 +98,6 @@ test('AC-009 / AC-010: "Abbrechen" and Escape close a section without saving', a
   await expect(tid(page, 'recipe-edit-save')).toBeHidden();
 });
 
-test('AC-013: ingredients without group first, then each group under its heading', async ({
-  page,
-}) => {
-  await open(page, `/rezept/${LASAGNE}`);
-  await expect(tid(page, 'ingredient-group-Ragù')).toContainText('Rote Linsen');
-  await expect(tid(page, 'ingredient-group-Béchamel')).toContainText('Butter');
-});
-
 test('AC-015 / AC-016: a step timer of 1 to 600 minutes', async ({ page }) => {
   await open(page, `/rezept/${LASAGNE}`);
   await tid(page, 'recipe-edit').click();

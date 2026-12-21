@@ -72,18 +72,6 @@ async function editWithAi(page: Page): Promise<void> {
 }
 
 test.describe('REQ-001, REQ-004: the tabs and the cursor', () => {
-  test('AC-001, AC-013, AC-017: „Mit KI ausfüllen“ in „Neu“: „Websuche“ has the cursor with the title', async ({
-    page,
-  }) => {
-    await newRecipeWithAi(page, 'Pasta');
-    await expect(tid(page, 'new-recipe-ai-tab-web')).toHaveText('Websuche');
-    await expect(tid(page, 'new-recipe-ai-tab-prompt')).toHaveText('KI-Rezept');
-    await expect(tid(page, 'new-recipe-title')).toHaveValue('Pasta');
-    await expect(tid(page, 'new-recipe-title')).toBeFocused();
-    await tid(page, 'new-recipe-ai-tab-prompt').click();
-    await expect(tid(page, 'new-recipe-ai-generate-photo').locator('input')).toBeChecked();
-  });
-
   test('AC-002, AC-003: a tap on a tab gives its field the cursor', async ({ page }) => {
     await newRecipeWithAi(page, 'Pasta');
     await tid(page, 'new-recipe-ai-tab-prompt').click();

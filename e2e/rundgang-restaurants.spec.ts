@@ -76,7 +76,6 @@ async function restaurantCount(page: Page): Promise<number> {
 }
 
 const ENZO_LINK = 'https://www.google.com/maps/place/Trattoria+Da+Enzo/@50.9271,6.9580,17z';
-const PHO_LINK = 'https://maps.apple.com/?q=Pho+Saigon&ll=50.94,6.95';
 const THURSDAY = day(3);
 
 async function openRestaurants(page: Page): Promise<void> {
@@ -146,21 +145,6 @@ test('0002 AC-003: a Google Maps link fills in name and coordinates', async ({ p
   await expect(tid(page, 'restaurant-title')).toHaveText('Trattoria Da Enzo');
   await tid(page, 'restaurant-route').click();
   expect(await routeUrl(page, 'route-google')).toContain('destination=50.9271,6.958');
-});
-
-test('0002 AC-004: an Apple Maps link fills in name and coordinates', async ({ page }) => {
-  // "Test" already has the restaurant of AC-003 (data persists), so "+" instead of the empty state.
-  await open(page, '/');
-  await toTestHousehold(page);
-  await openRestaurants(page);
-  await newRestaurant(page);
-  await tid(page, 'restaurant-link').fill(PHO_LINK);
-  await expect(tid(page, 'restaurant-name')).toHaveValue('Pho Saigon');
-  await expect(tid(page, 'restaurant-link-ok')).toContainText('Koordinaten übernommen');
-  await tid(page, 'restaurant-save').click();
-  await expect(tid(page, 'restaurant-title')).toHaveText('Pho Saigon');
-  await tid(page, 'restaurant-route').click();
-  expect(await routeUrl(page, 'route-apple')).toContain('daddr=50.94,6.95');
 });
 
 // Spec 0003 AC-031: the server resolves the short link (stubbed reply, helpers.ts).

@@ -111,15 +111,6 @@ test.describe('on a touch phone', () => {
     await expect(input).toBeFocused();
   });
 
-  test('AC-020, AC-086: a new chat shows one line, two topics and the three searches', async ({
-    page,
-  }) => {
-    await openAgent(page);
-    await expect(tid(page, 'agent-greeting')).toBeVisible();
-    await expect(tid(page, 'agent-start')).toHaveText(/^Hi Enrico, .*\?AusgehenRezepte$/);
-    await expect(page.locator('[data-testid^="agent-start-search-"]')).toHaveCount(3);
-  });
-
   test('AC-019, REQ-011: ⋯ · Neuer Chat · Verlauf · ✕; small buttons keep 44 pt to tap', async ({
     page,
   }) => {

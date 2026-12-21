@@ -116,11 +116,27 @@ jobs:
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}
+      # Spec 0166: packages.microsoft.com answered 403 now and then, and apt stopped the whole install
+      # (release run 50698487700, e2e run 50778971392). The browser needs Ubuntu packages only.
+      - name: Paketquellen ohne Bedarf entfernen
+        run: sudo find /etc/apt/sources.list.d -name '*microsoft*' -delete
       - if: steps.browsers.outputs.cache-hit != 'true'
-        run: pnpm --filter @housekeeping/e2e exec playwright install --with-deps chromium
+        run: |
+          for attempt in 1 2 3; do
+            pnpm --filter @housekeeping/e2e exec playwright install --with-deps chromium && exit 0
+            echo "::warning::Browser-Installation, Versuch $attempt fehlgeschlagen"
+            sleep 20
+          done
+          exit 1
       # The browser comes from the cache; the system libraries it needs do not.
       - if: steps.browsers.outputs.cache-hit == 'true'
-        run: pnpm --filter @housekeeping/e2e exec playwright install-deps chromium
+        run: |
+          for attempt in 1 2 3; do
+            pnpm --filter @housekeeping/e2e exec playwright install-deps chromium && exit 0
+            echo "::warning::Systembibliotheken, Versuch $attempt fehlgeschlagen"
+            sleep 20
+          done
+          exit 1
       - name: e2e
         timeout-minutes: 40
         # The setup resets the database and builds the web export with the developer switch.

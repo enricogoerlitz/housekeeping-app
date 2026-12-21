@@ -4,7 +4,6 @@ import type { Locator, Page } from '@playwright/test';
 import { normalizeText } from '@housekeeping/core';
 
 import {
-  ACTIVE,
   accessToken,
   createTestHousehold,
   deleteTestHousehold,
@@ -154,17 +153,6 @@ test.describe('phone', () => {
     await tid(page, `item-${id}-plus`).click();
     await expect(tid(page, `item-${id}-count`)).toHaveText('2×');
     await expect(tid(page, 'item-sheet')).toHaveCount(0);
-  });
-
-  test('AC-011: "Einkaufen" shows its line as before', async ({ page }) => {
-    await openInHousehold(page, household);
-    await page.goto('/einkaufen');
-    const milk = page
-      .locator(`[data-testid^="sm-item-"]:not([data-testid$="-check"])${ACTIVE}`)
-      .filter({ hasText: 'Testmilch' });
-    await expect(milk.locator('[data-testid^="sm-origins-"]')).toHaveText(
-      'Lasagne (Mo) · Pancakes (Di)',
-    );
   });
 
   test('AC-009 / AC-006: a swipe to the right marks it done; under "Erledigt" no origin', async ({

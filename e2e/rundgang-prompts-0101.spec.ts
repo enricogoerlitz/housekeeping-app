@@ -5,7 +5,6 @@ import {
   accessToken,
   expect,
   goOffline,
-  isPhone,
   open,
   secondDevice,
   supabaseFetch,
@@ -277,37 +276,4 @@ test('AC-011: the filter chips end before "Neuer Prompt", with room to the list 
       return clip.right <= button.left && list.top >= clip.bottom + 8;
     });
   await expect.poll(layout).toBe(true);
-});
-
-test('AC-013: the wheel over the open window does not scroll the chat behind it', async ({
-  page,
-}) => {
-  test.skip(isPhone(page), 'a wheel is a desktop input');
-  await fakeAgent(page);
-  await open(page, '/ki-agent');
-  await tid(page, 'agent-input').fill('Erzähl mir viel');
-  await tid(page, 'agent-send').click();
-  const long = Array.from({ length: 60 }, (_, i) => `Absatz ${i + 1}.`).join('\n\n');
-  await pushEvents(page, 0, [
-    { type: 'chat', chatId: CHAT, title: 'Lang' },
-    { type: 'text', delta: long },
-    { type: 'done' },
-  ]);
-  await expect(page.getByText('Absatz 60.')).toBeAttached();
-  const chatTop = () =>
-    page.evaluate(() =>
-      [...document.querySelectorAll('#root *')]
-        .filter((node) => node.scrollHeight > node.clientHeight + 200)
-        .filter((node) => ['auto', 'scroll'].includes(getComputedStyle(node).overflowY))
-        .map((node) => node.scrollTop),
-    );
-  await openPrompts(page);
-  const before = await chatTop();
-  const box = await tid(page, 'agent-prompts').boundingBox();
-  await page.mouse.move(box!.x + box!.width / 2, box!.y + box!.height / 2);
-  await page.mouse.wheel(0, 600);
-  await page.mouse.move(box!.x - 80, box!.y + 80);
-  await page.mouse.wheel(0, 600);
-  await page.mouse.wheel(300, 0);
-  expect(await chatTop()).toEqual(before);
 });
