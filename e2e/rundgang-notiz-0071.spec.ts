@@ -1,8 +1,11 @@
-import { expect, isPhone, open, test, tid } from './helpers';
+import { expect, freshSeed, isPhone, open, test, tid } from './helpers';
 import { seedIds } from './seed-ids';
 
 // Spec 0071, REQ-011: a Notiz on a calendar entry, next to the Zusatz: the entry window writes it,
 // the calendar shows a note symbol and, with a mouse, the Notiz in the tooltip.
+
+// Spec 0166: the shards no longer run files in name order; the seeded calendar must be pristine.
+freshSeed();
 
 test('AC-007 – AC-009: "Lasagne" gets a Notiz; the symbol shows, the tooltip names it, removing clears it', async ({
   page,
