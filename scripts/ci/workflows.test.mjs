@@ -868,6 +868,23 @@ describe('e2e.yml (spec 0031, REQ-002)', () => {
     assert.equal(suite.if, "needs.stand.outputs.green != 'true'");
   });
 
+  test('spec 0166, AC-007: the browser libraries come only from Ubuntu, with up to three attempts', () => {
+    const installs = steps(suite).filter((step) => /playwright install/.test(step.run ?? ''));
+    assert.equal(installs.length, 2);
+    for (const step of installs) {
+      assert.match(step.run, /for attempt in 1 2 3; do/);
+      assert.match(step.run, /sleep 20/);
+    }
+    assertOrder(
+      suite,
+      [
+        /sudo find \/etc\/apt\/sources\.list\.d -name '\*microsoft\*' -delete/,
+        /playwright install/,
+      ],
+      'e2e',
+    );
+  });
+
   test('AC-007: against a local stack, before the suite', () => {
     assertOrder(
       suite,

@@ -51,6 +51,13 @@ ein von Hand gestarteter e2e-Lauf auf einem Commit mit genau diesem Baum grün w
   die Veröffentlichung läuft · Dann entfallen die Shards; sonst (anderer Baum, roter Lauf, Hotfix)
   laufen sie wie bisher
 
+**REQ-003 — Runner-Pakete robust.** Eine Störung einer fremden Paketquelle auf dem Runner stoppt keinen
+e2e-Lauf. Quelle: Lauf 50698487700 und 50778971392 (`packages.microsoft.com` 403). Offline: entfällt.
+
+- AC-007: Angenommen eine Paketquelle ohne Bedarf antwortet mit 403 · Wenn die Browser-Bibliotheken
+  installiert werden · Dann stehen nur Ubuntu-Quellen bereit, und ein Fehlschlag wird bis zu dreimal
+  mit 20 s Abstand wiederholt
+
 ## Entscheidungen
 
 1. Acht statt sechs Shards: etwa 11,7 Minuten Tests je Shard statt bis zu 25,5; die Runner-Minuten
@@ -80,7 +87,8 @@ ein von Hand gestarteter e2e-Lauf auf einem Commit mit genau diesem Baum grün w
 - [x] 1. `scripts/ci/e2e-shards.mjs` mit Tests, `e2e/durations.json` aus Lauf 50757326985 (AC-001–AC-004)
 - [x] 2. `e2e.yml`: acht Shards nach Dauer, leerer Shard bricht ab, Job „Schon grün?“ (AC-005, AC-006)
 - [x] 3. `release.yml`: `skip-if-green`, `actions: read` (AC-006)
-- [ ] Nachweis: `pnpm test:scripts`, voller `e2e.yml`-Lauf auf dem Zweig, `/security-check`, erste
+- [x] 4. Fremde Paketquellen entfernen, Installation mit drei Versuchen (AC-007)
+- [x] Nachweis: `pnpm test:scripts`, voller `e2e.yml`-Lauf auf dem Zweig, `/security-check`, erste
       Veröffentlichung mit übersprungenen Shards
 
 ## Nachweis
@@ -92,3 +100,8 @@ ein von Hand gestarteter e2e-Lauf auf einem Commit mit genau diesem Baum grün w
 - Simulation mit den Messwerten: acht Shards je 701–704 s.
 - `/security-check` über den Diff: 0 kritisch/hoch/mittel; beide „niedrig“ behoben (Spec-Dateien auch
   in Unterordnern, Baum-Werte auf Format geprüft), Hinweis umgesetzt (7-Tage-Frist).
+- Volle Läufe auf dem Zweig: 50770245712 (Reihenfolge-Abhängigkeit in 0071/0074 gefunden, behoben),
+  50773923591 (Navigation in 0162, behoben); auf `develop` 50778971392 grün, Shards 14–20 min.
+- Veröffentlichung v2026.12.16 (Lauf 50784559637): „Schon grün?“ fand den Lauf, Shards übersprungen,
+  Sicherung und Auslieferung liefen; 17 statt etwa 40 Minuten.
+- AC-007: Workflow-Test zuerst rot, dann grün (92).
