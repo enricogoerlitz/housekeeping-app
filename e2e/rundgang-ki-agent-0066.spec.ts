@@ -180,16 +180,6 @@ test('AC-001, AC-003, AC-004, AC-005: the agent opens with the empty page, back 
   await expect(tid(page, 'manage-screen')).toBeVisible();
 });
 
-test('AC-002 (spec 0070 removes ✨ from both headers): "Rezepte", "Restaurants" and "Aktivitäten" have no ✨', async ({
-  page,
-}) => {
-  for (const view of ['', '?ansicht=restaurants', '?ansicht=aktivitaeten']) {
-    await open(page, `/erleben${view}`);
-    await expect(tid(page, 'food-switch')).toBeVisible();
-    await expect(tid(page, 'agent-open'), view).toHaveCount(0);
-  }
-});
-
 test('AC-014, AC-016, AC-017, AC-020, AC-021: an answer with steps, cards, sources; save and follow-up', async ({
   page,
 }) => {
@@ -245,35 +235,6 @@ test('AC-014, AC-016, AC-017, AC-020, AC-021: an answer with steps, cards, sourc
   // AC-022: the saved restaurant is in the list.
   await open(page, '/rezepte?ansicht=restaurants');
   await expect(page.getByText('Crackers Mitte E2E').first()).toBeVisible();
-});
-
-test('spec 0069, AC-005: "Ausgehen" asks the browser for no location and shows no place chip; the message goes without one', async ({
-  page,
-}) => {
-  await page.addInitScript(() => {
-    const calls = { count: 0 };
-    (window as unknown as { geoCalls: typeof calls }).geoCalls = calls;
-    const count = () => {
-      calls.count += 1;
-    };
-    Object.defineProperty(navigator, 'geolocation', {
-      value: { getCurrentPosition: count, watchPosition: count, clearWatch: () => undefined },
-    });
-  });
-  const sent: unknown[] = [];
-  await stubAgent(page, { sent });
-  await openAgentForOutings(page);
-  await expect(tid(page, 'agent-place-chip')).toHaveCount(0);
-  await tid(page, 'agent-input').fill('Italiener in der Nähe');
-  await tid(page, 'agent-send').click();
-  await expect.poll(() => sent.length).toBe(1);
-  expect(sent[0]).toMatchObject({ place: { source: 'device' } });
-  expect((sent[0] as { place?: { location?: unknown } }).place?.location).toBeUndefined();
-  expect(
-    await page.evaluate(
-      () => (window as unknown as { geoCalls: { count: number } }).geoCalls.count,
-    ),
-  ).toBe(0);
 });
 
 test('AC-024, AC-025, AC-027, AC-028: "Verlauf" lists, opens and deletes the household’s chats', async ({

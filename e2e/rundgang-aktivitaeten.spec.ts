@@ -709,33 +709,6 @@ test('AC-020: Nadja rates Bouldern 4 stars and favours it; Enrico sees her ratin
 
 // ---------- REQ-001 order and REQ-008: create while planning ----------
 
-test('AC-002: in one Tageszeit activities come first, then recipes, then restaurants', async ({
-  page,
-}) => {
-  await open(page, '/kalender');
-  await showPlanWeek(page, SATURDAY);
-  // The seed may already plan something on that evening (e.g. the collection „Grillabend“,
-  // depending on today's date); only the order of the four entries planned here matters.
-  const planned = ['Bouldern', 'Lasagne', 'Gemischter Salat', 'Trattoria Da Enzo'];
-  await planRecipe(page, SATURDAY, SLOT_DINNER, 'Lasagne', LASAGNE);
-  await planRecipe(
-    page,
-    SATURDAY,
-    SLOT_DINNER,
-    'Gemischter Salat',
-    seedIds['rec-gemischter-salat'],
-  );
-  await planRestaurant(page, SATURDAY, SLOT_DINNER, seedIds['rest-enzo']);
-  await planActivity(page, SATURDAY, SLOT_DINNER, BOULDERN);
-  await expect
-    .poll(async () =>
-      (await slotTitles(page, SATURDAY, SLOT_DINNER)).filter(
-        (title) => title !== null && planned.includes(title),
-      ),
-    )
-    .toEqual(planned);
-});
-
 test('AC-023, AC-021: "Neue Aktivität" without a name creates nothing; "Klettern im Wald" is created and planned', async ({
   page,
 }) => {

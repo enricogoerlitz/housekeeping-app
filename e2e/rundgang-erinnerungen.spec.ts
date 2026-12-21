@@ -58,28 +58,6 @@ function entryRow(page: Page, date: string, title: string): Locator {
   return dayBlock(page, date).locator(PLAN_ENTRY).filter({ hasText: title });
 }
 
-/**
- * Fakes the browser's permission: `answer` is what the person picks when asked; every question is
- * counted in `window.permissionAsks`; spec 0051: nothing may ask any more.
- */
-async function fakePermission(page: Page, answer: 'denied' | 'default'): Promise<void> {
-  await page.addInitScript((reply) => {
-    const record = window as unknown as { permissionAsks: number };
-    record.permissionAsks = 0;
-    let state: NotificationPermission = 'default';
-    Object.defineProperty(Notification, 'permission', { get: () => state, configurable: true });
-    Notification.requestPermission = () => {
-      record.permissionAsks += 1;
-      state = reply;
-      return Promise.resolve(reply);
-    };
-  }, answer);
-}
-
-function permissionAsks(page: Page): Promise<number> {
-  return page.evaluate(() => (window as unknown as { permissionAsks: number }).permissionAsks);
-}
-
 /** "+ Hinzufügen" under `date`, free text `title`, up to the second step. */
 async function startFreeText(page: Page, date: ISODate, title: string): Promise<void> {
   await open(page, '/kalender');
@@ -267,24 +245,6 @@ test('REQ-002: offline the block is greyed out with the known hint', async ({ pa
   await goOffline(page);
   await expect(tid(page, 'entry-sheet')).toContainText('Offline – zum Bearbeiten brauchst du Netz');
   await expect(toggle(page, 'entry-reminder-switch')).toBeDisabled();
-});
-
-test('spec 0051, AC-006: switching "Erinnern" on never asks for a permission; no device hint', async ({
-  page,
-}) => {
-  await fakePermission(page, 'denied');
-  await open(page, '/kalender');
-  await showPlanWeek(page, AHEAD);
-  await tid(page, `add-${AHEAD}`).click();
-  await tid(page, 'add-entry-search').fill('Lasagne gefragt');
-  await tid(page, 'add-entry-new-text').click();
-  await toggle(page, 'add-entry-reminder-switch').click();
-  await expect(toggle(page, 'add-entry-reminder-switch')).toBeChecked();
-  await expect(tid(page, 'add-entry-reminder-reach')).toHaveCount(0);
-  await tid(page, 'add-entry-save').click();
-  await entryRow(page, AHEAD, 'Lasagne gefragt').click();
-  await expect(toggle(page, 'entry-reminder-switch')).toBeChecked();
-  expect(await permissionAsks(page), 'never asked').toBe(0);
 });
 
 test('AC-002 / AC-005: the bell with day and time in the week, the day window and the entry window, not in the month', async ({

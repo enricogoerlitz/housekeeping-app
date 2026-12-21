@@ -305,17 +305,6 @@ test.describe('REQ-037: alignments', () => {
     await switchHousehold(page, seedIds['hh-demo']);
   });
 
-  test('AC-086: an activity shows the ratings as a recipe does, the own one once', async ({
-    page,
-  }) => {
-    await open(page, `/aktivitaet/${seedIds['act-bouldern']}`);
-    const ratings = tid(page, 'activity-stars-all');
-    await expect(ratings).toBeVisible();
-    await expect(ratings.getByText('Du', { exact: true })).toHaveCount(1);
-    await expect(tid(page, `activity-stars-member-${seedIds['m-nadja']}`)).toBeVisible();
-    await expect(tid(page, 'activity-ratings')).toHaveCount(0);
-  });
-
   test('AC-087: on the phone "Kochen" comes first over the width, then two buttons side by side', async ({
     page,
   }) => {

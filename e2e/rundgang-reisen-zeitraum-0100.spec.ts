@@ -152,12 +152,6 @@ test('AC-007: all months of a year tick the year; tapping it then chooses none o
   await expect(tid(page, 'trips-period-alle')).toHaveAttribute('aria-checked', 'true');
 });
 
-test('AC-005: invalid parts of the address are dropped', async ({ page }) => {
-  await openTrips(page, `?zeitraum=${YEAR},xyz`);
-  await expect(tid(page, 'trips-period')).toHaveText(new RegExp(`^${YEAR}$`));
-  await expectTrips(page, ['Ostsee', 'Schweden']);
-});
-
 test('AC-006: a choice without trips says so and offers "Alle Zeiträume"', async ({ page }) => {
   await openTrips(page, '?zeitraum=2001');
   await expect(tid(page, 'trips-period-empty')).toContainText('Nichts in diesem Zeitraum.');

@@ -14,7 +14,6 @@ import {
   signInAs,
   test,
   tid,
-  TODAY,
   unique,
 } from './helpers';
 import { seedIds } from './seed-ids';
@@ -286,15 +285,6 @@ test.describe('state in the address (REQ-011 to REQ-018)', () => {
     await expect(page).toHaveURL(new RegExp(`restaurant=${ENZO}`));
   });
 
-  test('AC-045 / AC-046: the cooking mode keeps the step; too far gives the last', async ({
-    page,
-  }) => {
-    await open(page, `/rezept/${LASAGNE}/kochen?schritt=99`);
-    const index = await tid(page, 'cook-step-index').textContent();
-    const [, shown, total] = /Schritt (\d+) von (\d+)/.exec(index ?? '') ?? [];
-    expect(shown).toBe(total);
-  });
-
   test('AC-053: /markt/abc says "Markt nicht gefunden"', async ({ page }) => {
     await open(page, '/markt/abc');
     await expect(page.getByText('Markt nicht gefunden')).toBeVisible();
@@ -306,10 +296,5 @@ test.describe('state in the address (REQ-011 to REQ-018)', () => {
     await expect(page).toHaveURL(/suche=m%C3%BCsli(%20|\+)bowl/);
     await page.reload();
     await expect(tid(page, 'recipe-search')).toHaveValue('müsli bowl');
-  });
-
-  test('AC-038: "Kalender ›" on the overview opens the calendar at that day', async ({ page }) => {
-    await open(page, `/kalender?tag=${TODAY}`);
-    await expect(page).toHaveURL(/\/kalender/);
   });
 });

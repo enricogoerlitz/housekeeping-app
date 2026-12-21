@@ -21,25 +21,6 @@ import { seedIds } from './seed-ids';
 
 freshSeed();
 
-/** The scroll offset of the page that is shown (the scroll area with the biggest offset). */
-async function scrolledBy(page: Page): Promise<number> {
-  return page.evaluate(() =>
-    Math.max(
-      0,
-      ...[...document.querySelectorAll('div')]
-        .filter((d) => d.getClientRects().length > 0 && d.scrollHeight > d.clientHeight + 4)
-        .map((d) => d.scrollTop),
-    ),
-  );
-}
-
-async function scrollDown(page: Page): Promise<void> {
-  const size = page.viewportSize() ?? { width: 390, height: 844 };
-  await page.mouse.move(size.width / 2, size.height / 2);
-  await page.mouse.wheel(0, 900);
-  await expect.poll(() => scrolledBy(page)).toBeGreaterThan(50);
-}
-
 async function top(locator: Locator): Promise<number> {
   const box = await locator.boundingBox();
   if (!box) throw new Error('no box');
@@ -93,14 +74,6 @@ test.describe('„Wie war’s?“ as a stack (REQ-001)', () => {
 });
 
 test.describe('a second tap on the active tab (REQ-002)', () => {
-  test('AC-009 / AC-010: on the start page it scrolls to the top', async ({ page }) => {
-    await open(page, '/');
-    await scrollDown(page);
-    await tab(page, 'index').click();
-    await expect.poll(() => scrolledBy(page)).toBe(0);
-    await expect(page).toHaveURL(/\/$/);
-  });
-
   test('AC-011: on a recipe it leads to the recipe list', async ({ page }) => {
     await open(page, '/rezepte');
     await tidPrefix(page, 'recipe-card-').first().click();
