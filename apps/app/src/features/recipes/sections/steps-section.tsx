@@ -136,6 +136,7 @@ function StepsFields(props: { recipe: Recipe; draft: StepsDraft; editor: PageEdi
           value={draft.leadTimeText}
           onChangeText={(leadTimeText) => set({ ...draft, leadTimeText })}
           error={editor.problem('leadTimeText')}
+          inputRef={editor.fieldRef('leadTimeText')}
           style={{ flex: 2 }}
           testID="recipe-steps-lead-text"
         />
@@ -145,6 +146,7 @@ function StepsFields(props: { recipe: Recipe; draft: StepsDraft; editor: PageEdi
           value={draft.leadTimeHours}
           onChangeText={(leadTimeHours) => set({ ...draft, leadTimeHours })}
           error={editor.problem('leadTimeHours')}
+          inputRef={editor.fieldRef('leadTimeHours')}
           keyboardType="number-pad"
           style={{ flex: 1 }}
           testID="recipe-steps-lead-hours"

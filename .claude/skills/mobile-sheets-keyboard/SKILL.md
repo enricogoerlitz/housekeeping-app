@@ -34,6 +34,8 @@ something is missing, extend `packages/ui` first (`40-ui.md`). The general skill
    use `{ onlyWhenTyping: true }`. `Sheet` focuses such a late `autoFocus` itself only where no tap
    is needed (desktop, or a keyboard already up) and otherwise warns in development.
    A page (not a window) with a field to type in: `focusOnArrival`.
+   A failed "Speichern" gives the cursor to the first wrong text field in the same tap
+   (recipe page: `editor.fieldRef`, spec 0189), never later.
    A window without a field takes focus itself when it opens (spec 0167, REQ-016), so a window
    opened from a ⋯ menu stays at its top; no own `focus()` or scroll reset for that.
 4. **Window to window.** The next window or a page change waits with `afterSheetLeaves(() => …)`.

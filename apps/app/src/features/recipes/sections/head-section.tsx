@@ -83,6 +83,7 @@ function HeadFields(props: { draft: HeadDraft; editor: PageEditor }) {
         value={draft.title}
         onChangeText={(title) => set({ title })}
         error={editor.problem('title')}
+        inputRef={editor.fieldRef('title')}
         testID="recipe-head-title"
       />
       <TextField
@@ -90,6 +91,7 @@ function HeadFields(props: { draft: HeadDraft; editor: PageEditor }) {
         value={draft.description}
         onChangeText={(description) => set({ description })}
         error={editor.problem('description')}
+        inputRef={editor.fieldRef('description')}
         multiline
         testID="recipe-head-description"
       />
@@ -99,6 +101,7 @@ function HeadFields(props: { draft: HeadDraft; editor: PageEditor }) {
           value={draft.servings}
           onChangeText={(servings) => set({ servings })}
           error={editor.problem('servings')}
+          inputRef={editor.fieldRef('servings')}
           keyboardType="number-pad"
           style={{ flex: 1 }}
           testID="recipe-head-servings"
@@ -109,6 +112,7 @@ function HeadFields(props: { draft: HeadDraft; editor: PageEditor }) {
           value={draft.totalMinutes}
           onChangeText={(totalMinutes) => set({ totalMinutes })}
           error={editor.problem('totalMinutes')}
+          inputRef={editor.fieldRef('totalMinutes')}
           keyboardType="number-pad"
           style={{ flex: 1 }}
           testID="recipe-head-minutes"

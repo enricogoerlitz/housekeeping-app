@@ -127,6 +127,18 @@ export function validatePageDraft(page: PageDraft): OpenDraftProblem[] {
   return problems;
 }
 
+/**
+ * Spec 0189, REQ-002 (F10-09): the field a failed "Speichern" gives the cursor back to: the first
+ * problem in the order of the page that one of the text fields `fields` shows. A row or a whole
+ * list (a step, "Erst für jede Zutat einen Artikel wählen") has no field to take it.
+ */
+export function fieldToFocus(
+  problems: readonly OpenDraftProblem[],
+  fields: ReadonlySet<OpenDraftProblem['field']>,
+): OpenDraftProblem['field'] | undefined {
+  return problems.find((problem) => problem.key === undefined && fields.has(problem.field))?.field;
+}
+
 function contentsChanged(draft: ContentsDraft): boolean {
   if (validateContentsDraft(draft).length > 0) return true;
   return contentsChanges(draft).length > 0;
