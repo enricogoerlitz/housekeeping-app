@@ -209,3 +209,10 @@ mit leerem Inhalt bleibt), B10-07 3/3 vorwärts, zurück 1 von 3 zwei Bilder gek
 (`useTitleFit` misst nach dem ersten Bild), B10-09 2/2, B10-10 3/3, B10-11 2/2, B10-12 Verwerfen 2/2
 und Zeitraum 2/2, B10-13 3/3, B10-16 alle Tabs 2/2, C10-02 Abmelden 2/2 und Haushaltswechsel 1/1.
 Desktop 1440 × 900 hell und dunkel (`desk/`): Köpfe unverändert, Zeitraum mit „Fertig“.
+
+Nachtrag 22.12. (e2e vor dem Release): „Verwalten“ aus „Liste“, dann „Märkte“ und zurück zeigte
+„‹ Übersicht“ statt „‹ Liste“ und führte zur Übersicht (AC-006, „zurück von einer Unterseite bleibt
+die Stelle“). Ursache: `keptOpener` (Spec 0186, REQ-002) nahm einen neuen Öffner, sobald die Adresse
+des Routers wechselte, auch für die Seite darunter. Jetzt bleibt der Öffner, solange die Seite nicht
+im Fokus ist. Rot vor Grün: `place.test` AC-006 `expected { … "/maerkte" } to be { … "/verwalten" }`;
+e2e `rundgang-liste` AC-058 und AC-034 grün.

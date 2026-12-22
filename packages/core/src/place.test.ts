@@ -401,6 +401,19 @@ describe('keptOpener (spec 0186, REQ-002, N10-02)', () => {
       section: 'kalender',
     });
   });
+
+  it('spec 0187, AC-006: a page under another one keeps its opener; back on it, "‹ Liste" stays', () => {
+    // Liste › Verwalten › Märkte: the router's address is that of the page on top, also for
+    // "Verwalten" below it, which stays mounted.
+    const list = placeAfter(EMPTY_PLACE, '/liste', {});
+    const manage = keptOpener(undefined, list, '/verwalten');
+    expect(manage.opener).toEqual({ href: '/liste', section: 'liste' });
+    const shown = placeAfter(list, '/verwalten', {});
+    const stores = placeAfter(shown, '/maerkte', {});
+    expect(keptOpener(manage, stores, '/maerkte', false)).toBe(manage);
+    const backOnManage = placeAfter(stores, '/verwalten', {});
+    expect(keptOpener(manage, backOnManage, '/verwalten')).toBe(manage);
+  });
 });
 
 describe('tabPressAction in the calendar (spec 0114, REQ-015)', () => {

@@ -547,8 +547,9 @@ export function useOpening(): number {
 
 /** The opener of the page at `pathname`, kept while it shows that address. */
 function useKeptOpener(pathname: string) {
+  const focused = useIsFocused();
   const [kept, setKept] = useState<KeptOpener>(() => keptOpener(undefined, place, pathname));
-  const now = keptOpener(kept, place, pathname);
+  const now = keptOpener(kept, place, pathname, focused);
   if (now !== kept) setKept(now);
   return now.opener;
 }
