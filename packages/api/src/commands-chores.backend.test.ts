@@ -8,6 +8,7 @@ import { H, TODAY, withBackend } from './backend-test-helpers';
 import { onWriteRejected, stopBackend, WRITE_REJECTED_MESSAGE } from './backend';
 import {
   changeChoreEventDay,
+  ChoreBookedMeanwhileError,
   completeChore,
   createChore,
   deleteChore,
@@ -165,6 +166,97 @@ describe('spec 0011: booking with a condition (complete_chore)', () => {
     expect(rejected).toEqual([expect.stringMatching(/^Nadja war schneller \(\d\d:\d\d\)$/)]);
     expect(serverEvents('chore-pflanzen').filter((row) => row.done_on === TODAY)).toHaveLength(2);
     expect(eventById(again?.eventId ?? '')).toBeUndefined();
+  });
+
+  describe('spec 0211, REQ-001 (Z13-01): the window opened before Nadja booked', () => {
+    const entryIds = (choreId: string) =>
+      getData()
+        .choreEvents.filter((event) => event.choreId === choreId)
+        .map((event) => event.id);
+    const nadjaBooks = (kind: 'done' | 'skipped') =>
+      fx.server.transport(NADJA).applyChanges(H, [
+        {
+          kind: 'complete_chore',
+          completion: {
+            chore_id: 'chore-bad',
+            event_id: 'ev-nadja',
+            kind,
+            done_on: TODAY,
+            done_by: NADJA,
+            seen: {
+              next_due_on: TODAY,
+              last_done_on: '2026-11-13',
+              next_assignee_id: ENRICO,
+              latest_event_id: 'ev-5',
+            },
+            next_due_on: '2026-11-27',
+            ...(kind === 'done' ? { next_assignee_id: ENRICO } : {}),
+          },
+        },
+      ]);
+
+    it('AC-002: Enrico\'s device synced her entry: "Erledigt" books nothing and says she was faster', async () => {
+      await fx.startEnrico();
+      const seenEntryIds = entryIds('chore-bad');
+      await nadjaBooks('done');
+      await fx.settle();
+      expect(eventById('ev-nadja')).toMatchObject({ doneBy: NADJA });
+      fx.calls.length = 0;
+
+      let error: unknown;
+      try {
+        completeChore('chore-bad', { seenEntryIds });
+      } catch (thrown) {
+        error = thrown;
+      }
+      expect(error).toBeInstanceOf(ChoreBookedMeanwhileError);
+      expect((error as Error).message).toMatch(/^Nadja war schneller \(\d\d:\d\d\)$/);
+      await fx.settle();
+
+      expect(fx.calls).toEqual([]);
+      expect(serverEvents('chore-bad').filter((row) => row.done_on === TODAY)).toHaveLength(1);
+      expect(choreById('chore-bad')).toMatchObject({ nextDueOn: '2026-11-27' });
+      expect(fx.server.row(H, 'chores', 'chore-bad')).toMatchObject({ next_due_on: '2026-11-27' });
+    });
+
+    it('AC-004: after her "Überspringen", Enrico\'s "Überspringen" and "Später" change nothing', async () => {
+      await fx.startEnrico();
+      const seenEntryIds = entryIds('chore-bad');
+      await nadjaBooks('skipped');
+      await fx.settle();
+      fx.calls.length = 0;
+
+      const message = /^Gerade übersprungen · von Nadja \(\d\d:\d\d\)$/;
+      expect(() => skipChore('chore-bad', { seenEntryIds })).toThrow(message);
+      expect(() => postponeChore('chore-bad', '2026-11-28', { seenEntryIds })).toThrow(message);
+      await fx.settle();
+
+      expect(fx.calls).toEqual([]);
+      expect(choreById('chore-bad')).toMatchObject({ nextDueOn: '2026-11-27' });
+    });
+
+    it('AC-003, AC-005: the window knows her entry, or nothing new came: it books as before', async () => {
+      await fx.startEnrico();
+      await nadjaBooks('done');
+      await fx.settle();
+      const eventId = completeChore('chore-bad', { seenEntryIds: entryIds('chore-bad') });
+      await fx.settle();
+
+      expect(rejected).toEqual([]);
+      expect(eventById(eventId ?? '')).toMatchObject({ doneBy: ENRICO });
+      expect(serverEvents('chore-bad').filter((row) => row.done_on === TODAY)).toHaveLength(2);
+    });
+
+    it('AC-006: the device has not seen her entry yet: the server still refuses', async () => {
+      await fx.startEnrico();
+      const seenEntryIds = entryIds('chore-bad');
+      await nadjaBooks('done');
+      const mine = completeChore('chore-bad', { seenEntryIds });
+      await fx.settle();
+
+      expect(rejected).toEqual([expect.stringMatching(/^Nadja war schneller \(\d\d:\d\d\)$/)]);
+      expect(eventById(mine ?? '')).toBeUndefined();
+    });
   });
 
   it('AC-034: a refused booking springs back with "Hat nicht geklappt – bitte noch einmal versuchen"', async () => {

@@ -7,6 +7,7 @@ import {
   startOfWeek,
   weekdayShort,
 } from './dates';
+import { monthName } from './calendar';
 import { choreDoneRun, rotationTurns } from './chores';
 import { isOnTrip } from './trips';
 import type { Chore, ChoreEvent, Id, ISODate, Member, Trip } from './types';
@@ -127,29 +128,52 @@ export function storedDueOn(chore: Chore): ISODate | undefined {
  * for the first free day.
  */
 export function scheduledDayAfterTrips(chore: Chore, scheduled: ISODate, away: ChoreAway): ISODate {
-  const { recurrence } = chore;
-  if (
-    recurrence.type !== 'weekly' ||
-    recurrence.weekdays.length === 0 ||
-    chore.postponed !== undefined ||
-    canDoChoreOn(chore, scheduled, away)
-  ) {
+  if (!waitsForWeekday(chore) || canDoChoreOn(chore, scheduled, away)) {
     return firstFreeDay(chore, scheduled, away);
   }
-  const every = Math.max(1, Math.floor(recurrence.every));
-  const week = startOfWeek(scheduled);
   for (let step = 1; step < MAX_WAIT_DAYS; step++) {
     const candidate = addDays(scheduled, step);
-    const inRhythm = (daysBetween(week, startOfWeek(candidate)) / 7) % every === 0;
-    if (
-      inRhythm &&
-      recurrence.weekdays.includes(isoWeekday(candidate)) &&
-      canDoChoreOn(chore, candidate, away)
-    ) {
+    if (inWeekdayRhythm(chore, scheduled, candidate) && canDoChoreOn(chore, candidate, away)) {
       return candidate;
     }
   }
   return firstFreeDay(chore, scheduled, away);
+}
+
+/** A weekly chore with fixed weekdays, not moved by hand: it waits for its next weekday. */
+function waitsForWeekday(chore: Chore): boolean {
+  return (
+    chore.recurrence.type === 'weekly' &&
+    chore.recurrence.weekdays.length > 0 &&
+    chore.postponed === undefined
+  );
+}
+
+/** `day` is one of the chore's weekdays in a week of its rhythm, counted from `scheduled`. */
+function inWeekdayRhythm(chore: Chore, scheduled: ISODate, day: ISODate): boolean {
+  if (chore.recurrence.type !== 'weekly') return false;
+  const every = Math.max(1, Math.floor(chore.recurrence.every));
+  const weeks = daysBetween(startOfWeek(scheduled), startOfWeek(day)) / 7;
+  return weeks % every === 0 && chore.recurrence.weekdays.includes(isoWeekday(day));
+}
+
+/**
+ * The last day of the rhythm a trip took away before `shown` (spec 0211, REQ-003, L13-09): for a
+ * chore waiting for its next weekday the last of its weekdays nobody could do it on, else
+ * `scheduled` itself.
+ */
+export function lastSkippedDay(
+  chore: Chore,
+  scheduled: ISODate,
+  shown: ISODate,
+  away: ChoreAway,
+): ISODate {
+  if (!waitsForWeekday(chore)) return scheduled;
+  let last = scheduled;
+  for (let day = addDays(scheduled, 1); day < shown; day = addDays(day, 1)) {
+    if (inWeekdayRhythm(chore, scheduled, day) && !canDoChoreOn(chore, day, away)) last = day;
+  }
+  return last;
 }
 
 /**
@@ -167,6 +191,17 @@ function isPaused(chore: Chore, day: ISODate): boolean {
   // schedule anyone means.
   if (activeMonths === undefined || activeMonths.length === 0) return false;
   return !activeMonths.includes(parseISODate(day).getMonth() + 1);
+}
+
+/** The month (1–12) a paused chore's season starts again; undefined while it is not paused. */
+function seasonStart(chore: Chore, day: ISODate): number | undefined {
+  if (!isPaused(chore, day)) return undefined;
+  const month = parseISODate(day).getMonth() + 1;
+  for (let step = 1; step <= 12; step++) {
+    const candidate = ((month - 1 + step) % 12) + 1;
+    if (chore.activeMonths?.includes(candidate)) return candidate;
+  }
+  return undefined;
 }
 
 /** True outside the chore's season (activeMonths) on that day. */
@@ -271,6 +306,9 @@ export function choreNextLabel(
   away: ChoreAway,
   sayAfterTrip = true,
 ): string | undefined {
+  // Spec 0211, REQ-004 (D13-05): outside its season no day that falls into the pause.
+  const back = seasonStart(chore, today);
+  if (back !== undefined) return `Pausiert – wieder ab ${monthName(back - 1)}`;
   const next = choreNextDate(chore, today, away);
   if (!next) return undefined;
   const day = choreDayLabel(next.date, today);

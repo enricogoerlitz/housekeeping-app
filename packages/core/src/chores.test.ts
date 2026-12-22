@@ -3,6 +3,9 @@ import { describe, expect, it } from 'vitest';
 import {
   assigneeAfterAssignmentChange,
   assignmentLabel,
+  bookedMeanwhile,
+  bookedMeanwhileNotice,
+  bookedMeanwhileText,
   completionOutcome,
   dayChangeOutcome,
   doneOnChoices,
@@ -681,6 +684,51 @@ describe('AC-031: someone else was faster', () => {
   it('leaves the time out when it cannot be read', () => {
     expect(fasterNotice('Nadja', 'kaputt')).toBe('Nadja war schneller');
     expect(fasterNotice('Nadja', undefined)).toBe('Nadja war schneller');
+  });
+});
+
+describe('spec 0211, REQ-001 (Z13-01): booked while the window was open', () => {
+  const entry = (id: string, partial: Partial<ChoreEvent> = {}): ChoreEvent => ({
+    id,
+    choreId: 'blumen',
+    title: 'Blumen',
+    kind: 'done',
+    doneOn: '2026-12-22',
+    doneBy: enrico.id,
+    createdAt: `2026-12-22T09:0${id.length}:00`,
+    ...partial,
+  });
+  const old = entry('a', { doneOn: '2026-12-15', createdAt: '2026-12-15T09:00:00' });
+  const nadjas = entry('bb', { doneBy: nadja.id, createdAt: '2026-12-22T10:02:00' });
+  const other = entry('ccc', { choreId: 'bad', createdAt: '2026-12-22T11:00:00' });
+
+  it('AC-001: a new latest entry of this chore that the window did not know is returned', () => {
+    expect(bookedMeanwhile([old, nadjas, other], 'blumen', ['a'])).toBe(nadjas);
+    expect(bookedMeanwhile([nadjas], 'blumen', [])).toBe(nadjas);
+  });
+
+  it('AC-005: nothing new, or the new entry was taken back: nothing', () => {
+    expect(bookedMeanwhile([old, nadjas, other], 'blumen', ['a', 'bb'])).toBeUndefined();
+    // Nadja took hers back: the latest entry is the old one the window knew.
+    expect(bookedMeanwhile([old, other], 'blumen', ['a', 'bb'])).toBeUndefined();
+    expect(bookedMeanwhile([other], 'blumen', [])).toBeUndefined();
+  });
+
+  it('AC-001, AC-004: the window says who and when, done or skipped', () => {
+    expect(bookedMeanwhileText(nadjas, 'Nadja')).toBe('Gerade erledigt · von Nadja (10:02)');
+    expect(bookedMeanwhileText({ ...nadjas, kind: 'skipped' }, 'Nadja')).toBe(
+      'Gerade übersprungen · von Nadja (10:02)',
+    );
+    expect(bookedMeanwhileText({ ...nadjas, createdAt: undefined }, 'Nadja')).toBe(
+      'Gerade erledigt · von Nadja',
+    );
+  });
+
+  it('AC-002, AC-004: the refusal: "war schneller" for done, the window line for skipped', () => {
+    expect(bookedMeanwhileNotice(nadjas, 'Nadja')).toBe('Nadja war schneller (10:02)');
+    expect(bookedMeanwhileNotice({ ...nadjas, kind: 'skipped' }, 'Nadja')).toBe(
+      'Gerade übersprungen · von Nadja (10:02)',
+    );
   });
 });
 
