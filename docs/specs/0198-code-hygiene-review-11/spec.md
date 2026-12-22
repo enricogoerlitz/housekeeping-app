@@ -22,8 +22,6 @@ Abhängigkeiten mit Prüfsummen festgelegt.
 
 - C11-03 (`scrollIntoView` in `controls.tsx`, Vorschlagsliste, Agent-Eingabe) und C11-08 (große
   Dateien teilen): Spec 0194 ändert `controls.tsx` und `overlay.tsx` gerade.
-- Die Wartezeiten in `controls.test.tsx` (4) und `overlay.test.tsx` (3, je 0 ms) bleiben aus
-  demselben Grund. Sie gehören zum nächsten Hygiene-Paket nach 0194.
 - Die Kopien in Dateien, die `pnpm gen:edge` in die Edge Functions kopiert (`agent-*.ts`,
   `ai-agent.ts`, …), und Ketten mit weiteren Ersetzungen (`dictation.ts`, `saved-prompts.ts`
   Titel, Sport) bleiben unverändert.
@@ -144,7 +142,8 @@ Entfällt: keine Migration, kein Sync. Es werden keine Daten gelesen oder geschr
 - [x] 3. `installedWebApp`, `isAppleTouchDevice`; `chat-keyboard` mit `TAP_SLOP`/`isTextField`;
       Kommentare in `dom-input.ts` und `keyboard.web.ts` (AC-004)
 - [x] 4. Download-Plätze je Sitzung; Grenzen 20 s/30 s; falsche Uhren in `avoided-bands`, `crossfade`,
-      `overlay-transitions`, `swipe-area`, `infinite-list` (AC-005, AC-006)
+      `overlay-transitions`, `swipe-area`, `infinite-list`; nach dem Merge von 0194 auch
+      `controls.test.tsx` (4) und `overlay.test.tsx` (3) (AC-005, AC-006)
 - [x] 5. `deno.lock`, Anleitung im README, CI-Test (AC-007)
 - [x] Nachweis: `pnpm format:check && pnpm check` zweimal grün; `pnpm exec knip` ohne Befund
 
