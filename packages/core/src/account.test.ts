@@ -257,7 +257,9 @@ describe('spec 0196, REQ-013: inviting speaks to the right person', () => {
     expect(inviteFieldHint('Enrico')).toBe(
       'Ist die Adresse neu, musst du sie zusätzlich bei Google als Testnutzer eintragen. Sonst zeigt Google beim Anmelden „Zugriff blockiert“.',
     );
+    expect(inviteFieldHint('Enrico (Test)')).toBe(inviteFieldHint('Enrico'));
     expect(inviteFieldHint('Nadja')).toBe(INVITE_FIELD_HINT);
+    expect(inviteFieldHint('Enrico-Maria')).toBe(INVITE_FIELD_HINT);
     expect(invitationHint('Offline', 'Enrico')).toBe(`Offline\n${inviteFieldHint('Enrico')}`);
     expect(invitedNotice('oma@example.com', 'Enrico')).toBe(
       'oma@example.com ist eingeladen. Ist die Adresse neu, musst du sie bei Google eintragen.',

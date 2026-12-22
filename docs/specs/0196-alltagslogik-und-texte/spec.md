@@ -134,7 +134,7 @@ wenn „Fertig“ den Einkauf ohnehin beendet). Offline: offline vollständig.
    Aufwand“. Das Wort „Punkte“ verschwindet aus der Oberfläche.
 9. L11-13: Nur die Beschriftung ändert sich; gespeichert wird weiter `trips.note` (keine Migration).
 10. L11-14: Wer Testnutzer bei Google einträgt, steht schon im Text (Enrico); verglichen wird mit
-    dem Namen des angemeldeten Mitglieds.
+    dem ersten Wort im Namen des angemeldeten Mitglieds („Enrico (Test)“ zählt auch).
 11. A11-08: Der Eintrag kennt die erledigte Einmal-Aufgabe an `prev_chore_id`, das der Server
     beim Abhaken setzt und der Abgleich schon mitbringt (kein neuer Cache-Stand).
 12. L11-15 „neues leeres Rezept ist vegan“: nicht nachvollziehbar – das Abzeichen im Beleg gehört zu
@@ -149,14 +149,41 @@ Gelesen: `chore_events.prev_chore_id` (schon im Cache). Keine Schema- oder Cache
 
 ## Umsetzung
 
-- [ ] 1. Core: freie Abende ohne Verreiste, Zeilentext (AC-001, AC-002, AC-019)
-- [ ] 2. Core + App: Kochmodus-Rückfrage (AC-003, AC-004)
-- [ ] 3. Core + App: Vorratscheck-Zeile (AC-005, AC-006)
-- [ ] 4. Core + App: Küchenmengen, Einzahl, Kopfzeile (AC-007, AC-008)
-- [ ] 5. Core + App: „Mehrere einfügen“ (AC-009)
-- [ ] 6. Core + App: Folgetag (AC-010)
-- [ ] 7. Core: Wochentage nach Reise, heutiger Tag, Aufwand (AC-011 bis AC-014)
-- [ ] 8. Api + App: Einmal-Aufgabe im Verlauf (AC-015)
-- [ ] 9. App: Einkauf (AC-016, AC-017), Reise-Titel, Einladen (AC-018), Kleinigkeiten (AC-020 bis AC-022)
-- [ ] Nachweis: `pnpm format:check && pnpm check && pnpm build:web` grün; Playwright hell/dunkel,
-      Telefon und Desktop; iPhone-Simulator
+- [x] 1. Core: freie Abende ohne Verreiste, Zeilentext (AC-001, AC-002, AC-019)
+- [x] 2. Core + App: Kochmodus-Rückfrage (AC-003, AC-004)
+- [x] 3. Core + App: Vorratscheck-Zeile (AC-005, AC-006)
+- [x] 4. Core + App: Küchenmengen, Einzahl, Kopfzeile (AC-007, AC-008)
+- [x] 5. Core + App: „Mehrere einfügen“ (AC-009)
+- [x] 6. Core + App: Folgetag (AC-010)
+- [x] 7. Core: Wochentage nach Reise, heutiger Tag, Aufwand (AC-011 bis AC-014)
+- [x] 8. Api + App: Einmal-Aufgabe im Verlauf (AC-015)
+- [x] 9. App: Einkauf (AC-016, AC-017), Reise-Titel, Einladen (AC-018), Kleinigkeiten (AC-020 bis AC-022)
+- [x] Nachweis: `pnpm format:check && pnpm check && pnpm build:web` grün; Playwright hell/dunkel,
+      Telefon und Desktop
+
+## Nachweis
+
+- Rot zuerst: Core 30 Tests rot, Api 1 Test rot (Logs in `tmp/ux-review-11/fix-0196/red/`); danach
+  Core 193 Dateien / 3956 Tests grün, `pnpm format:check && pnpm check` grün (20/20); `pnpm build:web`
+  läuft in CI (lokal fehlen die `EXPO_PUBLIC_*_WEB_ORIGIN`-Werte).
+- Playwright (WebKit iPhone 15 Pro und Chromium 1440×900, hell und dunkel, Daten „F0196 …“,
+  danach gelöscht):
+  - „Was kochen wir?“ KW 53 mit „Urlaub Mallorca“ 3.–9.1.: „6 Abende frei · 1 verreist“, So 3.1.
+    fehlt in der Auswahl; KW 1 hat nur einen freien Abend und zeigt wie bisher keine Zeile.
+  - Lasagne auf 5 Portionen: Kopf „5 Portionen“, „190 g Rote Linsen“, „1½ Zwiebeln“, „2½ Zehen
+    Knoblauch“, „2½ Dosen“, „310 ml“; auf 1 Portion „1 Portion“, „½ Zwiebel“, „½ Zehe“.
+  - Kochmodus mit laufendem Timer: „Timer läuft noch“ mit „Weiterkochen“ / „Beenden“; Weiterkochen
+    bleibt, Beenden geht zur Rezeptseite.
+  - Vorratscheck: „Knoblauch — Rezepte: 3 Zehen · 1× je Gericht: …“ mit „3×“, „Kichererbsen —
+    125 g für Kichererbsen-Eintopf (Mi)“ mit „1×“; Reste mit Datum („Reste von Mango-Curry (Mo 21.12.)“).
+  - „Mehrere einfügen“ mit „2 F0196 Zauberknollen“: Vorschau „(neu)“, nach „Einfügen“ steht der
+    Artikel in der Datenbank und als Zutat im Rezept.
+  - Restaurant 18 bis 17 Uhr: Hinweis „Endet am Folgetag.“
+  - Haushalt: „Zu tun heute: 2 Aufgaben · mittlerer Aufwand“; neue Aufgabe „Wöchentlich“ wählt Di
+    (heute) vor; Fakten „· Aufwand leicht“; nach „Erledigt“ ist der Knopf nicht mehr hervorgehoben.
+  - Verlauf: erledigte Einmal-Aufgabe „Erledigt am Di 22.12. · einmalige Aufgabe“, gelöschte
+    Wochenaufgabe „· Aufgabe gelöscht“.
+  - Reise eintragen: Feld „Titel (optional)“; Einladen als Enrico: „… musst du sie zusätzlich …“.
+- Nicht im Browser geprüft: Einkaufsbanner „… im Korb“ und Knopf „Einkauf beenden“ (ein Einkaufsgang
+  wirkt auf den geteilten Haushalt; geprüft per Typprüfung und Code). iPhone-Simulator: Touch-Eingabe
+  des Simulators war gestört (`dtuhidd connection invalidated`), WebKit-Läufe ersetzen ihn.

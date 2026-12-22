@@ -11,9 +11,12 @@ import type { DietPreference, FeedbackEntry, Id, Member } from './types';
 /** Who enters new addresses as Google test users (Decision 11). */
 const GOOGLE_TEST_USERS_BY = 'Enrico';
 
-/** "muss Enrico sie", for him "musst du sie" (spec 0196, REQ-013). */
+/**
+ * "muss Enrico sie", for him "musst du sie" (spec 0196, REQ-013). The first word counts, so
+ * "Enrico (Test)" is him too.
+ */
 function whoEnters(meName: string | undefined): string {
-  return meName?.trim() === GOOGLE_TEST_USERS_BY
+  return meName?.trim().split(/\s+/)[0] === GOOGLE_TEST_USERS_BY
     ? 'musst du sie'
     : `muss ${GOOGLE_TEST_USERS_BY} sie`;
 }
