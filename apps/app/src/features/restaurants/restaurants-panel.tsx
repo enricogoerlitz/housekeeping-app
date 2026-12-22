@@ -34,6 +34,7 @@ import {
   type RestaurantListSort,
 } from '@housekeeping/core';
 import {
+  afterSheetLeaves,
   Button,
   Chip,
   CreateButton,
@@ -149,8 +150,10 @@ export function RestaurantsPanel(props: { switcher: ReactNode; swipe: TabSwipe }
     if (listView.quick) openBeside(restaurantId);
     else router.push({ pathname: '/restaurant/[id]', params: { id: restaurantId } });
   };
-  // The window closes first (back one entry); the restaurant opens after that, not under it.
-  const openFromSheet = (restaurantId: Id) => afterWindowClosed(() => open(restaurantId));
+  // The window closes first (back one entry); the restaurant opens after that, not under it, and
+  // only once the window is out of sight (spec 0178, REQ-007, F7-09).
+  const openFromSheet = (restaurantId: Id) =>
+    afterWindowClosed(() => afterSheetLeaves(() => open(restaurantId)));
   const closeSheet = () => address.close({ fenster: undefined, link: undefined, name: undefined });
 
   const { query, filter, sort } = list;

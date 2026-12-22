@@ -27,9 +27,26 @@ export function avoidedBands(inside?: Node): Band[] {
     // The bar of a page that stays mounted behind the shown one ("Liste", a recipe) covers nothing.
     if (node.closest('[inert]')) continue;
     const rect = node.getBoundingClientRect();
-    if (rect.height > 0) bands.push({ top: rect.top, bottom: rect.bottom });
+    // Spec 0178, REQ-006 (F7-08): nor one under an open window (the agent's field under "Prompts").
+    if (rect.height > 0 && !underWindow(node, rect))
+      bands.push({ top: rect.top, bottom: rect.bottom });
   }
   return bands;
+}
+
+/**
+ * Whether a window (react-native-web marks each `aria-modal`) lies over the middle of `node`; a
+ * toast or the floating button above it are no window.
+ */
+function underWindow(node: HTMLElement, rect: DOMRect): boolean {
+  if (typeof document.elementsFromPoint !== 'function') return false;
+  const hits = document.elementsFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
+  for (const hit of hits) {
+    if (node.contains(hit) || hit.contains(node)) return false;
+    const modal = hit.closest('[aria-modal="true"]');
+    if (modal && !modal.contains(node)) return true;
+  }
+  return false;
 }
 
 /** What a finger may tap or type into, as the browser and react-native-web mark it. */

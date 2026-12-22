@@ -33,6 +33,7 @@ import {
   TextField,
   Unfold,
   afterSheetLeaves,
+  useKeptDraft,
   useTheme,
 } from '@housekeeping/ui';
 import { useState, type ComponentRef, type Ref } from 'react';
@@ -211,7 +212,8 @@ export function ItemComments({
 
 function NewComment(props: { kind: RatableKind; itemId: Id; testID: string }) {
   const online = useOnlineOnly();
-  const [text, setText] = useState('');
+  // Spec 0178, REQ-003 (S7-05): typed and not sent, it is there again when the page reopens.
+  const [text, setText] = useKeptDraft(`${props.kind}:${props.itemId}`);
   const [error, setError] = useState<string>();
   const check = checkComment(text, ITEM_COMMENT_MAX);
   const empty = check.ok && check.value === undefined;

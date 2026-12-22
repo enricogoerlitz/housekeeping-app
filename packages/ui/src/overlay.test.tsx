@@ -839,6 +839,66 @@ describe('Toast with "Rückgängig" (spec 0005; spec 0019, AC-024)', () => {
     }
   });
 
+  it('spec 0178, AC-011: in a window its scrim and the page behind it are nothing to press', () => {
+    setWindow(390, 844);
+    const box = (node: HTMLElement, top: number, bottom: number) => {
+      node.getBoundingClientRect = () =>
+        ({ top, bottom, left: 0, right: 390, width: 390, height: bottom - top }) as DOMRect;
+    };
+    const behind = document.createElement('button');
+    behind.textContent = 'Nachricht';
+    box(behind, 0, 844);
+    const window = document.createElement('div');
+    window.setAttribute('aria-modal', 'true');
+    const scrim = document.createElement('div');
+    scrim.dataset.sheetPart = 'scrim';
+    const close = document.createElement('div');
+    close.setAttribute('role', 'button');
+    box(close, 0, 844);
+    scrim.append(close);
+    const row = document.createElement('button');
+    row.textContent = 'Tickets importieren';
+    box(row, 700, 760);
+    window.append(scrim, row);
+    document.body.append(behind, window);
+    try {
+      render(<ToastHost />);
+      act(() => toast.show({ message: '„R7c Prompt“ gelöscht' }));
+      expect(screen.getByTestId('toast').parentElement!.style.top).not.toBe('');
+    } finally {
+      behind.remove();
+      window.remove();
+    }
+  });
+
+  it('spec 0178, AC-019: a control scrolled out of the window counts for nothing, the toast goes to the free top', () => {
+    setWindow(390, 844);
+    const box = (node: HTMLElement, top: number, bottom: number) => {
+      node.getBoundingClientRect = () =>
+        ({ top, bottom, left: 0, right: 390, width: 390, height: bottom - top }) as DOMRect;
+    };
+    const window = document.createElement('div');
+    window.setAttribute('aria-modal', 'true');
+    const scroller = document.createElement('div');
+    scroller.style.overflowY = 'auto';
+    box(scroller, 180, 844);
+    const hour = document.createElement('select');
+    box(hour, 20, 60);
+    const later = document.createElement('button');
+    later.textContent = 'Vormerken';
+    box(later, 740, 776);
+    scroller.append(hour, later);
+    window.append(scroller);
+    document.body.append(window);
+    try {
+      render(<ToastHost />);
+      act(() => toast.show({ message: 'R7c Lauf → Mi 23.12., Vormittag' }));
+      expect(screen.getByTestId('toast').parentElement!.style.top).not.toBe('');
+    } finally {
+      window.remove();
+    }
+  });
+
   it('AC-024: a page with its own bottom bar keeps the toast above it while shown', () => {
     setWindow(390, 844);
     function StoreMode(props: { bar?: number }) {

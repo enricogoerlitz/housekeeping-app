@@ -133,3 +133,11 @@ export function itemCommentLines(input: {
     .sort((a, b) => (a.sort < b.sort ? 1 : a.sort > b.sort ? -1 : 0))
     .map(({ line }) => line);
 }
+
+/**
+ * Spec 0178, REQ-004 (S7-06): whether "Abbrechen" of a comment field drops something typed; only
+ * spaces around the text are no change.
+ */
+export function commentChanged(text: string, initial: string | undefined): boolean {
+  return normalizePastedLines(text).trim() !== normalizePastedLines(initial ?? '').trim();
+}

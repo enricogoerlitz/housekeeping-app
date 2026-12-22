@@ -879,3 +879,12 @@ export function applyArticleMerge<T extends Article>(
   if (joined) effect.removedItemId = joined.id;
   return effect;
 }
+
+/**
+ * Spec 0178, REQ-002 (E7-06): the synonyms with the one typed and not yet added ("Fertig" takes
+ * it), its spaces collapsed; nothing typed adds nothing.
+ */
+export function withTypedSynonym(synonyms: readonly string[], typed: string): string[] {
+  const text = typed.replace(/\s+/g, ' ').trim();
+  return text === '' ? [...synonyms] : [...synonyms, text];
+}

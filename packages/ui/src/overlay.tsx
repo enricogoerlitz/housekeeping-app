@@ -72,7 +72,7 @@ import {
   focusQuietly,
 } from './sheet-focus';
 import { openerOfWindow, returnFocus, trackOpeners } from './return-focus';
-import { keptFree, keyboardToastBottom, toastBottom, toastEdge, type Box } from './toast-place';
+import { keptFree, keyboardToastEdge, toastBottom, toastEdge, type Box } from './toast-place';
 import { isUnfolding } from './unfold';
 import { useTitleFit } from './use-title-fit';
 import { avoidedBands } from './avoided-bands';
@@ -1853,18 +1853,53 @@ const PRESSABLE =
   'button, a[href], input, textarea, select, [role="button"], [role="link"], [role="tab"], ' +
   '[role="switch"], [role="checkbox"], [role="radio"], [role="slider"]';
 
-/** What can be pressed on screen now, outside the toast and outside inert pages (web only). */
+/**
+ * What can be pressed on screen now, outside the toast and outside inert pages (web only); with a
+ * window open only what is in the top one, without its scrim (spec 0178, REQ-006): the page behind
+ * and the scrim are no control the toast hides.
+ */
 function pressableBoxes(): Box[] {
   if (typeof document === 'undefined' || typeof window === 'undefined') return [];
   const boxes: Box[] = [];
+  const top = [...document.querySelectorAll('[aria-modal="true"]')].at(-1);
+  const clips = new Map<Element, Box | null>();
   for (const node of document.querySelectorAll(PRESSABLE)) {
-    if (node.closest('[inert], [data-testid="toast"]')) continue;
-    const rect = node.getBoundingClientRect();
-    if (rect.width === 0 || rect.height === 0) continue;
-    if (rect.bottom <= 0 || rect.top >= window.innerHeight) continue;
-    boxes.push({ top: rect.top, bottom: rect.bottom, left: rect.left, right: rect.right });
+    if (node.closest('[inert], [data-testid="toast"], [data-sheet-part="scrim"]')) continue;
+    if (top && !top.contains(node)) continue;
+    const box = shownPart(node, clips);
+    if (!box || box.bottom <= 0 || box.top >= window.innerHeight) continue;
+    boxes.push(box);
   }
   return boxes;
+}
+
+/**
+ * The part of `node` on screen: cut to every scrolling or clipping box around it (spec 0178,
+ * REQ-006), so a control scrolled out of a window's top does not hold the toast at the bottom.
+ */
+function shownPart(node: Element, clips: Map<Element, Box | null>): Box | undefined {
+  const rect = node.getBoundingClientRect();
+  if (rect.width === 0 || rect.height === 0) return undefined;
+  const box: Box = { top: rect.top, bottom: rect.bottom, left: rect.left, right: rect.right };
+  for (let around = node.parentElement; around; around = around.parentElement) {
+    let clip = clips.get(around);
+    if (clip === undefined) {
+      const style = getComputedStyle(around);
+      const cuts = style.overflowX !== 'visible' || style.overflowY !== 'visible';
+      const edge = cuts ? around.getBoundingClientRect() : undefined;
+      clip = edge
+        ? { top: edge.top, bottom: edge.bottom, left: edge.left, right: edge.right }
+        : null;
+      clips.set(around, clip);
+    }
+    if (!clip) continue;
+    box.top = Math.max(box.top, clip.top);
+    box.bottom = Math.min(box.bottom, clip.bottom);
+    box.left = Math.max(box.left, clip.left);
+    box.right = Math.min(box.right, clip.right);
+    if (box.top >= box.bottom || box.left >= box.right) return undefined;
+  }
+  return box;
 }
 
 /** The text field with the cursor (web only). */
@@ -1996,29 +2031,27 @@ export function ToastHost() {
     gap: 12,
     obstacles: measured.avoid,
   });
+  const toastBox = {
+    toastWidth: toastWidth ?? Math.min(440, width - insets.left - insets.right - 32),
+    toastHeight: TOAST_MIN_HEIGHT,
+    top: insets.top + (isPhone ? 8 : 24),
+    pressable: measured.pressable,
+  };
+  // Spec 0178, REQ-006 (F7-08, E7-11): with the keyboard too, never on the next control.
   const place = keyboard.open
-    ? {
-        bottom: keyboardToastBottom({
-          windowHeight:
-            typeof document === 'undefined'
-              ? height
-              : document.documentElement.clientHeight || height,
-          inset: keyboard.inset,
-          toastHeight: TOAST_MIN_HEIGHT,
-          field: keptFree(focusedField() ?? measured.focused, avoidedBands()),
-        }),
-      }
+    ? keyboardToastEdge({
+        ...toastBox,
+        windowWidth: width,
+        windowHeight:
+          typeof document === 'undefined'
+            ? height
+            : document.documentElement.clientHeight || height,
+        inset: keyboard.inset,
+        field: keptFree(focusedField() ?? measured.focused, avoidedBands()),
+      })
     : shown.place === 'bottom'
       ? { bottom }
-      : toastEdge({
-          windowWidth: width,
-          windowHeight: height,
-          toastWidth: toastWidth ?? Math.min(440, width - insets.left - insets.right - 32),
-          toastHeight: TOAST_MIN_HEIGHT,
-          bottom,
-          top: insets.top + (isPhone ? 8 : 24),
-          pressable: measured.pressable,
-        });
+      : toastEdge({ ...toastBox, windowWidth: width, windowHeight: height, bottom });
   return (
     <TopLayer>
       <View

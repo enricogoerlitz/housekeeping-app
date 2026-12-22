@@ -99,3 +99,26 @@ export function keyboardToastBottom(input: {
   if (!covers || field.top - 8 - toastHeight < 0) return bottom;
   return windowHeight - field.top + 8;
 }
+
+/**
+ * Spec 0178, REQ-006 (F7-08, E7-11): with the keyboard open the toast stands where
+ * `keyboardToastBottom` puts it unless it covers something to press there (the day chips above the
+ * keyboard, the stepper of the row above "Was fehlt?"); then at the top edge, far from the field
+ * one types in, as without the keyboard (`toastEdge`).
+ */
+export function keyboardToastEdge(input: {
+  windowWidth: number;
+  windowHeight: number;
+  inset: number;
+  toastWidth: number;
+  toastHeight: number;
+  field?: Band;
+  top: number;
+  pressable: readonly Box[];
+}): { bottom: number } | { top: number } {
+  const bottom = keyboardToastBottom(input);
+  const left = (input.windowWidth - input.toastWidth) / 2;
+  const top = input.windowHeight - bottom - input.toastHeight;
+  const box = { top, bottom: top + input.toastHeight, left, right: left + input.toastWidth };
+  return input.pressable.some((other) => overlaps(box, other)) ? { top: input.top } : { bottom };
+}

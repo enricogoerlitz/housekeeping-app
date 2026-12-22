@@ -8,11 +8,12 @@ import {
   type ISODate,
   type MealPlanEntry,
 } from '@housekeeping/core';
-import { Button, Row, Stack, Stars, Text } from '@housekeeping/ui';
+import { Button, Row, Stack, Stars, Text, toast } from '@housekeeping/ui';
 import { useState } from 'react';
 import type { StyleProp, ViewStyle } from 'react-native';
 
 import { CommentField, useOpenComment } from '@/features/comments/comment-field';
+import { errorMessage } from '@/features/shell/error-message';
 
 import { useOnlineOnly } from './offline';
 
@@ -37,6 +38,11 @@ export function VisitStars(props: {
    * when it closes (spec 0119, REQ-003).
    */
   onCommentDraft?: (text: string | undefined) => void;
+  /**
+   * Spec 0178, REQ-001 (F7-02): typed text of the window the stars must not lose (the Notiz of a
+   * Termin of a series): saved first, the stars follow; refused, no stars and the window stays.
+   */
+  saveFirst?: () => Promise<void> | undefined;
 }) {
   const { entry, testID } = props;
   const me = useCurrentMember();
@@ -52,8 +58,24 @@ export function VisitStars(props: {
   const day = formatLongDate(entry.date ?? props.today);
   // Spec 0146, REQ-001: the stars change, a set rating is never taken back here (no ×).
   const rate = (stars: number) => {
-    rateVisit(entry, stars);
-    props.onRated?.(stars);
+    const saving = props.saveFirst?.();
+    if (!saving) {
+      rateVisit(entry, stars);
+      props.onRated?.(stars);
+      return;
+    }
+    saving.then(
+      () => {
+        try {
+          rateVisit(entry, stars);
+        } catch (caught) {
+          toast.show({ message: errorMessage(caught) });
+          return;
+        }
+        props.onRated?.(stars);
+      },
+      () => undefined,
+    );
   };
   const putAway = () => {
     setCommenting(false);
