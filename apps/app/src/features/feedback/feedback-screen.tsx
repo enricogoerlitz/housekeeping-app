@@ -23,6 +23,7 @@ import {
   Chip,
   ChoiceChips,
   EmptyState,
+  FIELD_WITH_ACTIONS,
   Icon,
   Menu,
   Row,
@@ -214,54 +215,57 @@ function Composer(props: { entries: FeedbackEntry[] }) {
           ]}
           testID="fb-kind"
         />
-        <TextField
-          accessibilityLabel={`${KIND_LABEL[kind]} beschreiben`}
-          placeholder={KIND_PLACEHOLDER[kind]}
-          value={text}
-          onChangeText={setText}
-          multiline
-          testID="fb-text"
-        />
-        {similar.length > 0 ? (
-          <View testID="fb-similar" style={{ gap: 8 }}>
-            <Text variant="smallStrong">Gibt es schon ähnlich – lieber +1?</Text>
-            {similar.map((entry) => {
-              const voted = entry.votes.includes(me);
-              return (
-                <Row key={entry.id} gap={10} align="flex-start">
-                  <Text variant="small" color="muted" style={{ flex: 1 }} numberOfLines={2}>
-                    {entry.text}
-                  </Text>
-                  {entry.authorId !== me ? (
-                    <Chip
-                      label={voted ? '+1 gegeben' : '+1'}
-                      icon="thumbs-up"
-                      selected={voted}
-                      disabled={online.disabled}
-                      onPress={() => toggleFeedbackVote(entry.id)}
-                      testID={`fb-similar-${entry.id}`}
-                    />
-                  ) : null}
-                </Row>
-              );
-            })}
-          </View>
-        ) : null}
-        <Stack gap={6}>
-          <Button
-            label="Senden"
-            icon="send"
-            onPress={send}
-            disabled={empty || online.disabled}
-            hint={online.hint ?? (empty ? 'Schreib zuerst, worum es geht' : undefined)}
-            testID="fb-send"
+        {/* Spec 0178, REQ-009 (F7-13): "Senden" comes into view with the field above the keyboard. */}
+        <View {...FIELD_WITH_ACTIONS} style={{ gap: 14 }}>
+          <TextField
+            accessibilityLabel={`${KIND_LABEL[kind]} beschreiben`}
+            placeholder={KIND_PLACEHOLDER[kind]}
+            value={text}
+            onChangeText={setText}
+            multiline
+            testID="fb-text"
           />
-          {online.hint ? (
-            <Text variant="small" color="muted">
-              {online.hint}
-            </Text>
+          {similar.length > 0 ? (
+            <View testID="fb-similar" style={{ gap: 8 }}>
+              <Text variant="smallStrong">Gibt es schon ähnlich – lieber +1?</Text>
+              {similar.map((entry) => {
+                const voted = entry.votes.includes(me);
+                return (
+                  <Row key={entry.id} gap={10} align="flex-start">
+                    <Text variant="small" color="muted" style={{ flex: 1 }} numberOfLines={2}>
+                      {entry.text}
+                    </Text>
+                    {entry.authorId !== me ? (
+                      <Chip
+                        label={voted ? '+1 gegeben' : '+1'}
+                        icon="thumbs-up"
+                        selected={voted}
+                        disabled={online.disabled}
+                        onPress={() => toggleFeedbackVote(entry.id)}
+                        testID={`fb-similar-${entry.id}`}
+                      />
+                    ) : null}
+                  </Row>
+                );
+              })}
+            </View>
           ) : null}
-        </Stack>
+          <Stack gap={6}>
+            <Button
+              label="Senden"
+              icon="send"
+              onPress={send}
+              disabled={empty || online.disabled}
+              hint={online.hint ?? (empty ? 'Schreib zuerst, worum es geht' : undefined)}
+              testID="fb-send"
+            />
+            {online.hint ? (
+              <Text variant="small" color="muted">
+                {online.hint}
+              </Text>
+            ) : null}
+          </Stack>
+        </View>
       </Surface>
     </Section>
   );

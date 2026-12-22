@@ -1,4 +1,4 @@
-import { checkComment } from '@housekeeping/core';
+import { checkComment, commentChanged } from '@housekeeping/core';
 import {
   Button,
   FIELD_WITH_ACTIONS,
@@ -10,6 +10,7 @@ import {
 import { useRef, useState, type ComponentRef, type Ref } from 'react';
 import { View, type TextInput } from 'react-native';
 
+import { discardFirst } from '@/features/shell/confirm-dialog';
 import { errorMessage } from '@/features/shell/error-message';
 import { useOnlineOnly } from '@/features/shell/offline';
 
@@ -92,7 +93,8 @@ export function CommentField(props: {
             label="Abbrechen"
             variant="secondary"
             size="sm"
-            onPress={props.onCancel}
+            // Spec 0178, REQ-004 (S7-06): a change goes only after the question of every window.
+            onPress={() => discardFirst(commentChanged(text, props.initial), props.onCancel)}
             testID={`${props.testID}-cancel`}
           />
           <Button

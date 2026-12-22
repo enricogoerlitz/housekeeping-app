@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
-import { keptFree, keyboardToastBottom, toastBottom, toastEdge } from './toast-place';
+import {
+  keptFree,
+  keyboardToastBottom,
+  keyboardToastEdge,
+  toastBottom,
+  toastEdge,
+} from './toast-place';
 
 // A phone 844 high; the toast 48 high stands 95 above the bottom edge (tab bar and gap).
 const base = { bottom: 95, windowHeight: 844, toastHeight: 48, gap: 12 };
@@ -128,5 +134,63 @@ describe('keptFree: the field with the bar it stands in (spec 0075, AC-058)', ()
     expect(keptFree(field, [{ top: 100, bottom: 150 }])).toEqual(field);
     expect(keptFree(field, [])).toEqual(field);
     expect(keptFree(undefined, [{ top: 260, bottom: 380 }])).toBeUndefined();
+  });
+});
+
+describe('keyboardToastEdge: never on the next control with the keyboard open (spec 0178, REQ-006)', () => {
+  // Window 714 high and 390 wide, keyboard covers the lower 330, the toast 48 high and 300 wide.
+  const open = {
+    windowWidth: 390,
+    windowHeight: 714,
+    inset: 330,
+    toastWidth: 300,
+    toastHeight: 48,
+    top: 55,
+  };
+
+  it('AC-010: the day chips of "Verschieben" right above the keyboard: the toast goes to the top', () => {
+    // The field "Woran erinnern?" higher up, the chips from 330 to 370; above the keyboard the
+    // toast would stand from 324 to 372.
+    const field = { top: 160, bottom: 210 };
+    expect(
+      keyboardToastEdge({
+        ...open,
+        field,
+        pressable: [
+          { ...field, left: 20, right: 370 },
+          { top: 330, bottom: 370, left: 20, right: 120 },
+        ],
+      }),
+    ).toEqual({ top: 55 });
+  });
+
+  it('AC-012: the stepper of the row above "Was fehlt?", rows above it too: the toast goes to the top', () => {
+    // "Was fehlt?" 324–374, the "−" of "Zucchini" 280–316, the row "Bananen" 230–270.
+    const field = { top: 324, bottom: 374 };
+    expect(
+      keyboardToastEdge({
+        ...open,
+        field,
+        pressable: [
+          { ...field, left: 20, right: 370 },
+          { top: 280, bottom: 316, left: 280, right: 316 },
+          { top: 230, bottom: 270, left: 0, right: 390 },
+        ],
+      }),
+    ).toEqual({ top: 55 });
+  });
+
+  it('nothing to press in its way: above the keyboard or the field as before', () => {
+    expect(keyboardToastEdge({ ...open, pressable: [] })).toEqual({ bottom: 342 });
+    const field = { top: 324, bottom: 374 };
+    expect(
+      keyboardToastEdge({ ...open, field, pressable: [{ ...field, left: 20, right: 370 }] }),
+    ).toEqual({ bottom: 714 - 316 });
+  });
+
+  it('controls up to the top too (a list of rows): the top edge, far from where one types', () => {
+    expect(
+      keyboardToastEdge({ ...open, pressable: [{ top: 0, bottom: 714, left: 0, right: 390 }] }),
+    ).toEqual({ top: 55 });
   });
 });

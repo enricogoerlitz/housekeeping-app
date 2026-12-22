@@ -463,3 +463,14 @@ export function repeatRule(repeat: RepeatDraft): SeriesRule | undefined {
       return { type: 'yearly' };
   }
 }
+
+/**
+ * Spec 0178, REQ-001 (F7-02): whether the Notiz field of a Termin holds something other than its
+ * stored Notiz; undefined is the closed field.
+ */
+export function occurrenceNotesChanged(
+  draft: string | undefined,
+  stored: string | undefined,
+): boolean {
+  return draft !== undefined && draft.trim() !== (stored ?? '').trim();
+}

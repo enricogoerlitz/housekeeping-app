@@ -34,6 +34,7 @@ import {
   type Visits,
 } from '@housekeeping/core';
 import {
+  afterSheetLeaves,
   Button,
   CreateButton,
   Chip,
@@ -64,7 +65,7 @@ import { useOnlineOnly } from '@/features/shell/offline';
 import { ScrollColumn } from '@/features/shell/scroll-column';
 import { StartPageActions } from '@/features/shell/profile-button';
 import { SearchWebButton } from '@/features/web-search/search-web-button';
-import { useOriginBack, usePageParams } from '@/lib/url-state';
+import { afterWindowClosed, useOriginBack, usePageParams } from '@/lib/url-state';
 
 import { FilterWordHelp, useFilterWordSearch } from '@/features/shell/filter-word-search';
 import { rememberBrowseOrder } from '@/lib/browse-order';
@@ -268,8 +269,11 @@ export function ActivitiesScreen(props: { switcher: ReactNode; swipe: TabSwipe }
     <ActivityFormSheet
       webSearch={webSearch}
       onClose={() => setCreating(false)}
-      onSaved={open}
-      onOpenExisting={open}
+      // Spec 0178, REQ-007 (F7-09): the page comes once the window is out of sight.
+      onSaved={(activityId) => afterWindowClosed(() => afterSheetLeaves(() => open(activityId)))}
+      onOpenExisting={(activityId) =>
+        afterWindowClosed(() => afterSheetLeaves(() => open(activityId)))
+      }
     />
   ) : kindsOpen ? (
     <ActivityKindsSheet onClose={() => address.close({ fenster: undefined })} />

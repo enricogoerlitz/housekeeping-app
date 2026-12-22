@@ -5,6 +5,7 @@ import {
   editActivitySeries,
   moveOccurrence,
   restoreOccurrence,
+  setOccurrenceNotes,
   singleFromSeries,
   useActivity,
   useActivitySeries,
@@ -30,6 +31,7 @@ import {
   MAX_ENTRY_NOTE,
   isPastVisit,
   notThereHint,
+  occurrenceNotesChanged,
   reminderTextCounter,
   repeatRule,
   SERIES_REMINDER_DAY_OPTIONS,
@@ -268,7 +270,7 @@ export function SeriesOccurrenceSheet(props: {
         activitiesById: activity ? { [activity.id]: activity } : {},
       })
     : undefined;
-  const notesDirty = notesDraft !== undefined && notesDraft.trim() !== (termin?.notes ?? '');
+  const notesDirty = occurrenceNotesChanged(notesDraft, termin?.notes);
   // Spec 0171, REQ-004 (TF-10): "Serie bearbeiten" asks before dropping what was changed.
   const editDirty =
     mode === 'edit' &&
@@ -282,6 +284,25 @@ export function SeriesOccurrenceSheet(props: {
   const rated = (stars: number) => {
     props.onClose();
     toast.show({ message: visitRatedMessage(stars, targetName ?? name) });
+  };
+  // Spec 0178, REQ-001 (F7-02): a typed Notiz goes with the stars (Entscheidung 1): saved first,
+  // the entry the stars make takes it (spec 0162, AC-004). Refused, the window stays with it.
+  const notesFirst = (): Promise<void> | undefined => {
+    if (!notesDirty || notesDraft === undefined) return undefined;
+    let saving: Promise<void>;
+    try {
+      saving = setOccurrenceNotes(series.id, props.on, notesDraft);
+    } catch (caught) {
+      toast.show({ message: errorMessage(caught, FAILED_MESSAGE) });
+      return Promise.reject(caught);
+    }
+    return saving.then(
+      () => setNotesDraft(undefined),
+      (caught: unknown) => {
+        toast.show({ message: errorMessage(caught) });
+        throw caught;
+      },
+    );
   };
 
   const run = (action: () => void, message: string) => {
@@ -465,7 +486,13 @@ export function SeriesOccurrenceSheet(props: {
               <Text variant="smallStrong" style={{ marginBottom: 6 }}>
                 Wie war’s?
               </Text>
-              <VisitStars entry={termin} today={today} testID="occurrence-visit" onRated={rated} />
+              <VisitStars
+                entry={termin}
+                today={today}
+                testID="occurrence-visit"
+                onRated={rated}
+                saveFirst={notesFirst}
+              />
               {canRateVisit(termin, me.id, today) ? null : (
                 <Text variant="small" color="muted" testID="occurrence-visit-hint">
                   {notThereHint(termin)}

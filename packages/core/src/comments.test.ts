@@ -4,6 +4,7 @@ import {
   canChangeComment,
   canDeleteComment,
   checkComment,
+  commentChanged,
   commentTimeLabel,
   ITEM_COMMENT_MAX,
   itemCommentLines,
@@ -199,5 +200,18 @@ describe('spec 0098 AC-005: the text of a comment', () => {
       error: 'Ohne Steuerzeichen',
     });
     expect(checkComment('gut\u202e', ITEM_COMMENT_MAX).ok).toBe(false);
+  });
+});
+
+describe('commentChanged (spec 0178, REQ-004)', () => {
+  it('AC-007: an appended word is a change, the same text is none', () => {
+    expect(commentChanged('Lecker zwei', 'Lecker')).toBe(true);
+    expect(commentChanged('Lecker', 'Lecker')).toBe(false);
+  });
+
+  it('AC-007: spaces around it and a new comment left empty change nothing', () => {
+    expect(commentChanged('  Lecker \n', 'Lecker')).toBe(false);
+    expect(commentChanged('   ', undefined)).toBe(false);
+    expect(commentChanged('Neu', undefined)).toBe(true);
   });
 });

@@ -5,6 +5,7 @@ import {
   firstSeriesDay,
   monthWeekdayLabel,
   monthWeekdayOptions,
+  occurrenceNotesChanged,
   isSeriesEntry,
   REPEAT_OPTIONS,
   repeatRule,
@@ -583,5 +584,19 @@ describe('monthly on a weekday (spec 0074, REQ-001)', () => {
     expect(
       SeriesRuleSchema.safeParse({ type: 'monthlyWeekday', ordinal: 1, weekday: 8 }).success,
     ).toBe(false);
+  });
+});
+
+describe('occurrenceNotesChanged (spec 0178, REQ-001)', () => {
+  it('AC-001: a typed Notiz differs from the stored one', () => {
+    expect(occurrenceNotesChanged('R7c Mitbringen', undefined)).toBe(true);
+    expect(occurrenceNotesChanged('Neu', 'Alt')).toBe(true);
+    expect(occurrenceNotesChanged('', 'Alt')).toBe(true);
+  });
+
+  it('AC-001: no field open, or the stored text again, is no change', () => {
+    expect(occurrenceNotesChanged(undefined, 'Alt')).toBe(false);
+    expect(occurrenceNotesChanged(' Alt ', 'Alt')).toBe(false);
+    expect(occurrenceNotesChanged('  ', undefined)).toBe(false);
   });
 });

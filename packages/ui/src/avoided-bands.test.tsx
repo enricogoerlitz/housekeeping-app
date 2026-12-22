@@ -4,7 +4,7 @@ import { useRef, type ReactNode } from 'react';
 import { View } from 'react-native';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { useToastAvoid } from './avoided-bands';
+import { avoidedBands, useToastAvoid } from './avoided-bands';
 import { Fab } from './shell';
 
 function place(node: Element, top: number, bottom: number, left = 0, right = 390) {
@@ -205,3 +205,46 @@ describe('Fab clear of the page’s actions (spec 0116, REQ-011)', () => {
 function TextInputHost() {
   return <input data-testid="comment" aria-label="Kommentar schreiben" />;
 }
+
+describe('avoidedBands under a window (spec 0178, REQ-006)', () => {
+  function Bar() {
+    const field = useRef(null);
+    useToastAvoid(field);
+    return <View ref={field} testID="agent-field" />;
+  }
+
+  it('AC-011: the agent field under the window "Prompts" keeps no toast away', () => {
+    render(<Bar />);
+    const bar = screen.getByTestId('agent-field');
+    place(bar, 760, 810);
+    const window = document.createElement('div');
+    window.setAttribute('aria-modal', 'true');
+    const row = document.createElement('div');
+    window.appendChild(row);
+    document.body.appendChild(window);
+    place(row, 700, 820);
+    stack(row, bar);
+    expect(avoidedBands()).toEqual([]);
+    window.remove();
+  });
+
+  it('AC-011: without a window over it, the field still keeps the toast away', () => {
+    render(<Bar />);
+    const bar = screen.getByTestId('agent-field');
+    place(bar, 760, 810);
+    stack(bar);
+    expect(avoidedBands()).toEqual([{ top: 760, bottom: 810 }]);
+  });
+
+  it('AC-011: the field inside the window on top stays one to keep free', () => {
+    const window = document.createElement('div');
+    window.setAttribute('aria-modal', 'true');
+    document.body.appendChild(window);
+    render(<Bar />, { container: window });
+    const bar = screen.getByTestId('agent-field');
+    place(bar, 760, 810);
+    stack(bar);
+    expect(avoidedBands()).toEqual([{ top: 760, bottom: 810 }]);
+    window.remove();
+  });
+});

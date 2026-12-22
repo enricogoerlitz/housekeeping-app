@@ -100,7 +100,49 @@ export function useAnchoredPanel(trigger: { current: HostInstance | null }) {
     );
   };
   const hide = useCallback(() => setPanel((current) => ({ ...current, open: false })), []);
-  return { anchor: panel.anchor, keyboard: panel.keyboard, isOpen: panel.open, open, hide };
+  // Spec 0178, REQ-011 (E7-09): the button moves while the menu is open (its window sinks with the
+  // keyboard the tap sent away): the menu goes along, frame by frame, instead of jumping after.
+  const isOpen = panel.open;
+  useEffect(() => {
+    if (!isOpen || Platform.OS !== 'web' || typeof requestAnimationFrame === 'undefined')
+      return undefined;
+    let alive = true;
+    let frame = requestAnimationFrame(function look() {
+      trigger.current?.measureInWindow((x, y, width, height) => {
+        if (!alive) return;
+        setPanel((current) =>
+          current.open &&
+          current.anchor &&
+          (current.anchor.x !== x || current.anchor.y !== y || current.anchor.width !== width)
+            ? { ...current, anchor: { x, y, width, height } }
+            : current,
+        );
+      });
+      frame = requestAnimationFrame(look);
+    });
+    return () => {
+      alive = false;
+      cancelAnimationFrame(frame);
+    };
+  }, [isOpen, trigger]);
+  return { anchor: panel.anchor, keyboard: panel.keyboard, isOpen, open, hide };
+}
+
+/**
+ * The height a menu may use (spec 0178, REQ-011, E7-09). A tap on its button sends the keyboard
+ * away (no field keeps the focus): the menu has the whole window, not the part above the leaving
+ * keyboard, so it does not open above its button and jump below once the keyboard is gone.
+ */
+function roomBelowKeyboard(shown: number, open: boolean): number {
+  if (!open || Platform.OS !== 'web' || typeof document === 'undefined') return shown;
+  const active = document.activeElement;
+  const typing =
+    active instanceof HTMLInputElement ||
+    active instanceof HTMLTextAreaElement ||
+    (active instanceof HTMLElement && active.isContentEditable);
+  return typing
+    ? shown
+    : Math.max(shown, document.documentElement.clientHeight || window.innerHeight);
 }
 
 export interface ChoiceOption<T extends string> {
@@ -581,8 +623,8 @@ export function Menu<T extends string>(props: MenuProps<T>) {
     (props.hint ? MENU_HINT_HEIGHT : 0) +
     12;
   const below = (anchor?.y ?? 0) + (anchor?.height ?? 0) + 6;
-  const top =
-    below + height > window.height - 8 ? Math.max(8, (anchor?.y ?? 0) - height - 6) : below;
+  const room = roomBelowKeyboard(window.height, isOpen);
+  const top = below + height > room - 8 ? Math.max(8, (anchor?.y ?? 0) - height - 6) : below;
   const left = Math.max(8, Math.min(anchor?.x ?? 0, window.width - width - 8));
 
   return (

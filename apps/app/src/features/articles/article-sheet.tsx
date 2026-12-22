@@ -14,6 +14,7 @@ import {
   mergeTargets,
   changedArticleName,
   validateArticleDraft,
+  withTypedSynonym,
   type Article,
   type Id,
 } from '@housekeeping/core';
@@ -48,7 +49,7 @@ import {
   PROPOSAL_TITLE,
   type ChangeProposal,
 } from '@/features/shell/change-proposal';
-import { confirmFirst } from '@/features/shell/confirm-dialog';
+import { confirmFirst, discardFirst } from '@/features/shell/confirm-dialog';
 import { useOnlineOnly } from '@/features/shell/offline';
 import { useRecurringForm } from '@/features/recurring/recurring-form';
 import { AreaPicker } from '@/features/stores/area-picker';
@@ -153,6 +154,8 @@ export function useArticleEditor(props: ArticleEditorProps): {
   windowFooter?: ReactNode;
   /** 0 the article, 1 a step in it (spec 0090, REQ-008). */
   step: number;
+  /** Spec 0178, REQ-002 (E7-06): a synonym typed and not added; ✕ asks before it goes. */
+  typed: boolean;
 } {
   const articles = useArticles();
   const areas = useAreas();
@@ -208,7 +211,7 @@ export function useArticleEditor(props: ArticleEditorProps): {
     setError(undefined);
   }
 
-  if (!article) return { step: 0, title: EDIT_TITLE, body: null, footer: null };
+  if (!article) return { step: 0, title: EDIT_TITLE, body: null, footer: null, typed: false };
   // What the window shows: the stored article, with a proposal's values until "Speichern".
   const shown: Article = {
     ...article,
@@ -243,28 +246,30 @@ export function useArticleEditor(props: ArticleEditorProps): {
     setShownName(newName);
     return true;
   };
-  const done = () => {
-    if (online.disabled || saveName()) props.onClose();
-  };
-
-  const addSynonym = () => {
-    const text = collapse(synonym);
-    if (!text) return;
-    const synonyms = [...shown.synonyms, text];
+  /** Adds the typed synonym; false when it cannot be (the field says why). Nothing typed: true. */
+  const addSynonym = (): boolean => {
+    if (!collapse(synonym)) return true;
+    const synonyms = withTypedSynonym(shown.synonyms, synonym);
     const [problem] = validateArticleDraft(
       { id: article.id, name: article.name, synonyms },
       articles,
     ).filter((candidate) => candidate.field === 'synonyms');
     if (problem) {
       setSynonymError(problem.message);
-      return;
+      return false;
     }
     if (pending) {
       setPending({ ...pending, synonyms });
       setSynonym('');
-      return;
+      return true;
     }
-    if (write(() => updateArticle(article.id, { synonyms }))) setSynonym('');
+    if (!write(() => updateArticle(article.id, { synonyms }))) return false;
+    setSynonym('');
+    return true;
+  };
+  // Spec 0178, REQ-002 (E7-06): "Fertig" takes a typed synonym along, like the name.
+  const done = () => {
+    if (online.disabled || (saveName() && addSynonym())) props.onClose();
   };
   const removeSynonym = (removed: string) => {
     const synonyms = shown.synonyms.filter((candidate) => candidate !== removed);
@@ -290,6 +295,18 @@ export function useArticleEditor(props: ArticleEditorProps): {
    */
   const saveProposal = () => {
     if (!proposal || !pending || online.disabled || nameProblem) return;
+    // Spec 0178, REQ-002: "Speichern" takes a typed synonym along, as "Fertig" does.
+    const typedSynonyms = withTypedSynonym(pending.synonyms, synonym);
+    if (typedSynonyms.length > pending.synonyms.length) {
+      const [problem] = validateArticleDraft(
+        { id: article.id, name: article.name, synonyms: typedSynonyms },
+        articles,
+      ).filter((candidate) => candidate.field === 'synonyms');
+      if (problem) {
+        setSynonymError(problem.message);
+        return;
+      }
+    }
     const patch = {
       ...(newName === undefined ? {} : { name: newName }),
       ...(pending.diet === article.diet ? {} : { diet: pending.diet }),
@@ -297,9 +314,9 @@ export function useArticleEditor(props: ArticleEditorProps): {
       ...(pending.defaultShoppingRule === article.defaultShoppingRule
         ? {}
         : { defaultShoppingRule: pending.defaultShoppingRule ?? null }),
-      ...(JSON.stringify(pending.synonyms) === JSON.stringify(article.synonyms)
+      ...(JSON.stringify(typedSynonyms) === JSON.stringify(article.synonyms)
         ? {}
-        : { synonyms: pending.synonyms }),
+        : { synonyms: typedSynonyms }),
       ...(proposedArea && proposal.row.areaId !== article.areaId
         ? { areaId: proposal.row.areaId ?? null }
         : {}),
@@ -330,6 +347,7 @@ export function useArticleEditor(props: ArticleEditorProps): {
   const offlineGrey = online.disabled ? { opacity: 0.45 } : undefined;
   const rule: RuleChoice = shown.defaultShoppingRule ?? 'unset';
 
+  const typed = collapse(synonym) !== '';
   // A step's head says "‹ Zurück" top left, as every window's head does (spec 0090, REQ-008).
   const stepBack: SheetAction = {
     label: 'Zurück',
@@ -340,6 +358,7 @@ export function useArticleEditor(props: ArticleEditorProps): {
   if (step === 'area') {
     return {
       step: 1,
+      typed,
       title: `Bereich für ${article.name}`,
       body: (
         <AreaPicker
@@ -371,6 +390,7 @@ export function useArticleEditor(props: ArticleEditorProps): {
     ) : null;
     return {
       step: 1,
+      typed,
       title: recurring ? 'Dauerposten bearbeiten' : 'Regelmäßig kaufen',
       body: recurringForm.body,
       footer: (
@@ -387,6 +407,7 @@ export function useArticleEditor(props: ArticleEditorProps): {
   if (step === 'merge') {
     return {
       step: 1,
+      typed,
       title: `${article.name} zusammenführen mit …`,
       body: (
         <MergeStep
@@ -709,6 +730,7 @@ export function useArticleEditor(props: ArticleEditorProps): {
       </Row>
     ),
     actions: { primary: doneAction },
+    typed,
   };
 }
 
@@ -726,7 +748,7 @@ export function ArticleSheet(
       visible={props.visible}
       size="m"
       title={(editor.title === EDIT_TITLE && props.title) || editor.title}
-      onClose={props.onClose}
+      onClose={() => discardFirst(editor.typed, props.onClose)}
       footer={editor.actions ? editor.windowFooter : editor.footer}
       actions={editor.actions}
       step={editor.step}
@@ -757,7 +779,7 @@ export function ArticlePanel(props: ArticleEditorProps) {
         <IconButton
           icon="x"
           label="Schließen"
-          onPress={props.onClose}
+          onPress={() => discardFirst(editor.typed, props.onClose)}
           testID="article-panel-close"
         />
       </View>

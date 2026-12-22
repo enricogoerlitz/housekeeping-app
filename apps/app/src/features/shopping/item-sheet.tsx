@@ -100,12 +100,20 @@ function OriginRow(props: {
 }
 
 /** The editor of "Artikel bearbeiten ›" inside the item's window; ✕ and "Fertig" lead back. */
-function ArticleStep(props: { articleId: Id; onBack: () => void; onMerge: (id: Id) => void }) {
+function ArticleStep(props: {
+  articleId: Id;
+  onBack: () => void;
+  onMerge: (id: Id) => void;
+  /** Whether a synonym is typed and not added yet, so the window's ✕ asks too. */
+  onTyped: (typed: boolean) => void;
+}) {
   const editor = useArticleEditor({
     articleId: props.articleId,
     onClose: props.onBack,
     onMerge: props.onMerge,
   });
+  const { onTyped } = props;
+  useEffect(() => onTyped(editor.typed), [onTyped, editor.typed]);
   return (
     <Stack gap={12}>
       <Button
@@ -113,7 +121,8 @@ function ArticleStep(props: { articleId: Id; onBack: () => void; onMerge: (id: I
         icon="chevron-left"
         variant="link"
         size="sm"
-        onPress={props.onBack}
+        // Spec 0178, REQ-002 (E7-06): a typed synonym does not go without a question.
+        onPress={() => discardFirst(editor.typed, props.onBack)}
         testID="item-article-back"
       />
       {editor.body}
@@ -161,6 +170,7 @@ function ItemEditor(props: {
   const [error, setError] = useState<string | undefined>();
   const [step, setStep] = useState<Step>('main');
   const [merging, setMerging] = useState<Id | undefined>();
+  const [synonymTyped, setSynonymTyped] = useState(false);
 
   const article = articlesById[item.articleId];
   const name = article?.name ?? props.name;
@@ -280,14 +290,19 @@ function ItemEditor(props: {
         visible
         size="m"
         title="Artikel bearbeiten"
-        onClose={close}
+        // Spec 0178, REQ-002 (E7-06): ✕ asks for a typed synonym too.
+        onClose={() => discardFirst(dirty || synonymTyped, props.onClose)}
         step={1}
         testID="item-sheet"
       >
         <ArticleStep
           articleId={item.articleId}
-          onBack={() => setStep('main')}
+          onBack={() => {
+            setSynonymTyped(false);
+            setStep('main');
+          }}
           onMerge={setMerging}
+          onTyped={setSynonymTyped}
         />
         {merging ? (
           <MergeArticleDialog

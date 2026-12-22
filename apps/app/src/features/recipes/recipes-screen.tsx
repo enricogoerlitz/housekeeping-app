@@ -44,6 +44,7 @@ import {
   type RecipeKind,
 } from '@housekeeping/core';
 import {
+  afterSheetLeaves,
   Button,
   Chip,
   CreateButton,
@@ -373,8 +374,11 @@ function ErlebenView() {
       kind={newSheet.kind}
       webSearch={webSearch}
       onClose={() => address.close({ fenster: undefined })}
-      // The window's own entry leaves the history first, or "Zurück" skips the list.
-      onCreated={(recipeId) => afterWindowClosed(() => openRecipe(recipeId))}
+      // The window's own entry leaves the history first, or "Zurück" skips the list; the page
+      // comes once the window is out of sight (spec 0178, REQ-007, F7-09).
+      onCreated={(recipeId) =>
+        afterWindowClosed(() => afterSheetLeaves(() => openRecipe(recipeId)))
+      }
     />
   );
 

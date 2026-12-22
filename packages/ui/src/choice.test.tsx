@@ -638,3 +638,42 @@ describe('spec 0176, REQ-002: tabs leave the cursor in the field (E7-01)', () =>
     for (const tab of screen.getAllByRole('tab')) expect(tab.dataset.keepsField).toBe('true');
   });
 });
+
+describe('Menu at its button while the window moves (spec 0178, REQ-011)', () => {
+  it('AC-017: the window sinks with the leaving keyboard: the menu goes along with its button', async () => {
+    const { trigger } = renderSort();
+    let top = 200;
+    trigger.getBoundingClientRect = () =>
+      ({ top, bottom: top + 36, left: 20, right: 120, height: 36, width: 100 }) as DOMRect;
+    const menu = await openMenu(trigger);
+    await waitFor(() => expect(menu.style.top).toBe(`${200 + 36 + 6}px`));
+    top = 320;
+    await waitFor(() => expect(menu.style.top).toBe(`${320 + 36 + 6}px`));
+  });
+
+  it('AC-018: the tap sends the keyboard away: the menu opens below its button, where it has room once the keyboard is gone', async () => {
+    const shown = {
+      height: 300,
+      width: 390,
+      scale: 1,
+      addEventListener() {},
+      removeEventListener() {},
+    };
+    Object.defineProperty(window, 'visualViewport', { value: shown, configurable: true });
+    act(() => {
+      window.dispatchEvent(new Event('resize'));
+    });
+    try {
+      const { trigger } = renderSort();
+      trigger.getBoundingClientRect = () =>
+        ({ top: 200, bottom: 236, left: 20, right: 120, height: 36, width: 100 }) as DOMRect;
+      const menu = await openMenu(trigger);
+      await waitFor(() => expect(menu.style.top).toBe(`${200 + 36 + 6}px`));
+    } finally {
+      Reflect.deleteProperty(window, 'visualViewport');
+      act(() => {
+        window.dispatchEvent(new Event('resize'));
+      });
+    }
+  });
+});
