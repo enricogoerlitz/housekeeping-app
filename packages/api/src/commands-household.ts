@@ -199,9 +199,18 @@ export function createHousehold(name: string): Promise<Id> {
 }
 
 /** Invites a Google address into the active household (AC-008, AC-009). */
+/**
+ * Why an address cannot be invited, checked at once (spec 0176, REQ-005): the form answers within
+ * the tap, so the field keeps the cursor. Same rule as `inviteMember`.
+ */
+export function inviteAddressProblem(email: string): string | undefined {
+  return EMAIL.test(email.trim().toLowerCase()) ? undefined : INVALID_EMAIL_MESSAGE;
+}
+
 export function inviteMember(email: string): Promise<Id> {
   const address = email.trim().toLowerCase();
-  if (!EMAIL.test(address)) return Promise.reject(new Error(INVALID_EMAIL_MESSAGE));
+  const problem = inviteAddressProblem(address);
+  if (problem) return Promise.reject(new Error(problem));
   const householdId = getState().activeHouseholdId;
   return householdRpc((transport) => transport.inviteMember(householdId, address));
 }

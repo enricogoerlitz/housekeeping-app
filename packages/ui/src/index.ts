@@ -20,6 +20,7 @@ export {
   useKeepFieldFocus,
 } from './controls';
 export { CreateButton } from './create-button';
+export { Stepper } from './stepper';
 export { Section, GroupLabel, List, ListRow, CheckRow, GhostRow } from './lists';
 export {
   Avatar,

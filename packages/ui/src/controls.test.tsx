@@ -1647,3 +1647,25 @@ describe('spec 0173, REQ-002: value controls leave the cursor in the field', () 
     expect(keeps('close')).toBeUndefined();
   });
 });
+
+describe('spec 0176, REQ-003: removing a value leaves the cursor in the field (F7-10)', () => {
+  const keeps = (testID: string) => screen.getByTestId(testID).dataset.keepsField;
+
+  it('AC-006: a removable chip (a synonym, an active filter) is marked', () => {
+    render(<Chip label="Karotten" removable onPress={() => undefined} testID="synonym" />);
+    expect(keeps('synonym')).toBe('true');
+  });
+
+  it('AC-006: the ✕ of a chip with its own ✕ is marked, the chip itself is not', () => {
+    render(
+      <Chip
+        label="Foto.jpg"
+        onPress={() => undefined}
+        onRemove={() => undefined}
+        testID="attachment"
+      />,
+    );
+    expect(keeps('attachment-remove')).toBe('true');
+    expect(keeps('attachment-open')).toBeUndefined();
+  });
+});

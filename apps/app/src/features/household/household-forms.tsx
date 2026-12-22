@@ -2,6 +2,7 @@ import {
   acceptInvitation,
   createHousehold,
   declineInvitation,
+  inviteAddressProblem,
   inviteMember,
   removeMember,
   switchHousehold,
@@ -35,8 +36,8 @@ import {
   TextField,
   toast,
 } from '@housekeeping/ui';
-import { useState } from 'react';
-import { View } from 'react-native';
+import { useRef, useState, type ComponentRef } from 'react';
+import { TextInput, View } from 'react-native';
 
 import { confirmFirst, ConfirmDialog } from '@/features/shell/confirm-dialog';
 import { useOnlineOnly } from '@/features/shell/offline';
@@ -135,6 +136,7 @@ export function InviteForm() {
   const { busy, run } = useAction();
   const [email, setEmail] = useState('');
   const [error, setError] = useState<string>();
+  const input = useRef<ComponentRef<typeof TextInput>>(null);
   const me = useCurrentMemberId();
   const ownerId = useHouseholdOwnerId();
   const owner = useMembers().find((member) => member.id === ownerId);
@@ -150,6 +152,14 @@ export function InviteForm() {
   }
 
   const submit = async () => {
+    // Spec 0176, REQ-005 (F7-14): a wrong form is said within the tap, and the field gets the
+    // cursor back in it, so the keyboard stays for the correction.
+    const problem = inviteAddressProblem(email);
+    if (problem) {
+      setError(problem);
+      input.current?.focus();
+      return;
+    }
     setError(undefined);
     const address = email.trim().toLowerCase();
     const invited = await run(() => inviteMember(email), setError);
@@ -170,12 +180,15 @@ export function InviteForm() {
           if (error) setError(undefined);
         }}
         onSubmitEditing={submit}
+        // The return key keeps the field, so a wrong address can be corrected at once.
+        blurOnSubmit={false}
         keyboardType="email-address"
         returnKeyType="send"
         error={error}
         // Spec 0027, AC-006/AC-007: the Google hint stays, also offline (Decision 11).
         hint={invitationHint(online.hint)}
         editable={!online.disabled}
+        inputRef={input}
         testID="household-invite-input"
       />
       <Button

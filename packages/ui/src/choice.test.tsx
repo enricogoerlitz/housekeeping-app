@@ -623,3 +623,18 @@ describe('spec 0173, REQ-002: choice chips leave the cursor in the field', () =>
     expect(screen.getByTestId('rhythm-b').dataset.keepsField).toBe('true');
   });
 });
+
+describe('spec 0176, REQ-002: tabs leave the cursor in the field (E7-01)', () => {
+  it('AC-004: each tab is marked, so a tab in a window keeps the field and its keyboard', () => {
+    render(
+      <ViewTabs
+        options={[...TABS]}
+        value="a"
+        onChange={() => undefined}
+        label="Ansicht"
+        testID="tabs"
+      />,
+    );
+    for (const tab of screen.getAllByRole('tab')) expect(tab.dataset.keepsField).toBe('true');
+  });
+});

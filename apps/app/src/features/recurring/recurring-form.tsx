@@ -37,8 +37,8 @@ import {
   toast,
   type SheetAction,
 } from '@housekeeping/ui';
-import { useState, type ReactNode } from 'react';
-import { View } from 'react-native';
+import { useState, type ComponentRef, type ReactNode, type Ref } from 'react';
+import { TextInput, View } from 'react-native';
 
 import { RepeatFields } from '@/features/activities/series-fields';
 import { DraftProblems } from '@/features/ai-agent/draft-problems';
@@ -110,6 +110,8 @@ export function ArticleChoice(props: {
   initialQuery?: string;
   /** Spec 0174, REQ-001: what is typed in the search, for the window to ask before it goes. */
   onQueryChange?: (query: string) => void;
+  /** The search field, to give it the cursor in a tap (`focusAfterChange`). */
+  inputRef?: Ref<ComponentRef<typeof TextInput>>;
 }) {
   const articles = useArticles();
   const online = useOnlineOnly();
@@ -138,6 +140,7 @@ export function ArticleChoice(props: {
         placeholder="Artikel suchen, z. B. Milch"
         clearLabel="Eingabe leeren"
         autoFocus={props.initialQuery === undefined}
+        inputRef={props.inputRef}
         hits={result.matches.map(({ item, matchedSynonym }) => ({
           key: item.id,
           title: item.name,

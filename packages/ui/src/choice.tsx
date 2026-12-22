@@ -27,7 +27,13 @@ import {
   type ViewStyle,
 } from 'react-native';
 
-import { ChipView, FOCUS_RING_ROOM, keyboardFocused, keyboardFocusRing } from './controls';
+import {
+  ChipView,
+  FOCUS_RING_ROOM,
+  KEEPS_FIELD,
+  keyboardFocused,
+  keyboardFocusRing,
+} from './controls';
 import { expandableA11y } from './expandable';
 import { HitArea } from './hit-area';
 import { type IconName } from './icons';
@@ -294,6 +300,8 @@ export function ViewTabs<T extends string>(props: ViewTabsProps<T>) {
                 else tabs.current.delete(option.value);
               }}
               testID={props.testID ? `${props.testID}-${option.value}` : undefined}
+              // Spec 0176, REQ-002 (E7-01): a tab changes the view, so a field keeps the cursor.
+              {...KEEPS_FIELD}
               accessibilityRole="tab"
               accessibilityLabel={option.label}
               accessibilityState={{ selected }}

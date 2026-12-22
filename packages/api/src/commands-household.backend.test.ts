@@ -11,6 +11,7 @@ import {
   assignArticleArea,
   createHousehold,
   declineInvitation,
+  inviteAddressProblem,
   inviteMember,
   removeMember,
   switchHousehold,
@@ -112,6 +113,12 @@ describe('household, invitation, membership (wait for the server)', () => {
     await fx.startEnrico();
     await expect(inviteMember('nadja@')).rejects.toThrow('Das ist keine E-Mail-Adresse');
     expect(fx.calls).toEqual([]);
+  });
+
+  it('spec 0176, AC-008: the form can check an address at once, within the tap (F7-14)', () => {
+    expect(inviteAddressProblem('r7test')).toBe('Das ist keine E-Mail-Adresse');
+    expect(inviteAddressProblem('nadja@')).toBe('Das ist keine E-Mail-Adresse');
+    expect(inviteAddressProblem(' Nadja@Example.com ')).toBeUndefined();
   });
 
   it('AC-008: an invitation goes to the active household; server errors come back in German', async () => {
