@@ -20,6 +20,7 @@ import {
   useToday,
 } from '@housekeeping/api';
 import {
+  untilHint,
   formatPickerDate,
   MAX_REMINDER_TEXT,
   monthPickerStart,
@@ -752,6 +753,8 @@ function MoveForm(props: {
           setStartsAt(time as TimeOfDay | undefined);
           setSlotId(slotFollowingTime(household.mealSlots, time, slotId));
         }}
+        // Spec 0196, REQ-006: an end before the start is the next day.
+        hint={untilHint(startsAt, endsAt)}
         until={{
           value: endsAt,
           onChange: (time) => setEndsAt(time as TimeOfDay | undefined),
@@ -842,6 +845,7 @@ function EditForm(props: {
         }
         hint={
           props.hint ??
+          untilHint(draft.startsAt, draft.endsAt) ??
           (kind === 'restaurant'
             ? 'Die Uhrzeit, für die ihr reserviert habt.'
             : kind === 'activity'

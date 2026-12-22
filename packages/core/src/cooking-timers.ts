@@ -131,3 +131,24 @@ export function cookingKeyStep(key: string, index: number, count: number): numbe
   if (key === 'ArrowLeft' && index > 0) return index - 1;
   return undefined;
 }
+
+/**
+ * Spec 0196, REQ-002: "Fertig" asks while a timer runs, since the timers end with the cooking
+ * mode. Undefined when none runs (paused and finished ones end without asking).
+ */
+export function leaveCookingPrompt(
+  timers: StepTimers,
+  now: number,
+): { title: string; message: string } | undefined {
+  const running = Object.values(timers).filter((timer) => isTimerRunning(timer, now)).length;
+  if (running === 0) return undefined;
+  return running === 1
+    ? {
+        title: 'Timer läuft noch',
+        message: 'Kochmodus trotzdem beenden? Der Timer endet mit ihm.',
+      }
+    : {
+        title: `${running} Timer laufen noch`,
+        message: 'Kochmodus trotzdem beenden? Die Timer enden mit ihm.',
+      };
+}

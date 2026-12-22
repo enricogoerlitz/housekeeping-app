@@ -17,6 +17,7 @@ import {
   relabelForDay,
   resolveShoppingStore,
   SHOPPER_ACTIVE_MINUTES,
+  pantrySourceLine,
 } from './shopping-list';
 import { originLabel } from './shopping';
 import { enrico, makeRecipe, nadja, originSummary, vera } from './test-fixtures';
@@ -511,5 +512,54 @@ describe('originLine (spec 0107, REQ-001)', () => {
         .map((row) => row.label)
         .join(' · '),
     );
+  });
+});
+
+describe('spec 0196, REQ-003: the pantry-check row says where "n×" comes from', () => {
+  it("AC-005: one piece per dish, the recipes' amount in front, sources with commas", () => {
+    expect(
+      pantrySourceLine({
+        recipeAmount: '3 Zehen',
+        sources: ['Kichererbsen-Eintopf (Mi)', 'Mango-Curry (Do)', 'Pizza Margherita (Sa)'],
+        perDish: true,
+      }),
+    ).toBe(
+      'Rezepte: 3 Zehen · 1× je Gericht: Kichererbsen-Eintopf (Mi), Mango-Curry (Do), Pizza Margherita (Sa)',
+    );
+    expect(
+      pantrySourceLine({
+        recipeAmount: '0,75 Stück',
+        sources: ['Kichererbsen-Eintopf (Mi)', 'Grillabend · Nudelsalat (Sa)'],
+        perDish: true,
+      }),
+    ).toBe(
+      'Rezepte: 0,75 Stück · 1× je Gericht: Kichererbsen-Eintopf (Mi), Grillabend · Nudelsalat (Sa)',
+    );
+    expect(
+      pantrySourceLine({ sources: ['Kichererbsen-Eintopf (Mi)', 'Dal (Do)'], perDish: true }),
+    ).toBe('1× je Gericht: Kichererbsen-Eintopf (Mi), Dal (Do)');
+  });
+
+  it('AC-006: one dish or amounts stay as before; mixed counts only list', () => {
+    expect(
+      pantrySourceLine({
+        recipeAmount: '125 g',
+        sources: ['Kichererbsen-Eintopf (Mi)'],
+        perDish: true,
+      }),
+    ).toBe('125 g für Kichererbsen-Eintopf (Mi)');
+    expect(pantrySourceLine({ sources: ['Mango-Curry (Mi)'], perDish: true })).toBe(
+      'Mango-Curry (Mi)',
+    );
+    expect(pantrySourceLine({ sources: ['Mango-Curry (Mi)', 'Dal (Do)'], perDish: false })).toBe(
+      'Mango-Curry (Mi), Dal (Do)',
+    );
+    expect(
+      pantrySourceLine({
+        recipeAmount: '500 ml',
+        sources: ['Mango-Curry (Mi)', 'Dal (Do)'],
+        perDish: false,
+      }),
+    ).toBe('Rezepte: 500 ml · Mango-Curry (Mi), Dal (Do)');
   });
 });

@@ -439,7 +439,8 @@ describe('leftovers from the seven days before (REQ-011)', () => {
     expect(leftoverCandidates(future, '2026-11-27', slots, {}).map((e) => e.id)).toEqual([
       'gulasch',
     ]);
-    expect(leftoversDayLabel('2026-11-23', '2026-11-27')).toBe('Mo');
+    // Spec 0196, AC-021: always with its date, also in the same week.
+    expect(leftoversDayLabel('2026-11-23', '2026-11-27')).toBe('Mo 23.11.');
   });
 
   it('AC-048: over the turn of the year', () => {

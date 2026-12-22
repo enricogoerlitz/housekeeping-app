@@ -9,6 +9,7 @@ import {
   searchRecipes,
   sortRecipes,
   stepsForVariants,
+  ingredientArticleName,
 } from './recipes';
 import {
   articlesById,
@@ -306,5 +307,46 @@ describe('planCandidates (spec 0009, REQ-007, Offene Frage 6 A)', () => {
       grillabend.title,
     ]);
     expect(planCandidates(all, 'recipe', 'grilabend', grillArticlesById)).toEqual([]);
+  });
+});
+
+describe('spec 0196, REQ-004: the article in the singular up to one piece', () => {
+  it('AC-008: "1 Zwiebel", "½ Tomate", "1 Ei"; "2 Zwiebeln" and amounts with a unit stay', () => {
+    expect(ingredientLine({ amount: { text: '1', qty: 1 } }, 'Zwiebeln')).toBe('1 Zwiebel');
+    expect(ingredientArticleName('Zwiebeln', { text: '1', qty: 1 })).toBe('Zwiebel');
+    expect(ingredientArticleName('Rote Zwiebeln', { text: '1', qty: 1 })).toBe('Rote Zwiebel');
+    expect(ingredientArticleName('Tomaten', { text: '½', qty: 0.5 })).toBe('Tomate');
+    expect(ingredientArticleName('Eier', { text: '1', qty: 1 })).toBe('Ei');
+    expect(ingredientArticleName('Kartoffeln', { text: '1', qty: 1 })).toBe('Kartoffel');
+    expect(ingredientArticleName('Zitronen', { text: '1', qty: 1 })).toBe('Zitrone');
+    expect(ingredientArticleName('Zwiebeln', { text: '2', qty: 2 })).toBe('Zwiebeln');
+    expect(ingredientArticleName('Zwiebeln', undefined)).toBe('Zwiebeln');
+    expect(
+      ingredientArticleName('Gehackte Tomaten', { text: '1 Dose', qty: 1, unit: 'Dose' }),
+    ).toBe('Gehackte Tomaten');
+  });
+
+  it('words that are singular already stay', () => {
+    for (const name of [
+      'Zucchini',
+      'Hähnchen',
+      'Schinken',
+      'Kuchen',
+      'Brötchen',
+      'Paprika',
+      'Mango',
+      'Ingwer',
+      'Lauch',
+      'Reis',
+      'Mais',
+      'Ananas',
+    ]) {
+      expect(ingredientArticleName(name, { text: '1', qty: 1 })).toBe(name);
+    }
+  });
+
+  it('follows the scaled amount', () => {
+    expect(ingredientLine({ amount: { text: '2', qty: 2 } }, 'Zwiebeln', 0.5)).toBe('1 Zwiebel');
+    expect(ingredientLine({ amount: { text: '1', qty: 1 } }, 'Zwiebeln', 1.25)).toBe('1½ Zwiebeln');
   });
 });

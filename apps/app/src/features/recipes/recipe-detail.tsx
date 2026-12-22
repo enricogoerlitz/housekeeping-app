@@ -311,7 +311,13 @@ function RecipeDetailBody(props: {
 
   const head = (
     <Stack gap={16} style={{ flex: 1, minWidth: 0 }}>
-      <HeadSection recipe={recipe} desktop={desktop} editor={editor} />
+      <HeadSection
+        recipe={recipe}
+        desktop={desktop}
+        editor={editor}
+        // Spec 0196, REQ-004: the head follows the chosen portions.
+        servings={shownServings}
+      />
       {/* Phones and tablets: right under the title, reachable without scrolling (spec 0056, REQ-004). */}
       {desktop || editing ? null : actions}
       <ClassificationSection

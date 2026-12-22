@@ -15,6 +15,19 @@ export function formatTime(time: TimeOfDay): string {
 }
 
 /**
+ * Spec 0196, REQ-006: "bis" before the time ends the next day (allowed, spec 0096); the form says
+ * so, so a slip (17:00 for 19:00) shows. Undefined otherwise.
+ */
+export function untilHint(
+  time: TimeOfDay | undefined,
+  until: TimeOfDay | undefined,
+): string | undefined {
+  return time !== undefined && until !== undefined && until < time
+    ? 'Endet am Folgetag.'
+    : undefined;
+}
+
+/**
  * "Müll rausbringen · 19:00" in "Zu tun" and the household row (AC-022); no time, no change. With
  * "bis" (spec 0096, REQ-001): "Eislaufen · 10:00–12:00", only "bis": "Eislaufen · bis 22:00".
  */
@@ -25,7 +38,9 @@ export function withTime(
 ): string {
   if (until !== undefined) {
     const range =
-      time === undefined ? `bis ${formatTime(until)}` : `${formatTime(time)}–${formatTime(until)}`;
+      time === undefined
+        ? `bis ${formatTime(until)}`
+        : `${formatTime(time)}–${formatTime(until)}${untilHint(time, until) ? ' (+1)' : ''}`;
     return `${title} · ${range}`;
   }
   return time === undefined ? title : `${title} · ${formatTime(time)}`;

@@ -175,6 +175,25 @@ export function listHeadline(
   return { open: openItems.length, dishes: list, label };
 }
 
+/**
+ * The line under a pantry-check row (spec 0196, REQ-003): what the recipes ask for in total and,
+ * when every dish brings 1× (Einkaufsregel "Anzahl"), that the count is one per dish. Several
+ * sources stand with commas, so "Grillabend · Nudelsalat (Sa)" stays one.
+ */
+export function pantrySourceLine(row: {
+  recipeAmount?: string;
+  sources: readonly string[];
+  /** Every contribution is 1× from a dish. */
+  perDish: boolean;
+}): string {
+  const sources = row.sources.join(', ');
+  if (row.sources.length <= 1) {
+    return row.recipeAmount ? `${row.recipeAmount} für ${sources}` : sources;
+  }
+  const list = row.perDish ? `1× je Gericht: ${sources}` : sources;
+  return row.recipeAmount ? `Rezepte: ${row.recipeAmount} · ${list}` : list;
+}
+
 /** A row of "Aus diesen Gerichten": "Grillabend · 6 Posten". */
 export function dishLabel(dish: ListDish): string {
   return `${dish.title} · ${dish.items} Posten`;

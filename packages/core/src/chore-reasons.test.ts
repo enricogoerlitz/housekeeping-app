@@ -48,19 +48,20 @@ describe('only a Reise moves chores (REQ-002)', () => {
     expect(texts(rotating, away(urlaub))).toEqual([]);
   });
 
-  it('AC-004: during a trip it is due on Monday after it', () => {
-    expect(choreDueOn(bad, away(reise))).toBe('2026-12-14');
+  // Spec 0196, REQ-007: a fixed weekday ("Bad putzen", Fr) waits for its next Friday.
+  it('AC-004: during a trip it is due on its next Friday after it', () => {
+    expect(choreDueOn(bad, away(reise))).toBe('2026-12-18');
   });
 
   it('AC-005: a trip inside a holiday counts', () => {
     const long = holiday('t-lang', [enrico.id], '2026-12-07', '2026-12-20');
     const short = trip('t-kurz', [enrico.id], '2026-12-10', '2026-12-13');
-    expect(choreDueOn(bad, away(long, short))).toBe('2026-12-14');
+    expect(choreDueOn(bad, away(long, short))).toBe('2026-12-18');
     expect(choreReasons(bad, today, away(long, short))).toEqual([
       {
         key: 'trip',
         text: 'Verschoben von Fr 11.12.: Enrico ist auf Reise bis So 13.12.',
-        line: 'Mo 14.12. · verschoben von Fr 11.12. (Enrico auf Reise)',
+        line: 'Fr 18.12. · verschoben von Fr 11.12. (Enrico auf Reise)',
         tripId: 't-kurz',
       },
     ]);
@@ -73,7 +74,7 @@ describe('choreReasons (REQ-003)', () => {
       {
         key: 'trip',
         text: 'Verschoben von Fr 11.12.: Enrico ist auf Reise bis So 13.12.',
-        line: 'Mo 14.12. · verschoben von Fr 11.12. (Enrico auf Reise)',
+        line: 'Fr 18.12. · verschoben von Fr 11.12. (Enrico auf Reise)',
         tripId: 't-reise',
       },
     ]);
@@ -93,7 +94,7 @@ describe('choreReasons (REQ-003)', () => {
       {
         key: 'trip',
         text: 'Verschoben von Fr 11.12.: Enrico ist auf Reise bis Mi 16.12.',
-        line: 'Do 17.12. · verschoben von Fr 11.12. (Enrico auf Reise)',
+        line: 'Fr 18.12. · verschoben von Fr 11.12. (Enrico auf Reise)',
         tripId: 't-zwei',
       },
     ]);
@@ -156,7 +157,7 @@ describe('choreReasons (REQ-003)', () => {
   it('review 03.12., finding 22: the whole household away, the row names only the trip', () => {
     const both = trip('t-beide', [enrico.id, nadja.id], '2026-12-07', '2026-12-13');
     expect(lines({ ...bad, assignment: { type: 'anyone' } }, away(both))).toEqual([
-      'Mo 14.12. · verschoben von Fr 11.12. (Reise)',
+      'Fr 18.12. · verschoben von Fr 11.12. (Reise)',
     ]);
   });
 
@@ -213,16 +214,16 @@ describe('the calendar (REQ-003)', () => {
 
   it('AC-006: a moved date carries its reason, the dates after it do not', () => {
     const days = row(bad, away(reise));
-    expect(days['2026-12-14']?.[0]?.reasons).toEqual([
+    expect(days['2026-12-18']?.[0]?.reasons).toEqual([
       'Verschoben von Fr 11.12.: Enrico ist auf Reise bis So 13.12.',
     ]);
-    expect(days['2026-12-18']?.[0]?.reasons).toBeUndefined();
+    expect(days['2026-12-25']?.[0]?.reasons).toBeUndefined();
   });
 
   it('AC-006: a later date of the rhythm inside a trip names the trip too', () => {
     const days = row({ ...bad, nextDueOn: '2026-12-04' }, away(reise), '2026-12-02');
     expect(days['2026-12-04']?.[0]?.reasons).toBeUndefined();
-    expect(days['2026-12-14']?.[0]?.reasons).toEqual([
+    expect(days['2026-12-18']?.[0]?.reasons).toEqual([
       'Verschoben von Fr 11.12.: Enrico ist auf Reise bis So 13.12.',
     ]);
   });

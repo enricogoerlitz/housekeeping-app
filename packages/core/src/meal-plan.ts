@@ -1,4 +1,4 @@
-import { addDays, daysBetween, formatShortDate, startOfWeek, weekdayShort } from './dates';
+import { addDays, daysBetween, formatShortDate, weekdayShort } from './dates';
 import { deriveRecipeDiet, dietFitsPreference } from './diet';
 import { defaultVariantId } from './recipes';
 import type {
@@ -310,12 +310,11 @@ export function olderLeftoverCandidates(
 }
 
 /**
- * The day in "Reste von Linsen-Dal (Mo)": the Tageszeit for the same day ("(Mittag)", spec 0021,
- * AC-032), the weekday within the target's calendar week, else weekday and date ("So 22.11."), so
- * the same weekday a week earlier stays clear.
+ * The day in "Reste von Linsen-Dal (Mo 23.11.)": the Tageszeit for the same day ("(Mittag)",
+ * spec 0021, AC-032), else always weekday and date, so a list of leftovers reads alike (spec 0196,
+ * AC-021).
  */
 export function leftoversDayLabel(source: ISODate, target: ISODate, slotName?: string): string {
   if (source === target && slotName) return slotName;
-  if (startOfWeek(source) === startOfWeek(target)) return weekdayShort(source);
   return `${weekdayShort(source)} ${formatShortDate(source)}`;
 }

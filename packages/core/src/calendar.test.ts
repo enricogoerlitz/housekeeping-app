@@ -453,15 +453,16 @@ describe('spec 0021: the calendar on the desktop and the phone header', () => {
   it('AC-046: the phone header names the period and offers "Heute ›" outside today’s', () => {
     const now = '2026-11-22';
     expect(periodNavLabel('week', '2026-11-16', now)).toEqual({
-      label: '16.–22. Nov',
+      // Spec 0196, AC-020: the week names its KW on phones too.
+      label: 'KW 47 · 16.–22. Nov',
       today: true,
     });
     expect(periodNavLabel('week', '2026-11-23', now)).toEqual({
-      label: '23.–29. Nov',
+      label: 'KW 48 · 23.–29. Nov',
       today: false,
     });
     expect(periodNavLabel('week', '2026-11-30', now)).toEqual({
-      label: '30. Nov – 6. Dez',
+      label: 'KW 49 · 30. Nov – 6. Dez',
       today: false,
     });
     expect(periodNavLabel('month', '2026-11-01', now)).toEqual({

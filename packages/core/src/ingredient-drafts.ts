@@ -73,3 +73,17 @@ export function withLinePicks<T extends Article>(
     return article ? { key: draft.key, line: draft.line, article } : draft;
   });
 }
+
+/**
+ * Spec 0196, REQ-005: a line the preview shows as "(neu)" (no article, nothing spelled alike)
+ * comes in with a new article, created on saving like "„…“ neu anlegen"; look-alikes keep asking.
+ */
+export function withNewArticles<T extends Article>(
+  drafts: readonly IngredientDraft<T>[],
+): IngredientDraft<T>[] {
+  return drafts.map((draft) =>
+    draft.article || draft.suggestion
+      ? draft
+      : { ...draft, article: { kind: 'new', name: draft.line.name } },
+  );
+}

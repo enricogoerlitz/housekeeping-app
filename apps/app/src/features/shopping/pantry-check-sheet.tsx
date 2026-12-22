@@ -24,6 +24,7 @@ import {
   listPickerPage,
   listPickerPreselection,
   listPickerStart,
+  pantrySourceLine,
   parseItemAmount,
   recurringPickerRows,
   shiftListPickerStart,
@@ -609,9 +610,16 @@ export function PantryCheckSheet(props: PantryCheckSheetProps) {
         // A pack ("1×") says what the recipes need, so "Für N Personen" shows (spec 0037, AC-020).
         subtitle={[
           instead,
-          row.recipeAmount
-            ? `${row.recipeAmount} für ${row.sources.join(' · ')}`
-            : row.sources.join(' · '),
+          // Spec 0196, REQ-003: "Rezepte: 3 Zehen · 1× je Gericht: …" beside "3×".
+          pantrySourceLine({
+            recipeAmount: row.recipeAmount,
+            sources: row.sources,
+            perDish:
+              row.count !== undefined &&
+              row.contributions.every(
+                (contribution) => contribution.count === 1 && !contribution.recurring,
+              ),
+          }),
           // Spec 0171, REQ-008 (BL-16): says that taking it adds to what is on the list.
           row.onList ? `schon auf der Liste: ${row.onList}, kommt dazu` : '',
         ]

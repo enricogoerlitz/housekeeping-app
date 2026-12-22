@@ -15,6 +15,7 @@ import {
   groupName,
   groupPath,
   groupProblem,
+  ingredientArticleName,
   ingredientLine,
   ingredientSections,
   ingredientsForVariant,
@@ -311,7 +312,7 @@ function IngredientsRead(props: {
                     testID={`ingredient-${ingredient.id}`}
                     onPress={() => edit(ingredient)}
                     hint={online.hint}
-                    title={<IngredientTitle ingredient={ingredient} />}
+                    title={<IngredientTitle ingredient={ingredient} factor={factor} />}
                     accessibilityLabel={[
                       ingredientLine(
                         ingredient,
@@ -947,14 +948,16 @@ function VariantSheet(props: {
  * The article's name, the Hinweis after "·" (only for cooking, spec 0007, AC-011) and the default
  * "Zusatz" that goes onto the shopping list: "Frischkäse · zimmerwarm (Philadelphia)" (AC-012).
  */
-function IngredientTitle(props: { ingredient: RecipeIngredient }) {
+function IngredientTitle(props: { ingredient: RecipeIngredient; factor: number }) {
   const { ingredient } = props;
   const article = useArticlesById()[ingredient.articleId];
+  // Spec 0196, AC-008: "1 Zwiebel" after the scaled amount.
+  const scaled = ingredient.amount ? scaleAmount(ingredient.amount, props.factor) : undefined;
   return (
     <View>
       {/* Content to copy stays selectable, unlike the controls around it (spec 0019, AC-002). */}
       <Text variant="rowTitle" selectable>
-        {article?.name ?? ''}
+        {ingredientArticleName(article?.name ?? '', scaled)}
         {ingredient.prepNote ? (
           <Text variant="body" testID={`ingredient-prep-note-${ingredient.id}`}>
             {' · '}

@@ -368,6 +368,8 @@ function useChoreDetail(props: ChoreDetailProps): {
           <Button
             label="Erledigt"
             icon="check"
+            // Spec 0196, AC-022: done today already, it is no longer the main action.
+            variant={chore.lastDoneOn === today ? 'secondary' : undefined}
             disabled={online.disabled}
             hint={online.hint}
             onPress={() => withUndo(() => completeChore(chore.id), `„${chore.title}“ erledigt`)}

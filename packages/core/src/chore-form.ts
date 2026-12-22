@@ -1,5 +1,5 @@
 import { firstDueOn, validateChoreDraft, seasonMonths, type ChoreDraftErrors } from './chores';
-import { parseISODate } from './dates';
+import { isoWeekday, parseISODate } from './dates';
 import type { Assignment, Chore, Id, ISODate, Member, Recurrence } from './types';
 
 // The chore form (spec 0011, REQ-009): one form for „Neue Aufgabe“ and „Bearbeiten“, its rhythm
@@ -75,7 +75,8 @@ export function newChoreDraft(
     title: '',
     room: '',
     rhythm,
-    weekdays: [],
+    // Spec 0196, REQ-008: today's weekday, so "wöchentlich" is never empty at first.
+    weekdays: [isoWeekday(today)],
     everyWeeks: 1,
     monthDay: parseISODate(today).getDate(),
     everyMonths: 3,
@@ -128,7 +129,7 @@ export function choreDraftFrom(chore: Chore, today: ISODate, meId: Id): ChoreDra
     rhythm: rhythmOf(recurrence),
     // "Später" moves next_due_on of a one-off chore, so the form shows that day (AC-002).
     onceDate: recurrence.type === 'once' ? (chore.nextDueOn ?? recurrence.date) : undefined,
-    weekdays: recurrence.type === 'weekly' ? recurrence.weekdays : [],
+    weekdays: recurrence.type === 'weekly' ? recurrence.weekdays : draft.weekdays,
     everyWeeks: recurrence.type === 'weekly' ? recurrence.every : draft.everyWeeks,
     monthDay: recurrence.type === 'monthly' ? recurrence.day : draft.monthDay,
     everyMonths: recurrence.type === 'everyMonths' ? recurrence.every : draft.everyMonths,

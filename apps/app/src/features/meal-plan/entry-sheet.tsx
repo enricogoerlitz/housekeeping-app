@@ -19,6 +19,7 @@ import {
   type EntryFields,
 } from '@housekeeping/api';
 import {
+  untilHint,
   defaultRepeat,
   repeatRule,
   type RepeatDraft,
@@ -905,6 +906,8 @@ export function EntrySheet(props: {
             }}
             hint={
               online.hint ??
+              // Spec 0196, REQ-006: an end before the start is the next day.
+              untilHint(startsAt, endsAt) ??
               (entry.kind === 'restaurant'
                 ? 'Die Uhrzeit, für die ihr reserviert habt.'
                 : 'Wann es losgeht.')

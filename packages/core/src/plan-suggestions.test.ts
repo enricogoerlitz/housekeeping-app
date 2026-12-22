@@ -5,6 +5,7 @@ import {
   dishBase,
   distributeWeek,
   entriesNotOnList,
+  awayEvenings,
   freeEvenings,
   slotSuggestions,
   suggestionsHeading,
@@ -17,7 +18,7 @@ import {
   type PlanSuggestion,
   type SuggestionInput,
 } from './plan-suggestions';
-import { makeRecipe } from './test-fixtures';
+import { makeRecipe, trip } from './test-fixtures';
 import type {
   Article,
   Diet,
@@ -605,6 +606,38 @@ describe('freeEvenings (REQ-008)', () => {
   it('AC-026: a past week has no free evenings; today counts', () => {
     expect(freeEvenings([], WEEK, EVENING, '2026-12-07')).toEqual([]);
     expect(freeEvenings([], WEEK, EVENING, '2026-12-06')).toEqual(['2026-12-06']);
+  });
+});
+
+describe('spec 0196, REQ-001: evenings the whole household is away are not free', () => {
+  const mallorca = trip('mallorca', BOTH, '2026-11-29', '2026-12-05', 'Urlaub Mallorca');
+  const away = { members: [enrico, nadja], trips: [mallorca] };
+
+  it('AC-001: a trip of everyone leaves only Sunday; the line names the evenings away', () => {
+    expect(freeEvenings([], WEEK, EVENING, TODAY, away)).toEqual(['2026-12-06']);
+    expect(awayEvenings(WEEK, TODAY, away)).toHaveLength(6);
+    expect(weekLineLabel(1, 6)).toBe('1 Abend frei · 6 verreist');
+    expect(weekLineLabel(5)).toBe('5 Abende frei');
+  });
+
+  it('AC-002: one person away, a draft or "Urlaub" keep the evening free', () => {
+    const onlyNadja = trip('nadja', [nadja.id], '2026-11-29', '2026-12-05');
+    expect(
+      freeEvenings([], WEEK, EVENING, TODAY, { members: [enrico, nadja], trips: [onlyNadja] }),
+    ).toHaveLength(7);
+    const draft = { ...mallorca, draft: true };
+    expect(
+      freeEvenings([], WEEK, EVENING, TODAY, { members: [enrico, nadja], trips: [draft] }),
+    ).toHaveLength(7);
+    const holiday = { ...mallorca, kind: 'holiday' as const };
+    expect(
+      freeEvenings([], WEEK, EVENING, TODAY, { members: [enrico, nadja], trips: [holiday] }),
+    ).toHaveLength(7);
+    expect(awayEvenings(WEEK, TODAY, { members: [enrico, nadja], trips: [holiday] })).toEqual([]);
+  });
+
+  it('days before today are neither free nor away', () => {
+    expect(awayEvenings(WEEK, '2026-12-04', away)).toEqual(['2026-12-04', '2026-12-05']);
   });
 });
 

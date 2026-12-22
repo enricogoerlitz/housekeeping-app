@@ -6,6 +6,7 @@ import {
   notificationTargetHref,
   remindAtDueTimeFor,
   withTime,
+  untilHint,
 } from './notifications';
 
 const CHORE = '8f0c2d6e-3b6a-4f3e-9a51-1b2c3d4e5f60';
@@ -27,7 +28,7 @@ describe('times in five-minute steps', () => {
   it('spec 0096 AC-001, AC-002: "von" and "bis" read "10:00–12:00", only "bis" "bis 22:00"', () => {
     expect(withTime('Eislaufen', '10:00', '12:00')).toBe('Eislaufen · 10:00–12:00');
     expect(withTime('Eislaufen', undefined, '22:00')).toBe('Eislaufen · bis 22:00');
-    expect(withTime('Eislaufen', '19:30', '01:00')).toBe('Eislaufen · 19:30–1:00');
+    expect(withTime('Eislaufen', '19:30', '01:00')).toBe('Eislaufen · 19:30–1:00 (+1)');
     expect(withTime('Eislaufen', undefined, undefined)).toBe('Eislaufen');
   });
 
@@ -55,5 +56,17 @@ describe('notificationTargetHref (spec 0051, AC-017)', () => {
     expect(notificationTargetHref({ screen: 'calendar', day: '2026-11-21' })).toBe(
       '/kalender?tag=2026-11-21',
     );
+  });
+});
+
+describe('spec 0196, REQ-006: an end before the start is the next day', () => {
+  it('AC-010: "Endet am Folgetag." and "18:00–17:00 (+1)"', () => {
+    expect(untilHint('18:00', '17:00')).toBe('Endet am Folgetag.');
+    expect(withTime('Bouldern', '18:00', '17:00')).toBe('Bouldern · 18:00–17:00 (+1)');
+    expect(untilHint('18:00', '19:00')).toBeUndefined();
+    expect(untilHint('18:00', '18:00')).toBeUndefined();
+    expect(untilHint(undefined, '17:00')).toBeUndefined();
+    expect(untilHint('18:00', undefined)).toBeUndefined();
+    expect(withTime('Bouldern', '18:00', '19:00')).toBe('Bouldern · 18:00–19:00');
   });
 });

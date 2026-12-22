@@ -8,18 +8,33 @@ import type { DietPreference, FeedbackEntry, Id, Member } from './types';
 
 // ---------- Invitations (REQ-001, REQ-002) ----------
 
-/** Under the field "Einladen" (AC-006, Decision 11). */
-export const INVITE_FIELD_HINT =
-  'Ist die Adresse neu, muss Enrico sie zusätzlich bei Google als Testnutzer eintragen. Sonst zeigt Google beim Anmelden „Zugriff blockiert“.';
+/** Who enters new addresses as Google test users (Decision 11). */
+const GOOGLE_TEST_USERS_BY = 'Enrico';
+
+/** "muss Enrico sie", for him "musst du sie" (spec 0196, REQ-013). */
+function whoEnters(meName: string | undefined): string {
+  return meName?.trim() === GOOGLE_TEST_USERS_BY
+    ? 'musst du sie'
+    : `muss ${GOOGLE_TEST_USERS_BY} sie`;
+}
+
+/** Under the field "Einladen" (AC-006, Decision 11), for the signed-in member. */
+export function inviteFieldHint(meName: string | undefined): string {
+  return `Ist die Adresse neu, ${whoEnters(meName)} zusätzlich bei Google als Testnutzer eintragen. Sonst zeigt Google beim Anmelden „Zugriff blockiert“.`;
+}
+
+/** The hint for everyone but the one who enters the addresses. */
+export const INVITE_FIELD_HINT = inviteFieldHint(undefined);
 
 /** Offline the offline hint comes first, the Google hint stays (AC-007). */
-export function invitationHint(offlineHint: string | undefined): string {
-  return offlineHint ? `${offlineHint}\n${INVITE_FIELD_HINT}` : INVITE_FIELD_HINT;
+export function invitationHint(offlineHint: string | undefined, meName?: string): string {
+  const hint = inviteFieldHint(meName);
+  return offlineHint ? `${offlineHint}\n${hint}` : hint;
 }
 
 /** The notice after inviting (AC-006). */
-export function invitedNotice(email: string): string {
-  return `${email} ist eingeladen. Ist die Adresse neu, muss Enrico sie bei Google eintragen.`;
+export function invitedNotice(email: string, meName?: string): string {
+  return `${email} ist eingeladen. Ist die Adresse neu, ${whoEnters(meName)} bei Google eintragen.`;
 }
 
 /** The notice after "Zurückziehen" (AC-001). */

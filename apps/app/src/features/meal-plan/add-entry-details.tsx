@@ -6,6 +6,7 @@ import {
   usePlanEntries,
 } from '@housekeeping/api';
 import {
+  untilHint,
   addDays,
   formatPickerDate,
   isSelectableMoveDay,
@@ -345,9 +346,11 @@ export function AddEntryDetails(props: {
             if (timeSlot && timeSlot !== slotId) dispatch({ type: 'chooseSlot', slotId: timeSlot });
           }}
           hint={
-            choice.kind === 'restaurant'
+            // Spec 0196, REQ-006: an end before the start is the next day.
+            untilHint(state.startsAt, state.endsAt) ??
+            (choice.kind === 'restaurant'
               ? 'Die Uhrzeit, für die ihr reserviert habt.'
-              : 'Wann es losgeht.'
+              : 'Wann es losgeht.')
           }
           until={{
             value: state.endsAt,

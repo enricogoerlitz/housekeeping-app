@@ -171,7 +171,8 @@ export function TripFields(props: {
         ) : null}
       </Stack>
       <TextField
-        label="Notiz (optional)"
+        // Spec 0196, REQ-012: it is the trip's title in the calendar (stored as its note).
+        label="Titel (optional)"
         placeholder={kind === 'holiday' ? 'z. B. Renovieren' : 'z. B. Mallorca'}
         value={note}
         onChangeText={(value) => set({ note: value })}

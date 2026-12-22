@@ -6,9 +6,8 @@ import {
   choreReasons,
   choreTurnLabel,
   choresOfDay,
-  duePoints,
+  dueLoadLabel,
   flexibleProgress,
-  pointsLabel,
   recurrenceLabel,
   withTime,
   type Chore,
@@ -74,7 +73,7 @@ export function TodayChores(props: { shown: ISODate; today: ISODate; title: stri
     <Section
       title={props.title}
       testID="today-chores"
-      meta={day.kind === 'due' ? pointsLabel(duePoints(chores, props.today, away)) : undefined}
+      meta={day.kind === 'due' ? dueLoadLabel(chores, props.today, away) : undefined}
     >
       {day.kind === 'due' ? (
         <DueChores chores={day.chores} done={day.items} today={props.today} />
