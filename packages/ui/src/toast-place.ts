@@ -38,8 +38,9 @@ const overlaps = (a: Box, b: Box) =>
 
 /**
  * Which edge the toast stands at (spec 0033, REQ-009, decision 12): at its place `bottom` above
- * the bottom edge while that covers nothing to press; else `top` below the top edge when that is
- * free; else at the bottom after all. The toast is centred horizontally.
+ * the bottom edge while that covers nothing to press; else `top` below the top edge. Spec 0180,
+ * REQ-012 (E8-12, S8-15): also when the head's buttons are there, as with the keyboard (spec 0178):
+ * the next row's ↩ or basket is wanted sooner than "Zur Liste". Centred horizontally.
  */
 export function toastEdge(input: {
   windowWidth: number;
@@ -59,10 +60,9 @@ export function toastEdge(input: {
     right: left + input.toastWidth,
   });
   const free = (box: Box) => !input.pressable.some((other) => overlaps(box, other));
-  if (free(at(input.windowHeight - input.bottom - input.toastHeight))) {
-    return { bottom: input.bottom };
-  }
-  return free(at(input.top)) ? { top: input.top } : { bottom: input.bottom };
+  return free(at(input.windowHeight - input.bottom - input.toastHeight))
+    ? { bottom: input.bottom }
+    : { top: input.top };
 }
 
 /**

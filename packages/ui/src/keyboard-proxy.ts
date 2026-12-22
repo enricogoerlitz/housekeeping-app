@@ -41,3 +41,13 @@ export function focusAfterChange(
 export function focusOnArrival(_input: unknown): void {
   return undefined;
 }
+
+/** Keeps the keyboard in step with the field that has the cursor (web only, spec 0180). */
+export function keepKeyboardInStep(): void {
+  return undefined;
+}
+
+/** A field the app emptied while it has the cursor: the keyboard reads it afresh (web only). */
+export function refreshKeyboard(_field: unknown): void {
+  return undefined;
+}

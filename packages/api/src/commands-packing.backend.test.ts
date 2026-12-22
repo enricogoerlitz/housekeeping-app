@@ -11,6 +11,7 @@ import {
   addPackingBagItem,
   addPackingItem,
   createPackingBag,
+  createPackingBagSaved,
   deletePackingBag,
   duplicatePackingBag,
   movePackingBagItem,
@@ -421,6 +422,32 @@ describe('Packen (REQ-004 to REQ-006)', () => {
     expect(getData().packingItems.find((candidate) => candidate.id === item.id)?.packed).toBe(
       false,
     );
+  });
+});
+
+describe('a new bag the server refuses (spec 0180, REQ-009)', () => {
+  it('AC-019: the window learns that "R8b Tasche" exists already, the bag goes again', async () => {
+    await fx.startEnrico();
+    const stop = onWriteRejected(() => undefined);
+    fx.server.failNext('apply_changes', new TransportError('permanent', '23505', 409));
+    const { bagId, saved } = createPackingBagSaved({ name: 'R8b Tasche' });
+    expect(getData().packingBags.some((bag) => bag.id === bagId)).toBe(true);
+    await expect(saved).rejects.toThrow('Gibt es schon: R8b Tasche');
+    expect(getData().packingBags.some((bag) => bag.id === bagId)).toBe(false);
+    stop();
+  });
+
+  it('AC-019: taken by the server, it resolves and the bag stays', async () => {
+    await fx.startEnrico();
+    const { bagId, saved } = createPackingBagSaved({ name: 'R8b Tasche' });
+    await expect(saved).resolves.toBeUndefined();
+    expect(getData().packingBags.some((bag) => bag.id === bagId)).toBe(true);
+  });
+
+  it('a name that is missing fails at once, before anything is sent', async () => {
+    await fx.startEnrico();
+    expect(() => createPackingBagSaved({ name: '  ' })).toThrow();
+    expect(fx.calls).toEqual([]);
   });
 });
 

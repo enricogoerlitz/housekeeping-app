@@ -6,7 +6,9 @@ import {
   focusAfterChange,
   focusOnArrival,
   handOverKeyboard,
+  keepKeyboardInStep,
   openKeyboardNow,
+  refreshKeyboard,
 } from './keyboard-proxy';
 import { Sheet } from './overlay';
 import { HANDOVER_MS } from './sheet-timing';
@@ -250,5 +252,77 @@ describe('focusOnArrival (spec 0121; spec 0117, REQ-012)', () => {
     pointer.fine = true;
     focusOnArrival(field);
     expect(focused()).toBe(field);
+  });
+});
+
+describe('keepKeyboardInStep (spec 0180, REQ-004)', () => {
+  const textField = (traits: Record<string, string>, type = 'text') => {
+    const input = document.createElement('input');
+    input.type = type;
+    for (const [name, value] of Object.entries(traits)) input.setAttribute(name, value);
+    document.body.append(input);
+    return input;
+  };
+  /** The elements the cursor went to, in order. */
+  const watchFocus = () => vi.spyOn(HTMLElement.prototype, 'focus');
+
+  it('AC-005: on an iPhone the next field is read afresh through a twin with its traits, unheard by the app (F8-06, F7-11)', () => {
+    asIPhone();
+    keepKeyboardInStep();
+    const name = textField({ autocapitalize: 'sentences' });
+    const link = textField({ autocapitalize: 'none', autocorrect: 'off' }, 'url');
+    name.focus();
+    act(() => vi.runAllTimers());
+    const heard: string[] = [];
+    link.addEventListener('focus', () => heard.push('focus'));
+    link.addEventListener('blur', () => heard.push('blur'));
+    const focus = watchFocus();
+    link.focus();
+    act(() => vi.advanceTimersByTime(0));
+    const twin = focus.mock.contexts.find((el) => el !== link) as HTMLInputElement | undefined;
+    expect(twin?.type).toBe('url');
+    expect(twin?.getAttribute('autocapitalize')).toBe('none');
+    expect(twin?.getAttribute('autocorrect')).toBe('off');
+    expect(focused()).toBe(link);
+    act(() => vi.runAllTimers());
+    expect(heard).toEqual(['focus']);
+    focus.mockRestore();
+    name.remove();
+    link.remove();
+  });
+
+  it('AC-006: a cursor left at the start of the next field goes to its end, as with a tap (S8-16)', () => {
+    asIPhone();
+    keepKeyboardInStep();
+    const amount = textField({});
+    const note = textField({});
+    note.value = 'laktosefrei';
+    amount.focus();
+    note.focus();
+    note.setSelectionRange(0, 0);
+    act(() => vi.advanceTimersByTime(0));
+    expect(focused()).toBe(note);
+    expect(note.selectionStart).toBe(note.value.length);
+    amount.remove();
+    note.remove();
+  });
+
+  it('AC-007: a field emptied with the cursor in it is read afresh; elsewhere nothing moves (E8-06)', () => {
+    const line = textField({ autocapitalize: 'sentences' });
+    line.focus();
+    act(() => vi.runAllTimers());
+    let focus = watchFocus();
+    refreshKeyboard(line);
+    act(() => vi.runAllTimers());
+    expect(focus).not.toHaveBeenCalled();
+    focus.mockRestore();
+    asIPhone();
+    focus = watchFocus();
+    refreshKeyboard(line);
+    act(() => vi.runAllTimers());
+    expect(focus.mock.contexts.some((el) => el !== line)).toBe(true);
+    expect(focused()).toBe(line);
+    focus.mockRestore();
+    line.remove();
   });
 });

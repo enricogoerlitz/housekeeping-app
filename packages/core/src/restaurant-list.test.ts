@@ -177,6 +177,20 @@ describe('restaurant list (REQ-005)', () => {
   });
 });
 
+describe('restaurantEmptyLabel names the filter (spec 0180, REQ-013)', () => {
+  it('AC-022: "Pho" with "Favoriten" on says it is about the favourites (S8-17)', () => {
+    const favorites = toggleRestaurantFavorites(EMPTY_RESTAURANT_LIST_FILTER);
+    expect(restaurantEmptyLabel('Pho', favorites)).toBe('Keine Favoriten für „Pho“');
+    expect(
+      restaurantEmptyLabel('Pho', { ...EMPTY_RESTAURANT_LIST_FILTER, cuisines: ['thai'] }),
+    ).toBe('Keine Restaurants für „Pho“ mit diesen Filtern');
+    expect(restaurantEmptyLabel('Pho', EMPTY_RESTAURANT_LIST_FILTER)).toBe(
+      'Keine Restaurants für „Pho“',
+    );
+    expect(restaurantEmptyLabel(' ', favorites)).toBe('Keine Restaurants für diese Filter');
+  });
+});
+
 describe('restaurantMatches (spec 0031, REQ-021)', () => {
   const brunch = restaurant({
     id: 'brunch',

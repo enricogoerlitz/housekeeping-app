@@ -43,6 +43,7 @@ import {
 import { indexById } from './queries';
 import {
   commit,
+  commitSaved,
   getData,
   getState,
   isOffline,
@@ -146,6 +147,19 @@ export function addShoppingItemFromText(text: string): AddedItem | null {
     if (!local) throw new Error('Nothing to add');
     return { result: local.added, entries: [local.entry] };
   });
+}
+
+/**
+ * Spec 0180, REQ-011 (E8-13): `addShoppingItemFromText`, and `saved` says whether the server took
+ * it; it rejects with the hint when the server refused it, so the field can give the line back. A
+ * line that cannot be added at all throws at once, as before.
+ */
+export function addShoppingItemSaved(text: string): {
+  added: AddedItem | null;
+  saved: Promise<void>;
+} {
+  const { result, saved } = commitSaved(() => addShoppingItemFromText(text));
+  return { added: result, saved };
 }
 
 /**

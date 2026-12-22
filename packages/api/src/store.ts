@@ -369,6 +369,28 @@ export async function commitWatched<T>(run: () => T): Promise<T> {
   return result;
 }
 
+/**
+ * Spec 0180 (E8-13, F8-07): `commitWatched` for a window that shows the change at once and must
+ * still hear a refusal: the result now, `saved` once the server took every change (it rejects
+ * with the command's hint otherwise). A command that fails before anything changed throws at once.
+ */
+export function commitSaved<T>(run: () => T): { result: T; saved: Promise<void> } {
+  let outcome: { result: T } | { error: unknown } = { error: new Error('not run') };
+  const saved = commitWatched(() => {
+    try {
+      outcome = { result: run() };
+    } catch (error) {
+      outcome = { error };
+    }
+  });
+  const done = outcome as { result: T } | { error: unknown };
+  if ('error' in done) {
+    saved.catch(() => undefined);
+    throw done.error;
+  }
+  return { result: done.result, saved };
+}
+
 function watch<T>(spec: CommitSpec<T>): { report: CommitOutcome; outcome: Promise<void> } {
   let report: CommitOutcome = () => {};
   const outcome = new Promise<void>((resolve, reject) => {

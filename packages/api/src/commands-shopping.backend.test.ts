@@ -21,6 +21,7 @@ import {
   addIngredientToList,
   addPlannedToList,
   addShoppingItemFromText,
+  addShoppingItemSaved,
   adjustItemCount,
   ARTICLE_GONE_MESSAGE,
   clearCheckedItems,
@@ -130,6 +131,29 @@ describe('adding to the list', () => {
     expect(getData().items.some((item) => item.id === added?.itemId)).toBe(false);
     expect(messages).toEqual([WRITE_REJECTED_MESSAGE]);
     stop();
+  });
+
+  it('spec 0180, AC-021: the typed line learns whether the server took it (E8-13)', async () => {
+    await fx.startEnrico();
+    const stop = onWriteRejected(() => undefined);
+    fx.server.failNext(
+      'add_shopping_contributions',
+      new TransportError('permanent', 'invalid_entries', 400),
+    );
+    const refused = addShoppingItemSaved('Spülmittel');
+    expect(refused.added).toMatchObject({ articleName: 'Spülmittel' });
+    await expect(refused.saved).rejects.toThrow(WRITE_REJECTED_MESSAGE);
+    const taken = addShoppingItemSaved('Mangochutney');
+    await expect(taken.saved).resolves.toBeUndefined();
+    stop();
+  });
+
+  it('spec 0180, AC-021: an empty line adds nothing and has nothing to wait for', async () => {
+    await fx.startEnrico();
+    const empty = addShoppingItemSaved('   ');
+    expect(empty.added).toBeNull();
+    await expect(empty.saved).resolves.toBeUndefined();
+    expect(fx.calls).toEqual([]);
   });
 
   it('offline: adding goes into the offline queue, is shown as pending and sent once online', async () => {

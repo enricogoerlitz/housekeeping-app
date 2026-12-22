@@ -386,8 +386,8 @@ export function RestaurantsPanel(props: { switcher: ReactNode; swipe: TabSwipe }
   const empty = (
     <EmptyState
       icon={query.trim() ? 'search' : 'list-filter'}
-      title={restaurantEmptyLabel(query)}
-      text={query.trim() ? 'Probiere ein anderes Wort.' : undefined}
+      title={restaurantEmptyLabel(query, filter)}
+      text={query.trim() && filterCount === 0 ? 'Probiere ein anderes Wort.' : undefined}
       testID="restaurants-no-results"
     >
       <SearchWebButton
@@ -399,7 +399,8 @@ export function RestaurantsPanel(props: { switcher: ReactNode; swipe: TabSwipe }
       />
       {filterCount > 0 ? (
         <Button
-          label="Filter zurücksetzen"
+          // Spec 0180, REQ-013 (S8-17): only "Favoriten" hides it: all restaurants again.
+          label={filterCount === 1 && filter.favorites ? 'Alle zeigen' : 'Filter zurücksetzen'}
           variant="secondary"
           onPress={() => list.setFilter(EMPTY_RESTAURANT_LIST_FILTER)}
           testID="restaurants-reset-filters"

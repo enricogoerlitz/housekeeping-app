@@ -54,11 +54,14 @@ export function useTitleFit(layout: {
   onAction: (index: number) => Handler;
 } {
   const titleRef = useRef<HostInstance>(null);
+  // `key`: the `keepBelow` the sizes were last measured for (spec 0180, F8-11).
   const [sizes, setSizes] = useState(() => ({
     row: 0,
     title: 0,
     actions: Array.from({ length: layout.actions }, () => 0),
+    key: layout.keepBelow,
   }));
+  const key = layout.keepBelow;
   const width = (event: LayoutChangeEvent) => Math.ceil(event.nativeEvent.layout.width);
   const fits = titleOnOwnLine({
     ...sizes,
@@ -70,8 +73,10 @@ export function useTitleFit(layout: {
     key: layout.keepBelow,
     below: false,
   });
+  // Spec 0180, REQ-010 (F8-11): only sizes measured for this title keep it below; back from a
+  // step ("Zusammenführen mit …" › "Zurück"), the step's long title held the head on two lines.
   if (kept.key !== layout.keepBelow) setKept({ key: layout.keepBelow, below: false });
-  else if (layout.keepBelow !== undefined && fits && !kept.below)
+  else if (layout.keepBelow !== undefined && fits && !kept.below && sizes.key === key)
     setKept({ key: layout.keepBelow, below: true });
   const ownLine =
     fits || (layout.keepBelow !== undefined && kept.key === layout.keepBelow && kept.below);
@@ -79,7 +84,9 @@ export function useTitleFit(layout: {
     ownLine,
     onRow: (event) => {
       const row = width(event);
-      setSizes((current) => (current.row === row ? current : { ...current, row }));
+      setSizes((current) =>
+        current.row === row && current.key === key ? current : { ...current, row, key },
+      );
     },
     titleRef,
     onTitle: () => {
@@ -87,15 +94,18 @@ export function useTitleFit(layout: {
       const title = naturalTitleWidth(
         node ? { scrollWidth: node.scrollWidth, textWidth: () => domTextWidth(node) } : null,
       );
-      setSizes((current) => (current.title === title ? current : { ...current, title }));
+      setSizes((current) =>
+        current.title === title && current.key === key ? current : { ...current, title, key },
+      );
     },
     onAction: (index) => (event) => {
       const action = width(event);
       setSizes((current) =>
-        current.actions[index] === action
+        current.actions[index] === action && current.key === key
           ? current
           : {
               ...current,
+              key,
               actions: current.actions.map((old, at) => (at === index ? action : old)),
             },
       );

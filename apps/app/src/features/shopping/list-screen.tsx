@@ -701,6 +701,7 @@ export function ListScreen() {
       footer={
         <View ref={composer} pointerEvents="box-none">
           <SmartComposer
+            draftKey="liste"
             beside={basket}
             inputRef={field}
             onDictate={features.ai && speech.available ? dictate : undefined}
