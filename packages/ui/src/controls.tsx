@@ -281,6 +281,11 @@ export interface IconButtonProps {
    * negative margin keeps the layout of the small button (spec 0047, AC-005).
    */
   touchFrame?: boolean;
+  /**
+   * False: a mouse aid the keyboard does not need, no tab stop (spec 0208, REQ-009: the arrows of
+   * a chip row); screen readers still find the button.
+   */
+  focusable?: boolean;
 }
 
 /** The minimum touch target (DESIGN.md, 40-ui.md). */
@@ -398,6 +403,7 @@ export function IconButton({ ref, ...props }: IconButtonProps) {
         accessibilityRole="button"
         accessibilityLabel={props.label}
         accessibilityHint={props.hint}
+        tabIndex={props.focusable === false ? -1 : undefined}
         accessibilityState={{ disabled: !!props.disabled }}
         disabled={props.disabled}
         onPress={props.onPress}

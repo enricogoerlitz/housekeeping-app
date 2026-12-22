@@ -7,6 +7,7 @@ import {
   entriesForDay,
   leftoverCandidates,
   leftoversDayLabel,
+  leftoversPlanned,
   olderLeftoverCandidates,
   orderSlotEntries,
   splitVariants,
@@ -558,5 +559,38 @@ describe('spec 0020 REQ-008: the switch "Nicht gemacht" in the entry window', ()
       canMarkNotDone(entry({ id: 'reste', kind: 'leftovers', date: '2026-11-21' }), today),
     ).toBe(false);
     expect(canMarkNotDone(entry({ id: 'vorgemerkt', date: null }), today)).toBe(false);
+  });
+});
+
+describe('spec 0208 REQ-004 (L13-10): leftovers already planned come last', () => {
+  const slots = ['slot-mittag', 'slot-abend'];
+  const plan = [
+    entry({ id: 'chili', date: '2026-12-29' }),
+    entry({
+      id: 'reste-chili',
+      date: '2026-12-30',
+      kind: 'leftovers',
+      leftoversOfEntryId: 'chili',
+    }),
+    entry({ id: 'buddha', date: '2026-12-28' }),
+    entry({ id: 'halloumi', date: '2026-12-31' }),
+  ];
+
+  it('AC-010: a dish whose leftovers are planned stands after the others, still offered', () => {
+    expect(leftoverCandidates(plan, '2027-01-01', slots, {}).map((e) => e.id)).toEqual([
+      'halloumi',
+      'buddha',
+      'chili',
+    ]);
+    expect(olderLeftoverCandidates(plan, '2027-01-01', slots, {}).map((e) => e.id)).toEqual([
+      'halloumi',
+      'buddha',
+      'chili',
+    ]);
+  });
+
+  it('AC-010: it says which dish has its leftovers planned already', () => {
+    expect(leftoversPlanned(plan, 'chili')).toBe(true);
+    expect(leftoversPlanned(plan, 'buddha')).toBe(false);
   });
 });

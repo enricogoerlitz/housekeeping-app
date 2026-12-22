@@ -22,7 +22,7 @@ export function RestaurantScreen() {
   });
   // Only an id of an own household reaches the lookup; anything else shows "nicht gefunden".
   const found = useAddressedId('restaurants', params.id);
-  if (found === 'switching') return null;
+  if (found === 'switching' || found === 'left') return null;
   const restaurantId = found === 'shown' ? (params.id ?? '') : '';
   const openOther = (otherId: string) =>
     router.replace({

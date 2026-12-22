@@ -872,3 +872,18 @@ describe('assignmentPrepNote (REQ-010)', () => {
     expect(assignmentPrepNote(dish('x', ['reis']), THURSDAY, 'Abend')).toBeUndefined();
   });
 });
+
+describe('spec 0208 REQ-004 (L13-10): suggestions only for a free evening', () => {
+  it('AC-009: an evening with a dish, a restaurant, free text or leftovers gets none', () => {
+    for (const kind of ['recipe', 'restaurant', 'text', 'leftovers'] as const) {
+      const entries = [entry({ id: `taken-${kind}`, kind, recipeId: 'pizza' })];
+      const result = slotSuggestions(input({ entries }), thursdayEvening);
+      expect(result.suggestions).toEqual([]);
+    }
+  });
+
+  it('AC-009: an activity leaves the evening free for a dish', () => {
+    const entries = [entry({ id: 'boulder', kind: 'activity', activityId: 'a' })];
+    expect(slotSuggestions(input({ entries }), thursdayEvening).suggestions).toHaveLength(3);
+  });
+});

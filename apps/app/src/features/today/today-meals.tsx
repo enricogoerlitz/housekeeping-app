@@ -1,5 +1,6 @@
 import {
   useActivitiesById,
+  useCurrentMemberId,
   useMembersById,
   usePlanEntries,
   useRecipesById,
@@ -588,6 +589,7 @@ function MealCard(props: {
 }) {
   const { entry, recipe } = props;
   const membersById = useMembersById();
+  const me = useCurrentMemberId();
   const planEntries = usePlanEntries();
   const collection = recipe?.kind === 'collection';
   const cook = entry.cookId ? membersById[entry.cookId] : undefined;
@@ -606,7 +608,8 @@ function MealCard(props: {
     <Row gap={6} style={{ minWidth: 0 }}>
       <Avatar name={cook.name} color={cook.color} size="xs" />
       <Text variant="caption" color="muted" numberOfLines={1} style={{ flexShrink: 1 }}>
-        {cook.name} kocht
+        {/* Spec 0208, REQ-007 (Z13-05): the own name is "Du", as in comments and ratings. */}
+        {cook.id === me ? 'Du kochst' : `${cook.name} kocht`}
       </Text>
     </Row>
   ) : source?.date ? (

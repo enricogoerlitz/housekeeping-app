@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   Platform,
   ScrollView,
@@ -21,6 +21,8 @@ import {
 
 /** The round arrows over the edges of a row of cards. */
 const ARROW = 36;
+/** An arrow and its distance to the edge, kept clear around an item scrolled in (REQ-009). */
+const ARROW_ROOM = ARROW + 12;
 
 export interface ScrollRowProps {
   children?: ReactNode;
@@ -66,6 +68,8 @@ export function ScrollRow(props: ScrollRowProps) {
           label={direction === 1 ? props.arrows.next : props.arrows.previous}
           variant="soft"
           size={ARROW}
+          // Spec 0208, REQ-009 (Y13-02): the keyboard reaches every chip itself.
+          focusable={false}
           onPress={() => go(direction)}
           testID={
             props.testID ? `${props.testID}-${direction === 1 ? 'next' : 'previous'}` : undefined
@@ -73,6 +77,8 @@ export function ScrollRow(props: ScrollRowProps) {
         />
       </View>
     ) : null;
+  // With the arrows shown, an item scrolled in keeps clear of them, not only of the fade.
+  const margin = props.arrows && fine ? ARROW_ROOM : undefined;
   // On the web the ScrollView's ref is its element; the chip hands over its own.
   const reveal = useCallback(
     (item: unknown) => {
@@ -84,12 +90,24 @@ export function ScrollRow(props: ScrollRowProps) {
       const next = revealOffset(
         { offset: node.scrollLeft, content: node.scrollWidth, view: node.clientWidth },
         { start: box.left - left, end: box.right - left },
+        margin,
       );
       // The ScrollView's own call, like `go`: with `left` it scrolled to 0 (review 03.12., iN-08).
       if (next !== undefined) scroller.current?.scrollTo({ x: next, animated: !reduced });
     },
-    [reduced],
+    [reduced, margin],
   );
+  // Spec 0208, REQ-009 (Y13-02): an item that takes the focus scrolls in whole; the browser
+  // would leave it under the arrow while a few pixels of it show.
+  useEffect(() => {
+    const node = scroller.current as unknown;
+    if (!margin || typeof HTMLElement === 'undefined' || !(node instanceof HTMLElement)) return;
+    // A frame later: Safari's own scroll to the focused element would stop a smooth scroll begun
+    // in the same task.
+    const onFocus = (event: FocusEvent) => requestAnimationFrame(() => reveal(event.target));
+    node.addEventListener('focusin', onFocus);
+    return () => node.removeEventListener('focusin', onFocus);
+  }, [margin, reveal]);
   const scrolling = (
     <ScrollView
       ref={scroller}

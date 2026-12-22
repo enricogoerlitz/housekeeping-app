@@ -160,6 +160,8 @@ export function PackingBagsScreen() {
       ) : (
         <ListDetail
           detailKey={selected?.id}
+          // Spec 0208, REQ-008 (D13-04): a bag chosen in the list; Back shows the first again.
+          onClose={chosenId ? () => replace({ tasche: undefined }) : undefined}
           list={
             <ScrollColumn>
               <BagsList selectedId={selected?.id} onSelect={select} />

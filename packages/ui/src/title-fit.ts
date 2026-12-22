@@ -143,12 +143,51 @@ export function firstLineWords(
   measure: (piece: string) => number,
   slack = 1,
 ): { lead: string; rest: string } | undefined {
+  return titleLines(text, width, measure, slack, 2);
+}
+
+/**
+ * The lines of a title of up to `lines` lines with a word too wide for the line (spec 0208,
+ * REQ-003, D13-01): whole words, and a word's parts up to a hyphen, fill the lines as the browser
+ * would break them (`lead`, lines joined by "\n"); the first piece that does not fit alone, or what
+ * is left when only the last line remains, is the `rest` for one last line cut with "…". So no line
+ * ever starts with the rest of a word. Undefined when the title fits whole, fits when broken at
+ * spaces and hyphens, or already its first piece is too wide (one line with "…", spec 0057).
+ */
+export function titleLines(
+  text: string,
+  width: number,
+  measure: (piece: string) => number,
+  slack = 1,
+  lines = 2,
+): { lead: string; rest: string } | undefined {
   const words = text.trim().split(/\s+/);
-  if (measure(words.join(' ')) <= width + slack) return undefined;
-  let count = 0;
-  while (count < words.length && measure(words.slice(0, count + 1).join(' ')) <= width + slack) {
-    count += 1;
+  const fits = (piece: string) => measure(piece) <= width + slack;
+  if (fits(words.join(' '))) return undefined;
+  const pieces = words.flatMap((word, index) =>
+    word.split(/(?<=-)/).map((part, at) => ({ text: part, sep: at > 0 || index === 0 ? '' : ' ' })),
+  );
+  const done: string[] = [];
+  let current = '';
+  for (let index = 0; index < pieces.length; index += 1) {
+    const piece = pieces[index] as { text: string; sep: string };
+    if (current !== '' && fits(current + piece.sep + piece.text)) {
+      current += piece.sep + piece.text;
+      continue;
+    }
+    if (current !== '') {
+      done.push(current);
+      current = '';
+    }
+    if (done.length >= lines - 1 || !fits(piece.text)) {
+      if (done.length === 0) return undefined;
+      const rest = pieces
+        .slice(index)
+        .map((part, at) => (at === 0 ? part.text : part.sep + part.text))
+        .join('');
+      return { lead: done.join('\n'), rest };
+    }
+    current = piece.text;
   }
-  if (count === 0 || count === words.length) return undefined;
-  return { lead: words.slice(0, count).join(' '), rest: words.slice(count).join(' ') };
+  return undefined;
 }

@@ -53,10 +53,12 @@ export function scrollFadeMask(
 export function revealOffset(
   row: { offset: number; content: number; view: number },
   item: { start: number; end: number },
+  /** Room kept at both edges: the fade, or an arrow over it (spec 0208, REQ-009). */
+  margin = FADE,
 ): number | undefined {
   let next = row.offset;
-  if (item.end + FADE > next + row.view) next = item.end + FADE - row.view;
-  if (item.start - FADE < next) next = item.start - FADE;
+  if (item.end + margin > next + row.view) next = item.end + margin - row.view;
+  if (item.start - margin < next) next = item.start - margin;
   next = Math.min(Math.max(next, 0), Math.max(row.content - row.view, 0));
   return Math.abs(next - row.offset) < 1 ? undefined : next;
 }

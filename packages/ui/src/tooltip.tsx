@@ -72,6 +72,20 @@ export function useTooltip(
     }, TOOLTIP_DELAY);
     return () => clearTimeout(timer);
   }, [enabled, resting, target, always]);
+  // Spec 0208, REQ-010 (Y13-04, WCAG 1.4.13): Escape hides it without the mouse moving; it comes
+  // again only when the mouse leaves and rests anew. Captured first, so this Escape closes nothing
+  // behind it (a view on the right, a window).
+  const shown = enabled && anchor !== null;
+  useEffect(() => {
+    if (!shown || typeof window === 'undefined') return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      event.preventDefault();
+      hide();
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [shown, hide]);
   return {
     // Without a mouse nothing is measured, so the line renders once as before.
     onTarget: enabled ? onTarget : undefined,

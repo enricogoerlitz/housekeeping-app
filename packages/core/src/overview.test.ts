@@ -460,3 +460,10 @@ describe('spec 0071, REQ-010: the days beside the overview while swiping', () =>
     ]);
   });
 });
+
+describe('spec 0208 REQ-011 (A13-03): the short range for narrow phones', () => {
+  it('AC-020: "21.–27.12." in one month, both months across', () => {
+    expect(overviewNav('2026-12-22', '2026-12-22').shortLabel).toBe('21.–27.12.');
+    expect(overviewNav('2026-11-29', '2026-11-22').shortLabel).toBe('28.11.–4.12.');
+  });
+});

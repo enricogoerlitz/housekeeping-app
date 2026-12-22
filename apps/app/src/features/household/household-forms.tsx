@@ -93,7 +93,8 @@ export function CreateHouseholdForm(props: {
     }, setError);
     if (created) {
       setName('');
-      toast.show({ message: `Du bist jetzt in „${trimmed}“` });
+      // Spec 0208, REQ-002 (L13-07): says both, that it exists and that it is the one shown.
+      toast.show({ message: `Haushalt „${trimmed}“ angelegt – du bist jetzt dort` });
     }
   };
 
@@ -115,7 +116,7 @@ export function CreateHouseholdForm(props: {
         testID="household-create-input"
       />
       <Button
-        label="Haushalt anlegen"
+        label={busy ? 'Wird angelegt …' : 'Haushalt anlegen'}
         icon="plus"
         variant="secondary"
         disabled={online.disabled || busy}

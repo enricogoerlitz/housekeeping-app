@@ -1366,7 +1366,11 @@ function PhoneHeader(props: ScreenHeaderProps & { chrome: PhoneChrome }) {
                 <View
                   aria-hidden={chrome.label}
                   pointerEvents={chrome.label ? 'none' : 'box-none'}
-                  style={[{ alignSelf: 'flex-start' }, blurShown(!chrome.label, reduced)]}
+                  // Never wider than the bar beside its buttons (spec 0208, REQ-011).
+                  style={[
+                    { alignSelf: 'flex-start', maxWidth: '100%' },
+                    blurShown(!chrome.label, reduced),
+                  ]}
                 >
                   {props.above}
                 </View>

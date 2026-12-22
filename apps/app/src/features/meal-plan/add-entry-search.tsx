@@ -18,6 +18,7 @@ import {
   hasExactName,
   leftoverCandidates,
   leftoversDayLabel,
+  leftoversPlanned,
   olderLeftoverCandidates,
   parkedEntries,
   planCandidates,
@@ -166,7 +167,8 @@ export function AddEntrySearchHeader(props: {
   );
 }
 
-type LeftoverRow = { source: MealPlanEntry; title: string };
+/** `planned`: its leftovers are planned already (spec 0208, REQ-004). */
+type LeftoverRow = { source: MealPlanEntry; title: string; planned: boolean };
 
 function LeftoverList(props: {
   rows: LeftoverRow[];
@@ -179,6 +181,7 @@ function LeftoverList(props: {
         <ListRow
           key={leftover.source.id}
           title={leftover.title}
+          subtitle={leftover.planned ? 'schon als Rest geplant' : undefined}
           leading={<Icon name="refresh-cw" size={18} color="muted" />}
           onPress={() =>
             props.onChoose({ kind: 'leftovers', source: leftover.source, title: leftover.title })
@@ -293,7 +296,11 @@ export function AddEntrySearch(props: {
     )})`;
   const leftoverRows = (sources: MealPlanEntry[], target: ISODate): LeftoverRow[] =>
     sources
-      .map((source) => ({ source, title: leftoverTitle(source, target) }))
+      .map((source) => ({
+        source,
+        title: leftoverTitle(source, target),
+        planned: leftoversPlanned(entries, source.id),
+      }))
       .filter((row) => !trimmed || fuzzyIncludes(query, row.title));
   const recentSources = targetDay
     ? leftoverCandidates(entries, targetDay, slotOrder, recipesById, leftoverSlot)

@@ -59,7 +59,7 @@ export interface CommentLine {
   /** '' when the author left the household. */
   authorId: Id;
   text: string;
-  /** "heute", "gestern", "Do 3.12." for a direct comment; "Besuch am Sa 5.12." for a visit's. */
+  /** "heute", "gestern", "Do 3.12." for a direct comment; "Besuch am Sa 5.12." for a visit's, "Gekocht am …" for a recipe's. */
   when: string;
   /** The author's stars of the visit (visit comments only). */
   stars?: number;
@@ -121,7 +121,8 @@ export function itemCommentLines(input: {
           key: `${entry.id}:${memberId}`,
           authorId: memberId,
           text,
-          when: `Besuch am ${dateLabel(entry.date, today)}`,
+          // Spec 0208, REQ-005 (L13-05): a recipe was cooked that day, not visited.
+          when: `${input.kind === 'recipe' ? 'Gekocht' : 'Besuch'} am ${dateLabel(entry.date, today)}`,
           stars,
           edited: false,
           entry,
