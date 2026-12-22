@@ -11,7 +11,7 @@ import {
   type PortionState,
   type Recipe,
 } from '@housekeeping/core';
-import { Chip, IconButton, Notice, Row, Text } from '@housekeeping/ui';
+import { Chip, Notice, Row, Stepper, Text } from '@housekeeping/ui';
 import { useState } from 'react';
 import { View } from 'react-native';
 
@@ -96,31 +96,28 @@ function Counter(props: {
   return (
     <Row gap={4}>
       <Text style={{ flex: 1 }}>{props.label}</Text>
-      <IconButton
-        icon="minus"
+      <Stepper
         variant="soft"
-        keepsField
-        label={props.stepLabels?.[0] ?? `${props.label}: eine weniger`}
-        disabled={!props.canMinus}
-        onPress={() => props.onStep(-1)}
-        testID={`${props.testID}-minus`}
-      />
-      <Text
-        variant="bodyStrong"
-        style={{ minWidth: 40, textAlign: 'center' }}
-        testID={`${props.testID}-value`}
+        less={{
+          label: props.stepLabels?.[0] ?? `${props.label}: eine weniger`,
+          disabled: !props.canMinus,
+          onPress: () => props.onStep(-1),
+        }}
+        more={{
+          label: props.stepLabels?.[1] ?? `${props.label}: eine mehr`,
+          disabled: !props.canPlus,
+          onPress: () => props.onStep(1),
+        }}
+        testID={props.testID}
       >
-        {props.value}
-      </Text>
-      <IconButton
-        icon="plus"
-        variant="soft"
-        keepsField
-        label={props.stepLabels?.[1] ?? `${props.label}: eine mehr`}
-        disabled={!props.canPlus}
-        onPress={() => props.onStep(1)}
-        testID={`${props.testID}-plus`}
-      />
+        <Text
+          variant="bodyStrong"
+          style={{ minWidth: 40, textAlign: 'center' }}
+          testID={`${props.testID}-value`}
+        >
+          {props.value}
+        </Text>
+      </Stepper>
     </Row>
   );
 }

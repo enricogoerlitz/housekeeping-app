@@ -1,7 +1,6 @@
 import { adjustItemCount, removeShoppingItem } from '@housekeeping/api';
 import { MAX_ITEM_COUNT, type Id } from '@housekeeping/core';
-import { IconButton, Text, toast } from '@housekeeping/ui';
-import { View } from 'react-native';
+import { Stepper, Text, toast } from '@housekeeping/ui';
 
 import { confirmFirst } from '@/features/shell/confirm-dialog';
 import { useOnlineOnly } from '@/features/shell/offline';
@@ -42,17 +41,23 @@ export function CountStepper(props: {
     else if (adjustItemCount(props.itemId, delta)?.removed) props.onRemoved?.();
   };
   return (
-    <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-      <IconButton
-        icon="minus"
-        size={44}
-        keepsField
-        label={`${props.name} weniger`}
-        disabled={online.disabled}
-        hint={online.hint}
-        onPress={() => step(-1)}
-        testID={`${props.testID}-minus`}
-      />
+    <Stepper
+      size={44}
+      gap={0}
+      less={{
+        label: `${props.name} weniger`,
+        disabled: online.disabled,
+        hint: online.hint,
+        onPress: () => step(-1),
+      }}
+      // "+" works offline like typing the item in (offline queue, spec 0019, AC-030).
+      more={{
+        label: `${props.name} mehr`,
+        disabled: props.count >= MAX_ITEM_COUNT,
+        onPress: () => step(1),
+      }}
+      testID={props.testID}
+    >
       <Text
         variant="bodyStrong"
         style={{ minWidth: 36, textAlign: 'center', fontVariant: ['tabular-nums'] }}
@@ -60,16 +65,6 @@ export function CountStepper(props: {
       >
         {`${props.count}×`}
       </Text>
-      <IconButton
-        icon="plus"
-        size={44}
-        keepsField
-        label={`${props.name} mehr`}
-        // "+" works offline like typing the item in (offline queue, spec 0019, AC-030).
-        disabled={props.count >= MAX_ITEM_COUNT}
-        onPress={() => step(1)}
-        testID={`${props.testID}-plus`}
-      />
-    </View>
+    </Stepper>
   );
 }

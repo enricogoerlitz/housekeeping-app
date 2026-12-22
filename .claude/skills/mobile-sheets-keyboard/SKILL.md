@@ -52,11 +52,16 @@ something is missing, extend `packages/ui` first (`40-ui.md`). The general skill
    step): `SwipeArea` with `neighbours`. Delete in a list: `SwipeToRemove`. Never a `PanResponder`
    or a gesture handler in feature code; sideways scrollers are respected automatically.
 
-8. **Tapping with the keyboard open** (spec 0173). A finger on a value control leaves the cursor
-   and the keyboard in the field of the same window: chips with `selected`, `ChoiceChips`,
-   `Checkbox`, `SwitchRow`, `ListRow` with `checked`, `Stars` are marked (`KEEPS_FIELD`) in
-   `packages/ui`. A counter's "−"/"+" is an `IconButton` with `keepsField`; add it to every new
-   stepper. Buttons that open, close or save stay unmarked, so the keyboard leaves with them. The
+8. **Tapping with the keyboard open** (specs 0173, 0176). A finger on a value control leaves the
+   cursor and the keyboard in the field of the same window: chips with `selected` or `removable`
+   (and a chip's own ✕), `ChoiceChips`, `ViewTabs`, `Checkbox`, `SwitchRow`, `ListRow` with
+   `checked`, `Stars` and both buttons of a `Stepper` are marked (`KEEPS_FIELD`) in `packages/ui`.
+   Every counter "− value +" is a `Stepper`, never two own `IconButton`s. Another single button
+   that only changes a value gets `IconButton keepsField`; one that opens a step with its own
+   field (⇆ in the pantry check) gets it too and opens the step with
+   `focusAfterChange(change, field, { onlyWhenTyping: true })`. A button that checks input and
+   finds a mistake gives its field the cursor back within the tap (`ref.focus()`, "Titel fehlt").
+   Buttons that open, close or save stay unmarked, so the keyboard leaves with them. The
    engine already keeps Safari's zone above its address bar free (`SAFARI_BAR_ROOM`), takes the
    keyboard as gone only after the tap's click, and slides a window opened while the keyboard
    goes by frames; never add own spacing, delays or `preventDefault` for any of this.

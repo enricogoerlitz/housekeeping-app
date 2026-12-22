@@ -42,6 +42,7 @@ import {
   List,
   ListRow,
   Sheet,
+  Stepper,
   Text,
   TextField,
   toast,
@@ -49,7 +50,7 @@ import {
   focusAfterChange,
   Unfold,
 } from '@housekeeping/ui';
-import { useRef, useState, type ComponentRef } from 'react';
+import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import { Platform, Pressable, TextInput, View } from 'react-native';
 
 import { PortionFields } from '@/features/meal-plan/plan-fields';
@@ -102,20 +103,39 @@ function RowAmount(props: {
   const amountInput = useRef<ComponentRef<typeof TextInput>>(null);
   const [error, setError] = useState<string | undefined>();
   const testID = `pc-row-${rowKey(row)}`;
+  const recognized = (value: string) => {
+    const amount = parseItemAmount(value);
+    return amount === undefined || (amount.count === undefined && amount.qty === undefined)
+      ? undefined
+      : amount;
+  };
+  // Spec 0176, REQ-004 (E7-02): ⇆ of another row leaves the cursor here and opens its step, so the
+  // field goes without losing the cursor; what was typed counts as if it had.
+  const typed = useRef<(() => void) | undefined>(undefined);
+  useEffect(() => {
+    const amount = editing ? recognized(text) : undefined;
+    typed.current = amount ? () => props.onChange(withPantryAmount(row, amount)) : undefined;
+  });
+  useEffect(() => () => typed.current?.(), []);
 
   if (row.count !== undefined) {
     const count = row.count;
     return (
-      <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-        <IconButton
-          icon="minus"
-          size={44}
-          keepsField
-          label={`${row.name} weniger`}
-          disabled={count <= 1}
-          onPress={() => props.onChange(withPantryAmount(row, { count: count - 1 }))}
-          testID={`${testID}-minus`}
-        />
+      <Stepper
+        size={44}
+        gap={0}
+        less={{
+          label: `${row.name} weniger`,
+          disabled: count <= 1,
+          onPress: () => props.onChange(withPantryAmount(row, { count: count - 1 })),
+        }}
+        more={{
+          label: `${row.name} mehr`,
+          disabled: count >= 99,
+          onPress: () => props.onChange(withPantryAmount(row, { count: count + 1 })),
+        }}
+        testID={testID}
+      >
         <Text
           variant="bodyStrong"
           color={props.kept ? 'text' : 'muted'}
@@ -124,16 +144,7 @@ function RowAmount(props: {
         >
           {`${count}×`}
         </Text>
-        <IconButton
-          icon="plus"
-          size={44}
-          keepsField
-          label={`${row.name} mehr`}
-          disabled={count >= 99}
-          onPress={() => props.onChange(withPantryAmount(row, { count: count + 1 }))}
-          testID={`${testID}-plus`}
-        />
-      </View>
+      </Stepper>
     );
   }
 
@@ -162,11 +173,12 @@ function RowAmount(props: {
   }
 
   const save = () => {
-    const amount = parseItemAmount(text);
-    if (amount === undefined || (amount.count === undefined && amount.qty === undefined)) {
+    const amount = recognized(text);
+    if (!amount) {
       setError(AMOUNT_NOT_RECOGNIZED);
       return;
     }
+    typed.current = undefined;
     props.onChange(withPantryAmount(row, amount));
     setEditing(false);
   };
@@ -234,6 +246,7 @@ export function PantryCheckSheet(props: PantryCheckSheetProps) {
 
   const [step, setStep] = useState<Step>(direct ? 'check' : props.fromRecipes ? 'search' : 'pick');
   const searchInput = useRef<ComponentRef<typeof TextInput>>(null);
+  const swapSearch = useRef<ComponentRef<typeof TextInput>>(null);
   const [start, setStart] = useState<ISODate>(firstStart);
   const [selected, setSelected] = useState<Set<Id>>(
     () =>
@@ -449,7 +462,12 @@ export function PantryCheckSheet(props: PantryCheckSheetProps) {
             </List>
           </View>
         ) : null}
-        <ArticleChoice onChosen={swapTo} disabled={online.disabled} testID="pc-swap-article" />
+        <ArticleChoice
+          onChosen={swapTo}
+          disabled={online.disabled}
+          inputRef={swapSearch}
+          testID="pc-swap-article"
+        />
       </Sheet>
     );
   }
@@ -554,11 +572,20 @@ export function PantryCheckSheet(props: PantryCheckSheetProps) {
             <IconButton
               icon="arrow-left-right"
               size={44}
+              // Spec 0176, REQ-004 (E7-02): an open amount field keeps the cursor, so the rows do
+              // not move before the click; the step's search takes the keyboard over.
+              keepsField
               label={`${row.name} tauschen`}
-              onPress={() => {
-                setSwapping(key);
-                setStep('swap');
-              }}
+              onPress={() =>
+                focusAfterChange(
+                  () => {
+                    setSwapping(key);
+                    setStep('swap');
+                  },
+                  () => swapSearch.current,
+                  { onlyWhenTyping: true },
+                )
+              }
               testID={`pc-row-${key}-swap`}
             />
             <RowAmount
@@ -688,33 +715,29 @@ function PeopleStepper(props: { value: number; onChange: (value: number) => void
       <Text variant="bodyStrong" style={{ flex: 1 }}>
         {value === 1 ? 'Für 1 Person' : `Für ${value} Personen`}
       </Text>
-      <IconButton
-        icon="minus"
+      <Stepper
         size={44}
         variant="soft"
-        keepsField
-        label="Eine Person weniger"
-        disabled={value <= 1}
-        onPress={() => props.onChange(value - 1)}
-        testID="pc-people-minus"
-      />
-      <Text
-        variant="bodyStrong"
-        style={{ minWidth: 28, textAlign: 'center', fontVariant: ['tabular-nums'] }}
-        testID="pc-people-value"
+        less={{
+          label: 'Eine Person weniger',
+          disabled: value <= 1,
+          onPress: () => props.onChange(value - 1),
+        }}
+        more={{
+          label: 'Eine Person mehr',
+          disabled: value >= 100,
+          onPress: () => props.onChange(value + 1),
+        }}
+        testID="pc-people"
       >
-        {value}
-      </Text>
-      <IconButton
-        icon="plus"
-        size={44}
-        variant="soft"
-        keepsField
-        label="Eine Person mehr"
-        disabled={value >= 100}
-        onPress={() => props.onChange(value + 1)}
-        testID="pc-people-plus"
-      />
+        <Text
+          variant="bodyStrong"
+          style={{ minWidth: 28, textAlign: 'center', fontVariant: ['tabular-nums'] }}
+          testID="pc-people-value"
+        >
+          {value}
+        </Text>
+      </Stepper>
     </View>
   );
 }

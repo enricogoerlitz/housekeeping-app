@@ -57,6 +57,12 @@ App" on -> Add. Tap the icon on the home screen. It has its own login and storag
 offset. Cold start: `xcrun simctl terminate <UDID> com.apple.webapp`, then tap the icon. Check
 findings in both Safari and PWA mode.
 
+The installed app of a production build (`serve.mjs`, port 8790) has a service worker: it starts
+with the build it stored before and fetches the new one in the background. Local builds all report
+the same version, so no "Neu laden" comes (spec 0176: review 7 tested a build without 0173 this
+way). After a new build, cold-start the app twice before testing it. An app from a dev server
+(`expo start`) has no service worker and always runs the current code.
+
 ## Timing, to catch jumps
 
 Screenshot 0.15-0.4 s after an action (catches mid-motion jumps; sheets slide ~250 ms, keyboard

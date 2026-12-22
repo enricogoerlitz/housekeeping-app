@@ -550,6 +550,8 @@ export function ChipView(props: ChipProps & { role: 'button' | 'radio' }) {
           </Text>
         </Pressable>
         <Pressable
+          // Removing is a change of value (spec 0176, REQ-003): the field keeps the cursor.
+          {...KEEPS_FIELD}
           accessibilityRole="button"
           accessibilityLabel={props.removeLabel ?? `${props.label} entfernen`}
           disabled={props.disabled}
@@ -573,8 +575,11 @@ export function ChipView(props: ChipProps & { role: 'button' | 'radio' }) {
     <Pressable
       ref={mergeRefs(hintRef, own)}
       testID={props.testID}
-      // A chip with a selection sets a value; one without may open something (spec 0173).
-      {...(props.selected !== undefined || props.role === 'radio' ? KEEPS_FIELD : null)}
+      // A chip with a selection sets a value, a removable one takes one away (specs 0173, 0176);
+      // one without may open something.
+      {...(props.selected !== undefined || props.role === 'radio' || props.removable
+        ? KEEPS_FIELD
+        : null)}
       accessibilityRole={props.role}
       accessibilityLabel={
         props.accessibilityLabel ??

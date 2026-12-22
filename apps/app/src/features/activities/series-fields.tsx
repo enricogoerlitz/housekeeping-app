@@ -12,7 +12,7 @@ import {
   type RepeatDraft,
   type RepeatKind,
 } from '@housekeeping/core';
-import { Chip, ChoiceChips, IconButton, Stack, Text, Unfold } from '@housekeeping/ui';
+import { Chip, ChoiceChips, Stack, Stepper, Text, Unfold } from '@housekeeping/ui';
 import { useState } from 'react';
 import { View } from 'react-native';
 
@@ -44,25 +44,23 @@ function Counter(props: {
   testID: string;
 }) {
   return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-      <IconButton
-        icon="minus"
-        label={props.less}
-        disabled={props.disabled || props.value <= props.min}
-        onPress={() => props.onChange(Math.max(props.min, props.value - 1))}
-        testID={`${props.testID}-minus`}
-      />
+    <Stepper
+      less={{
+        label: props.less,
+        disabled: props.disabled || props.value <= props.min,
+        onPress: () => props.onChange(Math.max(props.min, props.value - 1)),
+      }}
+      more={{
+        label: props.more,
+        disabled: props.disabled || props.value >= props.max,
+        onPress: () => props.onChange(Math.min(props.max, props.value + 1)),
+      }}
+      testID={props.testID}
+    >
       <Text variant="smallStrong" testID={props.testID}>
         {props.text}
       </Text>
-      <IconButton
-        icon="plus"
-        label={props.more}
-        disabled={props.disabled || props.value >= props.max}
-        onPress={() => props.onChange(Math.min(props.max, props.value + 1))}
-        testID={`${props.testID}-plus`}
-      />
-    </View>
+    </Stepper>
   );
 }
 
