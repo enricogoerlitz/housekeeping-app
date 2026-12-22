@@ -1,4 +1,10 @@
-import { firstDueOn, validateChoreDraft, seasonMonths, type ChoreDraftErrors } from './chores';
+import {
+  firstDueOn,
+  rotationTurns,
+  validateChoreDraft,
+  seasonMonths,
+  type ChoreDraftErrors,
+} from './chores';
 import { isoWeekday, parseISODate } from './dates';
 import type { Assignment, Chore, Id, ISODate, Member, Recurrence } from './types';
 
@@ -40,6 +46,8 @@ export interface ChoreDraft {
   lastDoneOn?: ISODate;
   /** „Als Nächstes dran“ of an alternating chore (REQ-003). */
   nextAssigneeId?: Id;
+  /** Durchgänge per person of an alternating chore (spec 0206); missing = 1. */
+  turns: Record<Id, number>;
   /**
    * Whether rhythm, assignment or season were changed in the form. Untouched, the chore keeps its
    * stored value, so saving a new title neither moves the date, hands the turn on nor narrows a
@@ -88,6 +96,7 @@ export function newChoreDraft(
     seasonFrom: 4,
     seasonTo: 9,
     today,
+    turns: {},
     touched: { rhythm: false, assignment: false, season: false, nextDue: false },
   };
 }
@@ -143,6 +152,7 @@ export function choreDraftFrom(chore: Chore, today: ISODate, meId: Id): ChoreDra
     nextDueOn: chore.nextDueOn,
     lastDoneOn: chore.lastDoneOn,
     nextAssigneeId: chore.nextAssigneeId,
+    turns: assignment.type === 'rotating' ? { ...assignment.turns } : {},
   };
 }
 
@@ -208,12 +218,26 @@ function recurrenceOf(draft: ChoreDraft): Recurrence {
   }
 }
 
+/** Alternating between all members; only Durchgänge above 1 are stored (spec 0206, decision 2). */
+function rotatingOf(draft: ChoreDraft, members: Member[]): Assignment {
+  const memberIds = members.map((member) => member.id);
+  const draftRotation: Assignment = { type: 'rotating', memberIds, turns: draft.turns };
+  const turns = Object.fromEntries(
+    memberIds
+      .map((id) => [id, rotationTurns(draftRotation, id)] as const)
+      .filter(([, count]) => count > 1),
+  );
+  return Object.keys(turns).length > 0
+    ? { type: 'rotating', memberIds, turns }
+    : { type: 'rotating', memberIds };
+}
+
 function assignmentOf(draft: ChoreDraft, members: Member[]): Assignment {
   switch (draft.assignment) {
     case 'fixed':
       return { type: 'fixed', memberId: draft.fixedMemberId };
     case 'rotating':
-      return { type: 'rotating', memberIds: members.map((member) => member.id) };
+      return rotatingOf(draft, members);
     case 'anyone':
       return { type: 'anyone' };
     case 'together':

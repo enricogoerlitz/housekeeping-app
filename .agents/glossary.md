@@ -837,6 +837,18 @@ beliebiges Mitglied, bei „Zu zweit“ beide. An nicht freien Tagen ist die Auf
 - **Nicht verwenden:** Ruhetag, Anwesenheitstag
 - **Abgrenzung:** Der _Termin nach Reisen_ ist der erste freie Tag ab dem gespeicherten Termin.
 
+### Durchgänge
+
+Bei „Abwechselnd“, wie oft eine Person hintereinander dran ist, bevor die nächste der Reihenfolge
+drankommt (1–9, Standard 1), angezeigt als „Enrico 2×, dann Nadja 1×“ und an der Aufgabe als
+„dran: Enrico (1 von 2)“. Gezählt wird aus dem Verlauf; Übersprungen und Helfende außerhalb der
+Reihenfolge zählen nicht (Spec 0206).
+
+- **Im Code:** `turns` in `Assignment` (`rotating`), `rotationTurns`, `choreDoneRun`,
+  `choreTurnPosition` (`packages/core/src/chores.ts`)
+- **Nicht verwenden:** Gewichtung, Turnus, Runde
+- **Abgrenzung:** Nicht der [Satz](#satz) im Sport.
+
 ### Vertretung
 
 Bei „Abwechselnd“ die nächste Person der Reihenfolge, die zu Hause ist, wenn die reguläre Person auf

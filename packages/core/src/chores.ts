@@ -65,18 +65,84 @@ export function nextDueAfter(chore: Chore, doneOn: ISODate): ISODate | undefined
       return nextEveryMonths(nextDueOn ?? doneOn, recurrence.every, doneOn);
   }
 }
+/** The most Durchgänge a person can have in a row (spec 0206, REQ-001). */
+export const MAX_TURNS = 9;
+
 /**
- * Rotating: the member after doneBy in the rotation (the current turn stays when doneBy is not
- * part of it); fixed: that member; otherwise undefined.
+ * Durchgänge of a person in an alternating chore (spec 0206, AC-004): a whole number 1–9; a
+ * missing, non-numeric or too small value counts as 1, a larger one as 9. Always 1 otherwise.
  */
-export function nextAssignee(chore: Chore, doneBy: Id): Id | undefined {
+export function rotationTurns(assignment: Assignment, memberId: Id): number {
+  if (assignment.type !== 'rotating') return 1;
+  const value: unknown = assignment.turns?.[memberId];
+  if (typeof value !== 'number' || !Number.isFinite(value)) return 1;
+  return Math.min(MAX_TURNS, Math.max(1, Math.floor(value)));
+}
+
+/** „Enrico 2×, dann Nadja 1×“ in the order of the members (spec 0206, AC-001, AC-005). */
+export function turnsSummary(
+  members: readonly Member[],
+  turns: Record<Id, number> | undefined,
+): string {
+  const rotation: Assignment = {
+    type: 'rotating',
+    memberIds: members.map((member) => member.id),
+    ...(turns && { turns }),
+  };
+  return members
+    .map((member) => `${member.name} ${rotationTurns(rotation, member.id)}×`)
+    .join(', dann ');
+}
+
+/**
+ * The run at the end of an alternating chore's history (spec 0206, REQ-002, decision 4): who did
+ * the latest "done" entry of the rotation and how often in a row, in booking order. Skipped
+ * entries and helpers outside the rotation neither count nor break the run.
+ */
+export function choreDoneRun(
+  chore: Chore,
+  events: readonly ChoreEvent[],
+): { memberId: Id; count: number } | undefined {
+  const { assignment } = chore;
+  if (assignment.type !== 'rotating') return undefined;
+  const counted = events
+    .filter(
+      (event) =>
+        event.choreId === chore.id &&
+        event.kind === 'done' &&
+        assignment.memberIds.includes(event.doneBy),
+    )
+    .sort((a, b) => bookedTime(b) - bookedTime(a) || b.id.localeCompare(a.id));
+  const [latest] = counted;
+  if (latest === undefined) return undefined;
+  const other = counted.findIndex((event) => event.doneBy !== latest.doneBy);
+  return { memberId: latest.doneBy, count: other < 0 ? counted.length : other };
+}
+
+/**
+ * How often doneBy did the chore in a row with a new "done" entry after `events` (at least 1).
+ */
+function runWith(chore: Chore, events: readonly ChoreEvent[], doneBy: Id): number {
+  const run = choreDoneRun(chore, events);
+  return run?.memberId === doneBy ? run.count + 1 : 1;
+}
+
+/**
+ * Rotating: doneBy again while `inARow` (her "done" entries in a row, this one included) is below
+ * her Durchgänge (spec 0206, REQ-002), else the member after her in the rotation; the current turn
+ * stays when doneBy is not part of it. Fixed: that member; otherwise undefined.
+ */
+export function nextAssignee(chore: Chore, doneBy: Id, inARow = 1): Id | undefined {
   const { assignment } = chore;
   if (assignment.type === 'fixed') return assignment.memberId;
   if (assignment.type !== 'rotating') return undefined;
 
   const { memberIds } = assignment;
   const index = memberIds.indexOf(doneBy);
-  if (index >= 0) return memberIds[(index + 1) % memberIds.length];
+  if (index >= 0) {
+    if (inARow < rotationTurns(assignment, doneBy)) return doneBy;
+    return memberIds[(index + 1) % memberIds.length];
+  }
   // Someone outside the rotation helped out, which is nobody's turn.
   const current = chore.nextAssigneeId;
   return current !== undefined && memberIds.includes(current) ? current : memberIds[0];
@@ -199,12 +265,14 @@ export interface CompletionOutcome {
 /**
  * The chore's new state after an entry for doneOn (REQ-005, REQ-006): "done" moves the date on
  * (nextDueAfter), keeps the later of the old last time and doneOn, and hands a rotation on;
- * "skipped" only moves the date. A flexible interval runs from the later of both days, so a late
+ * "skipped" only moves the date. `events` are the entries before this one: with Durchgänge the
+ * person stays while her run is shorter (spec 0206). A flexible interval runs from the later of both days, so a late
  * entry for an earlier day does not pull the date back. Done "einmalig" deletes the chore.
  */
 export function completionOutcome(
   chore: Chore,
   input: { kind: 'done' | 'skipped'; doneOn: ISODate; doneBy: Id },
+  events: readonly ChoreEvent[] = [],
 ): CompletionOutcome {
   const { kind, doneOn, doneBy } = input;
   if (kind === 'skipped') {
@@ -221,7 +289,8 @@ export function completionOutcome(
     deletesChore: chore.recurrence.type === 'once',
     nextDueOn: nextDueAfter(chore, chore.recurrence.type === 'flexible' ? lastDoneOn : doneOn),
     lastDoneOn,
-    nextAssigneeId: nextAssignee(chore, doneBy) ?? chore.nextAssigneeId,
+    nextAssigneeId:
+      nextAssignee(chore, doneBy, runWith(chore, events, doneBy)) ?? chore.nextAssigneeId,
   };
 }
 
@@ -278,7 +347,8 @@ export function reassignOutcome(input: {
     ...chore,
     nextAssigneeId: latest.previous?.nextAssigneeId ?? chore.nextAssigneeId,
   };
-  const nextAssigneeId = nextAssignee(before, input.doneBy);
+  const earlier = input.events.filter((event) => event.id !== latest.id);
+  const nextAssigneeId = nextAssignee(before, input.doneBy, runWith(before, earlier, input.doneBy));
   return nextAssigneeId === undefined ? undefined : { nextAssigneeId };
 }
 

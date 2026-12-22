@@ -15,10 +15,12 @@ import {
   type ChoreAway,
   type ISODate,
 } from '@housekeeping/core';
-import { AvatarStack, Badge, Checkbox, DueBar, ListRow, Row, Text } from '@housekeeping/ui';
+import { useChoreEvents } from '@housekeeping/api';
+import { Badge, Checkbox, DueBar, ListRow, Row, Text } from '@housekeeping/ui';
 import { View } from 'react-native';
 
 import { dayWithDate } from './chore-labels';
+import { TurnAvatars } from './turn-avatars';
 
 export interface ChoreRowProps {
   chore: Chore;
@@ -54,6 +56,7 @@ function nextLabel(day: ISODate, today: ISODate): string {
 
 export function ChoreRow(props: ChoreRowProps) {
   const { chore, today, check, away } = props;
+  const events = useChoreEvents();
   const flexible = chore.recurrence.type === 'flexible';
   const asNeeded = chore.recurrence.type === 'asNeeded';
   const meta = [recurrenceLabel(chore.recurrence), chore.room].filter(Boolean).join(' · ');
@@ -74,8 +77,9 @@ export function ChoreRow(props: ChoreRowProps) {
   const shownDue = reasons.length > 0 && !overdue ? undefined : dueText;
   const memberIds = choreMemberIds(chore, today, away);
   const avatars = away.members.filter((member) => memberIds.includes(member.id));
-  // Alternating: only who does it next, read as "dran: Nadja" (spec 0018, AC-016).
-  const turn = choreTurnLabel(chore, today, away);
+  // Alternating: only who does it next, read as "dran: Nadja" (spec 0018, AC-016), with several
+  // Durchgänge "dran: Enrico (1 von 2)" (spec 0206, AC-015).
+  const turn = choreTurnLabel(chore, today, away, events);
   const progress = flexibleProgress(chore, today);
   const checked = check?.checked ?? false;
 
@@ -147,7 +151,13 @@ export function ChoreRow(props: ChoreRowProps) {
       }
       trailing={
         avatars.length > 0 ? (
-          <AvatarStack members={avatars} accessibilityLabel={turn} />
+          <TurnAvatars
+            chore={chore}
+            today={today}
+            away={away}
+            members={avatars}
+            testID={`chore-${chore.id}-turn`}
+          />
         ) : (
           <Row>
             <Text variant="caption" color="muted">

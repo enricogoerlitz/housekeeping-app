@@ -7,8 +7,9 @@ import {
   startOfWeek,
   weekdayShort,
 } from './dates';
+import { choreDoneRun, rotationTurns } from './chores';
 import { isOnTrip } from './trips';
-import type { Chore, Id, ISODate, Member, Trip } from './types';
+import type { Chore, ChoreEvent, Id, ISODate, Member, Trip } from './types';
 
 // When a chore is due (spec 0026, REQ-009 to REQ-014): the stored date (next_due_on) waits on
 // trips until the first day somebody who can do the chore is at home ("frei"). Nothing is
@@ -358,21 +359,83 @@ function nameOf(away: ChoreAway, id: Id | undefined): string | undefined {
   return away.members.find((member) => member.id === id)?.name;
 }
 
-/** What the screen reader says for the avatar of an alternating chore: "dran: Nadja" (AC-016). */
-export function choreTurnLabel(chore: Chore, today: ISODate, away: ChoreAway): string | undefined {
-  if (chore.assignment.type !== 'rotating') return undefined;
-  const name = nameOf(away, choreTurn(chore, today, away).actingId);
-  return name ? `dran: ${name}` : undefined;
+/**
+ * The how-manieth time of whose turn it is (stored as next_assignee_id), when she has more than one
+ * Durchgang (spec 0206, REQ-004): 1 plus her run at the end of the history, never more than her
+ * Durchgänge (AC-018). Undefined otherwise.
+ */
+export function choreTurnPosition(
+  chore: Chore,
+  events: readonly ChoreEvent[],
+): { position: number; of: number } | undefined {
+  const { assignment, nextAssigneeId } = chore;
+  if (assignment.type !== 'rotating' || nextAssigneeId === undefined) return undefined;
+  const of = rotationTurns(assignment, nextAssigneeId);
+  if (of <= 1) return undefined;
+  const run = choreDoneRun(chore, events);
+  const done = run?.memberId === nextAssigneeId ? run.count : 0;
+  return { position: Math.min(done + 1, of), of };
 }
 
-/** "dran: Nadja", standing in "dran: Nadja (für Enrico, unterwegs)" (AC-045). */
-export function choreTurnText(chore: Chore, today: ISODate, away: ChoreAway): string | undefined {
+/**
+ * „1 von 2“ next to the avatar (spec 0206, REQ-004): only when whose turn it is does it herself
+ * (no stand-in) and has more than one Durchgang; undefined otherwise.
+ */
+export function choreTurnPlace(
+  chore: Chore,
+  today: ISODate,
+  away: ChoreAway,
+  events: readonly ChoreEvent[],
+): string | undefined {
+  const { regularId, actingId } = choreTurn(chore, today, away);
+  if (actingId !== regularId) return undefined;
+  const place = choreTurnPosition(chore, events);
+  return place ? `${place.position} von ${place.of}` : undefined;
+}
+
+function positionSuffix(
+  chore: Chore,
+  today: ISODate,
+  away: ChoreAway,
+  events: readonly ChoreEvent[] | undefined,
+): string {
+  const place = events === undefined ? undefined : choreTurnPlace(chore, today, away, events);
+  return place ? ` (${place})` : '';
+}
+
+/**
+ * What the screen reader says for the avatar of an alternating chore: "dran: Nadja" (AC-016), with
+ * the history "dran: Enrico (1 von 2)" (spec 0206, AC-015).
+ */
+export function choreTurnLabel(
+  chore: Chore,
+  today: ISODate,
+  away: ChoreAway,
+  events?: readonly ChoreEvent[],
+): string | undefined {
+  if (chore.assignment.type !== 'rotating') return undefined;
+  const name = nameOf(away, choreTurn(chore, today, away).actingId);
+  return name ? `dran: ${name}${positionSuffix(chore, today, away, events)}` : undefined;
+}
+
+/**
+ * "dran: Nadja", standing in "dran: Nadja (für Enrico, unterwegs)" (AC-045); with the history and
+ * several Durchgänge "dran: Enrico (1 von 2)" (spec 0206, AC-015).
+ */
+export function choreTurnText(
+  chore: Chore,
+  today: ISODate,
+  away: ChoreAway,
+  events?: readonly ChoreEvent[],
+): string | undefined {
   if (chore.assignment.type !== 'rotating') return undefined;
   const { regularId, actingId } = choreTurn(chore, today, away);
   const acting = nameOf(away, actingId);
   if (!acting) return undefined;
   const regular = regularId !== actingId ? nameOf(away, regularId) : undefined;
-  return regular ? `dran: ${acting} (für ${regular}, unterwegs)` : `dran: ${acting}`;
+  return regular
+    ? `dran: ${acting} (für ${regular}, unterwegs)`
+    : `dran: ${acting}${positionSuffix(chore, today, away, events)}`;
 }
 
 /**

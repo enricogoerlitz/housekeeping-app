@@ -10,7 +10,6 @@ import {
   choreDueState,
   choreMemberIds,
   choreReasons,
-  choreTurnLabel,
   choresOfDay,
   doneByLabel,
   dueLoadLabel,
@@ -47,6 +46,7 @@ import { useShowChoreEntries } from '@/features/chores/chore-history-screen';
 import { ChoreSheet } from '@/features/chores/chore-sheet';
 import { DoneEntrySheet } from '@/features/chores/done-entry-sheet';
 import { DoneSheet } from '@/features/chores/done-sheet';
+import { TurnAvatars } from '@/features/chores/turn-avatars';
 import { useChoreAway } from '@/features/chores/use-chore-away';
 import { useOnlineOnly } from '@/features/shell/offline';
 import { usePageParams } from '@/lib/url-state';
@@ -205,9 +205,12 @@ function DueChores(props: { chores: Chore[]; done: HouseholdRowItem[]; today: IS
                   }
                   trailing={
                     assignees.length > 0 ? (
-                      <AvatarStack
+                      <TurnAvatars
+                        chore={chore}
+                        today={props.today}
+                        away={away}
                         members={assignees}
-                        accessibilityLabel={choreTurnLabel(chore, props.today, away)}
+                        testID={`today-chore-${chore.id}-turn`}
                       />
                     ) : undefined
                   }
