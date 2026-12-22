@@ -26,8 +26,9 @@ function later() {
 /** 'hang': the request answers only when its signal aborts, like fetch does. */
 type StorageStub = StorageReply | 'hang' | Promise<StorageReply>;
 
+/** 'stuck': the request never starts (supabase-js still waits for the session), aborting does nothing. */
 function stubClient(
-  replies: (Reply | 'hang')[],
+  replies: (Reply | 'hang' | 'stuck')[],
   invokeReplies: InvokeReply[] = [],
   storageReplies: StorageStub[] = [],
 ) {
@@ -56,6 +57,7 @@ function stubClient(
       return {
         abortSignal(signal) {
           const reply = replies.shift();
+          if (reply === 'stuck') return new Promise(() => undefined);
           if (reply === 'hang') {
             return new Promise((resolve) =>
               signal.addEventListener('abort', () =>
@@ -623,6 +625,17 @@ describe('supabase transport', () => {
     const error = await call;
     expect(isTransient(error)).toBe(true);
     expect(error).toMatchObject({ code: 'timeout' });
+  });
+
+  it('AC-011 (0188): a call whose request never starts (the session hangs) gives up after the timeout too', async () => {
+    vi.useFakeTimers();
+    const { client } = stubClient(['stuck', 'stuck']);
+    const transport = createSupabaseTransport(client, { timeoutMs: 1000 });
+    const pull = transport.syncPull({ households: {} }).catch((error: unknown) => error);
+    const write = transport.setItemChecked('i1', true, 0).catch((error: unknown) => error);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(await pull).toMatchObject({ kind: 'transient', code: 'timeout' });
+    expect(await write).toMatchObject({ kind: 'transient', code: 'timeout' });
   });
 
   it('validates the pull and gives composite-key rows their "a:b" id', async () => {

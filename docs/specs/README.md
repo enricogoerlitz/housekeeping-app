@@ -190,6 +190,7 @@ Ablauf und Regeln: siehe `AGENTS.md`, Abschnitt „Workflow per feature“.
 | [0181](0181-rueckschritte-fokus-ohne-tastatur/spec.md)      | Rückschritte: Fokus ohne Tastatur, Tastatur fällt beim Feldwechsel          | umgesetzt   |
 | [0182](0182-chat-und-seiten-gleiten/spec.md)                | Agent-Chat und Seiten: Tastatur-Bewegung (Reste nach 0179)                  | umgesetzt   |
 | [0183](0183-echte-fehler-review-9/spec.md)                  | Echte Fehler: Abbrechen speichert, Cursor ans Ende, Verlauf leer, Kleinkram | umgesetzt   |
+| [0188](0188-abgleich-haengt-nicht/spec.md)                  | Abgleich bleibt nicht hängen                                                | umgesetzt   |
 
 ## Welle 2 (0019–0028): Bau-Reihenfolge und Regeln
 

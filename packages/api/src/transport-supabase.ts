@@ -206,12 +206,21 @@ export function createSupabaseTransport(
   async function callOnce(fn: string, args: Record<string, unknown>): Promise<unknown> {
     const controller = new AbortController();
     let timedOut = false;
-    const timer = setTimeout(() => {
-      timedOut = true;
-      controller.abort();
-    }, timeoutMs);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    // Spec 0188, REQ-004: also when the request never starts (supabase-js waits for the session
+    // first, the abort reaches only fetch). Its signal is aborted, so it is never sent later.
+    const limit = new Promise<never>((_resolve, reject) => {
+      timer = setTimeout(() => {
+        timedOut = true;
+        controller.abort();
+        reject(new TransportError('transient', 'timeout', 0));
+      }, timeoutMs);
+    });
     try {
-      const reply = await client.rpc(fn, args).abortSignal(controller.signal);
+      const reply = await Promise.race([
+        client.rpc(fn, args).abortSignal(controller.signal),
+        limit,
+      ]);
       if (timedOut) throw new TransportError('transient', 'timeout', 0);
       if (reply.error) throw classifyError(reply.status, reply.error);
       return reply.data;
