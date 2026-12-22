@@ -115,6 +115,12 @@ something is missing, extend `packages/ui` first (`40-ui.md`). The general skill
     `TAB_BAR_ROOM`, not `KEYBOARD_HIDES`. Swiping in the cooking mode covers the step and the
     ingredients under it in one column (`SwipeArea` with the whole column as `neighbours`).
 
+11. **No layout switch by the height with a keyboard** (spec 0202, REQ-001). `useWindowDimensions`
+    on the web is the visual viewport, which the iPhone keyboard makes lower, and Android's page
+    shrinks with its keyboard. A layout that moves a focused field (out of a `footer`, into the
+    list) remounts it and the keyboard goes at once. Decide "short window" with
+    `useShortWindow(limit)` (the page's height, kept while a field has the cursor).
+
 ## Before you call it done
 
 - `rg -n "autoFocus" <changed files>`: for each, name the handler that opens the window and confirm

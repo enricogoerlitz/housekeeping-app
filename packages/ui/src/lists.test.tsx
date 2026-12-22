@@ -9,6 +9,7 @@ import {
   List,
   ListRow,
   NAME_MIN_WIDTH,
+  RowLine,
   Section,
   SelectRow,
 } from './lists';
@@ -44,6 +45,24 @@ describe('ListRow', () => {
     // `min(min-content, 100%)` was dropped by the browser; the flex minimum `auto` capped by
     // `max-width` is the valid way to say the same.
     expect(NAME_MIN_WIDTH).toEqual({ minWidth: 'auto', maxWidth: '100%' });
+  });
+
+  it('spec 0202 AC-004: a one-line text under the name fills the column without widening it', () => {
+    render(
+      <ListRow
+        title="Knoblauch"
+        subtitle={
+          <RowLine testID="origins">für Lasagne (Di) · Chili sin Carne (Di 29.12.)</RowLine>
+        }
+        onPress={() => undefined}
+        controls={<IconButton icon="minus" label="Eins weniger" />}
+      />,
+    );
+    const line = screen.getByTestId('origins');
+    // Width 0 keeps it out of the column's minimum (spec 0197's longest word); min-width fills it.
+    expect(getComputedStyle(line).width).toBe('0px');
+    expect(getComputedStyle(line).minWidth).toBe('100%');
+    expect(getComputedStyle(line).whiteSpace).toBe('nowrap');
   });
 
   it('spec 0197 AC-019, AC-020: a row with text to copy is a button for readers but no <button> element, and a press that leaves a selection in it opens nothing', () => {

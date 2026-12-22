@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { layoutKeyboard, type LayoutRest } from './layout-keyboard';
+import { layoutKeyboard, restingHeight, type LayoutRest } from './layout-keyboard';
 
 // Spec 0197, REQ-012 (A11-04): Android shrinks the page for its keyboard (interactive-widget
 // resizes-content), so the visual viewport tells nothing; the page's own height does.
@@ -81,5 +81,45 @@ describe('layoutKeyboard', () => {
         { width: 412, height: 539, typing: true },
       ]),
     ).toEqual([false, false, true]);
+  });
+});
+
+// Spec 0202, REQ-001 (A12-01, T12-01): the height a page is laid out by leaves the keyboard out.
+function rest(readings: { width: number; height: number; typing: boolean }[]): number[] {
+  let at: LayoutRest | undefined;
+  return readings.map((reading) => {
+    at = restingHeight(at, reading);
+    return at.height;
+  });
+}
+
+describe('restingHeight', () => {
+  it('AC-001: the keyboard making the page lower while typing keeps the height at rest', () => {
+    expect(
+      rest([
+        { width: 360, height: 740, typing: false },
+        { width: 360, height: 740, typing: true },
+        { width: 360, height: 440, typing: true },
+      ]),
+    ).toEqual([740, 740, 740]);
+  });
+
+  it('AC-003: a window made lower with no field typed in counts at once (200 % zoom)', () => {
+    expect(
+      rest([
+        { width: 1280, height: 800, typing: false },
+        { width: 640, height: 400, typing: false },
+        { width: 640, height: 380, typing: false },
+      ]),
+    ).toEqual([800, 400, 380]);
+  });
+
+  it('another width while typing starts anew', () => {
+    expect(
+      rest([
+        { width: 360, height: 740, typing: false },
+        { width: 740, height: 300, typing: true },
+      ]),
+    ).toEqual([740, 300]);
   });
 });

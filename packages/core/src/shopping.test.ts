@@ -4,6 +4,7 @@ import {
   addContribution,
   contributionsFromEntry,
   groupItems,
+  kitchenAmount,
   listProgress,
   mergeByArticle,
   summarizeItem,
@@ -562,5 +563,30 @@ describe('swapping an ingredient in the pantry check (spec 0025, REQ-016)', () =
 
   it('AC-062: no rows, no additions', () => {
     expect(mergeByArticle([])).toEqual([]);
+  });
+});
+
+describe('kitchenAmount (spec 0202, REQ-006)', () => {
+  it('AC-011: what the recipes need reads like the recipe: quarters and halves, no decimals', () => {
+    expect(kitchenAmount([{ qty: 0.25, unit: 'Stück' }])).toBe('¼ Stück');
+    expect(kitchenAmount([{ qty: 0.5, unit: 'Bund' }])).toBe('½ Bund');
+    expect(
+      kitchenAmount([
+        { qty: 0.5, unit: 'Stück' },
+        { qty: 1, unit: 'Stück' },
+      ]),
+    ).toBe('1½ Stück');
+    expect(kitchenAmount([{ qty: 2.5, unit: 'Dose' }])).toBe('2½ Dosen');
+  });
+
+  it('AC-011: grams and odd amounts stay as on the list', () => {
+    expect(
+      kitchenAmount([
+        { qty: 250, unit: 'ml' },
+        { qty: 250, unit: 'ml' },
+      ]),
+    ).toBe('500 ml');
+    expect(kitchenAmount([{ qty: 0.3, unit: 'Stück' }])).toBe('0,3 Stück');
+    expect(kitchenAmount([])).toBe('');
   });
 });

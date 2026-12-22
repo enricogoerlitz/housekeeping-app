@@ -10,7 +10,8 @@ const ATTRIBUTE = 'data-layout-keyboard';
 const RULE = `html[${ATTRIBUTE}] [data-tab-bar], html[${ATTRIBUTE}] [data-bar-room] { display: none !important; }`;
 const TEXT_INPUTS = new Set(['text', 'search', 'email', 'url', 'tel', 'password', 'number']);
 
-function typing(): boolean {
+/** A text field has the cursor (also for `useShortWindow`). */
+export function typingInField(): boolean {
   const field = document.activeElement;
   if (!(field instanceof HTMLElement)) return false;
   if (field.isContentEditable || field instanceof HTMLTextAreaElement) return true;
@@ -34,7 +35,7 @@ function start(): () => void {
     const next = layoutKeyboard(rest, {
       width: document.documentElement.clientWidth || window.innerWidth,
       height: window.innerHeight,
-      typing: typing(),
+      typing: typingInField(),
       coarse: coarse?.matches ?? false,
     });
     rest = next.rest;

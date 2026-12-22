@@ -32,8 +32,9 @@ const before = (a: MealPlanEntry, b: MealPlanEntry) => {
 
 /**
  * The own entries planned in the last 2 minutes (server time) that someone else had planned
- * before in the same meal of the same day (AC-017 to AC-020): "„Suppe“ steht schon am Do 24.12.,
- * Abend (von Nadja)". Only for whoever planned second, once per entry (`seen`); both entries stay.
+ * before in the same meal of the same day (AC-017 to AC-020): "„Suppe“ hat Nadja schon am Do
+ * 24.12., Abend geplant" (spec 0202, REQ-013). Only for whoever planned second, once per entry
+ * (`seen`); both entries stay.
  */
 export function duplicatePlanHints(input: {
   entries: readonly MealPlanEntry[];
@@ -72,11 +73,18 @@ export function duplicatePlanHints(input: {
     );
     if (!first || mine.date === null) continue;
     const slot = input.slots.find((candidate) => candidate.id === mine.slotId)?.name ?? '';
-    const by = doneByLabel(first.updatedBy, input.me, input.members);
+    // Spec 0202, REQ-013 (Z12-09): the person without brackets ("Nadja (Test)" has its own).
+    const by =
+      first.updatedBy === input.me
+        ? undefined
+        : input.members.find((member) => member.id === first.updatedBy)?.name;
     const day = `${weekdayShort(mine.date)} ${formatShortDate(mine.date)}`;
+    const title = input.titleOf(mine);
     hints.push({
       entryId: mine.id,
-      message: `„${input.titleOf(mine)}“ steht schon am ${day}, ${slot}${by ? ` (${by})` : ''}`,
+      message: by
+        ? `„${title}“ hat ${by} schon am ${day}, ${slot} geplant`
+        : `„${title}“ steht schon am ${day}, ${slot}`,
     });
   }
   return hints;

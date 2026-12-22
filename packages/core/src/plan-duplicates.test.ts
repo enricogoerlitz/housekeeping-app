@@ -34,7 +34,8 @@ describe('duplicatePlanHints (spec 0191, REQ-005)', () => {
 
   it('AC-017: the second planner reads where it stands and from whom', () => {
     expect(hints([hers, mine])).toEqual([
-      { entryId: 'e', message: '„Suppe“ steht schon am Do 24.12., Abend (von Nadja)' },
+      // Spec 0202, REQ-013 (Z12-09): the person without brackets, so "Nadja (Test)" reads well.
+      { entryId: 'e', message: '„Suppe“ hat Nadja schon am Do 24.12., Abend geplant' },
     ]);
   });
 

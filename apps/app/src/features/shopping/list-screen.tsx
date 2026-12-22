@@ -23,6 +23,7 @@ import {
   itemCount,
   listHeadline,
   originLine,
+  runBannerText,
   runProgress,
   summarizeItem,
   weekDates,
@@ -50,6 +51,7 @@ import {
   toast,
   useBreakpoint,
   useListDragDismiss,
+  useShortWindow,
   useToastAvoid,
   useTheme,
   type MenuOption,
@@ -58,14 +60,7 @@ import {
 } from '@housekeeping/ui';
 import { useIsFocused, useRouter } from 'expo-router';
 import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
-import {
-  Platform,
-  Pressable,
-  View,
-  useWindowDimensions,
-  type HostInstance,
-  type TextInput,
-} from 'react-native';
+import { Platform, Pressable, View, type HostInstance, type TextInput } from 'react-native';
 
 import { useOpenManageEntry } from '@/features/manage/navigation';
 import { confirmFirst } from '@/features/shell/confirm-dialog';
@@ -81,7 +76,7 @@ import { useActiveShopper } from './active-shopper';
 import { CountStepper, removeAfterAsking } from './item-controls';
 import { checkOnList, ItemSheet } from './item-sheet';
 import { ClearListSheet, DishesSheet } from './list-sheets';
-import { OriginLine } from './origin-line';
+import { OriginLine, useDatedOrigins } from './origin-line';
 import { PantryCheckSheet } from './pantry-check-sheet';
 import { askToEndRun } from './shopping-run';
 import { SmartComposer } from './smart-composer';
@@ -113,6 +108,7 @@ function ItemRow(props: {
   onOpen: (itemId: string, name: string) => void;
 }) {
   const { item } = props;
+  const dated = useDatedOrigins();
   const name = props.article?.name ?? 'Unbekannter Artikel';
   const summary = summarizeItem(item);
   const count = itemCount(item);
@@ -128,7 +124,7 @@ function ItemRow(props: {
       subtitle={<OriginLine item={item} testID={`item-${item.id}-origins`} />}
       accessibilityLabel={label}
       // The name stays the article (helpers and screen readers find it by it); the origins are its description.
-      hint={originLine(item)}
+      hint={originLine(dated(item))}
       onPress={() => props.onOpen(item.id, name)}
       trailing={
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
@@ -173,14 +169,14 @@ function DoneRow(props: { item: ShoppingItem; article: Article | undefined }) {
   const members = useMembers();
   const me = useCurrentMemberId();
   const reopen = () => setItemChecked(item.id, false);
-  // Spec 0191, AC-023: who else checked it, after the Zusatz.
-  const note = [summarizeItem(item).notes.join(', '), doneByLabel(item.checkedBy, me, members)]
-    .filter(Boolean)
-    .join(' · ');
+  const note = summarizeItem(item).notes.join(', ');
   return (
     <CheckRow
       title={props.article?.name ?? 'Unbekannter Artikel'}
       note={note || undefined}
+      // Spec 0191, AC-023: who else checked it; a line of its own, not struck through (spec 0202,
+      // REQ-005).
+      subtitle={doneByLabel(item.checkedBy, me, members)}
       checked
       onToggle={reopen}
       onPress={reopen}
@@ -237,8 +233,9 @@ export function ListScreen() {
   const openManageEntry = useOpenManageEntry();
   const { isPhone, isWide } = useBreakpoint();
   // Spec 0194, REQ-015 (Y11-15): in a short window (200 % zoom of a desktop) the fixed field would
-  // take most of the height; it then scrolls with the list.
-  const short = useWindowDimensions().height < SHORT_WINDOW;
+  // take most of the height; it then scrolls with the list. Spec 0202, REQ-001: short without the
+  // keyboard, or the focused field would be moved and lose it.
+  const short = useShortWindow(SHORT_WINDOW);
   // A finger moving the list puts the keyboard of "Was fehlt?" away (spec 0107, REQ-002).
   const dragDismiss = useListDragDismiss();
   // A toast ("Milch steht auf der Liste", "3 gekauft …") stands above "Was fehlt?", not on it.
@@ -279,7 +276,8 @@ export function ListScreen() {
   const { open, done } = splitItems(items);
   // Areas in their own order: the store only counts in "Einkaufen" (AC-009).
   const groups = groupItems(open, articlesById, areas);
-  const headline = listHeadline(items, recipesById);
+  // Spec 0202, REQ-004: while the banner counts the Einkaufsgang, the head names the dishes only.
+  const headline = listHeadline(items, recipesById, { count: !runShown });
 
   const openItemId = params.posten;
   const openItemRow = items.find((item) => item.id === openItemId);
@@ -505,8 +503,8 @@ export function ListScreen() {
     runShown ? (
       <Notice
         icon="shopping-basket"
-        // Spec 0196, AC-016: says what the numbers count, beside "25 offen" of the head.
-        text={shopper?.label ?? `Einkauf läuft · ${progress.done} von ${progress.total} im Korb`}
+        // Spec 0202, REQ-004 (L12-08): "Im Wagen" as in "Einkaufen", numbers of the gang that add up.
+        text={shopper?.label ?? runBannerText(progress)}
         testID={shopper ? 'list-active-shopper' : 'list-run'}
         action={
           <Button
