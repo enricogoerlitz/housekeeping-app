@@ -914,4 +914,73 @@ describe('spec 0173: a tap with the keyboard open lands', () => {
     act(() => vi.advanceTimersByTime(0));
     expect(appHeight()).toBe('');
   });
+
+  /** A touch event at `y` with the finger still down (`touches`) or lifted (`changedTouches`). */
+  function touch(type: string, y: number) {
+    const point = [{ clientX: 100, clientY: y }];
+    return Object.assign(new Event(type, { bubbles: true }), {
+      touches: type === 'touchend' ? [] : point,
+      changedTouches: point,
+    });
+  }
+
+  it('spec 0177, AC-001 (F7-04, E7-03, S7-04): a finger dragging a list puts the keyboard away at once, with the finger still down', () => {
+    asIPhone();
+    render(<Listener />);
+    const field = document.createElement('input');
+    const row = document.createElement('button');
+    document.body.append(field, row);
+    act(() => field.focus());
+    keyboardTo(464);
+    act(() => vi.advanceTimersByTime(200));
+    act(() => {
+      row.dispatchEvent(touch('touchstart', 300));
+      row.dispatchEvent(touch('touchmove', 330));
+    });
+    // The list sends the keyboard away while the finger drags (`useListDragDismiss`).
+    act(() => field.blur());
+    act(() => vi.advanceTimersByTime(0));
+    expect(appHeight()).toBe('');
+  });
+
+  it('spec 0177, AC-001: a finger that moved only a little still waits for its click', () => {
+    asIPhone();
+    render(<Listener />);
+    const field = document.createElement('input');
+    const row = document.createElement('button');
+    document.body.append(field, row);
+    act(() => field.focus());
+    keyboardTo(464);
+    act(() => vi.advanceTimersByTime(200));
+    act(() => {
+      row.dispatchEvent(touch('touchstart', 300));
+      row.dispatchEvent(touch('touchmove', 304));
+      row.dispatchEvent(touch('touchend', 304));
+    });
+    act(() => field.blur());
+    act(() => vi.advanceTimersByTime(0));
+    expect(appHeight()).toBe('464px');
+  });
+
+  it('spec 0177, AC-002 (S7-03): a control gone from the page before the finger lifted leaves no tap open: ✓ later puts the keyboard away at once', () => {
+    asIPhone();
+    render(<Listener />);
+    const field = document.createElement('input');
+    const chip = document.createElement('button');
+    document.body.append(field, chip);
+    act(() => field.focus());
+    keyboardTo(464);
+    act(() => vi.advanceTimersByTime(200));
+    act(() => {
+      chip.dispatchEvent(touch('touchstart', 300));
+      // Rendered anew under the finger: the lift reaches only the old node.
+      chip.remove();
+      chip.dispatchEvent(touch('touchend', 300));
+    });
+    act(() => vi.advanceTimersByTime(400));
+    // ✓ of the keyboard: no touch reaches the page.
+    act(() => field.blur());
+    act(() => vi.advanceTimersByTime(0));
+    expect(appHeight()).toBe('');
+  });
 });

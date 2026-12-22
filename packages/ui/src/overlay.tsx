@@ -44,7 +44,7 @@ import {
 } from './shell';
 import { ToneContext, useBreakpoint, useTheme } from './theme-context';
 import { fieldBox, keyboardLeaving, onKeyboardLayout, useKeyboard } from './keyboard';
-import { keyboardSheetFrame, sheetWindowHeight } from './keyboard-state';
+import { keyboardSheetFrame, sheetUnderQuestion, sheetWindowHeight } from './keyboard-state';
 import {
   focusAfterChange,
   handOverKeyboard,
@@ -427,13 +427,32 @@ export function Sheet(given: SheetProps) {
   // Opened in the tap that asks for the keyboard (spec 0116, REQ-004): read when it starts.
   const awaitsKeyboard = useRef(false);
   awaitsKeyboard.current = isPhone && keyboard.expected === true;
+  // Spec 0177, AC-003 (E7-04): sized by the keyboard there is now. React Native Web takes what the
+  // keyboard leaves as the window; a window under one whose field took the keyboard kept its own
+  // state without it, shrank to that height and stood low behind it, out of sight as the keyboard
+  // went, and rode up again once Safari reported it.
   const fixedFrame = sheetFrame(
     props.size,
-    { width, height: sheetWindowHeight(height, keyboard) },
+    {
+      width,
+      height: sheetWindowHeight(
+        height,
+        keyboardNow.open || keyboardNow.leaving ? keyboardNow : keyboard,
+      ),
+    },
     props.phoneShare,
   );
+  // Spec 0177, AC-004 (E7-07, F7-05): kept on its keyboard under a question while the keyboard
+  // went, it shows its content down into the keyboard's room.
+  // Measured at rest with its room above the home bar, which it has not on the keyboard.
+  const restingContent =
+    restingHeight === undefined ? undefined : restingHeight - bottomInset(insets.bottom, 12);
+  const grown =
+    typing && covered && !keyboardNow.open && !keyboard.expected
+      ? sheetUnderQuestion({ resting: restingContent, room: keyboardRoom, inset: keyboard.inset })
+      : 0;
   const frame = typing
-    ? keyboardSheetFrame(fixedFrame, keyboard.visibleHeight, insets.top + TOP_GAP_TYPING)
+    ? keyboardSheetFrame(fixedFrame, keyboard.visibleHeight + grown, insets.top + TOP_GAP_TYPING)
     : fixedFrame;
   const slide = isPhone && !reduced;
   const headerActions = isPhone && props.actions !== undefined;
@@ -1222,7 +1241,7 @@ export function Sheet(given: SheetProps) {
                     paddingLeft: insets.left,
                     paddingRight: insets.right,
                     // The layer keeps the full height on iOS; the window stands on the keyboard.
-                    paddingBottom: typing ? keyboard.inset : 0,
+                    paddingBottom: typing ? keyboard.inset - grown : 0,
                   },
                 ]}
               >
