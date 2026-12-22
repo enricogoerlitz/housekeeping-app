@@ -16,7 +16,6 @@ import { normalizeText } from '../text';
 import { sortWorkouts, type Workout } from '../workouts';
 import { workoutPhase, workoutPhaseLabel } from './phase';
 import type { SportPersonFilter } from './progress';
-import { togetherPeopleLabel, type TogetherRow } from './together';
 
 // Spec 0136 "Sport: Kalender und Aktivitäten": a training at a calendar entry, sport in the
 // calendar, „Alle · Nur ich“ and the week. Pure; the app reads the cache and calls these.
@@ -149,30 +148,16 @@ export function trainingAtEntryLabel(
 }
 
 /** „Push · heute“: the title and state of a training at its entry. */
-function atEntryState(workout: Workout, sportTypes: readonly SportType[], today: ISODate): string {
+export function atEntryState(
+  workout: Workout,
+  sportTypes: readonly SportType[],
+  today: ISODate,
+): string {
   const phase = workoutPhase(workout, today);
   // Spec 0170, REQ-013 (SP-22): ticked today it may still go on, so „heute“.
   const state =
     phase === 'done' ? (workout.date === today ? 'heute' : 'fertig') : workoutPhaseLabel(phase);
   return `${workoutTitle(workout, sportTypes)} · ${state}`;
-}
-
-/**
- * Spec 0201, REQ-008 (SH11-05, SA11-08): a group at its Termin is one row, „Enrico + Nadja · Push ·
- * heute“ (the lead's name and state); a training alone keeps its line (`together`: its partner
- * trains elsewhere, „· gemeinsam“).
- */
-export function togetherAtEntryLabel(
-  row: TogetherRow<Workout>,
-  namesById: Record<string, string>,
-  sportTypes: readonly SportType[],
-  today: ISODate,
-  together: boolean,
-): string {
-  if (row.members.length < 2) {
-    return trainingAtEntryLabel(row.lead, namesById, sportTypes, today, together);
-  }
-  return `${togetherPeopleLabel(row, namesById)} · ${atEntryState(row.lead, sportTypes, today)}`;
 }
 
 /** REQ-009: the trainings at entries and Termine of an activity, newest first. */

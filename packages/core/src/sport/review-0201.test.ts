@@ -2,9 +2,9 @@ import { describe, expect, it } from 'vitest';
 
 import type { MealPlanEntry } from '../types';
 import type { Workout } from '../workouts';
-import { terminOnlyFor, togetherAtEntryLabel } from './calendar-link';
+import { terminOnlyFor } from './calendar-link';
 import { followSetSheet, setCellView, setSheetLastReference } from './set-cells';
-import { togetherRows } from './together';
+import { togetherAtEntryLabel, togetherRows } from './together';
 import { nextTimeSummary } from './start';
 import { workoutDeleteMessage } from './training';
 

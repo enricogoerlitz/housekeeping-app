@@ -4,7 +4,8 @@
 // ending. Pure: every change returns whole documents, which the app saves through the offline
 // queue (ADR-0024).
 import type { Id, ISODate } from '../types';
-import type { WorkoutLinkFields } from './calendar-link';
+import type { SportType } from '../sport-catalog';
+import { atEntryState, trainingAtEntryLabel, type WorkoutLinkFields } from './calendar-link';
 import type { Workout, WorkoutExercise, WorkoutSet } from '../workouts';
 import { WORKOUT_EXERCISES_MAX } from '../workouts';
 import {
@@ -421,4 +422,22 @@ export function togetherPeopleLabel(
   return row.hidden.length === 0
     ? shown
     : `${shown} · mit ${row.hidden.map((id) => name(id)).join(' + ')}`;
+}
+
+/**
+ * Spec 0201, REQ-008 (SH11-05, SA11-08): a group at its Termin is one row, „Enrico + Nadja · Push ·
+ * heute“ (the lead's name and state); a training alone keeps its line (`together`: its partner
+ * trains elsewhere, „· gemeinsam“).
+ */
+export function togetherAtEntryLabel(
+  row: TogetherRow<Workout>,
+  namesById: Record<string, string>,
+  sportTypes: readonly SportType[],
+  today: ISODate,
+  together: boolean,
+): string {
+  if (row.members.length < 2) {
+    return trainingAtEntryLabel(row.lead, namesById, sportTypes, today, together);
+  }
+  return `${togetherPeopleLabel(row, namesById)} · ${atEntryState(row.lead, sportTypes, today)}`;
 }
