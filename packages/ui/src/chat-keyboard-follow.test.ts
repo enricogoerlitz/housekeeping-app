@@ -36,21 +36,20 @@ vi.mock('./keyboard', () => ({
 }));
 
 /** A chat area of `client` px (300 with the keyboard) holding 2,000 px; scrollTop is clamped. */
-function chatArea(client: { value: number }) {
+function chatArea(client: { value: number }, total = { value: 2000 }) {
   const area = document.createElement('div');
   const content = document.createElement('div');
   area.append(content);
   document.body.append(area);
   let top = 0;
-  const height = 2000;
   const shown = () => (measuring ? 300 : client.value);
   Object.defineProperty(area, 'clientHeight', { configurable: true, get: shown });
-  Object.defineProperty(area, 'scrollHeight', { configurable: true, value: height });
+  Object.defineProperty(area, 'scrollHeight', { configurable: true, get: () => total.value });
   Object.defineProperty(area, 'scrollTop', {
     configurable: true,
     get: () => top,
     set: (value: number) => {
-      top = Math.max(0, Math.min(height - shown(), value));
+      top = Math.max(0, Math.min(total.value - shown(), value));
     },
   });
   return { area, content };
@@ -169,6 +168,83 @@ describe('followKeyboard', () => {
     const [keyframes] = animate.mock.calls[0] as [Keyframe[]];
     expect(keyframes[0]?.transform).toBe('translateY(354px)');
     expect(keyframes.at(-1)?.transform).toBe('translateY(0px)');
+  });
+
+  it('spec 0185, AC-005: scrolled at the report, the content is drawn where it stood also before the glide runs, and home after it', () => {
+    const client = { value: 654 };
+    const { area, content } = chatArea(client);
+    area.scrollTop = 1346;
+    followKeyboard(area, () => false);
+    motion = { ...RISE, start: 1020 };
+    client.value = 300;
+    listener?.(OPEN);
+    // WebKit drew the new scroll one frame before the glide: the chat jumped 260 pt and back (S10-04).
+    expect(content.style.transform).toBe('translateY(354px)');
+    const glide = animate.mock.results[0]?.value as { onfinish: (() => void) | null };
+    glide.onfinish?.();
+    expect(content.style.transform).toBe('');
+  });
+
+  it('spec 0185, AC-005: going, the content is drawn where it stood before the glide runs', () => {
+    const client = { value: 300 };
+    const { area, content } = chatArea(client);
+    area.scrollTop = 1700;
+    followKeyboard(area, () => false);
+    listener?.(OPEN);
+    motion = SINK;
+    client.value = 654;
+    listener?.(LEAVING);
+    expect(content.style.transform).toBe('translateY(-354px)');
+    // The keyboard back before it ended: the glide stops, nothing stays drawn off its place.
+    motion = RISE;
+    listener?.(EXPECTED);
+    expect(content.style.transform).toBe('');
+  });
+
+  it('spec 0185, AC-004: the content of another glide (a field revealed in the chat) keeps its transform', () => {
+    const client = { value: 654 };
+    const { area, content } = chatArea(client);
+    followKeyboard(area, () => true);
+    content.style.transform = 'translateY(40px)';
+    motion = RISE;
+    listener?.(EXPECTED);
+    expect(content.style.transform).toBe('translateY(40px)');
+  });
+
+  it('spec 0185, AC-003 (S10-03): the chat moved while it glides (a question pinned after "Senden") counts from there when the keyboard comes', () => {
+    const client = { value: 300 };
+    const total = { value: 700 };
+    const { area, content } = chatArea(client, total);
+    area.scrollTop = 400;
+    followKeyboard(area, () => false);
+    listener?.(OPEN);
+    motion = SINK;
+    client.value = 654;
+    listener?.(LEAVING);
+    // Still gliding, the answer comes and its question goes to the top.
+    total.value = 2000;
+    area.scrollTop = 261;
+    area.dispatchEvent(new Event('scroll'));
+    motion = RISE;
+    listener?.(EXPECTED);
+    const [keyframes] = animate.mock.calls.at(-1) as [Keyframe[]];
+    // From 261 it keeps what stood above the field: up by 354 px, not to the chat's end.
+    expect(keyframes.at(-1)?.transform).toBe('translateY(-354px)');
+    expect(content).toBe(animate.mock.instances.at(-1));
+  });
+
+  it('spec 0185, AC-003: the skip is told whether the keyboard comes, so a pinned question can let go', () => {
+    const client = { value: 654 };
+    const { area } = chatArea(client);
+    const skip = vi.fn((_coming: boolean) => false);
+    followKeyboard(area, skip);
+    motion = RISE;
+    listener?.(EXPECTED);
+    client.value = 300;
+    listener?.(OPEN);
+    motion = SINK;
+    listener?.(LEAVING);
+    expect(skip.mock.calls.map(([coming]) => coming)).toEqual([true, false, false]);
   });
 
   it('AC-003: going, the chat scrolls back at once and sinks with the field from where it stood', () => {

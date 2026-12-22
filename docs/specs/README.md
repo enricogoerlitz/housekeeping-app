@@ -191,6 +191,7 @@ Ablauf und Regeln: siehe `AGENTS.md`, Abschnitt „Workflow per feature“.
 | [0182](0182-chat-und-seiten-gleiten/spec.md)                | Agent-Chat und Seiten: Tastatur-Bewegung (Reste nach 0179)                  | umgesetzt   |
 | [0183](0183-echte-fehler-review-9/spec.md)                  | Echte Fehler: Abbrechen speichert, Cursor ans Ende, Verlauf leer, Kleinkram | umgesetzt   |
 | [0184](0184-fenster-mit-tastatur/spec.md)                   | Fenster mit Tastatur: Feldwechsel, Weiter bearbeiten, Hinweis oben          | umgesetzt   |
+| [0185](0185-agent-chat-und-seiten-reste/spec.md)            | Agent-Chat und Seiten: Reste (Tastatur)                                     | umgesetzt   |
 | [0187](0187-blaetter-kopf-logik-code/spec.md)               | Blätter, Kopf, Logik und Code (Review 10)                                   | umgesetzt   |
 | [0188](0188-abgleich-haengt-nicht/spec.md)                  | Abgleich bleibt nicht hängen                                                | umgesetzt   |
 

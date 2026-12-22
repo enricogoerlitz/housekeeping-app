@@ -1754,6 +1754,19 @@ describe('spec 0173, REQ-002: value controls leave the cursor in the field', () 
   });
 });
 
+describe('spec 0185: a button that ends the input itself keeps the field until it is done', () => {
+  it('AC-008: a Button with keepsField is marked, a plain one is not', () => {
+    render(
+      <>
+        <Button label="Ablehnen" keepsField onPress={() => undefined} testID="decline" />
+        <Button label="Speichern" onPress={() => undefined} testID="save" />
+      </>,
+    );
+    expect(screen.getByTestId('decline').dataset.keepsField).toBe('true');
+    expect(screen.getByTestId('save').dataset.keepsField).toBeUndefined();
+  });
+});
+
 describe('spec 0176, REQ-003: removing a value leaves the cursor in the field (F7-10)', () => {
   const keeps = (testID: string) => screen.getByTestId(testID).dataset.keepsField;
 
