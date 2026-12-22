@@ -131,10 +131,15 @@ const TIMING_KEY = 'housekeeping.keyboard-timing.v1';
 /** Kept in memory where the storage is unavailable (private mode). */
 let timings: Record<string, number[]> | undefined;
 
-/** The keyboard comes at its own pace in Safari and in the installed app, upright or across. */
-function timingKey(): string {
+/**
+ * The keyboard comes at its own pace in Safari and in the installed app, upright or across. The
+ * first one after the page loaded comes 90–170 ms later than the ones after it (spec 0179): it
+ * has readings of its own (spec 0185, REQ-001). The installed app starts anew each time it was
+ * gone, so its first keyboard is the one most often seen there.
+ */
+function timingKey(first: boolean): string {
   const wide = (document.documentElement.clientWidth || window.innerWidth) > windowHeight();
-  return `${installedApp() ? 'app' : 'safari'}-${wide ? 'wide' : 'tall'}`;
+  return `${installedApp() ? 'app' : 'safari'}-${wide ? 'wide' : 'tall'}${first ? '-first' : ''}`;
 }
 
 function readTimings(): Record<string, number[]> {
@@ -154,10 +159,10 @@ function readTimings(): Record<string, number[]> {
   return timings ?? {};
 }
 
-/** A tap's keyboard reported `ms` after the tap. */
-function learnTiming(ms: number) {
+/** A tap's keyboard reported `ms` after the tap; `first` since the page loaded. */
+function learnTiming(ms: number, first: boolean) {
   const all = readTimings();
-  const key = timingKey();
+  const key = timingKey(first);
   all[key] = learnDelay(all[key] ?? [], ms);
   try {
     window.localStorage.setItem(TIMING_KEY, JSON.stringify(all));
@@ -170,7 +175,7 @@ function learnTiming(ms: number) {
  * The keyboard's movement now under way or coming (spec 0179, REQ-001). Rising after a tap with a
  * keyboard measured before: from the tap plus the learnt delay, on the keyboard's curve, so what
  * moves with it is made in the tap and runs on the compositor while WebKit draws nothing. Going:
- * from the moment the cursor left. Without anything learnt yet (the first keyboard): from the
+ * from the moment the cursor left. Without anything learnt yet (a new install): from the
  * report, as before.
  */
 let motion: KeyboardMotion | undefined;
@@ -178,7 +183,7 @@ let motion: KeyboardMotion | undefined;
 let askedAt: number | undefined;
 /**
  * Keyboards reported since the page loaded. The first one came 90–170 ms later than the ones after
- * it (simulator, 22.12.): it is neither predicted nor learnt.
+ * it (simulator, 22.12.): it is predicted and learnt apart from them (spec 0185, REQ-001).
  */
 let keyboardsSinceLoad = 0;
 /** The report of a predicted keyboard, taken once the keyboard has arrived (REQ-002). */
@@ -334,7 +339,7 @@ function update() {
   }
   if (state.expected && next.open) {
     const now = performance.now();
-    if (askedAt !== undefined && keyboardsSinceLoad > 0) learnTiming(now - askedAt);
+    if (askedAt !== undefined) learnTiming(now - askedAt, keyboardsSinceLoad === 0);
     askedAt = undefined;
     keyboardsSinceLoad += 1;
     // Spec 0179, REQ-002: predicted, the keyboard is taken once it has arrived. Taken at the report
@@ -369,7 +374,7 @@ function update() {
     return;
   }
   drift.cancel();
-  // Reported without a prediction (the first keyboard): it rises from now.
+  // Reported without a prediction (nothing learnt yet): it rises from now.
   if (next.open && (!state.open || state.expected)) {
     motion = {
       rising: true,
@@ -422,9 +427,9 @@ export function expectKeyboard(ms: number): void {
   // A stored value is a claim: only a keyboard lower than the window counts.
   const last = stored !== undefined && stored < height ? stored : undefined;
   askedAt = performance.now();
-  const delay = predictedDelay(readTimings()[timingKey()] ?? []);
+  const delay = predictedDelay(readTimings()[timingKey(keyboardsSinceLoad === 0)] ?? []);
   motion =
-    last !== undefined && delay !== undefined && keyboardsSinceLoad > 0
+    last !== undefined && delay !== undefined
       ? { rising: true, start: askedAt + delay + riseAfterReport(installedApp()), ...KEYBOARD_RISE }
       : undefined;
   // Spec 0184, REQ-001: foreseen, a tall window rides up with it from the tap on too.
@@ -466,8 +471,11 @@ export function keyboardLeaving(drawFirst = false): void {
  */
 let leftArea: HTMLElement | undefined;
 
-/** `drawFirst`: the cursor left the last field (not a window closing), see `notify`. */
-function leave(drawFirst: boolean) {
+/**
+ * `drawFirst`: the cursor left the last field (not a window closing), see `notify`. `sinksIn`: ms
+ * from now until the keyboard starts to go.
+ */
+function leave(drawFirst: boolean, sinksIn = sinkDelay(installedApp())) {
   const area = leftArea;
   leftArea = undefined;
   if (typeof document === 'undefined' || !isAppleTouchBrowser(navigator)) return;
@@ -478,11 +486,7 @@ function leave(drawFirst: boolean) {
   expectation = undefined;
   endArrival();
   endLeaving();
-  motion = {
-    rising: false,
-    start: performance.now() + sinkDelay(installedApp()),
-    ...KEYBOARD_SINK,
-  };
+  motion = { rising: false, start: performance.now() + sinksIn, ...KEYBOARD_SINK };
   leaving = setTimeout(() => {
     leaving = undefined;
     take(read());
@@ -494,6 +498,72 @@ function leave(drawFirst: boolean) {
   if (area && before !== undefined && area.scrollTop < before) {
     glideFrom(area, area.scrollTop - before, SINK, 2);
   }
+}
+
+/**
+ * The cursor sent away by `keyboardAwayFirst`, the keyboard taken as gone at the next frame; a
+ * page hidden meanwhile draws none, so at the latest after this long.
+ */
+let awayFrame: { frame: number; timer: ReturnType<typeof setTimeout>; go: () => void } | undefined;
+const AWAY_LATEST_MS = 250;
+/**
+ * Spec 0185, REQ-002 (S10-01, S10-02, S10-05): the app sends the keyboard away itself ("Senden", a
+ * menu entry, "Ablehnen"). The keyboard goes with the first frame WebKit draws after the blur
+ * (simulator 22.12.: nothing moved, the keyboard neither, until then; 30–120 ms). The cursor leaves
+ * now, and the keyboard is taken as going in that frame: what moves with it is made there and runs
+ * on the compositor from the keyboard's start. `then` runs once that frame is shown: rendered in the tap
+ * (the first message turning into a chat, a window), it held that frame back, and the glides made
+ * at the blur had run out by the clock when it came; the field stood over an empty area and
+ * jumped. Elsewhere, or without a keyboard up, the cursor leaves and `then` runs at once.
+ *
+ * @public The agent's "Senden", its menus and its draft cards call it through `./keyboard`.
+ */
+export function keyboardAwayFirst(then?: () => void): void {
+  const field = typeof document === 'undefined' ? null : document.activeElement;
+  const waits =
+    isTextField(field) &&
+    isAppleTouchBrowser(navigator) &&
+    state.open &&
+    !state.expected &&
+    typeof requestAnimationFrame !== 'undefined';
+  if (!waits) {
+    if (isTextField(field)) field.blur();
+    then?.();
+    return;
+  }
+  endAway();
+  const go = () => {
+    endAway();
+    leave(true);
+    if (then) afterFrame(then);
+  };
+  awayFrame = { frame: requestAnimationFrame(go), timer: setTimeout(go, AWAY_LATEST_MS), go };
+  field.blur();
+}
+
+/**
+ * Runs `then` once the frame being drawn is on the screen: WebKit holds a frame back while the one
+ * before is not shown yet, and the app's render ran before the frame with the glides went out
+ * (simulator 22.12.: the field stood 4 frames over the sinking keyboard, then jumped).
+ */
+function afterFrame(then: () => void) {
+  let done = false;
+  const run = () => {
+    if (done) return;
+    done = true;
+    cancelAnimationFrame(frame);
+    clearTimeout(timer);
+    setTimeout(then, 0);
+  };
+  const frame = requestAnimationFrame(run);
+  const timer = setTimeout(run, AWAY_LATEST_MS);
+}
+
+function endAway() {
+  if (!awayFrame) return;
+  cancelAnimationFrame(awayFrame.frame);
+  clearTimeout(awayFrame.timer);
+  awayFrame = undefined;
 }
 
 // ---------- Safari's own scroll to a focused field (spec 0091, REQ-001) ----------
@@ -1015,6 +1085,7 @@ export function typedField(): HTMLElement | null {
 function onFocusIn(event: FocusEvent) {
   if (!isTextField(event.target)) return;
   lastField = event.target;
+  endAway();
   if (isAppleTouchBrowser(navigator)) shield(event.target);
   if (leaving !== undefined) {
     // The cursor came back before the keyboard went: whatever the viewport says.
@@ -1110,7 +1181,8 @@ function onBlur(event: FocusEvent) {
       ? null
       : scrollArea(event.target);
     leftArea = area ?? undefined;
-    leavingCheck = setTimeout(() => afterTap(() => leave(true)), 0);
+    // Sent away by the app: taken as going at the next frame (`keyboardAwayFirst`).
+    if (!awayFrame) leavingCheck = setTimeout(() => afterTap(() => leave(true)), 0);
   }
   if (refocusing || !isTextField(next) || !isAppleTouchBrowser(navigator)) return;
   refocusing = true;
@@ -1318,6 +1390,7 @@ function subscribe(listener: () => void): () => void {
       drift.cancel();
       endLeaving();
       endArrival();
+      endAway();
       keyboardsSinceLoad = 0;
       clearTimeout(leavingCheck);
       touching = false;

@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { glides } from '../test/mocks/glide';
 import {
+  keyboardAwayFirst,
   expectKeyboard,
   fieldBox,
   keyboardMotion,
@@ -1140,6 +1141,41 @@ describe('spec 0179: moving with the keyboard instead of waiting for WebKit', ()
     expect(keyboardMotion()).toBeUndefined();
   });
 
+  it('spec 0185, AC-002: the first keyboard after the page loaded is learnt apart from the others', () => {
+    asIPhone();
+    render(<Listener />);
+    const field = document.createElement('input');
+    document.body.append(field);
+    tapAndReport(field, 184);
+    closeKeyboard(field);
+    tapAndReport(field, 110);
+    const learnt = JSON.parse(
+      window.localStorage.getItem('housekeeping.keyboard-timing.v1') ?? '{}',
+    ) as Record<string, number[]>;
+    expect(learnt).toEqual({ 'safari-tall-first': [184], 'safari-tall': [110] });
+  });
+
+  it('spec 0185, AC-001 (S10-04): the first keyboard after a load is predicted from the first keyboards before it', () => {
+    asIPhone();
+    const view = render(<Listener />);
+    const field = document.createElement('input');
+    document.body.append(field);
+    tapAndReport(field, 270);
+    closeKeyboard(field);
+    tapAndReport(field, 110);
+    closeKeyboard(field);
+    // The app started anew (installed: each start; Safari: a reload).
+    view.unmount();
+    render(<Listener />);
+    clock = 5000;
+    act(() => field.focus());
+    expect(keyboardMotion()).toMatchObject({ rising: true, start: 5000 + 270 + 20, duration: 350 });
+    clock = 5270;
+    keyboardTo(464);
+    // Predicted: the page waits for the keyboard to arrive, as for any predicted one.
+    expect(appHeight()).toBe('');
+  });
+
   it('AC-004: with the height and the delay of the last keyboards, a tap predicts when it rises and how high', () => {
     asIPhone();
     function Inset() {
@@ -1225,6 +1261,50 @@ describe('spec 0179: moving with the keyboard instead of waiting for WebKit', ()
     // Gone at once (B-03), not first standing on the keyboard.
     expect(appHeight()).toBe('');
     expect(keyboardMotion()).toMatchObject({ rising: false, start: 5110 + 36, duration: 120 });
+  });
+
+  it('spec 0185, AC-006 (S10-01, S10-02): sent away by the app, the keyboard goes with the first frame WebKit draws after the blur; the glides are made in that frame, the app renders after it', () => {
+    asIPhone();
+    render(<Listener />);
+    const field = document.createElement('input');
+    document.body.append(field);
+    tapAndReport(field, 110);
+    act(() => vi.advanceTimersByTime(400));
+    clock = 9000;
+    const order: string[] = [];
+    const then = vi.fn(() => {
+      order.push('then');
+    });
+    requestAnimationFrame(() => order.push('frame'));
+    act(() => keyboardAwayFirst(then));
+    // The cursor leaves now; the page waits for the frame (WebKit draws nothing for 30–120 ms).
+    expect(document.activeElement).not.toBe(field);
+    expect(appHeight()).toBe('464px');
+    act(() => vi.advanceTimersByTime(0));
+    expect(appHeight()).toBe('464px');
+    expect(then).not.toHaveBeenCalled();
+    clock = 9080;
+    act(() => vi.advanceTimersByTime(17));
+    // The keyboard waited for this frame: it sinks from now.
+    expect(appHeight()).toBe('');
+    expect(keyboardMotion()).toMatchObject({ rising: false, start: 9080 + 36, duration: 120 });
+    // That frame goes to the screen first: rendered in it, the app held it back and the field
+    // stood while the keyboard sank (simulator 22.12.).
+    expect(then).not.toHaveBeenCalled();
+    act(() => vi.advanceTimersByTime(17));
+    expect(then).toHaveBeenCalledTimes(1);
+    expect(order).toEqual(['frame', 'then']);
+  });
+
+  it('spec 0185, AC-007: without a keyboard up (desktop, a keyboard only expected) the cursor leaves and the app renders at once', () => {
+    render(<Listener />);
+    const field = document.createElement('input');
+    document.body.append(field);
+    act(() => field.focus());
+    const then = vi.fn();
+    act(() => keyboardAwayFirst(then));
+    expect(document.activeElement).not.toBe(field);
+    expect(then).toHaveBeenCalledTimes(1);
   });
 
   it('AC-006: the cursor leaving the last field: the keyboard sinks 36 ms later (44 ms in the installed app)', () => {

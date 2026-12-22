@@ -145,6 +145,11 @@ export interface ButtonProps {
    * without red (spec 0171, REQ-007). Not with `variant="primary"`.
    */
   muted?: boolean;
+  /**
+   * The button ends the typing itself, e.g. "Ablehnen" under a draft (spec 0185): a finger leaves
+   * the cursor in the field (`KEEPS_FIELD`), so the press can let the keyboard go first.
+   */
+  keepsField?: boolean;
 }
 
 export function Button(props: ButtonProps) {
@@ -175,6 +180,7 @@ export function Button(props: ButtonProps) {
       accessibilityState={{ disabled: !!props.disabled }}
       disabled={props.disabled}
       onPress={props.onPress}
+      {...(props.keepsField ? KEEPS_FIELD : null)}
       style={(state) => {
         const { pressed, hovered, focused } = state as PressState;
         return [

@@ -1,4 +1,4 @@
-import { useEffect, useState, type RefObject } from 'react';
+import { useEffect, useLayoutEffect, useState, type RefObject } from 'react';
 
 import type { Band } from './scroll-reveal';
 
@@ -87,12 +87,40 @@ function coversControl(node: HTMLElement, own: DOMRect): boolean {
 }
 
 /**
+ * Whether `node` stands on registered buttons or on a control it would hide; `undefined` under a
+ * menu or window, where it keeps what it was.
+ */
+function onAvoided(node: HTMLElement): boolean | undefined {
+  const own = node.getBoundingClientRect();
+  // Spec 0187, REQ-006 (B10-05): under a menu or window (the ⋯ menu of "Sommerfest") the
+  // buttons it stood on count as covered; it would come back under the menu, so it stays.
+  if (underWindow(node, own)) return undefined;
+  return (
+    avoidedBands(node).some((band) => band.top < own.bottom && band.bottom > own.top) ||
+    coversControl(node, own)
+  );
+}
+
+/**
  * Spec 0116, REQ-011 (V-28): whether the element of `ref` stands on registered buttons now, or on
  * a control it would hide (spec 0175, AC-012); looked at again as anything scrolls, the window
- * changes or a page opens (and once more when it has settled), once per frame.
+ * changes or a page opens (and once more when it has settled), once per frame. `settled`: it was
+ * looked at once (spec 0185, AC-010): the first look comes before the first frame, so a button that
+ * appears on a control (the "Auswahl" after the keyboard) is aside at once instead of showing for
+ * five frames and fading out.
  */
-export function useOnAvoided(ref: RefObject<unknown>): boolean {
+export function useOnAvoided(ref: RefObject<unknown>): { aside: boolean; settled: boolean } {
   const [on, setOn] = useState(false);
+  const [settled, setSettled] = useState(false);
+  useLayoutEffect(() => {
+    const node = ref.current;
+    if (typeof HTMLElement === 'undefined' || !(node instanceof HTMLElement)) return undefined;
+    const first = onAvoided(node);
+    if (first !== undefined) setOn(first);
+    if (typeof requestAnimationFrame === 'undefined') return undefined;
+    const frame = requestAnimationFrame(() => setSettled(true));
+    return () => cancelAnimationFrame(frame);
+  }, [ref]);
   useEffect(() => {
     if (typeof document === 'undefined' || typeof requestAnimationFrame === 'undefined')
       return undefined;
@@ -101,14 +129,8 @@ export function useOnAvoided(ref: RefObject<unknown>): boolean {
       frame = undefined;
       const node = ref.current;
       if (typeof HTMLElement === 'undefined' || !(node instanceof HTMLElement)) return;
-      const own = node.getBoundingClientRect();
-      // Spec 0187, REQ-006 (B10-05): under a menu or window (the ⋯ menu of "Sommerfest") the
-      // buttons it stood on count as covered; it would come back under the menu, so it stays.
-      if (underWindow(node, own)) return;
-      setOn(
-        avoidedBands(node).some((band) => band.top < own.bottom && band.bottom > own.top) ||
-          coversControl(node, own),
-      );
+      const now = onAvoided(node);
+      if (now !== undefined) setOn(now);
     };
     const soon = () => {
       frame ??= requestAnimationFrame(look);
@@ -135,5 +157,5 @@ export function useOnAvoided(ref: RefObject<unknown>): boolean {
       pages?.disconnect();
     };
   }, [ref]);
-  return on;
+  return { aside: on, settled };
 }

@@ -127,6 +127,37 @@ describe('Fab clear of the page’s actions (spec 0116, REQ-011)', () => {
     expect(await lookAt()).toBe('0');
   });
 
+  it('spec 0185, AC-010 (S10-09): coming onto a small button, it is aside from its first frame, without fading out', () => {
+    const heart = document.createElement('div');
+    heart.setAttribute('role', 'button');
+    document.body.append(heart);
+    place(heart, 700, 744, 330, 374);
+    const box = HTMLElement.prototype.getBoundingClientRect;
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      return this.dataset.testid === 'fab'
+        ? ({ top: 690, bottom: 748, height: 58, left: 316, right: 374, width: 58 } as DOMRect)
+        : box.call(this);
+    });
+    Object.defineProperty(document, 'elementsFromPoint', {
+      configurable: true,
+      value: (x: number, y: number) => {
+        const hits: Element[] = [];
+        const fab = document.querySelector('[data-testid="fab"]');
+        if (fab && x >= 316 && x <= 374 && y >= 690 && y <= 748) hits.push(fab);
+        if (x >= 330 && x <= 374 && y >= 700 && y <= 744) hits.push(heart);
+        return [...hits, document.body];
+      },
+    });
+    render(<Fab icon="clipboard-list" label="Auswahl, 1 Eintrag" onPress={vi.fn()} testID="fab" />);
+    const fab = screen.getByTestId('fab');
+    // Before any frame: shown, it blinked for five frames and faded out (after "Ablehnen").
+    expect(fab.style.opacity).toBe('0');
+    expect(fab.style.transitionDuration).not.toBe('150ms');
+    heart.remove();
+  });
+
   it('spec 0175, AC-012 (S6-14): over a text field it steps aside', async () => {
     render(
       <Over>

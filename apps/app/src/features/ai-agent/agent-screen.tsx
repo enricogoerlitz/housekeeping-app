@@ -30,7 +30,7 @@ import {
   glassStyle,
   IconButton,
   KEYBOARD_HIDES,
-  keyboardLeaving,
+  keyboardAwayFirst,
   LoadingLines,
   Menu,
   openKeyboardNow,
@@ -272,7 +272,7 @@ function AgentPage(props: { chatId: Id | undefined }) {
   const pinned = useRef<string | undefined>(undefined);
   const question = turns[turns.length - 2];
   const live = lastTurn !== undefined && lastTurn.loaded !== true;
-  const { pin, isPinned, toBottom, atBottom, keepPlace } = chatScroll;
+  const { pin, isPinned, toBottom, atBottom, keepPlace, shiftBy } = chatScroll;
   // Spec 0069, AC-037: older messages came in above, what is in view stays.
   const { olderLoaded } = chat;
   useLayoutEffect(() => {
@@ -329,6 +329,15 @@ function AgentPage(props: { chatId: Id | undefined }) {
     setEditing(undefined);
   };
 
+  /**
+   * Spec 0185, REQ-002: on a phone the keyboard goes first and what the tap changes renders once its
+   * glides run; with a mouse the cursor stays (spec 0069, REQ-023).
+   */
+  const awayFirst = (change: () => void) => {
+    if (finePointer) change();
+    else keyboardAwayFirst(change);
+  };
+
   const send = (message: string) => {
     const trimmed = message.trim();
     if ((!trimmed && attachments.length === 0) || occupied || preparing) return;
@@ -345,8 +354,12 @@ function AgentPage(props: { chatId: Id | undefined }) {
       editing !== undefined && edited
         ? surveyReplySent(turns[editing - 1], edited.text, trimmed)
         : trimmed;
-    chat.send(sent, NO_PLACE, extras);
-    clearInput();
+    // Spec 0185, REQ-002 (S10-01): on a phone the keyboard goes first, then the chat renders the
+    // message; rendered in the tap, the field stood over an empty area and then jumped.
+    awayFirst(() => {
+      chat.send(sent, NO_PLACE, extras);
+      clearInput();
+    });
   };
   // REQ-027: the answers of a survey; what stands in the field meanwhile stays there.
   const answerSurvey = (message: string) => {
@@ -361,10 +374,11 @@ function AgentPage(props: { chatId: Id | undefined }) {
       return;
     }
     if (!text.trim() || occupied || online.disabled) return;
-    searches.start(searchCommand, text);
-    setSearchCommand(undefined);
-    setText('');
-    if (!finePointer) input.current?.blur();
+    awayFirst(() => {
+      searches.start(searchCommand, text);
+      setSearchCommand(undefined);
+      setText('');
+    });
   };
   // Spec 0068: "Senden" while dictating stops, waits for the last words and sends them along.
   const dictation = usePromptDictation({
@@ -531,6 +545,8 @@ function AgentPage(props: { chatId: Id | undefined }) {
     searchCommand === undefined &&
     badges.length === 0 &&
     attachments.length === 0;
+  // Spec 0185, REQ-002 (S10-02): with the keyboard up it goes first, the window after.
+  const openHistory = () => awayFirst(() => address.open({ fenster: 'verlauf' }));
   // Spec 0075, AC-019: ⋯ · Neuer Chat · Verlauf · ✕.
   const right = (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
@@ -586,7 +602,10 @@ function AgentPage(props: { chatId: Id | undefined }) {
         <IconButton
           icon="history"
           label="Verlauf"
-          onPress={() => address.open({ fenster: 'verlauf' })}
+          // Spec 0185 (S10-02): a finger leaves the cursor in the field; `openHistory` sends the
+          // keyboard away first. Taking the focus itself, the button let the window render in the tap.
+          keepsField
+          onPress={openHistory}
           testID="agent-history-open"
         />
       ) : (
@@ -595,7 +614,8 @@ function AgentPage(props: { chatId: Id | undefined }) {
           icon="history"
           size="sm"
           variant="secondary"
-          onPress={() => address.open({ fenster: 'verlauf' })}
+          keepsField
+          onPress={openHistory}
           testID="agent-history-open"
         />
       )}
@@ -674,6 +694,18 @@ function AgentPage(props: { chatId: Id | undefined }) {
     tooLong ||
     attachError !== undefined ||
     dictation.error !== undefined;
+  // Spec 0185, AC-011 (S10-11): a hint coming or going above the field moves the chat by as much
+  // (with the gap above it), so the buttons of a draft card right above the field stay free. At its
+  // end the chat keeps its end anyway (`fieldChanged`).
+  const [hintsHeight, setHintsHeight] = useState(0);
+  if (!hasHints && hintsHeight !== 0) setHintsHeight(0);
+  const hintsRoom = hintsHeight > 0 ? hintsHeight + 8 : 0;
+  const hintsBefore = useRef(hintsRoom);
+  useLayoutEffect(() => {
+    const delta = hintsRoom - hintsBefore.current;
+    hintsBefore.current = hintsRoom;
+    if (delta !== 0 && !atBottom && !isPinned()) shiftBy(delta);
+  }, [hintsRoom, atBottom, isPinned, shiftBy]);
   // Spec 0069 (Gemini): on wide screens the field floats with room below it.
   // Enrico 01.12.: on phones as far from the edge as the tab bar's icons, clear of the rounded
   // corners of the installed app (the safe area and its gap, `useBottomInset`).
@@ -699,6 +731,7 @@ function AgentPage(props: { chatId: Id | undefined }) {
         />
         {hasHints ? (
           <View
+            onLayout={(event) => setHintsHeight(Math.round(event.nativeEvent.layout.height))}
             style={{
               gap: 8,
               paddingVertical: 8,
@@ -769,77 +802,86 @@ function AgentPage(props: { chatId: Id | undefined }) {
           </View>
         ) : null}
         {startSearches ? <AgentSearchStart onPick={pickSearch} disabled={!editable} /> : null}
-        <AgentInput
-          text={text}
-          onChangeText={(value) => {
-            // Spec 0069, AC-027: a longer text stays as pasted; the hint says so, sending waits.
-            setText(value);
-            if (attachError) setAttachError(undefined);
-          }}
-          badges={badges}
-          onBadges={chooseBadges}
-          search={searchCommand}
-          onSearch={chooseSearch}
-          attachments={attachments}
-          onRemoveAttachment={(key) =>
-            setAttachments((current) => current.filter((entry) => entry.key !== key))
-          }
-          onPreview={attachmentPreview.open}
-          onPickFiles={(files) => {
-            addFiles(files);
-            setOneMore(!finePointer && files.length === 1 && isPhoto(files[0]));
-          }}
-          oneMore={oneMore && attachments.length < AGENT_LIMITS.attachments}
-          preparing={preparing}
-          onPrompts={() => {
-            // Spec 0168, AC-004 (TS-04): on a phone the keyboard goes with this tap, and the app
-            // knows it at once, so the window opens for the closed keyboard in one movement; else
-            // it was laid out over the keyboard and dropped once the app heard it had gone.
-            if (!finePointer) {
-              input.current?.blur();
-              keyboardLeaving();
+        <View>
+          {/* Spec 0185, AC-012 (S10-10): below the field the page's ground, so no chat text runs
+              on in the strip under it; the field itself stays glass over the chat. */}
+          <View
+            pointerEvents="none"
+            style={{
+              position: 'absolute',
+              top: '100%',
+              bottom: -(edgeBelow + 8),
+              left: -(isPhone ? theme.shape.gutter : WIDE_GUTTER),
+              right: -(isPhone ? theme.shape.gutter : WIDE_GUTTER),
+              backgroundColor: theme.colors.bg,
+            }}
+          />
+          <AgentInput
+            text={text}
+            onChangeText={(value) => {
+              // Spec 0069, AC-027: a longer text stays as pasted; the hint says so, sending waits.
+              setText(value);
+              if (attachError) setAttachError(undefined);
+            }}
+            badges={badges}
+            onBadges={chooseBadges}
+            search={searchCommand}
+            onSearch={chooseSearch}
+            attachments={attachments}
+            onRemoveAttachment={(key) =>
+              setAttachments((current) => current.filter((entry) => entry.key !== key))
             }
-            setPrompts({ kind: 'list' });
-          }}
-          attachHint={disabled ? OFFLINE_AGENT_HINT : undefined}
-          dictation={dictation}
-          // Spec 0175, AC-010 (S6-09): with hints above it and the keyboard up, the field stays
-          // short enough to leave the composer under the title.
-          growLines={isPhone && keyboard.open && hasHints ? 4 : 7}
-          editable={editable}
-          placeholder={
-            searchCommand
-              ? agentSearchOf(searchCommand).placeholder
-              : inChat
-                ? 'Nachfragen …'
-                : 'Nachricht'
-          }
-          onSubmit={dictation.send}
-          inputRef={input}
-          trailing={
-            chat.busy ? (
-              // Review 03.12.: ■ like the chat apps, quiet: stopping is no main action.
-              <IconButton
-                icon="square"
-                iconFilled
-                label="Antwort anhalten"
-                variant="soft"
-                onPress={chat.stop}
-                testID="agent-stop"
-              />
-            ) : (
-              <IconButton
-                icon={searchCommand ? 'search' : 'send'}
-                label={searchCommand ? 'Suchen' : 'Senden'}
-                variant="filled"
-                disabled={disabled || preparing || atLimit || handing.running || !ready}
-                hint={disabled ? OFFLINE_AGENT_HINT : undefined}
-                onPress={dictation.send}
-                testID="agent-send"
-              />
-            )
-          }
-        />
+            onPreview={attachmentPreview.open}
+            onPickFiles={(files) => {
+              addFiles(files);
+              setOneMore(!finePointer && files.length === 1 && isPhoto(files[0]));
+            }}
+            oneMore={oneMore && attachments.length < AGENT_LIMITS.attachments}
+            preparing={preparing}
+            // Spec 0168, AC-004 (TS-04): on a phone the keyboard goes with this tap, so the window
+            // opens for the closed keyboard in one movement. Spec 0185, REQ-002 (S10-02): the keyboard
+            // first, the window once the field and the chat sink with it.
+            onPrompts={() => awayFirst(() => setPrompts({ kind: 'list' }))}
+            attachHint={disabled ? OFFLINE_AGENT_HINT : undefined}
+            dictation={dictation}
+            // Spec 0175, AC-010 (S6-09): with hints above it and the keyboard up, the field stays
+            // short enough to leave the composer under the title.
+            growLines={isPhone && keyboard.open && hasHints ? 4 : 7}
+            editable={editable}
+            placeholder={
+              searchCommand
+                ? agentSearchOf(searchCommand).placeholder
+                : inChat
+                  ? 'Nachfragen …'
+                  : 'Nachricht'
+            }
+            onSubmit={dictation.send}
+            inputRef={input}
+            trailing={
+              chat.busy ? (
+                // Review 03.12.: ■ like the chat apps, quiet: stopping is no main action.
+                <IconButton
+                  icon="square"
+                  iconFilled
+                  label="Antwort anhalten"
+                  variant="soft"
+                  onPress={chat.stop}
+                  testID="agent-stop"
+                />
+              ) : (
+                <IconButton
+                  icon={searchCommand ? 'search' : 'send'}
+                  label={searchCommand ? 'Suchen' : 'Senden'}
+                  variant="filled"
+                  disabled={disabled || preparing || atLimit || handing.running || !ready}
+                  hint={disabled ? OFFLINE_AGENT_HINT : undefined}
+                  onPress={dictation.send}
+                  testID="agent-send"
+                />
+              )
+            }
+          />
+        </View>
         {/* Spec 0168, AC-015 (TS-15): the edge below goes and comes in the same task as the page
             takes the keyboard, like the tab bar (spec 0117, REQ-011 marked it as room to come):
             gone with the tap, the field dropped by it before the keyboard came. */}

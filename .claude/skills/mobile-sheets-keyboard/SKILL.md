@@ -53,7 +53,11 @@ something is missing, extend `packages/ui` first (`40-ui.md`). The general skill
    foreseen keyboard (riding in or onto the first keyboard). Chats follow through `useChatScroll`
    (`chat-keyboard-follow.ts`, spec 0182). The page height
    (`--app-height`) follows only once a predicted keyboard has arrived. The first keyboard after
-   loading is not predicted and comes as before. The engine reveals the field with the cursor and
+   loading (a cold start of the installed app) is slower; it is learnt and predicted on its own
+   (spec 0185). When the app itself sends the keyboard away and then changes the screen ("Senden",
+   a menu entry, a window, "Ablehnen"), call `keyboardAwayFirst(change)`: the keyboard goes with
+   the next frame and the change renders after it, so nothing stands over an empty area; mark a
+   button that does this `keepsField` so a finger does not take the cursor first. The engine reveals the field with the cursor and
    hides the caret while the field moves. Buttons that belong to a field
    ("Abbrechen", "Speichern" under a comment) go into one `View` with `dataSet={{ fieldActions:
    'true' }}` so they are revealed with it. To show something else inside a scroll area use

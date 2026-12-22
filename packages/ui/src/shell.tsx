@@ -1949,7 +1949,7 @@ export function Fab(props: FabProps) {
   // Spec 0116, REQ-011 (V-28): on the page's main actions ("Einplanen · Auf die Liste") it steps
   // aside until they are scrolled away.
   const self = useRef(null);
-  const aside = useOnAvoided(self);
+  const { aside, settled } = useOnAvoided(self);
   return (
     <Pressable
       ref={self}
@@ -1963,7 +1963,8 @@ export function Fab(props: FabProps) {
         {
           opacity: aside ? 0 : state.pressed ? 0.8 : 1,
           pointerEvents: aside ? 'none' : 'auto',
-          ...(Platform.OS === 'web'
+          // Spec 0185, AC-010: from the first look on, not into its first frame.
+          ...(Platform.OS === 'web' && settled
             ? { transitionProperty: 'opacity', transitionDuration: '150ms' }
             : null),
           position: 'absolute',

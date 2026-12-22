@@ -16,6 +16,11 @@ export function keyboardLeaving(_drawFirst = false): void {
   return undefined;
 }
 
+/** The app sends the keyboard away (spec 0185, REQ-002); natively the field lets go at once. */
+export function keyboardAwayFirst(then?: () => void): void {
+  then?.();
+}
+
 /** The page took a new keyboard state (web only, spec 0091); natively nothing to follow. */
 export function onKeyboardLayout(_listener: (next: KeyboardState) => void): () => void {
   return () => undefined;

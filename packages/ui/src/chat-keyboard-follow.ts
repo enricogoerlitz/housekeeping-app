@@ -40,9 +40,9 @@ const reducedMotion = () =>
 /**
  * Lets the chat in `area` follow the keyboard (web only). `skip`: the chat keeps its own place
  * (a question pinned to the top, spec 0069, AC-030; a field inside the chat that the page reveals,
- * AC-076).
+ * AC-076); `coming` tells it the keyboard is coming now (spec 0185, AC-003).
  */
-export function followKeyboard(area: HTMLElement, skip: () => boolean): () => void {
+export function followKeyboard(area: HTMLElement, skip: (coming: boolean) => boolean): () => void {
   let known: AreaSize = {
     top: area.scrollTop,
     client: area.clientHeight,
@@ -57,9 +57,13 @@ export function followKeyboard(area: HTMLElement, skip: () => boolean): () => vo
     const node = area.firstElementChild;
     return node instanceof HTMLElement && typeof node.animate === 'function' ? node : undefined;
   };
+  /** The content drawn off its place by a glide of ours, until it is home. */
+  let drawnOff: HTMLElement | undefined;
   const stop = () => {
     glide?.cancel();
     glide = undefined;
+    if (drawnOff) drawnOff.style.transform = '';
+    drawnOff = undefined;
   };
   const remember = () => {
     known = { top: area.scrollTop, client: area.clientHeight, height: area.scrollHeight };
@@ -71,12 +75,15 @@ export function followKeyboard(area: HTMLElement, skip: () => boolean): () => vo
     const now = performance.now();
     if (!node || !motion || from === 0 || reducedMotion() || motionEnd(motion) <= now) return;
     const { keyframes, options } = motionAnimation(from, 0, motion, now);
+    // Spec 0185, AC-005 (S10-04): drawn where it stood also in the frame before the glide runs;
+    // WebKit drew the new scroll a frame earlier and the chat jumped by the keyboard and back.
+    node.style.transform = `translateY(${from}px)`;
+    drawnOff = node;
     const running = node.animate(keyframes, options);
     glide = running;
     running.onfinish = () => {
       if (glide !== running) return;
-      glide = undefined;
-      running.cancel();
+      stop();
     };
   };
   /** Scrolled to keep its bottom where it was: drawn where it stood, it glides there. */
@@ -90,7 +97,7 @@ export function followKeyboard(area: HTMLElement, skip: () => boolean): () => vo
   const onLayout = (next: KeyboardState) => {
     const before = shown;
     shown = next;
-    if (skip() || area.contains(document.activeElement)) {
+    if (skip(next.open && before?.open !== true) || area.contains(document.activeElement)) {
       ahead = undefined;
       stop();
       remember();
@@ -101,6 +108,13 @@ export function followKeyboard(area: HTMLElement, skip: () => boolean): () => vo
     // the field's curve, by what the area will be shorter.
     if (next.expected) {
       if (!motion?.rising || ahead?.motion === motion) return;
+      // The page keeps its height until the keyboard arrives: the chat stands as it is drawn. Its
+      // scroll while a glide ran was not taken, and a chat whose question went to the top as it
+      // sank after "Senden" rose to its end with the next keyboard (S10-03).
+      if (before?.open !== true) {
+        stop();
+        remember();
+      }
       const node = content();
       const size = measureWithKeyboard({ ...next, expected: false }, () => ({
         client: area.clientHeight,
