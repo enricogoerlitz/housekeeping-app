@@ -20,6 +20,7 @@ import { useSyncExternalStore } from 'react';
 import { appVersionGate } from './app-version';
 import { HOUSEHOLD_TIME_ZONE_DEFAULT, rowsToHousehold, rowsToMembers } from './db/mapping';
 import {
+  canReachServer,
   isOffline,
   report,
   unsent,
@@ -100,6 +101,8 @@ export function browserEnvironment(): Environment {
 export interface Engine extends BackendHooks {
   /** No connection (or the simulated one); unlike `isOffline`, not the version lock. */
   isNetworkOffline(): boolean;
+  /** The device has a connection (a failed call alone does not count, spec 0192, REQ-006). */
+  canReachServer(): boolean;
   /** Reads the cache from storage and builds the state; no network. */
   load(): Promise<void>;
   /** load(), then listens to the triggers and pulls. */
@@ -161,7 +164,13 @@ export function createEngine(options: EngineOptions): Engine {
   const versionGate = options.versionGate ?? appVersionGate;
 
   let publishedSmall: SyncCache['small'] | undefined;
-  let syncState: SyncState = { status: 'idle', ready: false, loading: true };
+  let syncState: SyncState = {
+    status: 'idle',
+    ready: false,
+    loading: true,
+    unsent: 0,
+    pulled: false,
+  };
   let unsubscribeEnvironment: (() => void) | undefined;
   let unsubscribeVersionGate: (() => void) | undefined;
   let firstPullWaitOver = false;
@@ -198,6 +207,7 @@ export function createEngine(options: EngineOptions): Engine {
     networkFailed: false,
     lastPullFailed: false,
     lastSyncedAt: undefined,
+    persistedSyncedAt: undefined,
     firstPullDone: false,
     appState: undefined,
     pullPromise: undefined,
@@ -207,6 +217,8 @@ export function createEngine(options: EngineOptions): Engine {
     drainScheduled: false,
     retryTimer: undefined,
     retryAttempt: 0,
+    pullRetryTimer: undefined,
+    pullRetryAttempt: 0,
     debounceTimer: undefined,
     intervalTimer: undefined,
     channels: new Map(),
@@ -238,7 +250,9 @@ export function createEngine(options: EngineOptions): Engine {
           : 'idle';
     const ready = Object.keys(ctx.appState?.households ?? {}).length > 0;
     const loading = !ctx.firstPullDone && !firstPullWaitOver;
-    return { status, lastSyncedAt: ctx.lastSyncedAt, ready, loading };
+    const pending = unsentChangeCount(unsent(ctx));
+    const pulled = ctx.appliedGeneration > 0;
+    return { status, lastSyncedAt: ctx.lastSyncedAt, ready, loading, unsent: pending, pulled };
   }
 
   function publishSyncState(): void {
@@ -247,7 +261,9 @@ export function createEngine(options: EngineOptions): Engine {
       next.status === syncState.status &&
       next.lastSyncedAt === syncState.lastSyncedAt &&
       next.ready === syncState.ready &&
-      next.loading === syncState.loading
+      next.loading === syncState.loading &&
+      next.unsent === syncState.unsent &&
+      next.pulled === syncState.pulled
     ) {
       return;
     }
@@ -335,11 +351,13 @@ export function createEngine(options: EngineOptions): Engine {
 
   function stopTimers(): void {
     if (ctx.retryTimer) clearTimeout(ctx.retryTimer);
+    if (ctx.pullRetryTimer) clearTimeout(ctx.pullRetryTimer);
     if (ctx.debounceTimer) clearTimeout(ctx.debounceTimer);
     if (ctx.intervalTimer) clearInterval(ctx.intervalTimer);
     if (firstPullTimer) clearTimeout(firstPullTimer);
     firstPullTimer = undefined;
     ctx.retryTimer = undefined;
+    ctx.pullRetryTimer = undefined;
     ctx.debounceTimer = undefined;
     ctx.intervalTimer = undefined;
   }
@@ -431,6 +449,7 @@ export function createEngine(options: EngineOptions): Engine {
     },
     isOffline: () => writesDisabled(ctx),
     isNetworkOffline: () => isOffline(ctx),
+    canReachServer: () => canReachServer(ctx),
     recordChange: (spec, before, after, result, onOutcome) =>
       recordChange(ctx, spec, before, after, result, onOutcome),
     enqueueStoreAction: (action) => enqueueStoreAction(ctx, action),
@@ -487,7 +506,13 @@ let sessionEpoch = 0;
 const rejectedListeners = new Set<(message: string) => void>();
 const syncListeners = new Set<() => void>();
 /** Without an engine nothing is loaded. */
-const NO_ENGINE_SYNC_STATE: SyncState = { status: 'idle', ready: false, loading: true };
+const NO_ENGINE_SYNC_STATE: SyncState = {
+  status: 'idle',
+  ready: false,
+  loading: true,
+  unsent: 0,
+  pulled: false,
+};
 let currentSyncState: SyncState = NO_ENGINE_SYNC_STATE;
 const smallListeners = new Set<() => void>();
 let currentSmall: SyncCache['small'] = EMPTY_SMALL;
@@ -602,7 +627,7 @@ function subscribeSync(listener: () => void): () => void {
 
 /** Whether this session has pulled from the server at least once (its cache is current). */
 export function hasPulledThisSession(): boolean {
-  return currentSyncState.lastSyncedAt !== undefined;
+  return currentSyncState.pulled;
 }
 
 /** Sync status for a small indicator; without an engine idle and not ready. */
@@ -651,7 +676,8 @@ export const SYNC_FAILED_MESSAGE =
 export async function syncNow(): Promise<void> {
   const engine = current;
   if (!engine) throw new Error('Du bist nicht angemeldet.');
-  if (engine.isNetworkOffline()) throw new OfflineError();
+  // After a call failed on a flaky connection this is the way to try again (spec 0192, REQ-006).
+  if (!engine.canReachServer()) throw new OfflineError();
   if (!(await engine.syncNow())) throw new Error(SYNC_FAILED_MESSAGE);
 }
 

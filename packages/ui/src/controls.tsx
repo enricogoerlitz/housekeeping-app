@@ -790,6 +790,8 @@ export function SwitchRow(props: SwitchRowProps) {
         value={props.value}
         onValueChange={props.onValueChange}
         disabled={props.disabled}
+        // Spec 0192, REQ-009 (O11-06): greyed out like every other disabled control.
+        style={props.disabled ? { opacity: 0.45 } : undefined}
         trackColor={{ false: c.switchOff, true: c.success }}
         thumbColor={c.surface}
         // react-native-web reads these two for the "on" state.

@@ -388,6 +388,12 @@ export function WeekMenuSheet(props: {
                 .join(' · ')}
             </Text>
           ) : null}
+          {/* Spec 0192, REQ-008 (O11-05): why "einplanen" is grey, in visible text. */}
+          {online.disabled ? (
+            <Text variant="small" color="warn" testID="week-menu-offline">
+              {online.offline ? `Offline – ${PLAN_ONLINE_HINT}` : online.hint}
+            </Text>
+          ) : null}
           {gone.length > 0 ? (
             <Text variant="small" color="warn" testID="week-menu-gone">
               {`${gone.map(weekdayShort).join(', ')} ${gone.length === 1 ? 'ist' : 'sind'} inzwischen belegt`}

@@ -181,6 +181,7 @@ async function pullOnce(ctx: EngineContext): Promise<void> {
   ctx.cache = next;
   ctx.appliedGeneration = generation;
   ctx.lastSyncedAt = result.serverTime;
+  ctx.pullRetryAttempt = 0;
   ctx.networkFailed = false;
   ctx.lastPullFailed = false;
   settle(ctx);
@@ -201,6 +202,22 @@ async function pullOnce(ctx: EngineContext): Promise<void> {
   }
 }
 
+/**
+ * Spec 0192, REQ-006 (O11-02): a pull that failed on the network while the browser says online
+ * (a flaky connection, no `online` event will come) is tried again after the queue's delays
+ * (1, 2, 5, 10, then every 30 s), not only by the 60-s interval.
+ */
+function schedulePullRetry(ctx: EngineContext): void {
+  if (ctx.pullRetryTimer || !ctx.running) return;
+  const { retryDelays } = ctx;
+  const delay = retryDelays[Math.min(ctx.pullRetryAttempt, retryDelays.length - 1)] ?? 30_000;
+  ctx.pullRetryAttempt += 1;
+  ctx.pullRetryTimer = setTimeout(() => {
+    ctx.pullRetryTimer = undefined;
+    if (ctx.running) void requestPull(ctx);
+  }, delay);
+}
+
 /** Pulls now, or once more after the pull that is running. */
 export function requestPull(ctx: EngineContext): Promise<void> {
   if (ctx.pullPromise) {
@@ -214,8 +231,10 @@ export function requestPull(ctx: EngineContext): Promise<void> {
         try {
           await pullOnce(ctx);
         } catch (error) {
-          if (isNetworkFailure(error)) ctx.networkFailed = !ctx.transport.isBlocked();
-          else ctx.lastPullFailed = !isTransient(error);
+          if (isNetworkFailure(error)) {
+            ctx.networkFailed = !ctx.transport.isBlocked();
+            if (ctx.networkFailed) schedulePullRetry(ctx);
+          } else ctx.lastPullFailed = !isTransient(error);
           if (!(error instanceof TransportError)) {
             console.warn(`Sync failed: ${error instanceof Error ? error.name : 'unknown'}`);
           }

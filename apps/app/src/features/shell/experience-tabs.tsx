@@ -6,6 +6,7 @@ import {
   OfflineBanner,
   TAB_BAR_HEIGHT,
   TabBar,
+  Text,
   useBottomInset,
   useBreakpoint,
   useKeyboard,
@@ -27,7 +28,7 @@ import { Platform, View } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
 import { SafeAreaInsetsContext, useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { OFFLINE_BANNER_TEXT } from '@/features/shell/offline';
+import { OFFLINE_BANNER_TEXT, pendingText, useSentNotice } from '@/features/shell/offline';
 import { InstallHint, useInstallHintVisible } from '@/features/shell/install-hint';
 import {
   followTabs,
@@ -100,6 +101,7 @@ export function ExperienceTabs(props: ExperienceTabsProps) {
     settled.current = shown;
   }, [shown, pathname, reducedMotion]);
   const insets = useSafeAreaInsets();
+  useSentNotice();
   const notesVisible = useShellNotesVisible(props.hideOfflineNote?.(segments) ?? false);
   // Spec 0171, REQ-009 (BL-03): the notes glide in and out; going ones keep what they said.
   const presence = useNotesPresence(notesVisible !== undefined);
@@ -195,8 +197,32 @@ function ShellNotes(props: { offline: boolean; install: boolean; offlineText: st
       }}
     >
       {props.offline ? <OfflineBanner text={props.offlineText} /> : null}
+      {props.offline ? <PendingLine /> : null}
       <UpdateBanner />
       {props.install ? <InstallHint /> : null}
+    </View>
+  );
+}
+
+/**
+ * Spec 0192, REQ-010 (O11-07): what waits for the network, with the same dot as the items on
+ * "Liste", so the dot explains itself; on every page, store mode included.
+ */
+function PendingLine() {
+  const theme = useTheme();
+  const { unsent } = useSyncState();
+  if (unsent === 0) return null;
+  return (
+    <View
+      testID="pending-note"
+      style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12 }}
+    >
+      <View
+        style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: theme.colors.accent }}
+      />
+      <Text variant="small" color="muted">
+        {pendingText(unsent)}
+      </Text>
     </View>
   );
 }

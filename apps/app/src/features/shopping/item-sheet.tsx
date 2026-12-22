@@ -1,5 +1,7 @@
 import {
+  commitHeld,
   ITEM_NOTE_MAX_LENGTH,
+  NotSavedError,
   removeItemOrigin,
   setItemChecked,
   setItemNote,
@@ -34,7 +36,7 @@ import {
   TextField,
   toast,
 } from '@housekeeping/ui';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
 
 import { MergeArticleDialog } from '@/features/articles/merge-article-dialog';
@@ -168,6 +170,16 @@ function ItemEditor(props: {
   const [note, setNote] = useState(initialNote);
   const [manual, setManual] = useState(initialManual);
   const [error, setError] = useState<string | undefined>();
+  // Spec 0192, REQ-005 (O11-01): the window waits for the server; a lost connection keeps it open.
+  const [saving, setSaving] = useState(false);
+  const [notSaved, setNotSaved] = useState(false);
+  const open = useRef(true);
+  useEffect(
+    () => () => {
+      open.current = false;
+    },
+    [],
+  );
   const [step, setStep] = useState<Step>('main');
   const [merging, setMerging] = useState<Id | undefined>();
   const [synonymTyped, setSynonymTyped] = useState(false);
@@ -182,42 +194,51 @@ function ItemEditor(props: {
   const manualError = manualAmount === undefined ? AMOUNT_NOT_RECOGNIZED : undefined;
   const noteHint = note.trim() === initialNote.trim() ? undefined : noteChangeHint(item, note);
 
-  const write = (action: () => void): boolean => {
-    try {
-      action();
-      return true;
-    } catch (caught) {
-      setError(errorMessage(caught, FAILED));
-      return false;
-    }
-  };
+  const noteChanged = note.trim() !== initialNote.trim();
+  const manualChanged = count === undefined && manual.trim() !== initialManual.trim();
 
-  const done = () => {
-    if (tooLong || manualError) return;
-    if (note.trim() !== initialNote.trim() && !write(() => setItemNote(item.id, note))) return;
-    if (count === undefined && manual.trim() !== initialManual.trim()) {
-      const restore = snapshot();
-      let removed = false;
-      if (
-        !write(() => {
-          const change = setManualAmount(item.id, manual);
-          if (change === null) props.onGone();
-          removed = change?.removed === true;
-        })
-      ) {
+  const done = async () => {
+    if (tooLong || manualError || saving || (online.disabled && (noteChanged || manualChanged))) {
+      return;
+    }
+    if (!noteChanged && !manualChanged) {
+      props.onClose();
+      return;
+    }
+    setSaving(true);
+    setError(undefined);
+    setNotSaved(false);
+    const restore = snapshot();
+    let removed = false;
+    try {
+      if (noteChanged) await commitHeld(() => setItemNote(item.id, note));
+      if (manualChanged) {
+        const change = await commitHeld(() => setManualAmount(item.id, manual));
+        if (change === null) {
+          props.onGone();
+          return;
+        }
+        removed = change.removed;
+      }
+    } catch (caught) {
+      const message = errorMessage(caught, FAILED);
+      if (!open.current) {
+        toast.show({ message: `${name}: ${message}` });
         return;
       }
-      props.onClose();
-      if (removed) {
-        toast.show({
-          message: `${name} entfernt`,
-          actionLabel: 'Rückgängig',
-          onAction: undoAction(restore),
-        });
-      }
+      setError(message);
+      setNotSaved(caught instanceof NotSavedError);
+      setSaving(false);
       return;
     }
     props.onClose();
+    if (removed) {
+      toast.show({
+        message: `${name} entfernt`,
+        actionLabel: 'Rückgängig',
+        onAction: undoAction(restore),
+      });
+    }
   };
 
   // Taking one origin off asks first (spec 0036, Entscheidung 1).
@@ -244,9 +265,7 @@ function ItemEditor(props: {
 
   // Spec 0174, REQ-001 (E6-03): a typed Zusatz or amount asks before it goes; the stepper saves
   // at once and loses nothing.
-  const dirty =
-    note.trim() !== initialNote.trim() ||
-    (count === undefined && manual.trim() !== initialManual.trim());
+  const dirty = noteChanged || manualChanged;
   const close = () => discardFirst(dirty, props.onClose);
 
   const markDone = () => {
@@ -352,9 +371,12 @@ function ItemEditor(props: {
       actions={{
         // Spec 0171, REQ-008 (BL-15): beside "Abbrechen" the button says what it does.
         primary: {
-          label: 'Speichern',
-          disabled: tooLong || manualError !== undefined,
-          onPress: done,
+          label: notSaved ? 'Erneut versuchen' : 'Speichern',
+          // Spec 0192, REQ-007 (O11-04): offline a typed Zusatz or amount cannot be saved; the
+          // field says why, once.
+          disabled: tooLong || manualError !== undefined || saving || (online.disabled && dirty),
+          hint: online.disabled && dirty ? online.hint : undefined,
+          onPress: () => void done(),
           testID: 'item-sheet-done',
         },
       }}
@@ -391,13 +413,14 @@ function ItemEditor(props: {
             onChangeText={(value) => {
               setManual(value);
               setError(undefined);
+              setNotSaved(false);
             }}
             placeholder="z. B. 500 g oder 2"
             hint={online.hint ?? 'Kommt zu den Mengen aus Rezepten dazu. Leer: keine eigene Menge'}
             editable={!online.disabled}
             error={manualError}
             returnKeyType="done"
-            onSubmitEditing={done}
+            onSubmitEditing={() => void done()}
             testID="item-sheet-manual"
           />
         ) : null}
@@ -408,13 +431,14 @@ function ItemEditor(props: {
           onChangeText={(value) => {
             setNote(value);
             setError(undefined);
+            setNotSaved(false);
           }}
           placeholder="z. B. laktosefrei"
           hint={online.hint ?? 'Erscheint in Klammern hinter dem Artikel'}
           editable={!online.disabled}
           error={tooLong ? NOTE_TOO_LONG : undefined}
           returnKeyType="done"
-          onSubmitEditing={done}
+          onSubmitEditing={() => void done()}
           testID="item-sheet-note"
         />
         {noteHint && !online.hint ? (

@@ -281,16 +281,71 @@ describe('applyPull', () => {
 });
 
 describe('pullRequestFor', () => {
-  it('asks each loaded table for changes since cursor minus the 2-minute safety window', () => {
+  // Spec 0192, REQ-001 (P11-01): the window overlaps the last pull, not the table's last change,
+  // so a quiet table no longer sends its last two minutes again with every pull.
+  it('AC-001: asks each loaded table since the last pull minus the 2-minute safety window', () => {
+    // Last recipe row 09:00, pulled at 10:00.
     expect(pullRequestFor(loadedCache())).toEqual({
-      households: { [H1]: { full: false, since: { recipes: '2026-11-20T08:58:00.000Z' } } },
+      households: { [H1]: { full: false, since: { recipes: '2026-11-20T09:58:00.000Z' } } },
     });
+  });
+
+  it('AC-002: a transaction begun before the pull and committed after it still arrives', () => {
+    const cache = loadedCache();
+    const request = pullRequestFor(cache).households[H1];
+    const since = request?.full === false ? request.since.recipes : undefined;
+    const late = row('late', '2026-11-20T09:58:30Z', { title: 'Spät' });
+    // The server returns rows with updated_at > since.
+    expect(compareTimestamps(late.updated_at, since ?? '9999-01-01T00:00:00Z')).toBeGreaterThan(0);
+    const next = applyPull(
+      cache,
+      pull({ [H1]: delta({ rows: { recipes: [late] } }) }, '2026-11-20T10:01:00Z'),
+    );
+    expect(next.households[H1]?.tables.recipes?.late).toEqual(late);
+  });
+
+  it('AC-003: a row newer than the pull’s server time keeps the window at the cursor', () => {
+    const next = applyPull(
+      loadedCache(),
+      pull(
+        { [H1]: delta({ rows: { recipes: [row('r2', '2026-11-20T11:00:00.250Z')] } }) },
+        '2026-11-20T11:00:00Z',
+      ),
+    );
+    expect(pullRequestFor(next).households[H1]).toEqual({
+      full: false,
+      since: { recipes: '2026-11-20T10:58:00.250Z' },
+    });
+  });
+
+  it('AC-004: an older row version after its tombstone stays deleted with the narrower window', () => {
+    const deleted = applyPull(
+      loadedCache(),
+      pull(
+        {
+          [H1]: delta({
+            tombstones: [{ table: 'recipes', id: 'r1', deletedAt: '2026-11-20T09:59:00Z' }],
+          }),
+        },
+        '2026-11-20T10:00:00Z',
+      ),
+    );
+    const again = applyPull(
+      deleted,
+      pull(
+        {
+          [H1]: delta({ rows: { recipes: [row('r1', '2026-11-20T09:58:00Z', { title: 'Alt' })] } }),
+        },
+        '2026-11-20T10:01:00Z',
+      ),
+    );
+    expect(again.households[H1]?.tables.recipes?.r1).toBeUndefined();
   });
 
   it('asks for a full load of a household that was never pulled, without touching the others', () => {
     const cache = applyMemberships(loadedCache(), [H1, H2]);
     expect(pullRequestFor(cache).households).toEqual({
-      [H1]: { full: false, since: { recipes: '2026-11-20T08:58:00.000Z' } },
+      [H1]: { full: false, since: { recipes: '2026-11-20T09:58:00.000Z' } },
       [H2]: { full: true },
     });
   });
