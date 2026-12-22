@@ -258,7 +258,7 @@ function leftoverSources(
     const index = slotOrder.indexOf(entry.slotId);
     return index === -1 ? -1 : index;
   };
-  return entries
+  const sources = entries
     .filter(
       (entry) =>
         entry.date !== null &&
@@ -274,6 +274,22 @@ function leftoverSources(
         slotPosition(b) - slotPosition(a) ||
         compareInSlot(a, b),
     );
+  // Spec 0208, REQ-004 (L13-10): a dish whose leftovers are planned already stays offered (a big
+  // pot lasts twice) but after the others.
+  const planned = new Set(
+    entries.flatMap((entry) => (entry.kind === 'leftovers' ? [entry.leftoversOfEntryId] : [])),
+  );
+  return [
+    ...sources.filter((entry) => !planned.has(entry.id)),
+    ...sources.filter((entry) => planned.has(entry.id)),
+  ];
+}
+
+/** Whether leftovers of this entry are planned already (spec 0208, REQ-004). */
+export function leftoversPlanned(entries: readonly MealPlanEntry[], sourceId: Id): boolean {
+  return entries.some(
+    (entry) => entry.kind === 'leftovers' && entry.leftoversOfEntryId === sourceId,
+  );
 }
 
 /**

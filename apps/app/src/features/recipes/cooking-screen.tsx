@@ -1,6 +1,7 @@
 import {
   addPlanEntry,
   useArticlesById,
+  useCurrentMemberId,
   useHousehold,
   useMembers,
   usePlanEntries,
@@ -70,6 +71,7 @@ import { useOnlineOnly } from '@/features/shell/offline';
 import { ringChime, unlockChime } from '@/lib/chime';
 import { usePageParams } from '@/lib/url-state';
 
+import { cookedTodayEntry } from './cooked-today-entry';
 import { IngredientGroupTree } from './ingredient-group-tree';
 import { VideoPlayer } from './recipe-video';
 import { ServingsStepper } from './servings-stepper';
@@ -531,6 +533,7 @@ function useCookedToday(
   const today = useToday();
   const household = useHousehold();
   const members = useMembers();
+  const me = useCurrentMemberId();
   const [asking, setAsking] = useState(false);
   const finish = () => {
     if (online.disabled || cookedToday(entries, book.collectionRecipes, recipe.id, today)) {
@@ -548,16 +551,17 @@ function useCookedToday(
     );
     if (!choice.slotId) return FAILED_MESSAGE;
     try {
-      addPlanEntry({
-        date: today,
-        slotId: choice.slotId,
-        kind: 'recipe',
-        recipeId: recipe.id,
-        eaterIds: choice.eaterIds,
-        guests: 0,
-        portions: servings,
-        variants: variantId ? [{ variantId, portions: servings }] : undefined,
-      });
+      addPlanEntry(
+        cookedTodayEntry({
+          today,
+          slotId: choice.slotId,
+          eaterIds: choice.eaterIds,
+          recipeId: recipe.id,
+          servings,
+          variantId,
+          cookId: me,
+        }),
+      );
     } catch (error) {
       return errorMessage(error, FAILED_MESSAGE);
     }

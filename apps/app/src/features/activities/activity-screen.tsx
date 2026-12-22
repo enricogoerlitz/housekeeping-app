@@ -24,7 +24,7 @@ export function ActivityScreen() {
   });
   // Only an id of an own household reaches the lookup; anything else shows "nicht gefunden".
   const found = useAddressedId('activities', params.id);
-  if (found === 'switching') return null;
+  if (found === 'switching' || found === 'left') return null;
   const activityId = found === 'shown' ? (params.id ?? '') : '';
   const openOther = (otherId: string) =>
     router.replace({

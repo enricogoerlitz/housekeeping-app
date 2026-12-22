@@ -62,7 +62,7 @@ describe('spec 0098 REQ-004: all comments of an item together', () => {
       shown.map(({ authorId, when, stars, text }) => ({ authorId, when, stars, text })),
     ).toEqual([
       { authorId: enrico.id, when: 'heute', stars: undefined, text: 'Mit mehr Käse noch besser' },
-      { authorId: enrico.id, when: 'Besuch am Sa 5.12.', stars: 4, text: 'Etwas zu salzig' },
+      { authorId: enrico.id, when: 'Gekocht am Sa 5.12.', stars: 4, text: 'Etwas zu salzig' },
     ]);
     expect(shown[0]?.comment?.id).toBe('c1');
     expect(shown[1]?.entry?.id).toBe('v1');
@@ -97,7 +97,7 @@ describe('spec 0098 REQ-004: all comments of an item together', () => {
       'Wie bei Oma',
       'Mit mehr Käse noch besser',
     ]);
-    expect(shown.map((line) => line.when)).toEqual(['gestern', 'Besuch am Do 3.12.', 'Di 1.12.']);
+    expect(shown.map((line) => line.when)).toEqual(['gestern', 'Gekocht am Do 3.12.', 'Di 1.12.']);
   });
 
   it('AC-009: an edited comment says so', () => {
@@ -213,5 +213,29 @@ describe('commentChanged (spec 0178, REQ-004)', () => {
     expect(commentChanged('  Lecker \n', 'Lecker')).toBe(false);
     expect(commentChanged('   ', undefined)).toBe(false);
     expect(commentChanged('Neu', undefined)).toBe(true);
+  });
+});
+
+describe('spec 0208 REQ-005 (L13-05): recipes say "Gekocht am"', () => {
+  const rated = visit({
+    id: 'v1',
+    ratings: { [enrico.id]: 3.5 },
+    comments: { [enrico.id]: 'Gut' },
+  });
+
+  it('AC-011: a recipe names the day it was cooked', () => {
+    expect(lines([], [rated]).map((line) => line.when)).toEqual(['Gekocht am Sa 5.12.']);
+  });
+
+  it('AC-012: a restaurant keeps "Besuch am"', () => {
+    const shown = itemCommentLines({
+      kind: 'restaurant',
+      itemId: 'enzo',
+      comments: [],
+      entries: [{ ...rated, kind: 'restaurant', recipeId: undefined, restaurantId: 'enzo' }],
+      today,
+      timeZone,
+    });
+    expect(shown.map((line) => line.when)).toEqual(['Besuch am Sa 5.12.']);
   });
 });

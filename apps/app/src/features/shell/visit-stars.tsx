@@ -105,7 +105,8 @@ export function VisitStars(props: {
             />
             {row.editable && row.stars !== undefined && !commenting ? (
               <Button
-                label="Kommentar"
+                // Spec 0208, REQ-005 (L13-05): apart from "Kommentar schreiben" of the recipe.
+                label="Kommentar zum Tag"
                 icon="message-circle"
                 variant="link"
                 size="sm"

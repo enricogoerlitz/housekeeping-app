@@ -1,7 +1,7 @@
 import { overviewNav, type ISODate } from '@housekeeping/core';
 import { Button, IconButton, Text } from '@housekeeping/ui';
 import { useRouter } from 'expo-router';
-import { View } from 'react-native';
+import { useWindowDimensions, View } from 'react-native';
 
 /** Opens the calendar in the week of `date`, showing that day (plan decision 12). */
 export function useOpenCalendarAt() {
@@ -11,6 +11,12 @@ export function useOpenCalendarAt() {
 
 /** The range keeps one width, so ‹ › and "Heute" never move when paging (AC-009). */
 const RANGE_WIDTH = 176;
+/**
+ * Spec 0208, REQ-011 (A13-03): below this window width (a small phone, or large type on Android,
+ * which narrows the page) the range takes its short form, so "‹" and "›" stay whole.
+ */
+const NARROW_WINDOW = 360;
+const SHORT_RANGE_WIDTH = 96;
 
 /**
  * [Heute] ‹ "Sa 21.11. – Fr 27.11." › (spec 0020, REQ-002): "Heute" has a fixed place left of ‹
@@ -26,6 +32,7 @@ export function OverviewNav(props: {
   row: boolean;
 }) {
   const nav = overviewNav(props.shown, props.today);
+  const narrow = useWindowDimensions().width < NARROW_WINDOW;
   return (
     <View
       testID="today-week-nav"
@@ -56,10 +63,10 @@ export function OverviewNav(props: {
         <View
           accessible
           accessibilityLabel={nav.a11yLabel}
-          style={{ width: RANGE_WIDTH, alignItems: 'center' }}
+          style={{ width: narrow ? SHORT_RANGE_WIDTH : RANGE_WIDTH, alignItems: 'center' }}
         >
           <Text variant="smallStrong" numberOfLines={1} testID="today-range">
-            {nav.label}
+            {narrow ? nav.shortLabel : nav.label}
           </Text>
         </View>
         <IconButton

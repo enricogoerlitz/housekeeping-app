@@ -21,7 +21,7 @@ import {
 import { icons, type IconName } from './icons';
 import { ToneContext, useTheme } from './theme-context';
 import type { TextVariant, Theme } from './themes';
-import { cutStillNeeded, firstLineWords, hyphenHang, wordOverflows } from './title-fit';
+import { cutStillNeeded, hyphenHang, titleLines, wordOverflows } from './title-fit';
 
 export type ColorToken =
   | 'text'
@@ -158,7 +158,11 @@ export function Text({ ref, ...props }: TextProps) {
     <RNText
       ref={setRef}
       testID={props.testID}
-      numberOfLines={fit?.cut && !split ? 1 : props.numberOfLines}
+      // Spec 0208, REQ-003 (D13-01): the cut word's line is the last one, so its rest never
+      // starts another line ("(Hohensch|önhausen)").
+      numberOfLines={
+        fit?.cut ? (split ? split.lead.split('\n').length + 1 : 1) : props.numberOfLines
+      }
       selectable={props.selectable}
       accessibilityRole={props.heading ? 'header' : undefined}
       aria-level={props.heading ? (props.level ?? headingLevel(props.variant)) : undefined}
@@ -247,11 +251,13 @@ function useWholeWords(
   });
   const active = enabled && Platform.OS === 'web';
   const cut = cutAt !== undefined && cutAt.text === text;
-  // Spec 0205, REQ-014 (A12-06): with two lines, the words that fit stay whole on the first.
+  // Spec 0205, REQ-014 (A12-06): with two lines, the words that fit stay whole on the first;
+  // spec 0208, REQ-003 (D13-01): on every line but the last. A cut title has no hanging hyphen,
+  // so only the rounding pixel counts.
   const splitAt = (target: unknown, width: number | undefined): Split | undefined => {
     if (lines < 2 || !width) return undefined;
     const measure = textMeasurer(target);
-    return measure ? firstLineWords(text, width, measure, slack) : undefined;
+    return measure ? titleLines(text, width, measure, 1, lines) : undefined;
   };
   // Spec 0082, AC-003: a title that mounts (the neighbouring day beside a swipe, the day it
   // brings) or gets a new text is measured before the browser paints it; the layout event comes

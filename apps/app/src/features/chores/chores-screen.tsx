@@ -231,6 +231,8 @@ export function ChoresScreen() {
     body = (
       <ListDetail
         detailKey={openChore?.id}
+        // Spec 0208, REQ-008 (D13-04): Back and Escape close it like ✕; Haushalt stays.
+        onClose={() => setChoreId(undefined)}
         list={
           <AllChores
             chores={chores}
@@ -262,6 +264,7 @@ export function ChoresScreen() {
     body = (
       <ListDetail
         detailKey={openEvent?.id}
+        onClose={() => setEventId(undefined)}
         list={
           <ChoreHistory
             selectedId={openEvent?.id}
