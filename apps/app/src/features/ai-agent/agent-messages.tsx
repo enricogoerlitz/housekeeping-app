@@ -151,7 +151,8 @@ function UserBubble(props: {
     props.turn.previews?.length ? { ...props.turn, attachments: 0 } : props.turn,
   );
   return (
-    <View style={ON_THE_RIGHT}>
+    // Spec 0210, AC-015 (Y13-05): a screen reader hears who speaks.
+    <View style={ON_THE_RIGHT} role="article" aria-label="Du">
       {props.turn.previews?.length ? (
         <SentAttachments
           previews={props.turn.previews}
@@ -291,7 +292,7 @@ function Answer(props: {
   const surveyOpen =
     props.survey.message === undefined && turn.extras.some((extra) => extra.kind === 'survey');
   return (
-    <View testID={testID} style={{ gap: 12 }}>
+    <View testID={testID} style={{ gap: 12 }} role="article" aria-label="KI-Agent">
       {/* Decision 22: from three steps on one row "4 Schritte", opened by a tap. */}
       <ProgressSteps
         steps={steps}

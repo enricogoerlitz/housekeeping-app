@@ -407,13 +407,13 @@ export function AgentProposalCard(props: {
     <Surface testID={testID} style={{ gap: 6 }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
         <Icon name="sparkles" size={18} color="accent" />
-        <Text variant="bodyStrong" style={{ flex: 1 }}>
+        <Text variant="bodyStrong" heading level={2} style={{ flex: 1 }}>
           {proposal.title ?? 'Vorschlag'}
         </Text>
       </View>
       {props.loaded ? (
         <Text variant="small" color="muted" testID={`${testID}-loaded`}>
-          Vorschlag aus diesem Chat – zum Übernehmen frag noch einmal.
+          Früherer Vorschlag – Übernommenes steht schon in der App. Für Neues frag noch einmal.
         </Text>
       ) : null}
       <View>

@@ -136,13 +136,13 @@ export function AgentWeekFillCard(props: {
     <Surface testID={testID} style={{ gap: 6 }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
         <Icon name="calendar-days" size={18} color="accent" />
-        <Text variant="bodyStrong" style={{ flex: 1 }}>
+        <Text variant="bodyStrong" heading level={2} style={{ flex: 1 }}>
           {title}
         </Text>
       </View>
       {props.loaded ? (
         <Text variant="small" color="muted" testID={`${testID}-loaded`}>
-          Vorschlag aus diesem Chat – zum Einplanen frag noch einmal.
+          Früherer Vorschlag – Eingeplantes steht schon im Kalender. Für Neues frag noch einmal.
         </Text>
       ) : null}
       {/* From "Verlauf" the week has moved on: only what it was (the hint above), no new plan. */}

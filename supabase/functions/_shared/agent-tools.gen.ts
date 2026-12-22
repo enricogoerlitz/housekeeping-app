@@ -1645,6 +1645,7 @@ const calendar: ListTool = {
     const from = String(args.from);
     const to = String(args.to);
     return {
+      ...otherKinds(data, args),
       chores_due: (data.rows.chores ?? [])
         .filter((row) => {
           const due = str(row.next_due_on);
@@ -1662,6 +1663,37 @@ const calendar: ListTool = {
     };
   },
 };
+
+/** At most this many entries of other kinds come along with a `kinds` filter. */
+const OTHER_KINDS_MAX = 40;
+
+/**
+ * Spec 0210, REQ-001 (K13-01): filtered by kinds („kochen“ = recipe, text, leftovers), the model
+ * called an evening with a restaurant „frei“. The entries left out come along in short.
+ */
+function otherKinds(data: ToolData, args: Args): Record<string, unknown> {
+  const kinds = strings(args.kinds);
+  if (kinds.length === 0) return {};
+  const others = calendar
+    .items(data, args)
+    .filter((item) => !kinds.includes(String(item.kind_code)))
+    .sort((a, b) => String(a.order).localeCompare(String(b.order)));
+  if (others.length === 0) return {};
+  return {
+    other_kinds: others.slice(0, OTHER_KINDS_MAX).map((item) => ({
+      date: item.date,
+      weekday: item.weekday,
+      slot: item.slot,
+      kind: item.kind,
+      title: item.title,
+    })),
+    ...(others.length > OTHER_KINDS_MAX
+      ? { other_kinds_more: others.length - OTHER_KINDS_MAX }
+      : {}),
+    other_kinds_note:
+      'Weggefiltert, aber eingetragen. Frei ist eine Tageszeit nur ganz ohne Eintrag; nenn diese Einträge mit, wenn die Person nach dem Plan fragt.',
+  };
+}
 
 // ---------- List, Dauerposten, chores, trips, articles ----------
 

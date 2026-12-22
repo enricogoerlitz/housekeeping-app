@@ -27,6 +27,7 @@ import {
   List,
   ListRow,
   Menu,
+  RowLine,
   Sheet,
   SwipeToRemove,
   Text,
@@ -313,9 +314,10 @@ export function SavedPromptsSheet(props: {
                   title={prompt.title}
                   // Who wrote it first, so a long prompt never cuts the name off.
                   subtitle={
-                    <Text variant="small" color="muted" numberOfLines={1}>
+                    // Spec 0210, AC-014 (K13-08): cut at the column, so „⋯“ stays in the row.
+                    <RowLine>
                       {[author, savedPromptPreview(prompt.prompt)].filter(Boolean).join(' · ')}
-                    </Text>
+                    </RowLine>
                   }
                   accessibilityLabel={`${prompt.title}${pinned ? ', angepinnt,' : ''} einfügen`}
                   onPress={() => props.onInsert(prompt.prompt)}

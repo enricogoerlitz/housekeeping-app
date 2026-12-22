@@ -454,10 +454,14 @@ const PARAMETERS: Record<AgentProposalTool, Record<string, unknown>> = {
         items: {
           type: 'object',
           additionalProperties: false,
-          required: ['kind', 'id'],
+          required: ['kind', 'id', 'variant'],
           properties: {
             kind: { type: 'string', enum: [...AGENT_ENTITY_KINDS] },
             id: { type: 'string', description: 'die id aus dem Werkzeug-Ergebnis' },
+            variant: nullable(
+              'string',
+              'nur bei einem Rezept in einer bestimmten Variante: ihr Name (aus variant_diets), sonst null',
+            ),
           },
         },
       },
@@ -1370,6 +1374,8 @@ export function parseImageArgs(raw: string, max: number): ImageArgs | undefined 
 export const AgentEntityRefSchema = z.strictObject({
   kind: z.enum(AGENT_ENTITY_KINDS),
   id: z.uuid(),
+  /** Spec 0210, REQ-004 (K13-06): the variant of a recipe the agent means („mit Hähnchen“). */
+  variant: z.string().min(1).max(80).optional(),
 });
 export type AgentEntityRef = z.infer<typeof AgentEntityRefSchema>;
 
@@ -1386,7 +1392,13 @@ export function parseEntitiesArgs(raw: string): {
   const args = record(json(raw));
   const items: AgentEntityRef[] = [];
   for (const entry of Array.isArray(args.items) ? args.items : []) {
-    const parsed = AgentEntityRefSchema.safeParse(entry);
+    const raw = record(entry);
+    const variant = typeof raw.variant === 'string' ? oneLine(raw.variant).slice(0, 80) : '';
+    const parsed = AgentEntityRefSchema.safeParse({
+      kind: raw.kind,
+      id: raw.id,
+      ...(variant ? { variant } : {}),
+    });
     if (!parsed.success || items.some((item) => item.id === parsed.data.id)) continue;
     if (items.length >= AGENT_PROPOSAL_LIMITS.entities) break;
     items.push(parsed.data);

@@ -178,7 +178,7 @@ export function AgentRecipeDraftCard(props: {
           <Text variant="caption" color="muted">
             Rezeptentwurf
           </Text>
-          <Text variant="bodyStrong" testID={`${testID}-title`}>
+          <Text variant="bodyStrong" heading level={2} testID={`${testID}-title`}>
             {draft.title}
           </Text>
           <Text variant="small" color="muted" testID={`${testID}-meta`}>

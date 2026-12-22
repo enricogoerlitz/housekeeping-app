@@ -4,6 +4,7 @@ import type {
   RecipeDraftReply,
   RecipeDraftSource,
 } from './ai-contract';
+import { kitchenAmountText } from './amounts';
 import { exactCatalogHit, type StarterCatalogEntry } from './article-catalog';
 import type { ArticleProposal } from './ingredient-drafts';
 import { fitGroupPath } from './ingredient-groups';
@@ -163,7 +164,8 @@ export function draftToPageInput(
     const row: IngredientRow = {
       ...newIngredientRow(context.newKey()),
       name: ingredient.name,
-      amountText: ingredient.amount,
+      // Spec 0210, AC-009 (D13-09): „½ Zitrone“ as the recipe writes it, not „0,5“.
+      amountText: kitchenAmountText(ingredient.amount),
       prepNote: ingredient.note ?? '',
       group: fitGroupPath(ingredient.group ?? ''),
       article: articleOf(ingredient, context.articles, context.catalog, context.areas ?? []),

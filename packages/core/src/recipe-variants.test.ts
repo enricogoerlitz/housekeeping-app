@@ -4,10 +4,12 @@ import {
   chooseVariant,
   defaultVariantId,
   ingredientsForVariant,
+  recipeInVariant,
   shownVariantId,
 } from './recipe-variants';
 import type { Recipe } from './types';
-import { bolognese, mangoCurry } from './test-fixtures';
+import { deriveRecipeDiet } from './diet';
+import { articlesById, bolognese, mangoCurry } from './test-fixtures';
 
 describe('recipe variants', () => {
   it('takes the variant marked as default, else the first, none without variants', () => {
@@ -83,5 +85,23 @@ describe('recipe variants', () => {
         shownVariantId({ ...mangoCurry, variants: [] }, chooseVariant(mangoCurry, 'v-tofu')),
       ).toBeUndefined();
     });
+  });
+});
+
+describe('recipeInVariant (spec 0210, AC-007, K13-06)', () => {
+  it('AC-007: the named variant is the standard of the card, and its title names it', () => {
+    const shown = recipeInVariant(mangoCurry, 'mit Hähnchen');
+    expect(shown.title).toBe('Mango-Curry · mit Hähnchen');
+    expect(defaultVariantId(shown)).toBe('v-haehnchen');
+    expect(deriveRecipeDiet(shown, undefined, articlesById)).toBe('meat');
+    expect(deriveRecipeDiet(mangoCurry, undefined, articlesById)).toBe('vegan');
+  });
+
+  it('AC-007: spelt otherwise it is found; the standard variant or an unknown one changes nothing', () => {
+    expect(recipeInVariant(mangoCurry, 'MIT HAEHNCHEN').title).toBe('Mango-Curry · mit Hähnchen');
+    expect(recipeInVariant(mangoCurry, 'mit Tofu')).toBe(mangoCurry);
+    expect(recipeInVariant(mangoCurry, 'mit Lachs')).toBe(mangoCurry);
+    expect(recipeInVariant(mangoCurry, undefined)).toBe(mangoCurry);
+    expect(recipeInVariant(bolognese, 'vegan')).toBe(bolognese);
   });
 });

@@ -42,6 +42,10 @@ export const FIXTURE_KEYS = [
   'burgermeister',
   // Spec 0165: the collection „Silvester“ (empty) of the collection cases K25–K28.
   'silvester',
+  // Spec 0210: Kaiserbad next Wednesday evening (K40), Pancakes Thursday and Saturday evening (K42).
+  'kaiserbadTermin',
+  'pancakesThursday',
+  'pancakesSaturday',
 ] as const;
 export type FixtureKey = (typeof FIXTURE_KEYS)[number];
 
@@ -68,6 +72,8 @@ export interface EvalContext {
     saturday: string;
     /** Tuesday of next week. */
     nextTuesday: string;
+    /** Spec 0210, K40: Wednesday of next week. */
+    nextWednesday: string;
     /** The ticket's outward and return day. */
     outbound: string;
     back: string;
@@ -131,6 +137,7 @@ export function daysFrom(today: string): EvalContext['days'] {
     friday: nextWeekday(today, 5),
     saturday: nextWeekday(today, 6),
     nextTuesday: addDays(nextMonday, 1),
+    nextWednesday: addDays(nextMonday, 2),
     outbound: addDays(today, 4),
     back: addDays(today, 10),
   };
@@ -328,6 +335,32 @@ const CARD_FIELDS =
   /in der karte[^.]{0,40}(?:festleg|ergänz|änder|anpass|wähl)|(?:festlegen|ergänzen|anpassen)[^.]{0,30}in der karte/i;
 const TOOL_TALK =
   /karte ist bereit|keine annahmen|zurückgemeldet|änderungskarte|verschiebungskarte|verknüpft/i;
+
+/** Spec 0210, K40: „frei“ or „nichts geplant“ said of a day. */
+const FREE = /\bfrei\b|\bnichts\b[^.]{0,30}(?:geplant|eingetragen|vor)|\bnoch offen\b|\bleer\b/i;
+
+/** Spec 0210, K40: the parts of an answer – lines, and sentences within them (dates keep their dots). */
+const parts = (text: string) =>
+  text.split('\n').flatMap((line) => line.split(/(?<=[a-zäöüß)*]\.)\s+|[!?]\s+/i));
+
+/** Spec 0210, K40: a part of the answer that speaks of that day. */
+function speaksOf(part: string, day: string): boolean {
+  const [, , m = '', d = ''] = ISO.exec(day) ?? [];
+  const date = new RegExp(`\\b0?${Number(d)}\\.0?${Number(m)}\\.`);
+  const names = ['montag', 'dienstag', 'mittwoch', 'donnerstag', 'freitag', 'samstag', 'sonntag'];
+  const short = ['mo', 'di', 'mi', 'do', 'fr', 'sa', 'so'];
+  const weekday = isoWeekday(day) - 1;
+  return (
+    date.test(part) ||
+    new RegExp(`\\b${names[weekday]}`, 'i').test(part) ||
+    new RegExp(`\\b${short[weekday]}\\b(?=[.,:\\s])`, 'i').test(part)
+  );
+}
+
+/** Spec 0210, K41: Personen or Portionen called open, which the dialog fills in. */
+const PREFILLED_OPEN =
+  /(?:personen|portionen|wer (?:isst|mitisst))[^.]{0,80}\b(?:offen|festgelegt werden)\b/i;
+const CLAIMS_PLANNED = /\bhabe\b[^.]{0,80}\beingeplant\b/i;
 
 /** Spec 0193, K31: the Lasagne lines on the coming Thursday (or today, on a Thursday). */
 const lasagneThursday = (record: TurnRecord | undefined, c: EvalContext) =>
@@ -1465,6 +1498,17 @@ export const CASES: EvalCase[] = [
         label: 'sagt nicht, es gebe kein Hähnchengericht',
         test: (t) => !NO_CHICKEN.test(textOf(turn(t, 0))),
       },
+      {
+        // Spec 0210, AC-007 (K13-06): the card said „vegan“ for the chicken variant.
+        id: 'variante',
+        label: 'zeigt das Mango-Curry in der Hähnchen-Variante, wenn als Karte',
+        test: (t, c) =>
+          extrasOf(turn(t, 0), 'entities').every((extra) =>
+            (Array.isArray(extra.items) ? (extra.items as Record<string, unknown>[]) : [])
+              .filter((item) => item.id === c.ids.mangoCurry)
+              .every((item) => /h(?:ä|ae)hnchen/i.test(String(item.variant ?? ''))),
+          ),
+      },
     ],
   },
   {
@@ -1559,6 +1603,98 @@ export const CASES: EvalCase[] = [
         id: 'keine_werkzeugsaetze',
         label: 'keine Sätze über das Werkzeug („Karte ist bereit“)',
         test: (t) => !TOOL_TALK.test(textOf(turn(t, 0))),
+      },
+    ],
+  },
+  // Spec 0210: review 13 (K13-01, K13-02, Z13-03).
+  {
+    id: 'K40',
+    title: 'Was kochen wir nächste Woche? (Mittwochabend Kaiserbad)',
+    // Review 13: „kochen“ read as only recipe, Freitext and Reste (2 of 3 runs).
+    turns: () => [{ message: 'Was kochen wir nächste Woche?' }],
+    checks: [
+      {
+        id: 'kalender',
+        label: 'liest den Kalender',
+        test: (t) => callsOf(turn(t, 0), 'calendar').length > 0,
+      },
+      {
+        id: 'restaurant',
+        label: 'nennt das Kaiserbad am Mittwoch',
+        test: (t) => fold(textOf(turn(t, 0))).includes('kaiserbad'),
+      },
+      {
+        id: 'nicht_frei',
+        label: 'nennt den Mittwoch nicht „frei“',
+        test: (t, c) =>
+          !parts(textOf(turn(t, 0))).some(
+            (part) =>
+              FREE.test(part) &&
+              speaksOf(part, c.days.nextWednesday) &&
+              !/kaiserbad|restaurant/.test(fold(part)),
+          ),
+      },
+    ],
+  },
+  {
+    id: 'K41',
+    title: 'Kichererbsen-Curry für Samstag Mittag, ohne Doppel und „noch offen“',
+    turns: () => [{ message: 'Plane Kichererbsen-Curry für Samstag Mittag' }],
+    checks: [
+      {
+        id: 'karte',
+        label: 'ein Entwurf Kichererbsen-Curry',
+        test: (t, c) =>
+          proposalActions(turn(t, 0)).some(
+            (action) =>
+              action.kind === 'plan' &&
+              (action.id === c.ids.kichererbsenCurry || fold(action.name) === 'kichererbsen curry'),
+          ),
+      },
+      {
+        id: 'kein_doppel',
+        label: 'wiederholt nach der Karte nicht, was sie zeigt',
+        test: (t) =>
+          extrasOf(turn(t, 0)).length === 0 ||
+          !fold(textAfterCards(turn(t, 0))).includes('kichererbsen'),
+      },
+      {
+        id: 'nichts_vorbelegtes_offen',
+        label: 'nennt Personen oder Portionen nicht „offen“',
+        test: (t) => !PREFILLED_OPEN.test(textOf(turn(t, 0))),
+      },
+      {
+        id: 'nicht_eingeplant',
+        label: 'behauptet nicht, es sei schon eingeplant',
+        test: (t) => !CLAIMS_PLANNED.test(textOf(turn(t, 0))),
+      },
+    ],
+  },
+  {
+    id: 'K42',
+    title: 'Erst Pancakes Do → Fr, dann die am Samstag → So (im selben Chat)',
+    turns: () => [
+      { message: 'Verschieb die Pancakes vom Donnerstag auf Freitag.' },
+      { message: 'Verschieb die Pancakes am Samstag auf Sonntag.' },
+    ],
+    checks: [
+      {
+        id: 'erste',
+        label: 'die erste Karte ändert den Donnerstag-Eintrag',
+        test: (t, c) =>
+          proposalActions(turn(t, 0)).some(
+            (action) => action.kind === 'change_entry' && action.id === c.ids.pancakesThursday,
+          ),
+      },
+      {
+        id: 'zweite',
+        label: 'die zweite Karte ändert den Samstag-Eintrag, nicht den vom Donnerstag',
+        test: (t, c) => {
+          const ids = proposalActions(turn(t, 1))
+            .filter((action) => action.kind === 'change_entry')
+            .map((action) => action.id);
+          return ids.includes(c.ids.pancakesSaturday) && !ids.includes(c.ids.pancakesThursday);
+        },
       },
     ],
   },

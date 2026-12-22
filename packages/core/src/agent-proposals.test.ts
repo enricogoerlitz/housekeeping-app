@@ -313,6 +313,26 @@ describe('show_entities (preview 28.11.: own entries as cards)', () => {
     expect(parsed.items[0]).toEqual({ kind: 'collection', id: C });
     expect(parsed.items).toHaveLength(2);
   });
+  it('spec 0210, AC-006 (K13-06): a recipe keeps the variant it is meant in, null or empty none', () => {
+    const parsed = parseEntitiesArgs(
+      JSON.stringify({
+        title: null,
+        all_from: null,
+        items: [
+          { kind: 'recipe', id: R, variant: ' mit Hähnchen ' },
+          { kind: 'collection', id: C, variant: null },
+        ],
+      }),
+    );
+    expect(parsed.items).toEqual([
+      { kind: 'recipe', id: R, variant: 'mit Hähnchen' },
+      { kind: 'collection', id: C },
+    ]);
+    const long = parseEntitiesArgs(
+      JSON.stringify({ items: [{ kind: 'recipe', id: R, variant: 'x'.repeat(200) }] }),
+    );
+    expect(long.items[0]?.variant).toHaveLength(80);
+  });
   it('invalid input gives nothing', () => {
     expect(parseEntitiesArgs('{').items).toEqual([]);
   });
