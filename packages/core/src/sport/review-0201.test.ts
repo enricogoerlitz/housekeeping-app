@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { MealPlanEntry } from '../types';
 import type { Workout } from '../workouts';
 import { terminOnlyFor, togetherAtEntryLabel } from './calendar-link';
-import { setCellView, setSheetLastReference } from './set-cells';
+import { followSetSheet, setCellView, setSheetLastReference } from './set-cells';
 import { togetherRows } from './together';
 import { nextTimeSummary } from './start';
 import { workoutDeleteMessage } from './training';
@@ -208,5 +208,42 @@ describe('„Zuletzt“ beside the plan (spec 0201, REQ-011)', () => {
     ).toBeUndefined();
     // Without a plan the first line is „Zuletzt“ already.
     expect(setSheetLastReference(exercise, { id: 's2' }, 'weight_reps', last)).toBeUndefined();
+  });
+});
+
+describe('REQ-005: the open set sheet follows the partner (SA11-12)', () => {
+  const opened = { reps: '', weightKg: '' };
+  it('AC-013: untouched fields show what Nadja saved, no hint', () => {
+    expect(
+      followSetSheet({ base: opened, typed: opened, incoming: { reps: '10', weightKg: '25' } }),
+    ).toEqual({ texts: { reps: '10', weightKg: '25' }, clash: false });
+  });
+
+  it('AC-014: a typed field stays mine and says that hers came in', () => {
+    expect(
+      followSetSheet({
+        base: opened,
+        typed: { reps: '12', weightKg: '' },
+        incoming: { reps: '10', weightKg: '25' },
+      }),
+    ).toEqual({ texts: { reps: '12', weightKg: '25' }, clash: true });
+  });
+
+  it('AC-014: typed what she saved: no clash', () => {
+    expect(
+      followSetSheet({
+        base: opened,
+        typed: { reps: '10', weightKg: '' },
+        incoming: { reps: '10', weightKg: '25' },
+      }),
+    ).toEqual({ texts: { reps: '10', weightKg: '25' }, clash: false });
+  });
+
+  it('nothing changed on the server: the typed texts stay as they are', () => {
+    const typed = { reps: '12', weightKg: '' };
+    expect(followSetSheet({ base: opened, typed, incoming: opened })).toEqual({
+      texts: typed,
+      clash: false,
+    });
   });
 });

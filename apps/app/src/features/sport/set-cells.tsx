@@ -1,4 +1,4 @@
-import { useWorkouts } from '@housekeeping/api';
+import { useCurrentMemberId, useMembers, useWorkouts } from '@housekeeping/api';
 import {
   bestSetId,
   completeSet,
@@ -46,7 +46,8 @@ import { Platform, Pressable, ScrollView, View, type ViewStyle } from 'react-nat
 
 import { SetGlow, useUnsureField } from './capture-glow';
 import { setPlanEditing, usePlanEditing } from './plan-editing';
-import { SetSheet, type SetSheetRequest } from './set-sheet';
+import { SetSheet, type SetSheetLive, type SetSheetRequest } from './set-sheet';
+import { firstName } from './sport-labels';
 import { useSportTimer, useTimerNow } from './timer-context';
 
 /** A change of the training, saved as a whole document (spec 0132, REQ-013). */
@@ -103,6 +104,22 @@ export function SetCells(props: {
     opening: number;
   }>();
   const [sheetVisible, setSheetVisible] = useState(false);
+  const me = useCurrentMemberId();
+  const members = useMembers();
+  // Spec 0201, REQ-005 (SA11-12): the open set as it is now, so the sheet shows what someone
+  // else saved meanwhile.
+  const liveSet = sheet?.isNew ? undefined : exercise.sets.find((set) => set.id === sheet?.setId);
+  const editor = workout.updatedBy;
+  const live: SetSheetLive | undefined = liveSet
+    ? {
+        texts: setSheetTexts(exercise, liveSet, mode),
+        valuesText: setValuesText(setValuesOf(liveSet), logType),
+        by:
+          editor && editor !== me
+            ? firstName(members.find((member) => member.id === editor)?.name ?? '')
+            : undefined,
+      }
+    : undefined;
 
   // Spec 0144, REQ-011: an open set „Zeit“ counts down and is done at its end.
   const timer = useSportTimer();
@@ -303,6 +320,7 @@ export function SetCells(props: {
           key={`set-sheet-${sheet.opening}`}
           visible={sheetVisible}
           request={sheet.request}
+          live={live}
           onClose={() => setSheetVisible(false)}
           onDelete={() => {
             setSheetVisible(false);

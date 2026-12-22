@@ -271,3 +271,27 @@ export function saveSetSheet(
     ?.sets.some((item) => item.id === input.setId);
   return saved ? setSetNote(next, exerciseId, input.setId, input.note) : next;
 }
+
+/**
+ * Spec 0201, REQ-005 (SA11-12): an open „Satz N“ while someone else saves that set. `base` is what
+ * the fields were last set to, `typed` what they hold now, `incoming` the set as it arrived. A
+ * field not touched shows the new value; a touched one keeps mine, and `clash` says that hers came
+ * in (like spec 0191, REQ-004: saving, mine wins).
+ */
+export function followSetSheet(input: {
+  base: SetFormTexts;
+  typed: SetFormTexts;
+  incoming: SetFormTexts;
+}): { texts: SetFormTexts; clash: boolean } {
+  const texts: SetFormTexts = { ...input.typed };
+  let clash = false;
+  for (const key of Object.keys(input.incoming) as (keyof SetFormTexts)[]) {
+    const base = input.base[key] ?? '';
+    const typed = input.typed[key] ?? '';
+    const incoming = input.incoming[key] ?? '';
+    if (incoming === base) continue;
+    if (typed === base) texts[key] = incoming;
+    else if (typed !== incoming) clash = true;
+  }
+  return { texts, clash };
+}
