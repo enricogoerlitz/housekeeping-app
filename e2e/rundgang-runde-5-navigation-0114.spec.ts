@@ -370,16 +370,26 @@ test.describe('REQ-010: the active tab again leads back like "Zurück" (R-18)', 
   });
 });
 
+/** One frame of `watchWindowAndPage`. */
+interface WindowAndPageFrame {
+  page?: number;
+  sheet?: number;
+  /** The left edge of the copy of a page sliding out on the way back (spec 0186, REQ-004). */
+  copy?: number;
+  /** With copy and window drawn: whether the copy's layer lies above the window's. */
+  copyAbove?: boolean;
+}
+
 /**
  * Samples every frame: where the page `page` stands (its left edge, when drawn) and whether the
  * window `sheet` is drawn, with the part of it that is seen (its left edge to the right end of its
- * clip, on the screen).
+ * clip, on the screen), and where the copy of a page leaving stands, above or below the window.
  */
 async function watchWindowAndPage(page: Page, sheet: string, screen: string): Promise<void> {
   await page.evaluate(
     ({ sheetId, screenId }) => {
       const state = window as unknown as {
-        __seen: { page?: number; sheet?: number }[];
+        __seen: WindowAndPageFrame[];
         __stop: boolean;
       };
       state.__seen = [];
@@ -396,7 +406,7 @@ async function watchWindowAndPage(page: Page, sheet: string, screen: string): Pr
       };
       const tick = () => {
         if (state.__stop) return;
-        const frame: { page?: number; sheet?: number } = {};
+        const frame: WindowAndPageFrame = {};
         const shown = [...document.querySelectorAll(`[data-testid="${screenId}"]`)].find(drawn);
         if (shown) frame.page = Math.round(shown.getBoundingClientRect().left);
         const panel = [...document.querySelectorAll(`[data-testid="${sheetId}"]`)].find(drawn);
@@ -411,6 +421,26 @@ async function watchWindowAndPage(page: Page, sheet: string, screen: string): Pr
           }
           frame.sheet = Math.round(right);
         }
+        // The page left slides out as a copy in a layer of its own (spec 0186, REQ-004): no test
+        // ids inside, so it is found by its marker.
+        const copy = document.querySelector('[data-page-exit]');
+        if (copy && drawn(copy)) {
+          frame.copy = Math.round(copy.getBoundingClientRect().left);
+          if (panel) {
+            const layer = (element: Element) => {
+              let node = element;
+              while (node.parentElement && node.parentElement !== document.body)
+                node = node.parentElement;
+              return node;
+            };
+            const z = (element: Element) => Number(getComputedStyle(element).zIndex) || 0;
+            const under = layer(panel);
+            frame.copyAbove =
+              z(copy) > z(under) ||
+              (z(copy) === z(under) &&
+                (under.compareDocumentPosition(copy) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0);
+          }
+        }
         state.__seen.push(frame);
         requestAnimationFrame(after);
       };
@@ -422,11 +452,11 @@ async function watchWindowAndPage(page: Page, sheet: string, screen: string): Pr
   );
 }
 
-async function windowAndPage(page: Page): Promise<{ page?: number; sheet?: number }[]> {
+async function windowAndPage(page: Page): Promise<WindowAndPageFrame[]> {
   await page.waitForTimeout(800);
   return page.evaluate(() => {
     const state = window as unknown as {
-      __seen: { page?: number; sheet?: number }[];
+      __seen: WindowAndPageFrame[];
       __stop: boolean;
     };
     state.__stop = true;
@@ -512,10 +542,14 @@ test.describe('the "Auswahl" under a page (V-07, V-08)', () => {
     await tid(page, 'back').click();
     await expect(tid(page, 'selection-sheet')).toBeVisible();
     const back = await windowAndPage(page);
-    // The page leaving slides out over the window: never a frame with the window over it.
+    // The page leaving slides out over the window: never a frame with the window over it. Since
+    // spec 0186, REQ-004 (N10-04) it leaves as a copy in its own layer, also inside "Erleben".
     expect(
-      back.filter((frame) => frame.page !== undefined && frame.page < 380).length,
+      back.filter((frame) => frame.copy !== undefined && frame.copy < 380).length,
     ).toBeGreaterThan(3);
+    expect(back.filter((frame) => frame.copy !== undefined && frame.copyAbove === false)).toEqual(
+      [],
+    );
     expect(
       back.filter((frame) => frame.page !== undefined && (frame.sheet ?? 0) > frame.page + 2),
     ).toEqual([]);

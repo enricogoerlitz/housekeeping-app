@@ -301,7 +301,9 @@ test.describe('Artikel and Märkte at phone width', () => {
     await tid(page, `article-${article('feigen')}`).click();
     await expect(tid(page, 'article-done')).toBeVisible();
     await expect(tid(page, 'article-sheet-close')).toHaveCount(0);
-    await expect(tid(page, 'article-sheet-balance')).toBeAttached();
+    // In place of "Abbrechen" an empty box as wide as "Fertig" keeps the title centred; it has no
+    // height, so it is never "visible" and is looked up without `tid`'s `:visible`.
+    await expect(page.locator('[data-testid="article-sheet-balance"]')).toHaveCount(1);
   });
 });
 

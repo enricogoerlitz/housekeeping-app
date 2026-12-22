@@ -70,7 +70,8 @@ test.describe('REQ-003: "Reisen" by month', () => {
     await tid(page, `trips-period-year-${mallorcaMonth.slice(0, 4)}-toggle`).click();
     await tid(page, `trips-period-month-${mallorcaMonth}`).click();
     await expect(page).toHaveURL(new RegExp(`zeitraum=${mallorcaMonth}`));
-    await tid(page, 'trips-period-done').click();
+    // On the phone the window "Zeitraum" closes with ✕, no "Fertig" (spec 0187, AC-012).
+    await tid(page, 'trips-period-panel-close').click();
     await expect(tid(page, `trip-${MALLORCA}`)).toBeVisible();
     await open(page, '/reisen?zeitraum=2030');
     await expect(tid(page, 'trips-period-empty')).toContainText('Nichts in diesem Zeitraum.');

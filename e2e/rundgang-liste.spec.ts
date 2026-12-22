@@ -543,7 +543,9 @@ test('AC-049 / AC-053 (0006), AC-004 (0025): step 1 picks entries of a week, a r
   await expect(tid(page, 'pick-without-day')).toContainText('Portionen');
   await expect(tidPrefix(page, `pick-recipe-${seedIds['rec-shakshuka']}-variant-`)).toHaveCount(0);
   await expect(tid(page, 'pc-next')).toHaveText(/^Weiter: \d+ Gerichte?$/);
+  // A chosen recipe is a change: closing asks first (spec 0180, AC-001/AC-002).
   await page.keyboard.press('Escape');
+  await tid(page, 'confirm-discard-confirm').click();
   await expect(sheet).toBeHidden();
 
   // Spec 0025, AC-004 (replaces 0006 AC-054): from a past week in the calendar the window opens
