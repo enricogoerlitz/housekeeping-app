@@ -127,6 +127,16 @@ export function sectionHref(state: PlaceState, section: Origin): string {
   return state.startPages[section] ?? SECTION_START[section];
 }
 
+/**
+ * Spec 0190, REQ-005 (K11-10): an entry under "Verwalten" that is a section's start page ("KI-Agent"
+ * in the standard view, "Liste" or "Haushalt" left out of the tab bar) opens it as last left, like
+ * its tab would: the chat that was open stays open. Any other entry opens as named.
+ */
+export function manageEntryHref(state: PlaceState, href: string): string {
+  const section = sectionOfStartPath(href);
+  return section ? sectionHref(state, section) : href;
+}
+
 /** What a tap on a section in the tab bar or the sidebar does (spec 0057, REQ-002). */
 export type TabPress = { kind: 'top' } | { kind: 'today' } | { kind: 'open'; href: string };
 

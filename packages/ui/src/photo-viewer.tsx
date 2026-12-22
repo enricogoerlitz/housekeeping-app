@@ -9,6 +9,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { useBackLayer } from './back-layer';
 import { IconButton } from './controls';
 import { PhotoCollage } from './display';
 import { MediaGallery } from './media-gallery';
@@ -148,6 +149,8 @@ export function PhotoViewer(props: PhotoViewerProps) {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- fades in once, as it opens
   }, []);
+  // Spec 0190, REQ-001: the browser's Back closes the photo first, like Escape.
+  useBackLayer(true, () => leave());
   // The handlers are created once; they reach the latest `leave` through this.
   const release = useRef(leave);
   useLayoutEffect(() => {

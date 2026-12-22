@@ -34,6 +34,7 @@ import {
   keyboardFocused,
   keyboardFocusRing,
 } from './controls';
+import { useBackLayer } from './back-layer';
 import { expandableA11y } from './expandable';
 import { HitArea } from './hit-area';
 import { type IconName } from './icons';
@@ -571,6 +572,8 @@ export function Menu<T extends string>(props: MenuProps<T>) {
   };
   // The modal does not report Escape on the web; close the menu here (spec 0010, platforms).
   useEscapeCloses(isOpen, hide, trigger);
+  // Spec 0190, REQ-001: the browser's Back closes the menu first.
+  useBackLayer(isOpen, close);
 
   const current = Math.max(
     0,

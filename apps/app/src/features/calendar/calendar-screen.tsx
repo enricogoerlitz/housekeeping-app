@@ -193,14 +193,19 @@ export function CalendarScreen() {
   const [menuPlanned, setMenuPlanned] = useState<{ weekStart: ISODate; ids: Id[] }>();
   // The screen reader's way to move: the entry window with "Verschieben" first.
   const [moveFirst, setMoveFirst] = useState(false);
-  // Removed on another device while open: the window just closes; an unknown id in the address
-  // closes it with a toast (AC-052).
-  const openEntry = data.entries.find((entry) => entry.id === params.eintrag);
+  // An unknown id in the address closes it with a toast (AC-052). Removed on another device while
+  // its window is open, the window stays with what was typed and says so (spec 0190, REQ-004,
+  // Z11-04; spec 0021, AC-027).
+  const foundEntry = data.entries.find((entry) => entry.id === params.eintrag);
+  const [shownEntry, setShownEntry] = useState(foundEntry);
+  if (foundEntry && foundEntry !== shownEntry) setShownEntry(foundEntry);
+  const openEntry =
+    foundEntry ?? (shownEntry && shownEntry.id === params.eintrag ? shownEntry : undefined);
   // An entry of another own household switches there first (REQ-017).
   const entryFound = useAddressedId('planEntries', params.eintrag);
   useMissingObject(
     params.eintrag,
-    entryFound !== 'missing' && params.haushalt === undefined,
+    (entryFound !== 'missing' || openEntry !== undefined) && params.haushalt === undefined,
     'Diesen Eintrag gibt es nicht mehr',
     () => address.replace({ eintrag: undefined }),
   );
