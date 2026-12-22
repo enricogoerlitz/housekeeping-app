@@ -80,7 +80,8 @@ braucht Netz wie bisher; die Prüfung und der Cursor gehen auch offline.
 - OFFEN: E10-07, S10-07, N10-05, F10-05 und F10-10 nicht neu gemessen. Am 22.12. lief die
   Maschine mit Last ~110 (viele parallele Prüfungen), der lokale Cache meldete „DeviceWriteStalled“
   und die Sitzung fiel zweimal ab; Bildmessungen in dieser Lage sind nicht aussagekräftig. Stand
-  aus Spec 0184/0185/0186 gilt weiter.
+  aus Spec 0184/0185/0186 gilt weiter. Nachgemessen in Spec 0199 (F10-05, F10-10 behoben; E10-07, N10-05
+  erledigt; S10-07 und „Einplanen“ Grenze).
 - OFFEN: „↓“ bleibt nach dem Öffnen der Tastatur (0185, Entscheidung 9) und „+“-Menü macht den
   Chat 168 px höher (0182): lokal nicht nachstellbar, weil der Agent lokal nicht antwortet (kein
   langer Chat). In einem leeren Chat ändert das „+“-Menü weder Chat- noch Feldhöhe (Playwright

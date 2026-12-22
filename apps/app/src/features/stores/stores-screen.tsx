@@ -196,7 +196,9 @@ export function StoresScreen() {
                 disabled={online.disabled}
                 hint={online.hint}
                 onPress={() => {
-                  openKeyboardNow();
+                  // The name field corrects: the keyboard comes with its suggestion bar at once
+                  // (spec 0199, REQ-001).
+                  openKeyboardNow({ autoCorrect: true });
                   setCreating('area');
                 }}
                 testID="areas-new"
@@ -207,7 +209,7 @@ export function StoresScreen() {
                 disabled={online.disabled}
                 hint={online.hint}
                 onPress={() => {
-                  openKeyboardNow();
+                  openKeyboardNow({ autoCorrect: true });
                   setCreating('store');
                 }}
                 testID="store-new"

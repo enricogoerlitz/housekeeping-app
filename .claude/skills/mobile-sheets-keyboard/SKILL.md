@@ -21,7 +21,11 @@ something is missing, extend `packages/ui` first (`40-ui.md`). The general skill
    never track the last field yourself.
 2. **Keyboard with the tap.** A window that opens with a focused field (`TextField autoFocus`,
    `SearchOrCreate autoFocus`) must be opened by a handler that calls `openKeyboardNow()`
-   **synchronously, first line**, in the tap: buttons, ⋯ menu actions and list rows alike. A window
+   **synchronously, first line**, in the tap: buttons, ⋯ menu actions and list rows alike. Give it
+   the field's keyboard: `{ autoCorrect: true }` for a plain text field (name, title, note),
+   nothing for a search or link field, `inputMode` for a number. Else iOS adds the suggestion bar
+   only when the field takes over, the keyboard grows by 27 pt and a small window steps up a
+   second time (spec 0199). A window
    that should open calm (a draft to check, view first) gives the field no `autoFocus`
    (`autoFocus={!props.seed}`, or `autoFocus={useFinePointer()}` for desktop only). In development
    `Sheet` warns ("opened by a tap without openKeyboardNow") on a touch device when this is missed.
