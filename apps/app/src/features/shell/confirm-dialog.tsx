@@ -1,13 +1,5 @@
-import {
-  createRequestSlot,
-  focusAfterChange,
-  focusFieldBelow,
-  Sheet,
-  Stack,
-  Text,
-  useKeyboard,
-} from '@housekeeping/ui';
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { createRequestSlot, focusFieldBelow, Sheet, Stack, Text } from '@housekeeping/ui';
+import { useState, useSyncExternalStore } from 'react';
 
 import { useOnlineOnly } from './offline';
 
@@ -106,33 +98,12 @@ export interface ConfirmRequest {
 
 const confirmSlot = createRequestSlot<ConfirmRequest>();
 
-// Spec 0178, REQ-005 (S7-07): the text field that had the cursor last and whether the keyboard is
-// up (kept by `ConfirmHost`); a question asked over a page's field gives it back on "Weiter
-// bearbeiten", as `focusFieldBelow` does for a window's.
-let lastField: HTMLElement | null = null;
-let keyboardUp = false;
-let askedOver: HTMLElement | null = null;
-
-function isTextField(node: unknown): node is HTMLElement {
-  return (
-    typeof HTMLElement !== 'undefined' &&
-    (node instanceof HTMLInputElement || node instanceof HTMLTextAreaElement)
-  );
-}
-
-/** The page's field the keyboard was up for, none for a window's (`focusFieldBelow`). */
-function typedPageField(): HTMLElement | null {
-  if (!keyboardUp || !lastField?.isConnected) return null;
-  return lastField.closest('[aria-modal="true"]') ? null : lastField;
-}
-
 /**
  * Every delete and remove asks first (spec 0036, REQ-012, Entscheidung 1): call this instead of
  * deleting, from a button, a menu or a swipe. Nothing happens until the confirm button; "Abbrechen",
  * Escape and a tap outside leave everything as it is. There is no "Rückgängig" afterwards.
  */
 export function confirmFirst(request: ConfirmRequest): void {
-  askedOver = typedPageField();
   confirmSlot.open(request);
 }
 
@@ -169,18 +140,6 @@ export function ConfirmHost() {
     confirmSlot.current,
     confirmSlot.current,
   );
-  const keyboard = useKeyboard();
-  useEffect(() => {
-    keyboardUp = keyboard.open;
-  }, [keyboard.open]);
-  useEffect(() => {
-    if (typeof document === 'undefined') return undefined;
-    const remember = (event: FocusEvent) => {
-      if (isTextField(event.target)) lastField = event.target;
-    };
-    document.addEventListener('focusin', remember, true);
-    return () => document.removeEventListener('focusin', remember, true);
-  }, []);
   if (!request) return null;
   return (
     <ConfirmDialog
@@ -197,16 +156,11 @@ export function ConfirmHost() {
         if (!hint) confirmSlot.close(request);
         return hint;
       }}
-      // "Weiter bearbeiten" gives the window below its field back, with the keyboard if it was up
-      // (spec 0167, REQ-003); Escape or a tap outside only close.
+      // "Weiter bearbeiten" gives the window or the page below its field back, with the keyboard if
+      // it was up (spec 0167, REQ-003; spec 0178, REQ-005; spec 0184, AC-005); Escape or a tap
+      // outside only close.
       onCancel={() => {
         focusFieldBelow();
-        const field = askedOver;
-        if (field?.isConnected)
-          focusAfterChange(
-            () => undefined,
-            () => field,
-          );
         confirmSlot.close(request);
       }}
       onDismiss={() => confirmSlot.close(request)}

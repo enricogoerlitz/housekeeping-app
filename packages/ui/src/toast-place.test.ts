@@ -124,6 +124,37 @@ describe('toastEdge (spec 0033, REQ-009, decision 12)', () => {
     });
   });
 
+  it('spec 0184, AC-012: nothing free below the head: at the top edge beside its buttons, over the title, never on a button (F10-04)', () => {
+    // "Erleben": title on the left, "+", grid and avatar on the right; tabs, search and cards below.
+    const buttons = { top: 10, bottom: 54, left: 255, right: 390 };
+    const rows = [60, 110, 160, 210, 260].map((top) => ({
+      top,
+      bottom: top + 44,
+      left: 0,
+      right: 390,
+    }));
+    const bottomRow = { top: 710, bottom: 750, left: 0, right: 390 };
+    const pressable = [bottomRow, buttons, ...rows];
+    const wide = { ...spot, toastWidth: 200 };
+    expect(toastEdge({ ...wide, bottom: 95, top: 8, pressable })).toEqual({
+      top: 8,
+      align: 'start',
+    });
+    expect(toastCovers({ ...wide, pressable }, 8, 'start')).toBe(false);
+    // A back button on the left instead: at the right.
+    const back = { top: 10, bottom: 54, left: 0, right: 140 };
+    expect(
+      toastEdge({ ...wide, bottom: 95, top: 8, pressable: [bottomRow, back, ...rows] }),
+    ).toEqual({
+      top: 8,
+      align: 'end',
+    });
+    // Buttons on both sides and no room between them: centred at the top edge as before.
+    expect(
+      toastEdge({ ...wide, bottom: 95, top: 8, pressable: [bottomRow, back, buttons, ...rows] }),
+    ).toEqual({ top: 8 });
+  });
+
   it('spec 0183, AC-006: never in a gap between rows further down, they scroll away under it (E9-04)', () => {
     const head = { top: 10, bottom: 50, left: 0, right: 390 };
     const chips = { top: 60, bottom: 100, left: 0, right: 390 };

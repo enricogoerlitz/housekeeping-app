@@ -349,5 +349,19 @@ export function useKeyboardGlide() {
     if (Platform.OS !== 'web' || !(element instanceof HTMLElement)) return;
     place(element, memory.current, keyboard, reducedMotion);
   });
+  // Spec 0184, AC-011 (C10-04): gone while it is drawn away (back from the agent's chat with the
+  // keyboard up), it stops and gives its ancestors their clip back; whether a removed node still
+  // finishes its animation is up to the browser.
+  useEffect(
+    () => () => {
+      const seen = memory.current;
+      seen.glide?.cancel();
+      seen.glide = undefined;
+      seen.motion = undefined;
+      seen.reclip?.();
+      seen.reclip = undefined;
+    },
+    [],
+  );
   return node;
 }

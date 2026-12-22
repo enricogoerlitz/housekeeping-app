@@ -48,6 +48,7 @@ import {
   keyboardLeaving,
   keyboardMotion,
   onKeyboardLayout,
+  typedField,
   useKeyboard,
 } from './keyboard';
 import { motionAnimation, motionEnd } from './keyboard-motion';
@@ -338,16 +339,22 @@ function useCovered(visible: boolean): { covered: boolean; id: symbol } {
 // Spec 0167, REQ-003 (TF-17): per open window, the field that last had the cursor in it and
 // whether the keyboard was up as a window opened on top of it.
 const windowFields = new Map<symbol, { field: () => HTMLElement | null; typing: () => boolean }>();
+// Spec 0184, AC-005 (C10-05; spec 0178, REQ-005): per window opened over a page, the page's field
+// the keyboard was up for as it opened.
+const pageFields = new Map<symbol, HTMLElement>();
 
 /**
  * Call in the tap that closes a question to go on ("Weiter bearbeiten"): the window below gets
- * back the field it was typed in, with the keyboard, if the keyboard was up when the question came.
+ * back the field it was typed in, with the keyboard, if the keyboard was up when the question came;
+ * a question over a page gives the page's field back the same way.
  */
 export function focusFieldBelow(): void {
   const below = openWindows.at(-2);
+  const top = openWindows.at(-1);
   const entry = below === undefined ? undefined : windowFields.get(below);
-  if (!entry?.typing()) return;
-  const field = entry.field();
+  const onPage = below === undefined && top !== undefined ? pageFields.get(top) : undefined;
+  if (!entry?.typing() && !onPage) return;
+  const field = entry ? entry.field() : onPage;
   // Like a new field in the tap (spec 0055): the question's focus trap and its closing hand the
   // focus to its buttons meanwhile, which the held keyboard of the tap ignores.
   if (field?.isConnected)
@@ -397,6 +404,8 @@ export function Sheet(given: SheetProps) {
       }
     };
     document.addEventListener('focusin', remember, true);
+    const onPage = openWindows[0] === windowId ? typedField() : null;
+    if (onPage && !onPage.closest('[aria-modal="true"]')) pageFields.set(windowId, onPage);
     windowFields.set(windowId, {
       field: () => lastField.current,
       typing: () =>
@@ -406,6 +415,7 @@ export function Sheet(given: SheetProps) {
     return () => {
       document.removeEventListener('focusin', remember, true);
       windowFields.delete(windowId);
+      pageFields.delete(windowId);
     };
   }, [props.visible, windowId]);
   // Spec 0167, REQ-005 (TF-03, TF-02): the keyboard going, a phone window renders at once and
@@ -439,11 +449,14 @@ export function Sheet(given: SheetProps) {
   }, [props.visible]);
   // Spec 0091, N-16: a window taller than the room above a keyboard only expected (a field tapped
   // in it) stays whole until the keyboard comes; riding up at once it had to shorten with the tap,
-  // and the part below the field stood empty until the keyboard covered it.
+  // and the part below the field stood empty until the keyboard covered it. Spec 0184, REQ-001,
+  // REQ-002 (F10-03, E10-01, F10-02, E10-03): not with the keyboard foreseen from the tap; the
+  // window rides up with it on the compositor then. Waiting, it climbed only after the keyboard
+  // had arrived, and under "Weiter bearbeiten" it first sagged to its resting place.
   const [restingHeight, setRestingHeight] = useState<number>();
   const keyboardRoom = keyboard.visibleHeight - (insets.top + TOP_GAP_TYPING);
   const tall = restingHeight !== undefined && restingHeight > keyboardRoom;
-  const tallForExpected = keyboard.expected === true && tall;
+  const tallForExpected = keyboard.expected === true && keyboard.foreseen !== true && tall;
   const typing = isPhone && keyboard.open && !tallForExpected;
   // Opened in the tap that asks for the keyboard (spec 0116, REQ-004): read when it starts.
   const awaitsKeyboard = useRef(false);
@@ -2129,9 +2142,11 @@ export function ToastHost() {
       ? { bottom }
       : toastEdge({ ...toastBox, windowWidth: width, windowHeight: height, bottom });
   const now = { id: shown.id, keyboard: keyboard.open, place: placed };
-  const place = keptToastPlace(pinned, now, (top) =>
-    toastCovers({ ...toastBox, windowWidth: width }, top),
+  const place = keptToastPlace(pinned, now, (top, align) =>
+    toastCovers({ ...toastBox, windowWidth: width }, top, align),
   );
+  // Spec 0184, REQ-004 (F10-04): beside the head's buttons at the top edge.
+  const { align, ...edge } = 'align' in place ? place : { ...place, align: undefined };
   if (
     place === placed &&
     (pinned?.id !== now.id ||
@@ -2149,8 +2164,8 @@ export function ToastHost() {
           ...(Platform.OS === 'web' ? WEB_TOAST_LAYER : { position: 'absolute' }),
           left: insets.left,
           right: insets.right,
-          ...place,
-          alignItems: 'center',
+          ...edge,
+          alignItems: align === 'start' ? 'flex-start' : align === 'end' ? 'flex-end' : 'center',
           paddingHorizontal: 16,
         }}
       >
