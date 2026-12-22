@@ -70,6 +70,7 @@ import {
   draftTitled,
   formRows,
   collectionBook,
+  knownIds,
   lastDraft,
   ownMessage,
   personMessages,
@@ -887,6 +888,7 @@ async function streamTurn(
     targets: (kinds) => targetRows(client, chat.household_id, kinds),
     forms: (kinds) => formRows(client, chat.household_id, kinds),
     collections: () => collectionBook(client, chat.household_id),
+    knownIds: (entity, ids) => knownIds(client, chat.household_id, entity, ids),
     accepted: new Set(),
   };
   // Spec 0069, AC-012: what a list tool found last, whole, for `show_entities` with `all_from`.

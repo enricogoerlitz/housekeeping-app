@@ -3342,6 +3342,42 @@ describe('ai-agent: changes of any field and whole lists (spec 0069, REQ-006, RE
     expect(writes(client)).toEqual([]);
   });
 
+  it('spec 0204, AC-008: a calendar change with an id the household lacks shows no card', async () => {
+    const ENTRY = '6f1c0f5e-0000-4000-8000-0000000000e1';
+    const move = (id: string) =>
+      changeCall({
+        title: 'Verschieben',
+        entity: 'calendar',
+        entries: [{ id, name: 'Suppe', fields: [{ field: 'date', value: '2026-12-21' }] }],
+      });
+    // The recipe's id stands in another household's plan: it must not count.
+    const tables = {
+      meal_plan_entries: [
+        { household_id: HOUSEHOLD_ID, id: ENTRY },
+        { household_id: FOREIGN_HOUSEHOLD, id: RECIPE },
+      ],
+    };
+    const wrong = setup({ state: { stream: toolTurn([move(RECIPE)]) }, tables });
+    const refused = await events(await handler(send({ chatId: CHAT_ID, full: true }), wrong.deps));
+    expect(extrasOf(refused)).toEqual([]);
+    expect(JSON.parse(outputsOf(wrong.state, 1)[0]!.output!)).toMatchObject({
+      shown: false,
+      problems: [
+        {
+          line: 1,
+          name: 'Suppe',
+          field: 'id',
+          value: RECIPE,
+          problem: 'Diesen Eintrag gibt es nicht',
+        },
+      ],
+    });
+    const right = setup({ state: { stream: toolTurn([move(ENTRY)]) }, tables });
+    const shown = await events(await handler(send({ chatId: CHAT_ID, full: true }), right.deps));
+    expect(proposals(shown)).toHaveLength(1);
+    expect(JSON.parse(outputsOf(right.state, 1)[0]!.output!)).toMatchObject({ shown: true });
+  });
+
   it('a change that comes to nothing goes back to the model instead of ending without a card', async () => {
     const { deps, state } = setup({
       state: {

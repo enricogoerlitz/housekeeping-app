@@ -1372,7 +1372,7 @@ describe('spec 0069 REQ-021: several words in a search', () => {
     expect(hint({ cuisine: 'Vietnam' })).toBeUndefined();
   });
 
-  it('"… und …" or a comma means either, words side by side mean all', () => {
+  it('"… und …" or a comma means either, words side by side mean all when one has all', () => {
     const data = base({
       areas: [],
       articles: [
@@ -1384,7 +1384,8 @@ describe('spec 0069 REQ-021: several words in a search', () => {
     expect(total('Zahnpasta und Duschgel')).toBe(2);
     expect(total('Zahnpasta, Milch')).toBe(1);
     expect(total('mild Duschgel')).toBe(1);
-    expect(total('Zahnpasta Duschgel')).toBe(0);
+    // Spec 0204, AC-002: no article has both words, so either counts.
+    expect(total('Zahnpasta Duschgel')).toBe(2);
   });
 });
 
@@ -1395,5 +1396,100 @@ describe('spec 0069 REQ-021: what the model sends for "does not matter"', () => 
     expect(run('list_trips', range, data).json.total).toBe(1);
     expect(run('list_trips', { upcoming: false }, data).json.total).toBe(0);
     expect(run('list_trips', { upcoming: true }, data).json.total).toBe(1);
+  });
+});
+
+// ---------- Spec 0204: review 12 (K12-01, K12-02, A12-07) ----------
+
+const CHICKEN = 'a0000000-0000-4000-8000-000000000011';
+const TOFU_V = 'v0000000-0000-4000-8000-000000000001';
+const CHICKEN_V = 'v0000000-0000-4000-8000-000000000002';
+
+function curryHousehold(): ToolData {
+  return base({
+    recipes: [
+      {
+        id: id('r', 1),
+        kind: 'recipe',
+        title: 'Mango-Curry',
+        tags: ['schnell'],
+        total_minutes: 25,
+        ingredients: [
+          { id: 'i1', articleId: RICE },
+          { id: 'i2', articleId: TOFU, variantId: TOFU_V },
+          { id: 'i3', articleId: CHICKEN, variantId: CHICKEN_V },
+        ],
+        variants: [
+          { id: TOFU_V, name: 'mit Tofu', isDefault: true },
+          { id: CHICKEN_V, name: 'mit Hähnchen', isDefault: false },
+        ],
+        steps: [],
+        created_at: '2026-01-01T10:00:00Z',
+      },
+      {
+        id: id('r', 2),
+        kind: 'recipe',
+        title: 'Reispfanne',
+        tags: [],
+        total_minutes: 20,
+        ingredients: [{ id: 'i4', articleId: RICE }],
+        variants: [],
+        steps: [],
+        created_at: '2026-01-01T10:00:00Z',
+      },
+    ],
+    meal_plan_entries: [],
+    collection_recipes: [],
+    articles: [
+      { id: TOFU, name: 'Tofu', diet: 'vegan' },
+      { id: RICE, name: 'Reis', diet: 'vegan' },
+      { id: CHICKEN, name: 'Hähnchenbrust', diet: 'meat' },
+    ],
+  });
+}
+
+describe('spec 0204: review 12', () => {
+  it('AC-001: a recipe fits a diet when one of its variants does, and names its variants', () => {
+    const meat = run('list_recipes', { diet: ['meat'], max_minutes: 30 }, curryHousehold());
+    expect(meat.json.total).toBe(1);
+    expect((meat.json.items as ToolRow[])[0]).toMatchObject({
+      title: 'Mango-Curry',
+      diet: 'vegan',
+      variant_diets: ['mit Tofu: vegan', 'mit Hähnchen: mit Fleisch'],
+    });
+    const vegan = run('list_recipes', { diet: ['vegan'] }, curryHousehold());
+    expect(vegan.json.total).toBe(2);
+    // Without variants there is nothing to name.
+    expect(
+      (vegan.json.items as ToolRow[]).find((item) => item.title === 'Reispfanne'),
+    ).not.toHaveProperty('variant_diets');
+    expect(run('list_recipes', { diet: ['fish'] }, curryHousehold()).json.total).toBe(0);
+  });
+
+  it('AC-002: „Milch Eier“ on the list finds both when no item has both words', () => {
+    const data = shoppingHousehold();
+    const found = run('shopping_list', { query: 'Milch Eier', include_checked: true }, data);
+    expect((found.json.items as ToolRow[]).map((item) => item.article).sort()).toEqual([
+      'Eier',
+      'Milch',
+    ]);
+    expect(found.json.any_word).toBe(true);
+    // Words of one name still all have to fit when an item has them all.
+    const names = base({
+      areas: [],
+      articles: [
+        { id: 'a', name: 'Rote Linsen' },
+        { id: 'b', name: 'Rote Bete' },
+      ],
+    });
+    const lentils = run('list_articles', { query: 'Rote Linsen' }, names);
+    expect(lentils.json.total).toBe(1);
+    expect(lentils.json.any_word).toBeUndefined();
+  });
+
+  it('AC-003: a day in the step reads as a German date', () => {
+    const result = run('list_chores', { due_before: '2026-12-22' }, shoppingHousehold());
+    expect(stepLine(result.step)).toContain('fällig bis 22. Dez.');
+    expect(stepLine(result.step)).not.toContain('2026-12-22');
   });
 });

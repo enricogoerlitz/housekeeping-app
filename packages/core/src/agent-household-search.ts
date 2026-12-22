@@ -89,7 +89,8 @@ const SCHEMAS = {
     diet: {
       type: 'enumArray',
       values: agentToolParts.kindsOfDiet,
-      description: 'nur Rezepte: Ernährung, eine davon; vegetarisch = vegan und vegetarian',
+      description:
+        'nur Rezepte: Ernährung, eine davon; es genügt eine passende Variante (variant_diets); vegetarisch = vegan und vegetarian',
     },
     max_minutes: {
       type: 'integer',
@@ -219,7 +220,7 @@ const compact = (value: Record<string, unknown>) =>
   Object.fromEntries(Object.entries(value).filter(([, entry]) => filled(entry)));
 
 const CORE: Record<SearchSource, readonly string[]> = {
-  recipe: ['course', 'cuisine', 'tags', 'diet', 'total_minutes'],
+  recipe: ['course', 'cuisine', 'tags', 'diet', 'variant_diets', 'total_minutes'],
   restaurant: ['cuisine', 'price_level', 'tags', 'address'],
   activity: ['place_name', 'address', 'remembered'],
 };

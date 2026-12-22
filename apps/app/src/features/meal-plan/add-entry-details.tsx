@@ -39,6 +39,7 @@ import { ScrollView, TextInput, View } from 'react-native';
 
 import { RepeatFields } from '@/features/activities/series-fields';
 import { PlanDateCalendar } from '@/lib/plan-date-calendar';
+import { useRevealChip } from '@/lib/reveal-chip';
 
 import { KindIcon, recipeRole } from './add-entry-search';
 import { dayLabel, ENTRY_EXAMPLES } from './labels';
@@ -64,31 +65,38 @@ function DayPicker(props: {
   const days = Array.from({ length: DAY_CHIPS }, (_, offset) => addDays(props.today, offset));
   // A day beyond the chips is shown on the last chip, so the choice stays visible.
   const other = props.value !== null && !days.includes(props.value) ? props.value : undefined;
+  // Spec 0204, AC-012 (K12-06): the day the dialog opens with is in view, not cut off at the edge.
+  const { scroller, onRow, onChip } = useRevealChip();
   return (
     <View style={{ gap: 6 }}>
       <FieldLabel>Wann?</FieldLabel>
       <ScrollView
+        ref={scroller}
+        onLayout={onRow}
         horizontal
         showsHorizontalScrollIndicator={false}
         contentContainerStyle={{ gap: 8, paddingBottom: 2 }}
         style={{ flexGrow: 0 }}
       >
         {days.map((date) => (
-          <Chip
-            key={date}
-            label={date === props.today ? 'Heute' : dayLabel(date)}
-            selected={props.value === date}
-            onPress={() => props.onChange(date)}
-            testID={`add-entry-day-${date}`}
-          />
+          <View key={date} onLayout={props.value === date ? onChip : undefined}>
+            <Chip
+              label={date === props.today ? 'Heute' : dayLabel(date)}
+              selected={props.value === date}
+              onPress={() => props.onChange(date)}
+              testID={`add-entry-day-${date}`}
+            />
+          </View>
         ))}
-        <Chip
-          label={other ? formatPickerDate(other) : 'Anderes Datum …'}
-          icon="calendar-days"
-          selected={picking || other !== undefined}
-          onPress={() => setPicking(!picking)}
-          testID="add-entry-day-other"
-        />
+        <View onLayout={other ? onChip : undefined}>
+          <Chip
+            label={other ? formatPickerDate(other) : 'Anderes Datum …'}
+            icon="calendar-days"
+            selected={picking || other !== undefined}
+            onPress={() => setPicking(!picking)}
+            testID="add-entry-day-other"
+          />
+        </View>
       </ScrollView>
       <Unfold open={picking}>
         <PlanDateCalendar

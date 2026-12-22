@@ -1395,3 +1395,58 @@ export function parseEntitiesArgs(raw: string): {
   const allFrom = AGENT_LIST_SOURCES.find((source) => source === args.all_from);
   return { ...(title ? { title } : {}), items, ...(allFrom ? { allFrom } : {}) };
 }
+
+/**
+ * Spec 0204, REQ-004 (Z12-06): the entities a change card finds by id only – the app has no name
+ * to fall back on, so a wrong id would show „Den Eintrag gibt es nicht“.
+ */
+export const ID_CHECKED_ENTITIES = ['calendar', 'trip', 'recurring'] as const;
+export type IdCheckedEntity = (typeof ID_CHECKED_ENTITIES)[number];
+
+type IdAction = Pick<AgentAction, 'kind' | 'entity' | 'id' | 'name'>;
+
+const idChecked = (action: IdAction): IdCheckedEntity | undefined =>
+  action.kind === 'change_entry'
+    ? ID_CHECKED_ENTITIES.find((entity) => entity === action.entity)
+    : undefined;
+
+/** The ids per entity the edge function looks up in the chat's household. */
+export function idCheckIds(
+  actions: readonly IdAction[],
+): Partial<Record<IdCheckedEntity, string[]>> {
+  const ids: Partial<Record<IdCheckedEntity, string[]>> = {};
+  for (const action of actions) {
+    const entity = idChecked(action);
+    if (entity && action.id) ids[entity] = [...(ids[entity] ?? []), action.id];
+  }
+  return ids;
+}
+
+const ID_FIX: Record<IdCheckedEntity, string> = {
+  calendar:
+    'Nimm die id des Eintrags aus calendar (Feld id, nicht item_id) und schick die Karte noch einmal. Ein Termin einer Serie hat keine id: den ändert die Person im Kalender.',
+  trip: 'Nimm die id aus list_trips und schick die Karte noch einmal.',
+  recurring: 'Nimm die id aus list_recurring_items und schick die Karte noch einmal.',
+};
+
+/** The lines whose id the household does not have; an entity whose lookup failed is not judged. */
+export function unknownIdProblems(
+  actions: readonly IdAction[],
+  known: Partial<Record<IdCheckedEntity, ReadonlySet<string>>>,
+): AgentProblem[] {
+  return actions.flatMap((action, index) => {
+    const entity = idChecked(action);
+    const found = entity ? known[entity] : undefined;
+    if (!entity || !found || !action.id || found.has(action.id)) return [];
+    return [
+      {
+        line: index + 1,
+        name: action.name,
+        field: 'id',
+        value: action.id,
+        problem: 'Diesen Eintrag gibt es nicht',
+        fix: ID_FIX[entity],
+      },
+    ];
+  });
+}

@@ -22,6 +22,8 @@ import {
   resolveLines,
   slotRefusal,
   targetKinds,
+  unknownIdProblems,
+  idCheckIds,
 } from './agent-proposals';
 import { draftsParameters } from './agent-drafts';
 import { proposalStep } from './ai-agent';
@@ -998,5 +1000,58 @@ describe('spec 0123: appointments are drafts', () => {
     const kinds = JSON.stringify(agentProposalParameters('propose_actions'));
     expect(kinds).not.toContain('"plan"');
     expect(kinds).not.toContain('"time"');
+  });
+});
+
+// Spec 0204, REQ-004 (Z12-06): a change of a calendar entry, trip or Dauerposten is found by its id
+// only; an id the household does not have goes back to the model instead of a card that cannot run.
+describe('spec 0204: ids of a change the household does not have', () => {
+  const entry = 'e0000000-0000-4000-8000-000000000001';
+  const recipe = 'r0000000-0000-4000-8000-000000000001';
+  const actions = [
+    {
+      kind: 'change_entry' as const,
+      entity: 'calendar' as const,
+      id: recipe,
+      name: 'Suppe',
+      fields: [{ field: 'date', value: '2026-12-21' }],
+    },
+    {
+      kind: 'change_entry' as const,
+      entity: 'calendar' as const,
+      id: entry,
+      name: 'Suppe',
+      fields: [{ field: 'date', value: '2026-12-22' }],
+    },
+    {
+      kind: 'change_entry' as const,
+      entity: 'recipe' as const,
+      id: recipe,
+      name: 'Suppe',
+      fields: [{ field: 'servings', value: '4' }],
+    },
+  ];
+
+  it('AC-008: only calendar entries, trips and Dauerposten are looked up, by their ids', () => {
+    expect(idCheckIds(actions)).toEqual({ calendar: [recipe, entry] });
+    expect(idCheckIds([actions[2]!])).toEqual({});
+  });
+
+  it('AC-008: an unknown id is a problem with its line; a known one and other entities are not', () => {
+    expect(unknownIdProblems(actions, { calendar: new Set([entry]) })).toEqual([
+      {
+        line: 1,
+        name: 'Suppe',
+        field: 'id',
+        value: recipe,
+        problem: 'Diesen Eintrag gibt es nicht',
+        fix: expect.stringContaining('item_id'),
+      },
+    ]);
+    expect(unknownIdProblems(actions, { calendar: new Set([entry, recipe]) })).toEqual([]);
+  });
+
+  it('AC-008: a lookup that failed blocks nothing', () => {
+    expect(unknownIdProblems(actions, {})).toEqual([]);
   });
 });

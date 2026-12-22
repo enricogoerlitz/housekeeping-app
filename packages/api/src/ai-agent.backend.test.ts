@@ -170,6 +170,19 @@ describe('a lost connection (spec 0069, REQ-019; spec 0075, REQ-002)', () => {
     expect((failed as AiError).message).toBe('Antwort unterbrochen');
   });
 
+  it('spec 0204, AC-010: a first message lost on its way is "interrupted" like any other', async () => {
+    await fx.startEnrico();
+    fx.server.setAi({ agent: () => answer });
+    fx.server.failNext('ai-agent', new TransportError('transient', 'network', 0));
+    const failed = await sendAgentMessage(
+      { message: 'x', place },
+      () => undefined,
+      new AbortController().signal,
+    ).catch((error: unknown) => error);
+    expect((failed as AiError).reason).toBe('interrupted');
+    expect((failed as AiError).message).toBe('Antwort unterbrochen');
+  });
+
   it('AC-024: a torn stream is "interrupted" after its events', async () => {
     const seen: AgentStreamEvent[] = [];
     let pulls = 0;

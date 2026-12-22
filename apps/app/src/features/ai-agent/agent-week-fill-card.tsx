@@ -58,7 +58,7 @@ export function AgentWeekFillCard(props: {
   );
   const [taken, setTaken] = useState<ReadonlySet<ISODate>>(new Set());
   const [planned, setPlanned] = useState<ReadonlySet<ISODate>>(new Set());
-  const [restore, setRestore] = useState<(() => void) | undefined>();
+  const [restore, setRestore] = useState<(() => boolean) | undefined>();
   const [busy, setBusy] = useState(false);
   const [toList, setToList] = useState(false);
 
@@ -115,7 +115,9 @@ export function AgentWeekFillCard(props: {
   const undoAll = () => {
     if (!restore) return;
     try {
-      restore();
+      // Spec 0204, AC-005 (C12-01): someone changed a row meanwhile – nothing was taken back, the
+      // toast says so, the card stays as it is.
+      if (!restore()) return;
       setPlanned(new Set());
       setRestore(undefined);
     } catch (error) {

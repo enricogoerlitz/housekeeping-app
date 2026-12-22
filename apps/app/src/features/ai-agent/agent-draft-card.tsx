@@ -140,6 +140,9 @@ function itemLine(item: Item) {
   };
 }
 
+/** „Fr 11.12. · 07:10–11:40“ and its status; a found target has none (spec 0204, AC-009). */
+const withStatus = (detail: string, status: string) => [detail, status].filter(Boolean).join(' · ');
+
 /** The edge's check and the card's own one can name the same problem: show it once. */
 const unique = (lines: string[]): string[] => [...new Set(lines)];
 
@@ -204,7 +207,7 @@ export function AgentDraftCard(props: { extra: DraftsExtra; loaded: boolean; tes
     | { kind: 'calendar'; index: number; seed: CalendarDraftSeed }
     | { kind: 'form'; index: number; seed: FormSeed }
   >();
-  const [restore, setRestore] = useState<(() => void) | undefined>();
+  const [restore, setRestore] = useState<(() => boolean) | undefined>();
   const [busy, setBusy] = useState(false);
   const calendarOnly = items.every((item) => item.kind === 'calendar');
   const single = items.length === 1;
@@ -366,7 +369,9 @@ export function AgentDraftCard(props: { extra: DraftsExtra; loaded: boolean; tes
   const undoAll = () => {
     if (!restore) return;
     try {
-      restore();
+      // Spec 0204, AC-005 (C12-01): someone changed a row meanwhile – nothing was taken back, the
+      // toast says so, the card stays as it is.
+      if (!restore()) return;
       setStates((current) =>
         current.map((state) => (state.phase === 'done' ? { phase: 'undone' } : state)),
       );
@@ -378,6 +383,12 @@ export function AgentDraftCard(props: { extra: DraftsExtra; loaded: boolean; tes
 
   if (decline.line) return decline.line;
   const openRows = states.some((state) => state.phase === 'open');
+  // Spec 0204, AC-009 (K12-05): the agent's head names the drafted day („Lasagne am Donnerstag“);
+  // once the dialog saved another day it would contradict the row.
+  const movedDay = states.some((state, index) => {
+    const item = items[index];
+    return state.phase === 'done' && item && state.detail && state.detail !== itemLine(item).detail;
+  });
   const first = items[0];
   const firstLine = first ? itemLine(first) : undefined;
 
@@ -390,7 +401,7 @@ export function AgentDraftCard(props: { extra: DraftsExtra; loaded: boolean; tes
           color="accent"
         />
         <Text variant="bodyStrong" style={{ flex: 1 }}>
-          {extra.title ??
+          {(movedDay ? undefined : extra.title) ??
             (calendarOnly ? (single ? 'Termin' : 'Termine') : single ? 'Vorschlag' : 'Vorschläge')}
         </Text>
       </View>
@@ -415,7 +426,7 @@ export function AgentDraftCard(props: { extra: DraftsExtra; loaded: boolean; tes
           const body = selectable ? (
             <SelectRow
               title={line.title}
-              subtitle={`${line.detail} · ${status}`}
+              subtitle={withStatus(line.detail, status)}
               hint={line.saves}
               selected={state.selected}
               disabled={busy}
@@ -450,7 +461,10 @@ export function AgentDraftCard(props: { extra: DraftsExtra; loaded: boolean; tes
               <View style={{ flex: 1 }}>
                 <Text variant="rowTitle">{line.title}</Text>
                 <Text variant="small" color="muted" testID={`${rowId}-status`}>
-                  {`${state.phase === 'done' && state.detail ? state.detail : line.detail} · ${status}`}
+                  {withStatus(
+                    state.phase === 'done' && state.detail ? state.detail : line.detail,
+                    status,
+                  )}
                 </Text>
                 {line.saves ? (
                   <Text variant="small" color="muted" testID={`${rowId}-saves`}>

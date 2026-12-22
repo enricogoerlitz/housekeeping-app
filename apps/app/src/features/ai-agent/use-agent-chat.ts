@@ -459,7 +459,9 @@ export function useAgentChat(chatId: Id | undefined, onCreated: (id: Id) => void
       const before = (edit === undefined ? state.turns : state.turns.slice(0, edit)).filter(
         (entry) => !isPending(entry),
       );
-      const point = edit === undefined ? undefined : editPoint(state.turns, edit);
+      // Spec 0204, AC-006 (O12-01): a chat the server never made has nothing to edit; the
+      // question goes again as a new message (the server refuses editFrom without a chatId).
+      const point = edit === undefined || !state.chatId ? undefined : editPoint(state.turns, edit);
       const repeated = repeatedAt([...before, question], before.length);
       setState((current) => ({ ...current, turns: [...before, question, answer] }));
       const update = (change: (current: ChatTurn) => ChatTurn) =>

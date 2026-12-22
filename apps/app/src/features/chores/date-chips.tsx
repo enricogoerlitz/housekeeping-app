@@ -1,9 +1,10 @@
 import { addDays, choreDayLabel, relativeDayLabel, type ISODate } from '@housekeeping/core';
 import { Chip, Stack, Unfold } from '@housekeeping/ui';
-import { useRef, useState } from 'react';
-import { ScrollView, View, type ScrollViewInstance } from 'react-native';
+import { useState } from 'react';
+import { ScrollView, View } from 'react-native';
 
 import { PlanDateCalendar } from '@/lib/plan-date-calendar';
+import { useRevealChip } from '@/lib/reveal-chip';
 
 /** "heute", "morgen", "gestern", otherwise "Sa 21.11." (with the year in another year). */
 function dateChipLabel(iso: ISODate, today: ISODate): string {
@@ -46,20 +47,7 @@ export function DateChips(props: {
       (props.max === undefined || date <= props.max),
   );
   const custom = props.value !== undefined && !quick.includes(props.value);
-  const scroller = useRef<ScrollViewInstance>(null);
-  // The chosen chip's place and the row's width; children report their layout before the row.
-  const revealed = useRef(false);
-  const visibleWidth = useRef(0);
-  const chosenAt = useRef<{ x: number; width: number } | undefined>(undefined);
-  const reveal = () => {
-    const chip = chosenAt.current;
-    if (revealed.current || !chip || visibleWidth.current === 0) return;
-    revealed.current = true;
-    // Only when it is cut off; a little of the chip before it stays in view.
-    if (chip.x + chip.width > visibleWidth.current) {
-      scroller.current?.scrollTo({ x: chip.x - 96, animated: false });
-    }
-  };
+  const { scroller, onRow, onChip } = useRevealChip();
   const pick = (value: ISODate | undefined) => {
     setOpen(false);
     props.onChange(value);
@@ -68,10 +56,7 @@ export function DateChips(props: {
     <Stack gap={8}>
       <ScrollView
         ref={scroller}
-        onLayout={(event) => {
-          visibleWidth.current = event.nativeEvent.layout.width;
-          reveal();
-        }}
+        onLayout={onRow}
         horizontal
         showsHorizontalScrollIndicator={false}
         contentContainerStyle={{ gap: 8, paddingVertical: 2 }}
@@ -94,15 +79,7 @@ export function DateChips(props: {
           testID={`${props.testIDPrefix}-pick`}
         />
         {quick.map((date) => (
-          <View
-            key={date}
-            onLayout={(event) => {
-              if (props.value !== date) return;
-              const { x, width } = event.nativeEvent.layout;
-              chosenAt.current = { x, width };
-              reveal();
-            }}
-          >
+          <View key={date} onLayout={props.value === date ? onChip : undefined}>
             <Chip
               label={dateChipLabel(date, today)}
               selected={props.value === date}
