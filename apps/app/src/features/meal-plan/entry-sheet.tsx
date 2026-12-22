@@ -151,6 +151,11 @@ function draftOf(entry: MealPlanEntry | undefined, recipe: Recipe | undefined): 
   };
 }
 
+/** Spec 0190, REQ-004 (Z11-04): the entry was removed on another device while its window was open. */
+function goneHint(title: string): string {
+  return `„${title}“ wurde gelöscht. Dein Text bleibt hier, bis du das Fenster schließt.`;
+}
+
 /** Spec 0128, decision 3: day, Tageszeit and cook of a proposal wait for "Speichern". */
 interface PendingPlace {
   date: ISODate | null;
@@ -305,6 +310,16 @@ export function EntrySheet(props: {
   }, [current]);
   // Spec 0201, REQ-016 (SA11-09): „Aktivität öffnen“ carries the activity's own symbol.
   const kindsById = useActivityKindsById();
+  // Spec 0203 (Z12-04): the hint stands at the top of the window, maybe scrolled away while one
+  // types further down; a toast says it once where one is. The window does not scroll up to it:
+  // the field would move away under the finger.
+  useEffect(() => {
+    if (!gone || !last) return;
+    toast.show({
+      message: goneHint(entryTitle(last, recipesById, entries, restaurantsById, activitiesById)),
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when the entry goes
+  }, [gone]);
   if (!entry) return null;
   const title = entryTitle(entry, recipesById, entries, restaurantsById, activitiesById);
   const activity =
@@ -580,12 +595,12 @@ export function EntrySheet(props: {
         if (pending.date !== entry.date || pending.slotId !== entry.slotId) {
           const target = { kind: 'slot', date: pending.date, slotId: pending.slotId } as const;
           const moved = moveEntry(entry, target, undo);
-          if (moved === 'blocked' || moved === 'failed') return;
+          if (moved === 'blocked' || moved === 'failed' || moved === 'gone') return;
         }
       } else {
         if (entry.date !== null) {
           const moved = moveEntry(entry, { kind: 'parked' }, undo);
-          if (moved === 'blocked' || moved === 'failed') return;
+          if (moved === 'blocked' || moved === 'failed' || moved === 'gone') return;
         }
         // "Vorgemerkt" with another Tageszeit, as its chip moves it.
         if (pending.slotId !== entry.slotId) movePlanEntry(entry.id, null, pending.slotId);
@@ -801,7 +816,7 @@ export function EntrySheet(props: {
           // Spec 0190, REQ-004 (Z11-04): removed on another device while open; what was typed
           // stays to copy until the window closes.
           <Text variant="small" color="warn" testID="entry-gone">
-            {`„${title}“ wurde gelöscht. Dein Text bleibt hier, bis du das Fenster schließt.`}
+            {goneHint(title)}
           </Text>
         ) : null}
         {proposal ? (

@@ -21,9 +21,14 @@ const NAVIGATION_KEYS = new Set([
   'PageDown',
 ]);
 
+/** The keys that move the focus out of a text field. */
+const FIELD_LEAVING_KEYS = new Set(['Tab', 'Escape']);
+/** Inputs that take no text: their keys stay navigation (arrows between radios). */
+const NOT_TEXT_INPUTS = /^(checkbox|radio|button|submit|reset|range|color|file|image)$/;
+
 interface KeyInput {
   key: string;
-  target: { tagName?: string } | null;
+  target: { tagName?: string; type?: string } | null;
 }
 
 export function inputModality() {
@@ -33,26 +38,35 @@ export function inputModality() {
       byKeyboard = false;
     },
     key(event: KeyInput) {
+      // Not `isTextField`: this gets a tag name, not an element, and a checkbox or button counts as
+      // typing on purpose, so Space is not taken for navigation before it clicks the control.
       const typing = /^(INPUT|TEXTAREA)$/.test(event.target?.tagName ?? '');
-      if (NAVIGATION_KEYS.has(event.key) && !(typing && event.key === ' ')) byKeyboard = true;
+      // Spec 0203, REQ-006 (T12-03, A12-05): in a text field Enter (the phone keyboard's ✓ or
+      // Return) and the arrows edit or submit; only Tab and Escape leave it as the keyboard does.
+      const editing = typing && !NOT_TEXT_INPUTS.test(event.target?.type ?? '');
+      const navigation = editing
+        ? FIELD_LEAVING_KEYS.has(event.key)
+        : NAVIGATION_KEYS.has(event.key) && !(typing && event.key === ' ');
+      if (navigation) byKeyboard = true;
     },
     keyboard: () => byKeyboard,
   };
 }
 
 const shared = inputModality();
-let listening = false;
 
-/** False when a pointer came after the last navigation key (web; installs itself once). */
+// Spec 0203, REQ-006 (T12-03): listening from the start. Installed by the first question asked, the
+// taps before it went unheard, and a question opened by Zurück showed the ring on a phone.
+if (typeof document !== 'undefined') {
+  document.addEventListener('pointerdown', shared.pointer, true);
+  document.addEventListener(
+    'keydown',
+    (event) => shared.key({ key: event.key, target: event.target as HTMLInputElement | null }),
+    true,
+  );
+}
+
+/** False when a pointer came after the last navigation key (web). */
 export function lastInputWasKeyboard(): boolean {
-  if (!listening && typeof document !== 'undefined') {
-    listening = true;
-    document.addEventListener('pointerdown', shared.pointer, true);
-    document.addEventListener(
-      'keydown',
-      (event) => shared.key({ key: event.key, target: event.target as Element | null }),
-      true,
-    );
-  }
   return shared.keyboard();
 }

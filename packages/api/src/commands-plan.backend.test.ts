@@ -1024,6 +1024,19 @@ describe('entry reminders (spec 0017, diff path)', () => {
     expect(stored(id)).toMatchObject({ date: SATURDAY, reminder_day_offset: 1 });
   });
 
+  it('AC-016: moving an entry that is gone writes nothing and says so (false), a live one says true', async () => {
+    await fx.startEnrico();
+    const id = await lasagne();
+    expect(movePlanEntry(id, SUNDAY)).toBe(true);
+    await fx.settle();
+    removePlanEntry(id);
+    await fx.settle();
+    fx.clearCalls();
+    expect(movePlanEntry(id, TODAY)).toBe(false);
+    await fx.settle();
+    expect(fx.calls).toEqual([]);
+  });
+
   it('AC-023: "Vormerken" clears the reminder in the same patch; undo restores date and reminder', async () => {
     await fx.startEnrico();
     const id = await lasagne({ offsetDays: 0, at: '17:00', text: 'Käse kaufen' });

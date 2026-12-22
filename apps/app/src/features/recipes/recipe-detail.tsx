@@ -24,10 +24,12 @@ import {
   Row,
   Screen,
   Stack,
+  Text,
+  toast,
   useBreakpoint,
 } from '@housekeeping/ui';
 import { useRouter } from 'expo-router';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
 
 import { PlanRecipeSheet } from '@/features/meal-plan/plan-recipe-sheet';
@@ -91,8 +93,13 @@ export function RecipeDetail(props: RecipeDetailProps) {
   // shows it; empty, it slid out as a blank page.
   const [shown, setShown] = useState(stored);
   if (stored && stored !== shown) setShown(stored);
+  // Spec 0203 (Z12-05): deleted on another device while edited with changes: like the calendar's
+  // window (spec 0190, decision 7) the edit mode stays with what was typed, until it closes.
+  const [editingChanges, setEditingChanges] = useState(false);
   // Spec 0040, AC-001: "Neu → Mit KI ausfüllen" opens a recipe that exists only as a draft.
-  const recipe = stored ?? unsavedRecipe(props.recipeId) ?? (leaving ? shown : undefined);
+  const draft = stored ? undefined : unsavedRecipe(props.recipeId);
+  const gone = !stored && !draft && !leaving && editingChanges && shown !== undefined;
+  const recipe = stored ?? draft ?? (leaving || gone ? shown : undefined);
   if (!recipe) {
     if (leaving) return <Screen testID="recipe-screen" tone="essen" />;
     return <RecipeGone onBack={props.onBack} backLabel={props.backLabel} quick={props.quick} />;
@@ -117,7 +124,9 @@ export function RecipeDetail(props: RecipeDetailProps) {
       key={recipe.id}
       recipe={recipe}
       // Leaving after "Löschen" it is no draft: it shows as it was (AC-020).
-      unsaved={!stored && !leaving}
+      unsaved={!stored && !leaving && !gone}
+      gone={gone}
+      onEditingChanges={setEditingChanges}
       onBack={props.onBack}
       onLeave={props.onLeave}
       backLabel={props.backLabel}
@@ -162,6 +171,10 @@ function RecipeDetailBody(props: {
   quick?: boolean;
   /** true while this page deletes its recipe; false again when the deletion did not start. */
   onDeleting: (leaving: boolean) => void;
+  /** Spec 0203 (Z12-05): deleted on another device while edited with changes. */
+  gone: boolean;
+  /** Whether the edit mode holds changes, so the page can keep them when the recipe goes. */
+  onEditingChanges: (changes: boolean) => void;
 }) {
   // Phones: swipe to the neighbour in the list it was opened from (spec 0034, REQ-008).
   const browse = useBrowseSwipe();
@@ -196,10 +209,26 @@ function RecipeDetailBody(props: {
   const { open: planning, set: setPlanning } = windowOf('einplanen');
   const { open: addingToCollection, set: setAddingToCollection } = windowOf('sammlung');
   const { open: pantryCheck, set: setPantryCheck } = windowOf('vorratscheck');
-  const editor = usePageEditor(recipe, { unsaved: props.unsaved, onDiscard: props.onBack });
+  const editor = usePageEditor(recipe, {
+    unsaved: props.unsaved,
+    onDiscard: props.onBack,
+    gone: props.gone,
+  });
   // Spec 0071, REQ-006: a draft that is not saved yet keeps its photo for "Speichern".
   const photo = useRecipePhoto(recipe, editor.unsaved ? { pending: editor.choosePhoto } : {});
   const editing = editor.draft !== undefined;
+  const { onEditingChanges } = props;
+  const editingChanges = editing && editor.changed;
+  useEffect(() => {
+    onEditingChanges(editingChanges);
+    return () => onEditingChanges(false);
+  }, [onEditingChanges, editingChanges]);
+  // Said once also as a toast: the hint at the top may be scrolled away while one types below.
+  const goneHint = `„${recipe.title}“ wurde gelöscht. Dein Text bleibt hier, bis du die Bearbeitung schließt.`;
+  useEffect(() => {
+    if (props.gone) toast.show({ message: goneHint });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when the recipe goes
+  }, [props.gone]);
   const phoneEditing = editing && isPhone && !props.quick;
   // Spec 0098, REQ-005: "💬 3" at the top brings "Kommentare" into view.
   const visitsSection: SectionRef = useRef(null);
@@ -414,6 +443,11 @@ function RecipeDetailBody(props: {
           {/* Spec 0128, REQ-003: what the AI Agent's change puts into the edit mode. */}
           {editor.proposal ? (
             <ChangeProposalNotice proposal={editor.proposal} testID="recipe-change-proposal" />
+          ) : null}
+          {props.gone ? (
+            <Text variant="small" color="warn" testID="recipe-gone-hint">
+              {goneHint}
+            </Text>
           ) : null}
           <EditError editor={editor} />
           <DraftBackupNotice editor={editor} />

@@ -1,5 +1,5 @@
 import { onWriteRejected, startAuth, useAuth, useSyncState } from '@housekeeping/api';
-import { forgetKeptDrafts, Text, toast, useTheme } from '@housekeeping/ui';
+import { Button, forgetKeptDrafts, Stack, Text, toast, useTheme } from '@housekeeping/ui';
 import { useEffect, type ReactNode } from 'react';
 import { View } from 'react-native';
 
@@ -59,13 +59,15 @@ export function AuthGate(props: { children: ReactNode }) {
 
   // Spec 0118, REQ-009 (R-16): the static splash of index.html stays until the login, the overview
   // or the hint without a household can show, and fades out over it.
+  // Spec 0203, REQ-003: a stalled load shows its hint and "Neu laden" instead.
   const starting =
-    auth.status === 'loading' || (auth.status !== 'signedOut' && !sync.ready && sync.loading);
+    !auth.stalled &&
+    (auth.status === 'loading' || (auth.status !== 'signedOut' && !sync.ready && sync.loading));
   useEffect(() => {
     if (!starting) removeBootSplash();
   }, [starting]);
 
-  if (auth.status === 'loading') return <Splash />;
+  if (auth.status === 'loading') return <Splash stalled={auth.stalled} />;
   if (auth.status === 'signedOut') return <LoginScreen error={auth.error} />;
   if (!sync.ready) {
     // The first pull of this start still runs: the memberships may be there, the households not
@@ -81,25 +83,52 @@ export function AuthGate(props: { children: ReactNode }) {
   );
 }
 
+/**
+ * Spec 0203, REQ-003 (L12-04): the cache of this device loads slowly or not at all. The session
+ * stays; a reload tries again.
+ */
+const STALLED_TEXT = {
+  slow: 'Lädt noch … Die Daten auf diesem Gerät brauchen gerade länger als sonst.',
+  failed: 'Die Daten auf diesem Gerät ließen sich nicht laden. Du bleibst angemeldet.',
+} as const;
+
 /** The app's own "Wird geladen" (e.g. after a sign-out); under the static splash only its colour. */
-function Splash() {
+function Splash(props: { stalled?: 'slow' | 'failed' }) {
   const theme = useTheme();
-  const bare = bootSplashShown();
+  const bare = bootSplashShown() && !props.stalled;
   return (
     <View
       testID="auth-splash"
-      accessibilityLabel="Wird geladen"
+      accessibilityLabel={props.stalled ? undefined : 'Wird geladen'}
       style={{
         flex: 1,
         alignItems: 'center',
         justifyContent: 'center',
+        padding: 24,
         backgroundColor: theme.colors.bg,
       }}
     >
       {bare ? null : (
-        <Text variant="heading" color="muted">
-          Housekeeping
-        </Text>
+        <Stack gap={16} style={{ alignItems: 'center', maxWidth: 360 }}>
+          <Text variant="heading" color="muted">
+            Housekeeping
+          </Text>
+          {props.stalled ? (
+            <>
+              <Text color="muted" align="center" testID="auth-splash-stalled">
+                {STALLED_TEXT[props.stalled]}
+              </Text>
+              <View style={{ alignSelf: 'center' }}>
+                <Button
+                  label="Neu laden"
+                  variant="secondary"
+                  onPress={() => globalThis.location?.reload()}
+                  testID="auth-splash-reload"
+                />
+              </View>
+            </>
+          ) : null}
+        </Stack>
       )}
     </View>
   );

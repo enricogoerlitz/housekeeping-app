@@ -564,6 +564,35 @@ describe('a new cache version (AC-018)', () => {
     expect(getState().storeChoices?.[H]).toBeNull();
   });
 
+  it('spec 0203, AC-007 (security check): a sign-out while a version bump still loads leaves nothing behind', async () => {
+    await deviceWithOldCache(ENRICO);
+    // The load hangs on the stored store choices, after it read the queue.
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const slow: Storage = {
+      ...storage,
+      get: async (key) => {
+        if (key === 'store-choices') await held;
+        return storage.get(key);
+      },
+    };
+    const starting = startBackend({
+      transport: server.transport(ENRICO),
+      storage: slow,
+      userId: ENRICO,
+      environment,
+    }).catch(() => undefined);
+    await vi.advanceTimersByTimeAsync(0);
+    await resetLocalData();
+    release();
+    await starting;
+    for (const key of ['meta', 'queue', 'store-choices', 'active', `household:${H}`]) {
+      expect(await storage.get(key)).toBeUndefined();
+    }
+  });
+
   it('keeps nothing of another user across the version bump', async () => {
     await deviceWithOldCache(NADJA);
     await startEnrico();

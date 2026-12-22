@@ -491,7 +491,10 @@ export function setEntryReminder(entryId: Id, input: EntryReminderInput | null):
  * contributions on the shopping list stay and their Herkunft names the new day, "Mango-Curry
  * (So)" (spec 0016, AC-017); all in the same call.
  */
-export function movePlanEntry(entryId: Id, date: ISODate | null, slotId?: Id): void {
+export function movePlanEntry(entryId: Id, date: ISODate | null, slotId?: Id): boolean {
+  // Spec 0203, REQ-016 (Z12-03): an entry the partner deleted meanwhile is not moved; the caller
+  // must not report a success for it.
+  if (!getData().planEntries.some((candidate) => candidate.id === entryId)) return false;
   commit({ path: 'diff' }, () =>
     updateData((data) => {
       const entry = data.planEntries.find((candidate) => candidate.id === entryId);
@@ -518,6 +521,7 @@ export function movePlanEntry(entryId: Id, date: ISODate | null, slotId?: Id): v
       };
     }),
   );
+  return true;
 }
 
 function relabelContributions(

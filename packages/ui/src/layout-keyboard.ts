@@ -4,8 +4,7 @@
 // with the cursor and the page well lower than the highest seen at this width is a keyboard. It
 // only takes the tab bar and its room away, as on the iPhone; windows and fields move as before.
 
-/** Lower than this is browser chrome, not a keyboard (as `KEYBOARD_MIN` in keyboard-state.ts). */
-const KEYBOARD_MIN = 150;
+import { KEYBOARD_MIN } from './keyboard-state';
 
 /** The highest page seen at one width. */
 export interface LayoutRest {

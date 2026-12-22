@@ -11,7 +11,7 @@ import {
   startAppVersionCheck,
   VERSION_FILE_PATH,
 } from './app-version';
-import { browserEnvironment, resetLocalData, startBackend, stopBackend } from './backend';
+import { browserEnvironment, resetLocalData, startBackend } from './backend';
 import { TEST_ACCOUNTS, TEST_PASSWORD, type TestAccountKey } from './dev-accounts';
 import { createIndexedDbStorage, type Storage } from './storage';
 
@@ -215,6 +215,12 @@ export interface AuthState {
   user?: AuthUser;
   /** German message for the login screen. */
   error?: string;
+  /**
+   * Spec 0203, REQ-003 (L12-04): while loading, the cache of the signed-in user takes longer than
+   * `loadPatienceMs` (`slow`, it goes on loading) or could not be loaded (`failed`). The session
+   * stays either way; slow loading never signs out.
+   */
+  stalled?: 'slow' | 'failed';
 }
 
 export interface AuthControllerOptions {
@@ -226,6 +232,8 @@ export interface AuthControllerOptions {
   redirectError?: string;
   /** Loads this user's cache and starts the sync. */
   startData(userId: string): Promise<void>;
+  /** After this long the splash says the cache is still loading (default LOAD_PATIENCE_MS). */
+  loadPatienceMs?: number;
   /** Clears cache, offline queue and outbox on this device. */
   resetData(): Promise<void>;
   /** The user of the session in storage, when it cannot be refreshed for lack of network. */
@@ -263,6 +271,9 @@ const isAccountGone = (error: AuthErrorLike) => error.code === 'user_not_found';
 
 const errorName = (error: unknown) => (error instanceof Error ? error.name : 'unknown');
 
+/** Spec 0093, REQ-002 / spec 0203, REQ-003: when the splash says that loading takes longer. */
+const LOAD_PATIENCE_MS = 10_000;
+
 const toUser = (session: SessionLike): AuthUser => ({
   id: session.user.id,
   email: session.user.email ?? '',
@@ -272,8 +283,12 @@ export function createAuthController(options: AuthControllerOptions): AuthContro
   const { auth } = options;
   let state: AuthState = { status: 'loading' };
   const listeners = new Set<() => void>();
-  /** The user whose data is loaded on this device right now. */
+  /** The user whose data is loaded on this device right now, or is loading. */
   let active: string | undefined;
+  /** The user whose cache has finished loading (spec 0203). */
+  let loaded: string | undefined;
+  /** Counts the loads, so only the latest one decides. */
+  let loads = 0;
   /** Session changes are applied one after another, never interleaved. */
   let chain: Promise<void> = Promise.resolve();
   let unsubscribe: (() => void) | undefined;
@@ -292,6 +307,8 @@ export function createAuthController(options: AuthControllerOptions): AuthContro
 
   async function enter(user: AuthUser): Promise<void> {
     if (active === user.id) {
+      // Its cache still loads: that load opens the app (spec 0203, AC-006).
+      if (loaded !== user.id) return;
       if (state.status !== 'signedIn' || state.user?.email !== user.email) {
         set({ status: 'signedIn', user });
       }
@@ -301,23 +318,48 @@ export function createAuthController(options: AuthControllerOptions): AuthContro
     // the new one is ready the gate shows the splash, never the previous user's screens.
     if (active !== undefined) {
       set({ status: 'loading' });
+      loaded = undefined;
       await options.resetData();
     }
     active = user.id;
-    try {
-      await options.startData(user.id);
-    } catch (error) {
-      active = undefined;
-      console.warn(`Loading the local data failed: ${errorName(error)}`);
-      set({ status: 'signedOut', error: SIGN_IN_FAILED_MESSAGE });
-      return;
-    }
-    set({ status: 'signedIn', user });
+    loaded = undefined;
+    loads += 1;
+    const load = loads;
+    // Only while this load is the one of the user on this device (a sign-out meanwhile wins).
+    const current = () => active === user.id && loads === load;
+    // Spec 0203, REQ-003 (L12-04): a slow or failed load of the cache never signs out; the session
+    // stays and the splash says so (before, an emergency brake after 10 s showed the login with
+    // "Anmelden hat nicht geklappt", also under a busy device).
+    const loading = options.startData(user.id).then(
+      () => {
+        if (!current()) return;
+        loaded = user.id;
+        set({ status: 'signedIn', user });
+      },
+      (error: unknown) => {
+        if (!current()) return;
+        console.warn(`Loading the local data failed: ${errorName(error)}`);
+        set({ status: 'loading', stalled: 'failed' });
+      },
+    );
+    // The queue waits so long at most: a sign-out or a rejected session must not wait for a load
+    // that hangs (spec 0093, AC-009).
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const patience = new Promise<void>((resolve) => {
+      timer = setTimeout(() => {
+        if (current() && loaded !== user.id && state.stalled === undefined)
+          set({ status: 'loading', stalled: 'slow' });
+        resolve();
+      }, options.loadPatienceMs ?? LOAD_PATIENCE_MS);
+    });
+    await Promise.race([loading, patience]);
+    clearTimeout(timer);
   }
 
   async function leave(error?: string): Promise<void> {
     if (active !== undefined) {
       active = undefined;
+      loaded = undefined;
       set({ status: 'loading' });
       await options.resetData();
     } else if (state.status === 'signedOut' && !error) {
@@ -333,6 +375,7 @@ export function createAuthController(options: AuthControllerOptions): AuthContro
    */
   async function signOutHere(message?: string): Promise<void> {
     active = undefined;
+    loaded = undefined;
     set({ status: 'loading' });
     let cleared = true;
     try {
@@ -574,8 +617,6 @@ async function readStoredUser(storage: SessionStorage | undefined): Promise<Auth
 
 /** Spec 0093, REQ-002: a request to Supabase Auth that has not answered by then is aborted. */
 const AUTH_REQUEST_LIMIT_MS = 10_000;
-/** Spec 0093, REQ-002: the emergency brake on loading the cache from the device. */
-const CACHE_LOAD_LIMIT_MS = 10_000;
 
 /**
  * The client's fetch: requests to Supabase Auth (`/auth/v1/`) end after AUTH_REQUEST_LIMIT_MS, so
@@ -595,17 +636,6 @@ function fetchWithAuthLimit(input: RequestInfo | URL, init?: RequestInit): Promi
     clearTimeout(timer);
     own?.removeEventListener('abort', forward);
   });
-}
-
-/** Rejects when `work` has not settled after `ms`; `onLate` runs then (spec 0093, AC-011). */
-function withinLimit<T>(work: Promise<T>, ms: number, onLate: () => Promise<void>): Promise<T> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const late = new Promise<never>((_resolve, reject) => {
-    timer = setTimeout(() => {
-      void onLate().finally(() => reject(new Error('Loading the local data took too long')));
-    }, ms);
-  });
-  return Promise.race([work, late]).finally(() => clearTimeout(timer));
 }
 
 /**
@@ -659,16 +689,12 @@ export function startAuth(
       return `${location?.origin ?? ''}/`;
     },
     startData: async (userId) => {
-      await withinLimit(
-        startBackend({
-          supabase,
-          storage: cacheStorage,
-          userId,
-          onAccountMissing: () => controller?.accountMissing(userId),
-        }),
-        CACHE_LOAD_LIMIT_MS,
-        stopBackend,
-      );
+      await startBackend({
+        supabase,
+        storage: cacheStorage,
+        userId,
+        onAccountMissing: () => controller?.accountMissing(userId),
+      });
     },
     resetData: async () => {
       options.clearDevice?.();

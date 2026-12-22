@@ -23,7 +23,14 @@ export function ClearListSheet(props: {
       // "Abbrechen" · question · named button, like every window that decides (spec 0054).
       actions={{
         cancel: { label: 'Abbrechen', onPress: props.onClose, testID: 'clear-list-cancel' },
-        primary: { label: 'Liste leeren', onPress: props.onConfirm, testID: 'clear-list-confirm' },
+        // Spec 0203, REQ-007 (Y12-07): it removes every item, so it starts on „Abbrechen“ and is
+        // not in the accent, like every question that deletes (spec 0156, REQ-001).
+        primary: {
+          label: 'Liste leeren',
+          destructive: true,
+          onPress: props.onConfirm,
+          testID: 'clear-list-confirm',
+        },
       }}
     >
       <Text testID="clear-list-text">{clearListQuestion(props.open, props.done)}</Text>

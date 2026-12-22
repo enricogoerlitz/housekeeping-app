@@ -1128,23 +1128,39 @@ export function Sheet(given: SheetProps) {
     const node = panel.current as unknown;
     if (typeof HTMLElement === 'undefined' || !(node instanceof HTMLElement)) return;
     const active = document.activeElement;
-    // A field with the cursor (the tap's keyboard, the page's field) keeps it: the window's own
-    // field or the field's leaving decide.
-    if (isTextField(active) || (active instanceof Node && node.contains(active))) return;
     const asks = props.actions?.primary?.destructive ? props.actions.cancel : undefined;
     const safe = asks ? safeAnswer(node, asks.label) : undefined;
-    (safe ?? node).focus({ preventScroll: true });
+    // A field with the cursor (the tap's keyboard, the page's field) keeps it: the window's own
+    // field or the field's leaving decide. Spec 0203, REQ-007 (Y12-07): a question asked then
+    // ("Änderungen verwerfen?" by Escape) still starts on its safe answer once the focus comes in.
+    // The window's own frame (taken by the focus trap as it opened) is no place to keep.
+    const fieldKeeps =
+      isTextField(active) || (active instanceof Node && active !== node && node.contains(active));
+    if (fieldKeeps && !safe) return;
+    if (!fieldKeeps) (safe ?? node).focus({ preventScroll: true });
     if (!safe) return undefined;
     // Over another window, its focus trap takes the focus back and this window's trap then hands
-    // it to the panel: the safe answer takes it from there, once (spec 0194, AC-007).
+    // it to the panel: the safe answer takes it from there (spec 0194, AC-007). Spec 0203, REQ-007
+    // (Y12-07): until the first key or tap, since a menu gives the focus back to its button only
+    // once it has faded out, and the trap hands it to the panel a second time.
     const keep = (event: FocusEvent) => {
-      if (event.target instanceof Node && event.target !== node && !node.contains(event.target))
-        return;
+      if (event.target !== node) return;
+      // Once the trap is done: focused within its run, the trap took the panel for refusing the
+      // focus and went on to the window's last control.
+      queueMicrotask(() => {
+        if (safe.isConnected && document.activeElement === node)
+          safe.focus({ preventScroll: true });
+      });
+    };
+    const stop = () => {
       document.removeEventListener('focusin', keep, true);
-      if (event.target === node && safe.isConnected) safe.focus({ preventScroll: true });
+      document.removeEventListener('keydown', stop, true);
+      document.removeEventListener('pointerdown', stop, true);
     };
     document.addEventListener('focusin', keep, true);
-    return () => document.removeEventListener('focusin', keep, true);
+    document.addEventListener('keydown', stop, true);
+    document.addEventListener('pointerdown', stop, true);
+    return stop;
     // eslint-disable-next-line react-hooks/exhaustive-deps -- as it opens, with the actions then
   }, [props.visible, mounted]);
   function focusLate(input: unknown) {
@@ -2377,8 +2393,24 @@ function useToastHover(shownId: number | undefined, card: { current: unknown }) 
       over = now;
       store.hold(shownId, 'hover', now);
     };
+    // Spec 0203 (C12-07): leaving the window over the card (bottom edge) or switching apps sends no
+    // pointermove, so the hold would never end.
+    const release = () => {
+      if (!over) return;
+      over = false;
+      store.hold(shownId, 'hover', false);
+    };
+    const out = (event: PointerEvent) => {
+      if (event.relatedTarget === null) release();
+    };
     document.addEventListener('pointermove', move, true);
-    return () => document.removeEventListener('pointermove', move, true);
+    document.addEventListener('pointerout', out, true);
+    window.addEventListener('blur', release);
+    return () => {
+      document.removeEventListener('pointermove', move, true);
+      document.removeEventListener('pointerout', out, true);
+      window.removeEventListener('blur', release);
+    };
   }, [shownId, card]);
 }
 

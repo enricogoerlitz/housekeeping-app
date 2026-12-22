@@ -30,6 +30,7 @@ import {
   Stack,
   Text,
   stickyTopStyle,
+  useListDetailClose,
   useTheme,
 } from '@housekeeping/ui';
 import { useRouter } from 'expo-router';
@@ -120,6 +121,7 @@ export function ActivityDetail(props: ActivityDetailProps) {
 function ActivityDetailBody(props: ActivityDetailProps & { activity: Activity }) {
   const theme = useTheme();
   const closedByWindow = useClosedByWindow();
+  const closeRef = useListDetailClose();
   const { activity } = props;
   const online = useOnlineOnly();
   const kindsById = useActivityKindsById();
@@ -228,6 +230,7 @@ function ActivityDetailBody(props: ActivityDetailProps & { activity: Activity })
           >
             {props.onClose && !closedByWindow ? (
               <IconButton
+                ref={closeRef}
                 icon="x"
                 label="Aktivität schließen"
                 onPress={props.onClose}

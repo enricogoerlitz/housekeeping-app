@@ -190,3 +190,5 @@ export * from './sport/start';
 export * from './sport/phase';
 export * from './paged-list';
 export * from './back-layers';
+export * from './history-layers';
+export * from './pending-text';

@@ -708,6 +708,118 @@ describe('spec 0093: the stored session opens the cache at once', () => {
     expect(auth.calls).toContain('signInWithOAuth');
   });
 
+  // ---------- spec 0203, REQ-003 (L12-04): slow loading never signs out ----------
+
+  /** A load of the cache the test ends when it wants. */
+  function slowLoad() {
+    const load: { finish: () => void; fail: (error: Error) => void } = {
+      finish: () => undefined,
+      fail: () => undefined,
+    };
+    const startData = (userId: string) =>
+      new Promise<void>((resolve, reject) => {
+        started.push(userId);
+        load.finish = resolve;
+        load.fail = reject;
+      });
+    return { load, startData };
+  }
+
+  it('spec 0203, AC-004: loading the cache that takes longer than 10 s keeps the session and says so; it opens once done', async () => {
+    vi.useFakeTimers();
+    try {
+      const { load, startData } = slowLoad();
+      const forgotten: string[] = [];
+      const control = controller({
+        startData,
+        forgetSession: async () => {
+          forgotten.push('session');
+        },
+      });
+      const starting = control.start();
+      await vi.advanceTimersByTimeAsync(9_000);
+      expect(control.getState()).toEqual({ status: 'loading' });
+      await vi.advanceTimersByTimeAsync(1_000);
+      await starting;
+      expect(control.getState()).toEqual({ status: 'loading', stalled: 'slow' });
+      await vi.advanceTimersByTimeAsync(20_000);
+      expect(control.getState().status).toBe('loading');
+      load.finish();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(control.getState()).toEqual({ status: 'signedIn', user: ENRICO_USER });
+      expect(forgotten).toEqual([]);
+      expect(auth.calls).not.toContain('signOut:local');
+      expect(resets).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('spec 0203, AC-005: loading the cache that fails keeps the session: no login, no message about signing in', async () => {
+    const { load, startData } = slowLoad();
+    const control = controller({ startData });
+    const starting = control.start();
+    await flush();
+    load.fail(new Error('IndexedDB is broken'));
+    await starting;
+    await flush();
+    expect(control.getState()).toEqual({ status: 'loading', stalled: 'failed' });
+    expect(auth.calls).not.toContain('signOut:local');
+    expect(resets).toBe(0);
+  });
+
+  it('spec 0203, AC-006: a session event of the same user while the cache still loads does not open the app early', async () => {
+    const { load, startData } = slowLoad();
+    const control = controller({ startData });
+    void control.start();
+    await flush();
+    auth.emit('TOKEN_REFRESHED', session('enrico'));
+    await flush();
+    expect(control.getState().status).toBe('loading');
+    expect(started).toEqual(['enrico']);
+    load.finish();
+    await flush();
+    expect(control.getState()).toEqual({ status: 'signedIn', user: ENRICO_USER });
+  });
+
+  it('spec 0203, AC-007: signing out while the cache loads slowly: the late load opens nothing', async () => {
+    vi.useFakeTimers();
+    try {
+      const { load, startData } = slowLoad();
+      const control = controller({ startData });
+      const starting = control.start();
+      await vi.advanceTimersByTimeAsync(10_000);
+      await starting;
+      expect(control.getState()).toEqual({ status: 'loading', stalled: 'slow' });
+      await control.signOut();
+      expect(control.getState()).toEqual({ status: 'signedOut' });
+      load.finish();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(control.getState()).toEqual({ status: 'signedOut' });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('spec 0203, AC-007: a rejected session while the cache loads slowly still signs out', async () => {
+    vi.useFakeTimers();
+    try {
+      const { load, startData } = slowLoad();
+      const control = controller({ startData });
+      const starting = control.start();
+      await vi.advanceTimersByTimeAsync(10_000);
+      await starting;
+      answer({ session: null, error: { name: 'AuthApiError', message: 'invalid', status: 400 } });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(control.getState()).toEqual({ status: 'signedOut' });
+      load.finish();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(control.getState()).toEqual({ status: 'signedOut' });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('with a sign-in code in the address the exchange comes first, not the stored session', async () => {
     const control = controller({ authCodeInUrl: true });
     const starting = control.start();

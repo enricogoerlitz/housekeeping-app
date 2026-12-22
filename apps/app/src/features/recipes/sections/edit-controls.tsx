@@ -45,7 +45,7 @@ export function EditControls(props: {
       label={editor.saving ? 'Speichert …' : 'Speichern'}
       icon="check"
       size="sm"
-      disabled={editor.saving || online.disabled}
+      disabled={editor.saving || online.disabled || editor.gone}
       hint={online.hint}
       onPress={editor.save}
       testID="recipe-edit-save"

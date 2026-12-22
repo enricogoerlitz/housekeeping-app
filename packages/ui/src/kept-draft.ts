@@ -7,13 +7,17 @@ const drafts = new Map<string, string>();
  * A text field's text that outlives its page: "Kommentar schreiben" of a restaurant still holds
  * what was typed when the page opens again, until it is sent (set to ''), the app reloads or the user signs out.
  */
-export function useKeptDraft(key: string): [string, (text: string) => void] {
+export function useKeptDraft(
+  key: string,
+): [string, (text: string | ((current: string) => string)) => void] {
   const [shown, setShown] = useState({ key, text: drafts.get(key) ?? '' });
   // Another page in the same place (a parameter changed): its own text.
   const current = shown.key === key ? shown : { key, text: drafts.get(key) ?? '' };
   if (current !== shown) setShown(current);
   const set = useCallback(
-    (text: string) => {
+    (next: string | ((current: string) => string)) => {
+      // Spec 0203, REQ-010 (T12-05): from the text kept, so several updates in one go add up.
+      const text = typeof next === 'function' ? next(drafts.get(key) ?? '') : next;
       if (text === '') drafts.delete(key);
       else drafts.set(key, text);
       setShown({ key, text });

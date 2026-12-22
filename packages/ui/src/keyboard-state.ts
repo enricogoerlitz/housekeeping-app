@@ -3,7 +3,7 @@ import type { SheetFrame } from './sheet-size';
 // The software keyboard on phones (spec 0032, REQ-001, decision 1). iOS shrinks only the visible
 // area (visualViewport), not the layout; a difference this large is a keyboard, a smaller one is
 // browser chrome (AC-003).
-const KEYBOARD_MIN = 150;
+export const KEYBOARD_MIN = 150;
 
 export interface KeyboardState {
   open: boolean;
