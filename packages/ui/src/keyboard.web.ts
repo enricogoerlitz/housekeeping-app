@@ -11,6 +11,16 @@ import {
   type KeyboardState,
 } from './keyboard-state';
 import { cubicBezier, glide } from './glide';
+import {
+  KEYBOARD_RISE,
+  KEYBOARD_SINK,
+  learnDelay,
+  motionEnd,
+  riseAfterReport,
+  predictedDelay,
+  sinkDelay,
+  type KeyboardMotion,
+} from './keyboard-motion';
 import { PHONE_MAX_WIDTH } from './sheet-size';
 import { HANDOVER_MS, SHEET_OPEN_MS } from './sheet-timing';
 
@@ -109,6 +119,105 @@ function remember(next: KeyboardState) {
     window.localStorage.setItem(STORE_KEY, JSON.stringify(insets));
   } catch {
     // Kept in memory only.
+  }
+}
+
+// ---------- The keyboard's own motion, ahead of WebKit (spec 0179) ----------
+
+const TIMING_KEY = 'housekeeping.keyboard-timing.v1';
+/** Kept in memory where the storage is unavailable (private mode). */
+let timings: Record<string, number[]> | undefined;
+
+/** The app from the home screen (`standalone` is Safari's own property). */
+function installed(): boolean {
+  return (navigator as Navigator & { standalone?: boolean }).standalone === true;
+}
+
+/** The keyboard comes at its own pace in Safari and in the installed app, upright or across. */
+function timingKey(): string {
+  const wide = (document.documentElement.clientWidth || window.innerWidth) > windowHeight();
+  return `${installed() ? 'app' : 'safari'}-${wide ? 'wide' : 'tall'}`;
+}
+
+function readTimings(): Record<string, number[]> {
+  try {
+    const read: Record<string, number[]> = {};
+    const stored: unknown = JSON.parse(window.localStorage.getItem(TIMING_KEY) ?? '{}');
+    if (stored && typeof stored === 'object') {
+      for (const [key, value] of Object.entries(stored)) {
+        if (Array.isArray(value))
+          read[key] = value.filter((n): n is number => typeof n === 'number');
+      }
+    }
+    timings = read;
+  } catch {
+    timings ??= {};
+  }
+  return timings ?? {};
+}
+
+/** A tap's keyboard reported `ms` after the tap. */
+function learnTiming(ms: number) {
+  const all = readTimings();
+  const key = timingKey();
+  all[key] = learnDelay(all[key] ?? [], ms);
+  try {
+    window.localStorage.setItem(TIMING_KEY, JSON.stringify(all));
+  } catch {
+    // Kept in memory only.
+  }
+}
+
+/**
+ * The keyboard's movement now under way or coming (spec 0179, REQ-001). Rising after a tap with a
+ * keyboard measured before: from the tap plus the learnt delay, on the keyboard's curve, so what
+ * moves with it is made in the tap and runs on the compositor while WebKit draws nothing. Going:
+ * from the moment the cursor left. Without anything learnt yet (the first keyboard): from the
+ * report, as before.
+ */
+let motion: KeyboardMotion | undefined;
+/** When the tap asked for the keyboard now expected. */
+let askedAt: number | undefined;
+/**
+ * Keyboards reported since the page loaded. The first one came 90–170 ms later than the ones after
+ * it (simulator, 22.12.): it is neither predicted nor learnt.
+ */
+let keyboardsSinceLoad = 0;
+/** The report of a predicted keyboard, taken once the keyboard has arrived (REQ-002). */
+let arrival: ReturnType<typeof setTimeout> | undefined;
+
+/**
+ * @public `keyboard-glide.ts`, `overlay.tsx` and the page glide move along with it.
+ */
+export function keyboardMotion(): KeyboardMotion | undefined {
+  return motion;
+}
+
+function endArrival() {
+  clearTimeout(arrival);
+  arrival = undefined;
+}
+
+/**
+ * Measures the layout the keyboard `next` will give (the page as high as the keyboard leaves,
+ * parts that give way gone) and puts the page back: so a glide made in the tap knows where it
+ * ends.
+ *
+ * @public `keyboard-glide.ts` measures the floating field with it.
+ */
+export function measureWithKeyboard<T>(next: KeyboardState, measure: () => T): T {
+  const root = document.documentElement;
+  const height = root.style.getPropertyValue('--app-height');
+  const up = root.hasAttribute('data-keyboard-up');
+  hidesRule();
+  root.style.setProperty('--app-height', `${next.visibleHeight}px`);
+  root.toggleAttribute('data-keyboard-up', true);
+  try {
+    return measure();
+  } finally {
+    if (height) root.style.setProperty('--app-height', height);
+    else root.style.removeProperty('--app-height');
+    root.toggleAttribute('data-keyboard-up', up);
   }
 }
 
@@ -223,6 +332,34 @@ function update() {
     if (next.open) return;
     endLeaving();
   }
+  if (state.expected && next.open) {
+    const now = performance.now();
+    if (askedAt !== undefined && keyboardsSinceLoad > 0) learnTiming(now - askedAt);
+    askedAt = undefined;
+    keyboardsSinceLoad += 1;
+    // Spec 0179, REQ-002: predicted, the keyboard is taken once it has arrived. Taken at the report
+    // the page was cut at the keyboard's top while the keyboard still came (S8-08, F8-02), and what
+    // glides was made anew there, 30–50 ms late and then jumping.
+    if (motion?.rising && motionEnd(motion) > now) {
+      settler.cancel();
+      drift.cancel();
+      clearTimeout(expectation);
+      expectation = undefined;
+      if (arrival === undefined) {
+        arrival = setTimeout(
+          () => {
+            arrival = undefined;
+            take(read());
+          },
+          motionEnd(motion) - now,
+        );
+      }
+      // Another height than remembered (a field without suggestions has no bar above the keys):
+      // the windows take it now, early in the rise; the page still waits for the arrival.
+      if (Math.abs(next.inset - state.inset) > 1) take({ ...next, expected: true });
+      return;
+    }
+  }
   const step = keyboardStep(state, next);
   if (step === 'keep') return;
   if (step === 'drift') {
@@ -230,6 +367,14 @@ function update() {
     return;
   }
   drift.cancel();
+  // Reported without a prediction (the first keyboard): it rises from now.
+  if (next.open && (!state.open || state.expected)) {
+    motion = {
+      rising: true,
+      start: performance.now() + riseAfterReport(installed()),
+      ...KEYBOARD_RISE,
+    };
+  }
   if (step === 'same') {
     settler.cancel();
     return;
@@ -249,6 +394,8 @@ let expectation: ReturnType<typeof setTimeout> | undefined;
 function endExpectation() {
   clearTimeout(expectation);
   expectation = undefined;
+  endArrival();
+  askedAt = undefined;
   if (!state.expected) return;
   // Not come after all: whatever the viewport says now.
   state = { ...state, expected: false };
@@ -269,9 +416,16 @@ export function expectKeyboard(ms: number): void {
   settler.cancel();
   drift.cancel();
   const height = windowHeight();
-  const last = measuredInsets()[sizeKey()];
+  const stored = measuredInsets()[sizeKey()];
   // A stored value is a claim: only a keyboard lower than the window counts.
-  take(expectedKeyboard(height, last !== undefined && last < height ? last : undefined));
+  const last = stored !== undefined && stored < height ? stored : undefined;
+  askedAt = performance.now();
+  const delay = predictedDelay(readTimings()[timingKey()] ?? []);
+  motion =
+    last !== undefined && delay !== undefined && keyboardsSinceLoad > 0
+      ? { rising: true, start: askedAt + delay + riseAfterReport(installed()), ...KEYBOARD_RISE }
+      : undefined;
+  take(expectedKeyboard(height, last));
   clearTimeout(expectation);
   expectation = setTimeout(endExpectation, ms);
 }
@@ -319,7 +473,9 @@ function leave(drawFirst: boolean) {
   drift.cancel();
   clearTimeout(expectation);
   expectation = undefined;
+  endArrival();
   endLeaving();
+  motion = { rising: false, start: performance.now() + sinkDelay(installed()), ...KEYBOARD_SINK };
   leaving = setTimeout(() => {
     leaving = undefined;
     take(read());
@@ -1051,6 +1207,8 @@ function subscribe(listener: () => void): () => void {
       settler.cancel();
       drift.cancel();
       endLeaving();
+      endArrival();
+      keyboardsSinceLoad = 0;
       clearTimeout(leavingCheck);
       touching = false;
       touchedAt = undefined;

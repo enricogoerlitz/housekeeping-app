@@ -3,32 +3,28 @@ import { Platform, type HostInstance } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
 
 import { cubicBezier } from './glide';
-import { onKeyboardLayout, useKeyboard } from './keyboard';
+import { keyboardMotion, measureWithKeyboard, onKeyboardLayout, useKeyboard } from './keyboard';
+import {
+  KEYBOARD_RISE,
+  KEYBOARD_SINK,
+  motionAnimation,
+  riseAfterReport,
+  sinkDelay,
+  type KeyboardMotion,
+  type MotionTiming,
+} from './keyboard-motion';
 import type { KeyboardState } from './keyboard-state';
 
-/** A glide's timing: its CSS easing and the same curve as a function, for the wall clock. */
-interface Timing {
-  duration: number;
-  curve: readonly [number, number, number, number];
-}
-
-const css = (timing: Timing) => `cubic-bezier(${timing.curve.join(', ')})`;
-
 /**
- * The iPhone keyboard's movement, measured frame by frame in the simulator (spec 0175, 21.12.):
- * rising it takes about 350 ms, fast first and slowly settling; going about 120 ms. WebKit draws
- * no frame between the tap and the report of the keyboard, so the field waits for the report; the
- * keyboard rises about 20 ms after it. Going, it starts about 36 ms after the field lost the
- * cursor (installed about 44 ms), while WebKit often draws nothing: the glide runs by the clock
- * from then, not from the first frame drawn. Other changes of the keyboard (its height changing
- * while it stays) take 250 ms.
+ * The iPhone keyboard's movement (`keyboard-motion.ts`, measured in spec 0175): rising about
+ * 350 ms, going about 120 ms from 36 ms (installed 44 ms) after the field lost the cursor. Spec
+ * 0179: rising after a tap whose keyboard was measured before, the field's glide is made in the
+ * tap and held until the keyboard starts, so it runs on the compositor while WebKit draws nothing;
+ * the page takes the keyboard only once it has arrived. Other changes of the keyboard (its height
+ * changing while it stays) take 250 ms.
  */
-const RISE: Timing = { duration: 350, curve: [0.25, 0.9, 0.3, 1] };
-const RISE_AFTER_REPORT_MS = 20;
-const SINK: Timing = { duration: 120, curve: [0.1, 0.1, 0.65, 1] };
-const sinkAfterLeavingMs = () => (installed() ? 44 : 36);
-const OTHER_RISING: Timing = { duration: 250, curve: [0.38, 0.7, 0.125, 1] };
-const OTHER_SINKING: Timing = { duration: 250, curve: [0.4, 0, 0.2, 1] };
+const OTHER_RISING: MotionTiming = { duration: 250, curve: [0.38, 0.7, 0.125, 1] };
+const OTHER_SINKING: MotionTiming = { duration: 250, curve: [0.4, 0, 0.2, 1] };
 /** The rest of a glide whose place moved while it ran (the tab bar back): CSS `ease-out`. */
 const EASE_OUT: readonly [number, number, number, number] = [0, 0, 0.58, 1];
 
@@ -130,6 +126,8 @@ interface GlideMemory {
   /** The room missing inside the node last time (`roomInside` less `givingWay`). */
   inside: number | undefined;
   reclip: (() => void) | undefined;
+  /** The keyboard a glide was made for ahead of its report (spec 0179, AC-008). */
+  ahead: KeyboardMotion | undefined;
 }
 
 /** The vertical shift in the node's box now: that of the last frame WebKit drew. */
@@ -178,13 +176,31 @@ function place(element: HTMLElement, seen: GlideMemory, now: KeyboardState, redu
   const roomBack = (seen.inside ?? inside) - inside;
   seen.inside = inside;
   seen.bottom = bottom;
+  // Spec 0179, AC-008: a tap into the field brings a keyboard whose height and delay are known:
+  // the glide is made now, held until the keyboard starts, to where the page will put the field
+  // once it has arrived. Made at the report it started 30–50 ms late and jumped (lab 22.12.).
+  const engine = keyboardMotion();
+  if (!now.expected) seen.ahead = undefined;
+  // Made ahead, it goes on whatever renders meanwhile: the page keeps its height until the keyboard
+  // has arrived. A render taken as a move glided it back down under the keyboard (simulator).
+  else if (seen.ahead !== undefined && seen.ahead === engine) return;
+  if (
+    now.expected &&
+    engine?.rising &&
+    !reduced &&
+    element.contains(document.activeElement) &&
+    typeof element.animate === 'function'
+  ) {
+    riseAhead(element, seen, now, engine, clock);
+    return;
+  }
   // Nothing new: a glide goes on. Resting, a change of its own (the field grew a line) is followed
   // at once; only the keyboard makes it glide.
   if (before === now && roomBack === 0 && (!moved || (!seen.glide && seen.shift === 0))) return;
   // The keyboard going, the tab bar came back while the field still sinks: on to the same place
   // in the time left, without starting over slowly.
-  const motion = seen.glide ? seen.motion : undefined;
-  const leftOfLeave = motion?.going ? motion.duration - (clock - motion.startedAt) : 0;
+  const running = seen.glide ? seen.motion : undefined;
+  const leftOfLeave = running?.going ? running.duration - (clock - running.startedAt) : 0;
   seen.glide?.cancel();
   seen.glide = undefined;
   seen.motion = undefined;
@@ -212,40 +228,34 @@ function place(element: HTMLElement, seen: GlideMemory, now: KeyboardState, redu
   element.style.caretColor = 'transparent';
   const going = !now.open && (before.open || leftOfLeave > 0);
   const reported = now.open && (!before.open || before.expected === true);
-  const timing: Timing =
-    leftOfLeave > 0
-      ? { duration: leftOfLeave, curve: EASE_OUT }
-      : going
-        ? SINK
-        : target < from
-          ? reported
-            ? RISE
-            : OTHER_RISING
-          : OTHER_SINKING;
-  const glide = element.animate(
-    [{ transform: `translateY(${from}px)` }, { transform: `translateY(${target}px)` }],
-    {
-      duration: timing.duration,
-      easing: leftOfLeave > 0 ? 'ease-out' : css(timing),
-      fill: 'forwards',
-    },
-  );
   // Started by the clock, not by the next frame WebKit draws: the keyboard does not wait for it
-  // either (spec 0175, AC-002, AC-003). Until then it is drawn where it was.
-  const startedAt =
-    timing === RISE
-      ? clock + RISE_AFTER_REPORT_MS
-      : timing === SINK
-        ? clock + sinkAfterLeavingMs()
-        : clock;
-  glide.startTime = startedAt;
+  // either (spec 0175, AC-002, AC-003). Until then it is drawn where it was, held by a keyframe:
+  // with a start time in the future WebKit drew it without its shift (spec 0179).
+  const motion: KeyboardMotion =
+    leftOfLeave > 0
+      ? { rising: false, start: clock, duration: leftOfLeave, curve: EASE_OUT }
+      : going
+        ? engine && !engine.rising
+          ? engine
+          : { rising: false, start: clock + sinkDelay(installed()), ...KEYBOARD_SINK }
+        : target < from && reported
+          ? engine?.rising
+            ? engine
+            : { rising: true, start: clock + riseAfterReport(installed()), ...KEYBOARD_RISE }
+          : {
+              rising: target < from,
+              start: clock,
+              ...(target < from ? OTHER_RISING : OTHER_SINKING),
+            };
+  const { keyframes, options, track } = motionAnimation(from, target, motion, clock);
+  const glide = element.animate(keyframes, options);
   seen.glide = glide;
   seen.motion = {
-    from,
+    from: track.from,
     target,
-    startedAt,
-    duration: timing.duration,
-    ease: cubicBezier(...timing.curve),
+    startedAt: track.start,
+    duration: track.duration,
+    ease: cubicBezier(...track.curve),
     going,
   };
   glide.onfinish = () => {
@@ -257,6 +267,52 @@ function place(element: HTMLElement, seen: GlideMemory, now: KeyboardState, redu
       seen.shift = target;
       element.style.transform = `translateY(${target}px)`;
     }
+    glide.cancel();
+  };
+}
+
+/**
+ * Spec 0179, AC-008: the field rises with a keyboard not reported yet, from the tap on. The page
+ * keeps its height until the keyboard has arrived (`keyboard.web.ts`), so nothing clips the field
+ * and nothing is cut below it; then the page takes the keyboard and the field stands where it
+ * glided to.
+ */
+function riseAhead(
+  element: HTMLElement,
+  seen: GlideMemory,
+  now: KeyboardState,
+  engine: KeyboardMotion,
+  clock: number,
+) {
+  const top = element.getBoundingClientRect().top - shiftInBox(element, seen);
+  const ahead = measureWithKeyboard(
+    { ...now, expected: false },
+    () => element.getBoundingClientRect().top - shiftInBox(element, seen),
+  );
+  const target = Math.round(ahead - top);
+  seen.ahead = engine;
+  if (target >= 0) return;
+  seen.glide?.cancel();
+  seen.reclip ??= unclip(element);
+  const { keyframes, options, track } = motionAnimation(0, target, engine, clock);
+  element.style.caretColor = 'transparent';
+  const glide = element.animate(keyframes, options);
+  seen.glide = glide;
+  seen.shift = 0;
+  seen.motion = {
+    from: track.from,
+    target,
+    startedAt: track.start,
+    duration: track.duration,
+    ease: cubicBezier(...track.curve),
+    going: false,
+  };
+  glide.onfinish = () => {
+    if (seen.glide !== glide) return;
+    seen.glide = undefined;
+    seen.motion = undefined;
+    seen.shift = target;
+    element.style.transform = `translateY(${target}px)`;
     glide.cancel();
   };
 }
@@ -277,6 +333,7 @@ export function useKeyboardGlide() {
     motion: undefined,
     inside: undefined,
     reclip: undefined,
+    ahead: undefined,
   });
 
   useEffect(() => {
