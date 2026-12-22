@@ -51,6 +51,7 @@ import { VisitList, VisitsLine, useVisitsJump, type SectionRef } from '@/feature
 import { ItemComments, RatingWithComments } from '@/features/comments/item-comments';
 import { openLink } from '@/lib/open-link';
 import { shareTarget, shareText } from '@/lib/share';
+import { DetailColumns } from '@/features/shell/detail-columns';
 
 import { EditRestaurantSheet } from './add-restaurant-sheet';
 import { visitsLabel } from './labels';
@@ -237,165 +238,175 @@ function RestaurantDetailBody(props: RestaurantDetailProps & { restaurant: Resta
           </Row>
         )}
 
-        <DetailPhotoBlock
-          photoPath={restaurant.photoPath}
-          name={restaurant.name}
-          aiContext={restaurantImageContext(restaurant)}
-          placeholderIcon={RESTAURANT_ICON}
-          onChange={(photo) => setRestaurantPhoto(restaurant.id, photo)}
-          onRemove={() => removeRestaurantPhoto(restaurant.id)}
-          onShare={share}
-          corner={
-            <SelectionToggle
-              kind="restaurant"
-              itemId={restaurant.id}
-              name={restaurant.name}
-              overlay
-              testID="restaurant-selection"
-            />
-          }
-          testPrefix="restaurant"
-        />
-
-        <Stack gap={10} style={{ marginTop: 16, marginBottom: 24 }}>
-          <DetailTitle testID="restaurant-title">{restaurant.name}</DetailTitle>
-          {meta ? (
-            <Text color="muted" testID="restaurant-meta">
-              {meta}
-            </Text>
-          ) : null}
-          {restaurant.address ? (
-            <Row gap={6} align="flex-start">
-              <Icon name="map-pin" size={16} color="muted" />
-              <Text
-                variant="small"
-                color="muted"
-                selectable
-                style={{ flexShrink: 1 }}
-                testID="restaurant-address-text"
-              >
-                {restaurant.address}
-              </Text>
-            </Row>
-          ) : null}
-          {/* Without a visit "Besuche" below says so, once (review 03.12., finding 34). */}
-          {visits.count > 0 ? (
-            <VisitsLine
-              label={visitsLabel(visits)}
-              onPress={jumpToVisits}
-              testID="restaurant-visits"
-            />
-          ) : null}
-          {restaurant.tags.length > 0 ? (
-            <View testID="restaurant-tags-shown">
-              <Row gap={6} wrap>
-                {restaurant.tags.map((tag) => (
-                  <Badge key={tag} label={tag} />
-                ))}
-              </Row>
-            </View>
-          ) : null}
-          <RatingWithComments
-            item={restaurant}
-            kind="restaurant"
-            onComments={jumpToComments}
-            onRatings={jumpToVisits}
-            testID="restaurant-average"
-          />
-          {/* "Du" with the own half stars, the others only to look at (spec 0008, E15, AC-041). */}
-          <MemberRatings
-            ratings={restaurant.ratings}
-            members={members}
-            me={me.id}
-            onRate={(stars) => rateRestaurant(restaurant.id, stars)}
-            disabled={online.disabled}
-            hint={online.hint}
-            testID="restaurant-stars"
-          />
-          {online.hint ? (
-            <Text variant="small" color="warn" testID="restaurant-offline-hint">
-              {online.hint}
-            </Text>
-          ) : null}
-          <Row gap={10} wrap style={{ marginTop: 4 }}>
-            {/* Only with a map link (spec 0036, AC-018). */}
-            {showsRoute(restaurant) ? (
-              <Button
-                label="Route"
-                icon="map-pin"
-                onPress={() => setRouteOpen(true)}
-                testID="restaurant-route"
+        <DetailColumns
+          ownPage={props.onBack !== undefined}
+          main={
+            <>
+              <DetailPhotoBlock
+                photoPath={restaurant.photoPath}
+                name={restaurant.name}
+                aiContext={restaurantImageContext(restaurant)}
+                placeholderIcon={RESTAURANT_ICON}
+                onChange={(photo) => setRestaurantPhoto(restaurant.id, photo)}
+                onRemove={() => removeRestaurantPhoto(restaurant.id)}
+                onShare={share}
+                corner={
+                  <SelectionToggle
+                    kind="restaurant"
+                    itemId={restaurant.id}
+                    name={restaurant.name}
+                    overlay
+                    testID="restaurant-selection"
+                  />
+                }
+                testPrefix="restaurant"
               />
-            ) : null}
-            {website ? (
-              <Button
-                label="Webseite"
-                icon="external-link"
-                variant="secondary"
-                onPress={() => openLink(website)}
-                testID="restaurant-website-open"
-              />
-            ) : null}
-            <Button
-              label="Einplanen"
-              icon="calendar-plus"
-              variant="secondary"
-              disabled={online.disabled}
-              hint={online.hint}
-              onPress={() => props.onWindow('einplanen')}
-              testID="restaurant-plan"
-            />
-          </Row>
-        </Stack>
 
-        <View style={{ maxWidth: DETAIL_COLUMN }}>
-          <Section
-            title="Notiz"
-            testID="restaurant-notes-section"
-            // An existing note is edited with the pencil at the top; an empty one keeps its first
-            // step (spec 0054, REQ-005).
-            action={
-              restaurant.notes ? undefined : (
-                <Button
-                  label="Notiz hinzufügen"
-                  icon="pencil"
-                  variant="link"
-                  size="sm"
+              <Stack gap={10} style={{ marginTop: 16, marginBottom: 24 }}>
+                <DetailTitle testID="restaurant-title">{restaurant.name}</DetailTitle>
+                {meta ? (
+                  <Text color="muted" testID="restaurant-meta">
+                    {meta}
+                  </Text>
+                ) : null}
+                {restaurant.address ? (
+                  <Row gap={6} align="flex-start">
+                    <Icon name="map-pin" size={16} color="muted" />
+                    <Text
+                      variant="small"
+                      color="muted"
+                      selectable
+                      style={{ flexShrink: 1 }}
+                      testID="restaurant-address-text"
+                    >
+                      {restaurant.address}
+                    </Text>
+                  </Row>
+                ) : null}
+                {/* Without a visit "Besuche" below says so, once (review 03.12., finding 34). */}
+                {visits.count > 0 ? (
+                  <VisitsLine
+                    label={visitsLabel(visits)}
+                    onPress={jumpToVisits}
+                    testID="restaurant-visits"
+                  />
+                ) : null}
+                {restaurant.tags.length > 0 ? (
+                  <View testID="restaurant-tags-shown">
+                    <Row gap={6} wrap>
+                      {restaurant.tags.map((tag) => (
+                        <Badge key={tag} label={tag} />
+                      ))}
+                    </Row>
+                  </View>
+                ) : null}
+                <RatingWithComments
+                  item={restaurant}
+                  kind="restaurant"
+                  onComments={jumpToComments}
+                  onRatings={jumpToVisits}
+                  testID="restaurant-average"
+                />
+                {/* "Du" with the own half stars, the others only to look at (spec 0008, E15, AC-041). */}
+                <MemberRatings
+                  ratings={restaurant.ratings}
+                  members={members}
+                  me={me.id}
+                  onRate={(stars) => rateRestaurant(restaurant.id, stars)}
                   disabled={online.disabled}
                   hint={online.hint}
-                  onPress={() => edit('notes')}
-                  testID="restaurant-notes-edit"
+                  testID="restaurant-stars"
                 />
-              )
-            }
-          >
-            <Text
-              selectable
-              color={restaurant.notes ? 'text' : 'muted'}
-              testID="restaurant-notes-text"
-            >
-              {restaurant.notes ?? 'Noch keine Notiz'}
-            </Text>
-          </Section>
-        </View>
+                {online.hint ? (
+                  <Text variant="small" color="warn" testID="restaurant-offline-hint">
+                    {online.hint}
+                  </Text>
+                ) : null}
+                <Row gap={10} wrap style={{ marginTop: 4 }}>
+                  {/* Only with a map link (spec 0036, AC-018). */}
+                  {showsRoute(restaurant) ? (
+                    <Button
+                      label="Route"
+                      icon="map-pin"
+                      onPress={() => setRouteOpen(true)}
+                      testID="restaurant-route"
+                    />
+                  ) : null}
+                  {website ? (
+                    <Button
+                      label="Webseite"
+                      icon="external-link"
+                      variant="secondary"
+                      onPress={() => openLink(website)}
+                      testID="restaurant-website-open"
+                    />
+                  ) : null}
+                  <Button
+                    label="Einplanen"
+                    icon="calendar-plus"
+                    variant="secondary"
+                    disabled={online.disabled}
+                    hint={online.hint}
+                    onPress={() => props.onWindow('einplanen')}
+                    testID="restaurant-plan"
+                  />
+                </Row>
+              </Stack>
+            </>
+          }
+          side={
+            <>
+              <View style={{ maxWidth: DETAIL_COLUMN }}>
+                <Section
+                  title="Notiz"
+                  testID="restaurant-notes-section"
+                  // An existing note is edited with the pencil at the top; an empty one keeps its first
+                  // step (spec 0054, REQ-005).
+                  action={
+                    restaurant.notes ? undefined : (
+                      <Button
+                        label="Notiz hinzufügen"
+                        icon="pencil"
+                        variant="link"
+                        size="sm"
+                        disabled={online.disabled}
+                        hint={online.hint}
+                        onPress={() => edit('notes')}
+                        testID="restaurant-notes-edit"
+                      />
+                    )
+                  }
+                >
+                  <Text
+                    selectable
+                    color={restaurant.notes ? 'text' : 'muted'}
+                    testID="restaurant-notes-text"
+                  >
+                    {restaurant.notes ?? 'Noch keine Notiz'}
+                  </Text>
+                </Section>
+              </View>
 
-        <VisitList
-          ref={visitsSection}
-          kind="restaurant"
-          itemId={restaurant.id}
-          title="Besuche"
-          empty="Noch kein Besuch. Vergangene Tage aus dem Kalender stehen dann hier."
-          testID="restaurant-history"
+              <VisitList
+                ref={visitsSection}
+                kind="restaurant"
+                itemId={restaurant.id}
+                title="Besuche"
+                empty="Noch kein Besuch. Vergangene Tage aus dem Kalender stehen dann hier."
+                testID="restaurant-history"
+              />
+
+              <View style={{ maxWidth: DETAIL_COLUMN }}>
+                <ItemComments
+                  ref={commentsSection}
+                  kind="restaurant"
+                  itemId={restaurant.id}
+                  testID="restaurant-comments"
+                />
+              </View>
+            </>
+          }
         />
-
-        <View style={{ maxWidth: DETAIL_COLUMN }}>
-          <ItemComments
-            ref={commentsSection}
-            kind="restaurant"
-            itemId={restaurant.id}
-            testID="restaurant-comments"
-          />
-        </View>
 
         <RouteSheet
           restaurant={restaurant}

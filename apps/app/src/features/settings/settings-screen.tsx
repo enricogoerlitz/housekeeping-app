@@ -7,8 +7,14 @@ import {
   useHouseholdClock,
   useSyncState,
 } from '@housekeeping/api';
-import { dietPreferenceLabel, syncRow, type AppView } from '@housekeeping/core';
 import {
+  dietPreferenceLabel,
+  syncDoneAnnouncement,
+  syncRow,
+  type AppView,
+} from '@housekeeping/core';
+import {
+  announce,
   Avatar,
   Button,
   ChoiceChips,
@@ -299,6 +305,9 @@ function SyncLine() {
     setSyncing(true);
     try {
       await syncNow();
+      // Spec 0205, REQ-008 (Y12-10): screen readers hear that it is done; the row only changes
+      // its time.
+      announce(syncDoneAnnouncement(clock().now, household.timeZone));
     } catch (error) {
       toast.show({
         message: errorMessage(error),

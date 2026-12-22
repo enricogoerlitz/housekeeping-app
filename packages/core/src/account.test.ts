@@ -17,6 +17,7 @@ import {
   profileDraftChanged,
   profileDraftErrors,
   PROFILE_COLORS,
+  syncDoneAnnouncement,
   syncRow,
   withdrawnNotice,
   type ProfileDraft,
@@ -266,6 +267,14 @@ describe('spec 0196, REQ-013: inviting speaks to the right person', () => {
     );
     expect(invitedNotice('oma@example.com', 'Nadja')).toBe(
       'oma@example.com ist eingeladen. Ist die Adresse neu, muss Enrico sie bei Google eintragen.',
+    );
+  });
+});
+
+describe('syncDoneAnnouncement (spec 0205, REQ-008, Y12-10)', () => {
+  it('AC-014: says that it is done and when, in the household time zone', () => {
+    expect(syncDoneAnnouncement(new Date('2026-12-22T17:43:00Z'), 'Europe/Berlin')).toBe(
+      'Abgeglichen, 18:43',
     );
   });
 });

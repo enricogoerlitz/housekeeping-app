@@ -19,6 +19,11 @@ export interface FilterBarProps {
   sort?: ReactNode;
   /** Quick chips and the chips of active filters (`Chip removable`); they scroll sideways. */
   chips?: ReactNode;
+  /**
+   * Names of the arrows a mouse gets where chips are cut off at an edge (spec 0205, REQ-011,
+   * D12-05): a normal mouse wheel does not scroll the row sideways.
+   */
+  chipArrows?: { previous: string; next: string };
   /** At the end of the row, outside the chips that scroll, e.g. the view switch (spec 0038). */
   trailing?: ReactNode;
   /** All filter fields. Phones: a medium window; wider screens: unfolds below the row. */
@@ -139,7 +144,7 @@ export function FilterBar(props: FilterBarProps) {
             paddingLeft: FOCUS_RING_ROOM,
           }}
         >
-          <ScrollRow>
+          <ScrollRow arrows={props.chipArrows}>
             <Chip
               label={props.filterLabel}
               icon="list-filter"

@@ -138,6 +138,8 @@ interface PhoneChrome {
 const ScreenChromeContext = createContext<{
   collapsed: boolean;
   titleUnder?: boolean;
+  /** The page shows its title big in the content (spec 0205, REQ-003): the bar's is no heading. */
+  largeTitle?: boolean;
   phone?: PhoneChrome;
 }>({
   collapsed: false,
@@ -442,6 +444,17 @@ export function Screen(props: ScreenProps) {
       },
     };
   });
+
+  // Spec 0205, REQ-003 (Y12-03): on every width the page says that it shows its title big, so the
+  // bar's small title is no second heading; the measuring only matters on phones.
+  const [largeTitled, setLargeTitled] = useState(false);
+  const registerTitle = useCallback(
+    (next: unknown) => {
+      setLargeTitled(next !== null);
+      if (overlay) largeTitle.register(next);
+    },
+    [overlay, largeTitle],
+  );
 
   // Also after each render: the bar is laid out after the title registered, and the page may
   // have changed under it.
@@ -881,7 +894,7 @@ export function Screen(props: ScreenProps) {
         props.style,
       ]}
     >
-      <LargeTitleContext.Provider value={overlay ? largeTitle.register : undefined}>
+      <LargeTitleContext.Provider value={registerTitle}>
         <StickyTopContext.Provider value={stickyTop}>{props.children}</StickyTopContext.Provider>
       </LargeTitleContext.Provider>
     </View>
@@ -1066,6 +1079,7 @@ export function Screen(props: ScreenProps) {
       value={{
         collapsed: overlay && collapsed,
         titleUnder: overlay ? titleUnder : undefined,
+        largeTitle: largeTitled,
         phone,
       }}
     >
@@ -1432,7 +1446,7 @@ const COMPACT_LABEL: ViewStyle = {
 /** The header beside the sidebar, and wherever no phone Screen holds it. */
 function WideHeader(props: ScreenHeaderProps) {
   const { isPhone } = useBreakpoint();
-  const { collapsed, titleUnder } = useContext(ScreenChromeContext);
+  const { collapsed, titleUnder, largeTitle } = useContext(ScreenChromeContext);
   const theme = useTheme();
   const oneLine = props.titleOneLine === true && isPhone && !collapsed;
   const { ref: titleRef, onRoom } = useShrinkingTitle(
@@ -1442,6 +1456,7 @@ function WideHeader(props: ScreenHeaderProps) {
     return (
       <TitleBar
         {...props}
+        heading={!largeTitle}
         fade={isPhone && titleUnder !== undefined}
         showTitle={!isPhone || (titleUnder ?? collapsed)}
       />
@@ -1516,7 +1531,9 @@ const TITLE_BAR_GAP = 12;
  * thirds, and is cut with "…" below that. It no longer takes a line of its own (review 0003): the
  * bar grew and the page moved as the editor opened (spec 0088, REQ-006, U-34).
  */
-function TitleBar(props: ScreenHeaderProps & { showTitle: boolean; fade: boolean }) {
+function TitleBar(
+  props: ScreenHeaderProps & { showTitle: boolean; fade: boolean; heading: boolean },
+) {
   const reduced = useReducedMotion();
   const theme = useTheme();
   const shrinks = !props.fade && props.showTitle;
@@ -1527,7 +1544,7 @@ function TitleBar(props: ScreenHeaderProps & { showTitle: boolean; fade: boolean
     <Text
       ref={titleRef}
       variant="cardTitle"
-      heading
+      heading={props.heading}
       numberOfLines={1}
       testID={props.testID ?? 'screen-title'}
     >

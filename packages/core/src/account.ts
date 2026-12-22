@@ -247,3 +247,11 @@ export function syncRow(input: {
     accessibilityLabel,
   };
 }
+
+/**
+ * What "Jetzt abgleichen" says when it is done (spec 0205, REQ-008, Y12-10): „Abgeglichen, 18:43“,
+ * in the household's time zone.
+ */
+export function syncDoneAnnouncement(now: Date, timeZone: string): string {
+  return `Abgeglichen, ${clockTime(householdClock(now, timeZone).time)}`;
+}

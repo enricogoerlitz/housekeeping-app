@@ -89,6 +89,7 @@ import { useAssistant } from '@/lib/assistant';
 import { features } from '@/lib/features';
 import { useSettings } from '@/lib/settings';
 import { afterWindowClosed, PagePreview, usePageParams, type PageAddress } from '@/lib/url-state';
+import { CHIP_ARROWS } from '@/features/shell/chip-arrows';
 
 import { AiSearchPanel } from './ai-search-panel';
 import { useOpenRecipe } from './navigation';
@@ -349,6 +350,8 @@ function ErlebenView() {
   const header = (
     <ScreenHeader
       title="Erleben"
+      // One line like the other tab titles, smaller or cut with large type (spec 0205, A12-04).
+      titleOneLine
       right={
         <StartPageActions>
           {/* "+" creates a recipe at once; the window offers "Sammlung" too (spec 0054, REQ-002). */}
@@ -448,6 +451,7 @@ function ErlebenView() {
   const sortLabel = recipeSortShortLabel(sort);
   const toolbar = (
     <FilterBar
+      chipArrows={CHIP_ARROWS}
       search={wordSearch.wrap(
         <TextField
           round

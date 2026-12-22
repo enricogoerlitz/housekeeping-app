@@ -1329,8 +1329,10 @@ export function Sheet(given: SheetProps) {
       animationType="none"
       onRequestClose={() => close?.()}
       statusBarTranslucent
-      // Spec 0194, REQ-003 (Y11-03): react-native-web passes it on to its `role="dialog"`.
-      {...({ 'aria-labelledby': titleId } as object)}
+      // Spec 0194, REQ-003 (Y11-03): react-native-web passes it on to its `role="dialog"`. Spec
+      // 0205, REQ-006 (Y12-06): under a later window it loses that role but keeps `aria-modal`;
+      // hidden from screen readers until it is the top one again.
+      {...({ 'aria-labelledby': titleId, 'aria-hidden': covered || undefined } as object)}
     >
       <ToneContext.Provider value={undefined}>
         <PageScrollContext.Provider value={undefined}>
@@ -1943,11 +1945,17 @@ function subscribeObstacles(listener: () => void): () => void {
 }
 const obstaclesSnapshot = () => obstacles;
 
+// Spec 0205, REQ-004 (Y12-04): the focus as the toast was asked for, still on the row the press
+// removes (its "⊘ nicht da"), before the screen moves it on.
+let focusAtShow: HTMLElement | null = null;
+
 /** Shows one short message at the bottom of the screen; a new toast replaces the previous one. */
 export const toast = {
   show: (options: Parameters<typeof store.show>[0]) => {
     // Where the page's buttons stand as it appears; it keeps its place while shown (AC-025).
     setObstacles(measureObstacles());
+    const active = typeof document === 'undefined' ? null : document.activeElement;
+    focusAtShow = active instanceof HTMLElement && active !== document.body ? active : null;
     store.show(options);
   },
   /** Ends the toast without its action; its `onExpire` runs. */
@@ -2276,32 +2284,74 @@ export function ToastHost() {
  */
 function useToastFocus(shownId: number | undefined, card: { current: unknown }) {
   const inside = useRef(false);
-  const origin = useRef<HTMLElement | null>(null);
   useEffect(() => {
     if (shownId === undefined || typeof document === 'undefined') return undefined;
     const outside = (node: unknown): node is HTMLElement =>
       node instanceof HTMLElement &&
       node !== document.body &&
       !(card.current instanceof Node && card.current.contains(node));
-    if (outside(document.activeElement)) origin.current = document.activeElement;
+    // Spec 0205, REQ-004 (Y12-04): where the focus was as the toast was asked for, then where it
+    // went; the first one counts, not the field the keyboard passed last on its way to the toast.
+    const visited: HTMLElement[] = [];
+    if (outside(focusAtShow)) visited.push(focusAtShow);
+    if (outside(document.activeElement) && document.activeElement !== focusAtShow) {
+      visited.push(document.activeElement);
+    }
     const follow = (event: FocusEvent) => {
-      if (outside(event.target)) origin.current = event.target;
+      if (outside(event.target) && !visited.includes(event.target)) visited.push(event.target);
     };
     document.addEventListener('focusin', follow, true);
     return () => {
       document.removeEventListener('focusin', follow, true);
       if (!inside.current) return;
       inside.current = false;
-      const back = origin.current?.isConnected
-        ? origin.current
-        : document.querySelector<HTMLElement>('main, [role="main"]');
-      back?.focus({ preventScroll: true });
+      focusBack(visited);
     };
   }, [shownId, card]);
   return (id: number, on: boolean) => {
     inside.current = on;
     store.hold(id, 'focus', on);
   };
+}
+
+/** Frames to wait for a row an undo brings back, drawn anew with the same `testID`. */
+const TWIN_FRAMES = 20;
+
+/**
+ * Spec 0205, REQ-004 (Y12-04): the focus goes to the first place it had while the toast showed, or
+ * to that place drawn anew (the row "Rückgängig" brought back), else to the first later one still
+ * there, else to the page's content: never to the body.
+ */
+function focusBack(visited: readonly HTMLElement[]) {
+  const twinOf = (node: HTMLElement | undefined) => {
+    const id = node?.getAttribute('data-testid');
+    return id
+      ? document.querySelector<HTMLElement>(`[data-testid="${id.replace(/["\\]/g, '\\$&')}"]`)
+      : null;
+  };
+  const take = (node: HTMLElement | null | undefined) => {
+    if (!node?.isConnected) return false;
+    node.focus({ preventScroll: true });
+    return document.activeElement === node;
+  };
+  const [first] = visited;
+  if (take(first) || take(twinOf(first))) return;
+  const fallback =
+    visited.find((node) => take(node)) ??
+    document.querySelector<HTMLElement>('main, [role="main"]');
+  if (fallback && document.activeElement !== fallback) take(fallback);
+  if (!first?.getAttribute('data-testid') || typeof requestAnimationFrame !== 'function') return;
+  // The row may come back a moment later (the undo writes first); the focus follows it there as
+  // long as nobody moved it on.
+  const landed = document.activeElement;
+  let frames = 0;
+  const wait = () => {
+    if (document.activeElement !== landed) return;
+    if (take(twinOf(first))) return;
+    frames += 1;
+    if (frames < TWIN_FRAMES) requestAnimationFrame(wait);
+  };
+  requestAnimationFrame(wait);
 }
 
 /**

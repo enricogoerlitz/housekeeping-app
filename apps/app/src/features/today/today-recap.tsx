@@ -419,9 +419,10 @@ function RecapRow(props: {
     <View>
       <Pressable
         accessible={false}
-        // react-native-web keeps a Pressable a tab stop with accessible={false}; the name below is
-        // the keyboard's button (Spec 0194, REQ-011, Y11-17).
-        focusable={false}
+        // react-native-web makes a Pressable a tab stop unless `tabIndex` says otherwise, whatever
+        // `focusable` says; the name below is the keyboard's button (Spec 0194, REQ-011, Y11-17;
+        // spec 0205, REQ-001, Y12-01).
+        tabIndex={-1}
         onPress={props.onOpen}
         testID={`recap-${id}-card`}
         style={(state) => [

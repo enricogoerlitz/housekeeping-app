@@ -69,6 +69,7 @@ import { afterWindowClosed, useOriginBack, usePageParams } from '@/lib/url-state
 
 import { FilterWordHelp, useFilterWordSearch } from '@/features/shell/filter-word-search';
 import { rememberBrowseOrder } from '@/lib/browse-order';
+import { CHIP_ARROWS } from '@/features/shell/chip-arrows';
 
 import { ActivityDetail } from './activity-detail';
 import { ActivityCard, ActivityTile } from './activity-entry';
@@ -323,6 +324,7 @@ export function ActivitiesScreen(props: { switcher: ReactNode; swipe: TabSwipe }
   const sortLabel = sortShortLabel(sort);
   const toolbar = (
     <FilterBar
+      chipArrows={CHIP_ARROWS}
       search={wordSearch.wrap(
         <TextField
           round

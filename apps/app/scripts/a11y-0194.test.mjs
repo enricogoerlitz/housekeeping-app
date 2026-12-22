@@ -42,20 +42,14 @@ test('AC-022: only a complete answer is announced', async () => {
   );
 });
 
-test('AC-019: the label of a day starts with its visible text', async () => {
+test('AC-019: the label of a day starts with its visible text (form since spec 0205, REQ-005)', async () => {
   const { dayStripLabel } = await load('features/today/day-strip-label.ts');
+  const day = { head: 'Mo', day: '21', month: 'Dezember', more: 0, trips: [] };
   assert.equal(
-    dayStripLabel({
-      visible: ['Mo', '21', 'Mango-Curry'],
-      name: 'Montag, 21. Dezember',
-      kinds: 'Rezept',
-    }),
-    'Mo 21 Mango-Curry, Montag, 21. Dezember: Rezept',
+    dayStripLabel({ ...day, title: 'Mango-Curry', kinds: 'Rezept' }),
+    'Mo 21. Dezember, Mango-Curry: Rezept',
   );
-  assert.equal(
-    dayStripLabel({ visible: ['Mo', '21', undefined], name: 'Montag, 21. Dezember', kinds: '' }),
-    'Mo 21, Montag, 21. Dezember: nichts geplant',
-  );
+  assert.equal(dayStripLabel({ ...day, kinds: '' }), 'Mo 21. Dezember: nichts geplant');
 });
 
 test('AC-013: arrows move one day, up and down one week, inside the year', async () => {

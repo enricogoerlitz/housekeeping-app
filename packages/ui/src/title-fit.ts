@@ -130,3 +130,25 @@ export function cutStillNeeded(
   const widest = Math.max(0, ...pieces.map(measure));
   return widest > width + slack;
 }
+
+/**
+ * The first line of a two-line title with a word too wide for the line (spec 0205, REQ-014,
+ * A12-06): the whole words from the start that fit, and the rest for the second line, which is cut
+ * with "…". Undefined when the title fits whole or already its first word is too wide: then it
+ * stays one line with "…" (spec 0057, REQ-004).
+ */
+export function firstLineWords(
+  text: string,
+  width: number,
+  measure: (piece: string) => number,
+  slack = 1,
+): { lead: string; rest: string } | undefined {
+  const words = text.trim().split(/\s+/);
+  if (measure(words.join(' ')) <= width + slack) return undefined;
+  let count = 0;
+  while (count < words.length && measure(words.slice(0, count + 1).join(' ')) <= width + slack) {
+    count += 1;
+  }
+  if (count === 0 || count === words.length) return undefined;
+  return { lead: words.slice(0, count).join(' '), rest: words.slice(count).join(' ') };
+}

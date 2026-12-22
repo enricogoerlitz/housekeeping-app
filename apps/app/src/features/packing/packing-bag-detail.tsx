@@ -401,7 +401,8 @@ export function PackingBagPanel(props: {
           testID="bag-detail-head"
         >
           <View style={{ flex: 1, minWidth: 0 }}>
-            <Text variant="title" heading numberOfLines={2} testID="bag-detail-title">
+            {/* Beside the list under the page's title: level 2 (spec 0205, REQ-003, Y12-03). */}
+            <Text variant="title" heading level={2} numberOfLines={2} testID="bag-detail-title">
               {bag.name}
             </Text>
           </View>

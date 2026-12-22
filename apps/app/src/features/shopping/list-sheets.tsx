@@ -1,6 +1,8 @@
 import { clearListQuestion } from '@housekeeping/core';
 import { List, ListRow, Sheet, Text } from '@housekeeping/ui';
 
+import { useOpenRecipe } from '@/features/recipes/navigation';
+
 /**
  * "Einkaufsliste leeren?" (spec 0006, AC-035; spec 0025, AC-019): the small confirmation before
  * every item goes, open and checked named apart. The undo comes afterwards in the toast.
@@ -31,12 +33,14 @@ export function ClearListSheet(props: {
 
 /**
  * "Aus diesen Gerichten" (spec 0025, AC-017): the dishes the open items come from, in the order
- * they were added, each with its number of items.
+ * they were added, each with its number of items. A tap opens the dish's recipe (spec 0205,
+ * REQ-017, L12-11b); `key` is its recipe's id.
  */
 export function DishesSheet(props: {
   rows: { key: string; label: string }[];
   onClose: () => void;
 }) {
+  const openRecipe = useOpenRecipe();
   return (
     <Sheet
       visible
@@ -47,7 +51,15 @@ export function DishesSheet(props: {
     >
       <List>
         {props.rows.map((row, index) => (
-          <ListRow key={row.key} title={row.label} testID={`list-dish-${index}`} />
+          <ListRow
+            key={row.key}
+            title={row.label}
+            onPress={() => {
+              props.onClose();
+              openRecipe(row.key);
+            }}
+            testID={`list-dish-${index}`}
+          />
         ))}
       </List>
     </Sheet>

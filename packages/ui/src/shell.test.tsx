@@ -1134,6 +1134,12 @@ describe('ScreenHeader', () => {
   });
 
   describe('titleOnScroll (spec 0008, AC-019, AC-020)', () => {
+    // With a big title on the page the bar's title is no heading (spec 0205, REQ-003): found by its
+    // testID, shown when nothing around it is hidden.
+    const shownBarTitle = () => {
+      const title = screen.queryByTestId('screen-title');
+      return title && !title.closest('[aria-hidden="true"]') ? title : null;
+    };
     const bar = (
       <ScreenHeader
         title="Lasagne"
@@ -1189,16 +1195,16 @@ describe('ScreenHeader', () => {
         const area = scrollArea(screen.getByTestId('big'));
         // Past the point where the header used to shrink, but the big title is still in sight.
         scrollTo(area, 100);
-        expect(screen.queryByRole('heading', { name: 'Lasagne' })).toBeNull();
+        expect(shownBarTitle()).toBeNull();
         bigBottom = 58;
         scrollTo(area, 250);
-        const title = screen.getByRole('heading', { name: 'Lasagne' });
+        const title = shownBarTitle()!;
         const fade = title.parentElement!.style;
         expect(fade.opacity).toBe('1');
         expect(fade.transitionProperty).toBe('opacity, filter');
         bigBottom = 120;
         scrollTo(area, 180);
-        expect(screen.queryByRole('heading', { name: 'Lasagne' })).toBeNull();
+        expect(shownBarTitle()).toBeNull();
         expect(fade.opacity).toBe('0');
       } finally {
         rect.mockRestore();
@@ -1278,7 +1284,7 @@ describe('ScreenHeader', () => {
         bigBottom = 58;
         scrollTo(area, 250);
         const fade = screen.getByText('Favorit').closest('[aria-hidden]') as HTMLElement;
-        expect(screen.getByRole('heading', { name: 'Lasagne' })).toBeTruthy();
+        expect(shownBarTitle()).toBeTruthy();
         expect(heart()).toBeNull();
         expect(fade.getAttribute('aria-hidden')).toBe('true');
         expect(fade.style.opacity).toBe('0');

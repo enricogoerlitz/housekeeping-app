@@ -381,7 +381,8 @@ function MiniDay(props: {
           testID={`year-day-${props.date}`}
           accessibilityRole="button"
           accessibilityLabel={dayLabel(props.data, props.date, props.choreCount)}
-          aria-selected={props.selected}
+          // Like every other day button (spec 0205, REQ-002, Y12-02): pressed, not selected.
+          aria-pressed={props.selected}
           tabIndex={props.tabbable ? 0 : -1}
           onFocus={props.onFocus}
           // Spec 0031, REQ-031: the hit area does not grow past the day (no 44-pt ::before).

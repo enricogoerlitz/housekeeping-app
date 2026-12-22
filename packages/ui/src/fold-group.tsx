@@ -60,7 +60,8 @@ export function FoldGroup(props: FoldGroupProps) {
           paddingLeft: theme.shape.list === 'grouped' ? 14 : 0,
         }}
       >
-        <View accessibilityRole="header" style={{ flexShrink: 1 }}>
+        {/* Spec 0205, REQ-003 (Y12-03): under a section's level 2, a group is 3, its subgroup 4. */}
+        <View accessibilityRole="header" aria-level={props.level + 2} style={{ flexShrink: 1 }}>
           <Pressable
             testID={id('toggle')}
             accessibilityRole="button"

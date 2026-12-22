@@ -64,6 +64,7 @@ import { StartPageActions } from '@/features/shell/profile-button';
 import { useOnlineOnly } from '@/features/shell/offline';
 import { ListViewSwitch, useListView } from '@/features/shell/list-view';
 import { SearchWebButton } from '@/features/web-search/search-web-button';
+import { CHIP_ARROWS } from '@/features/shell/chip-arrows';
 
 import { AddRestaurantSheet, type AddRestaurantSheetProps } from './add-restaurant-sheet';
 import { lastVisitLabel } from './labels';
@@ -289,6 +290,7 @@ export function RestaurantsPanel(props: { switcher: ReactNode; swipe: TabSwipe }
   const sortLabel = sortShortLabel(sort);
   const toolbar = (
     <FilterBar
+      chipArrows={CHIP_ARROWS}
       search={wordSearch.wrap(
         <TextField
           round
