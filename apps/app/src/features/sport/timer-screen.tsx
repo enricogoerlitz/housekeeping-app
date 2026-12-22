@@ -36,6 +36,8 @@ import Animated, {
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { holdImmersive } from '@/features/shell/install-hint';
+
 import { CircuitSetup } from './circuit-sheet';
 import { useSportTimer, useTimerCue, useTimerNow } from './timer-context';
 
@@ -358,6 +360,8 @@ export function useDarkBrowserChrome(color: string): void {
   useFocusEffect(
     useCallback(() => {
       if (Platform.OS !== 'web' || typeof document === 'undefined') return;
+      // Spec 0200, REQ-008 (SH11-15): no light install tip over the dark view.
+      const releaseImmersive = holdImmersive();
       const metas = [...document.querySelectorAll('meta[name="theme-color"]')];
       const before = metas.map((meta) => meta.getAttribute('content'));
       const root = document.documentElement.style;
@@ -372,6 +376,7 @@ export function useDarkBrowserChrome(color: string): void {
       root.colorScheme = 'dark';
       body.backgroundColor = color;
       return () => {
+        releaseImmersive();
         metas.forEach((meta, at) => meta.setAttribute('content', before[at] ?? color));
         root.backgroundColor = previous.background;
         root.colorScheme = previous.scheme;

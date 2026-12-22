@@ -26,6 +26,8 @@ import {
 import { useState } from 'react';
 import { ScrollView } from 'react-native';
 
+import { discardFirst } from '@/features/shell/confirm-dialog';
+
 /** What „Route bearbeiten“ shows: a route of the training, or a new one (`routeId` undefined). */
 export interface RouteEditorRequest {
   sportKey: string;
@@ -71,10 +73,15 @@ export function RouteEditor(props: {
     if (valid) props.onSave(clean(candidate));
   };
 
+  // Spec 0200, REQ-003 (SC11-03): a changed grade, name or result is not lost without asking.
+  const dirty =
+    gradeText !== (request.values?.grade ?? '') ||
+    JSON.stringify(values) !== JSON.stringify(request.values ?? { attempts: 0 });
+
   return (
     <Sheet
       visible={props.visible}
-      onClose={props.onClose}
+      onClose={() => discardFirst(dirty, props.onClose, 'route-discard')}
       title={isNew ? 'Route hinzufügen' : 'Route bearbeiten'}
       size="m"
       testID="route-editor"

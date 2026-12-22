@@ -66,7 +66,7 @@ describe('„Satz bearbeiten“ (REQ-004, REQ-005)', () => {
       distanceM: 'Ganze Meter bis 100 000',
     });
     expect(readSetForm({ durationS: '1:75' }, 'time').errors).toEqual({
-      durationS: 'Zeit wie 1:30 oder 1:28:30, bis 24 h',
+      durationS: 'Zeit wie 1,30 oder 1,28,30, bis 24 h',
     });
     expect(readSetForm({ attempts: '3' }, 'attempts').values).toEqual({ attempts: 3 });
   });

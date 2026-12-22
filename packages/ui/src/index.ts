@@ -16,6 +16,7 @@ export {
   InlineField,
   FIELD_WITH_ACTIONS,
   keyboardFocusRing,
+  KEEPS_FIELD,
   type TextFieldProps,
   useKeepFieldFocus,
 } from './controls';

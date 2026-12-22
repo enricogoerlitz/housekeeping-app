@@ -167,7 +167,8 @@ const REASONS: Record<keyof SetValues, string> = {
   reps: 'Eine ganze Zahl von 0 bis 999',
   attempts: 'Eine ganze Zahl von 0 bis 999',
   distanceM: 'Ganze Meter bis 100 000',
-  durationS: 'Zeit wie 1:30 oder 1:28:30, bis 24 h',
+  // Spec 0200, REQ-016 (SA11-14): the comma of the number pad.
+  durationS: 'Zeit wie 1,30 oder 1,28,30, bis 24 h',
   weightKg: 'Gewicht wie 82,5, bis 1000 kg',
 };
 

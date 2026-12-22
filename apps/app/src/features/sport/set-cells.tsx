@@ -40,7 +40,7 @@ import {
   useBreakpoint,
   useTheme,
 } from '@housekeeping/ui';
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Platform, Pressable, ScrollView, View, type ViewStyle } from 'react-native';
 
 import { SetGlow, useUnsureField } from './capture-glow';
@@ -160,6 +160,8 @@ export function SetCells(props: {
     // AC-004: a mistaken tap is gone with one tap.
     toast.show({
       message: `${nameOf(index)}: ${setValuesText(values ?? setValuesOf(set), logType)} eingetragen`,
+      // Spec 0200, REQ-009 (SH11-08): one place on the training page, as „Mit KI ausfüllen“.
+      place: 'bottom',
       actionLabel: 'Rückgängig',
       onAction: () => props.onChange((current) => putBackSet(current, exercise.id, set)),
     });
@@ -187,6 +189,7 @@ export function SetCells(props: {
     props.onChange((current) => tickTimedSet(current, source, new Date().toISOString(), held));
     toast.show({
       message: `${nameOf(index)}: ${setFieldText('durationS', held)} eingetragen`,
+      place: 'bottom',
       actionLabel: 'Rückgängig',
       onAction: () => props.onChange((current) => putBackSet(current, exercise.id, set)),
     });
@@ -199,6 +202,7 @@ export function SetCells(props: {
     props.onChange((current) => removeSetWithUndo(current, exercise.id, setId).workout);
     toast.show({
       message: `${nameOf(index)} gelöscht`,
+      place: 'bottom',
       actionLabel: 'Rückgängig',
       onAction: () => props.onChange((current) => restoreSet(current, removed)),
     });
@@ -340,6 +344,9 @@ function SetCell(props: {
   const c = theme.colors;
   const unsureField = useUnsureField();
   const { set } = props;
+  // Spec 0200, REQ-005 (SH11-03): the long press fires on a timer, where iOS gives no keyboard; the
+  // sheet opens when the finger lifts, inside that touch, so `openKeyboardNow` brings the pad.
+  const held = useRef(false);
   const spoken = `${props.name}, ${props.spoken}${props.best ? ', Bestwert' : ''}${
     props.unsure ? ', unsicher gelesen' : ''
   }${set.note ? `, Notiz: ${set.note}` : ''}`;
@@ -362,7 +369,18 @@ function SetCell(props: {
         if (event.nativeEvent.actionName === 'longpress') props.longPress?.();
       }}
       onPress={props.onPress}
-      onLongPress={props.longPress}
+      onLongPress={
+        props.longPress
+          ? () => {
+              held.current = true;
+            }
+          : undefined
+      }
+      onPressOut={() => {
+        if (!held.current) return;
+        held.current = false;
+        props.longPress?.();
+      }}
       delayLongPress={450}
       style={(state) => {
         const { focused } = state as { focused?: boolean };

@@ -96,6 +96,8 @@ export function WorkoutRoutes(props: {
     props.onChange((current) => removeRoute(current, route.id).workout);
     toast.show({
       message: `„${routeTitle(route, index)}“ entfernt`,
+      // Spec 0200, REQ-009 (SH11-08): one place on the training page.
+      place: 'bottom',
       actionLabel: 'Rückgängig',
       onAction: () => props.onChange((current) => restoreRoute(current, restore)),
     });

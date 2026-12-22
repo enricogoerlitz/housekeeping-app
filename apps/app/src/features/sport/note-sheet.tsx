@@ -70,7 +70,7 @@ export function useNoteSheet(testID: string): {
 } {
   const opening = useSheetOpening<NoteRequest>();
   const { shown, close } = opening;
-  const open = (request: NoteRequest) => opening.open(request, true);
+  const open = (request: NoteRequest) => opening.open(request, 'text');
   const sheet = shown ? (
     <NoteSheet
       // Spec 0154, AC-002: its own key beside the page's other sheets (Dauer, Nächstes Mal).

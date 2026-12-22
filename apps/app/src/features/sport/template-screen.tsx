@@ -184,7 +184,7 @@ export function TemplateScreen() {
   };
 
   // Spec 0170, AC-002 (SP-02, F-01): the keyboard comes with the tap on the pencil.
-  const openRename = () => renaming.open(undefined, true);
+  const openRename = () => renaming.open(undefined, 'text');
 
   const rename = isPhone ? (
     <IconButton

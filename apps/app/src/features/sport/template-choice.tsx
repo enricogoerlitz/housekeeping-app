@@ -11,6 +11,7 @@ import {
   defaultStartChoice,
   EARLIER_SHOWN,
   earlierTrainings,
+  holdDefault,
   sportUsesExercises,
   startDay,
   templateChoices,
@@ -98,8 +99,12 @@ export function useStartSources(input: {
         ? lists.earlier
         : lists.templates
     ).some((item) => item.id === source.id);
-  // Spec 0155, AC-016, AC-017: the day's plan, else the last training of the Sportart, else „Leer“.
-  const fallback: StartSource = defaultStartChoice(lists.plans, lists.earlier);
+  // Spec 0155, AC-016, AC-017: the day's plan, else the last training of the Sportart, else „Leer“;
+  // spec 0200, REQ-011 (SH11-11): held while person, day and Sportart stay, so a plan arriving from
+  // another device stands as a row and does not take over the sheet while I type.
+  const computed = defaultStartChoice(lists.plans, lists.earlier);
+  const held = useHeldDefault(`${memberId}|${date}|${sportKey}`, computed);
+  const fallback: StartSource = offered(held) ? held : computed;
   const chosen = picked && offered(picked) ? picked : fallback;
   return {
     ...lists,
@@ -131,6 +136,17 @@ export function useStartSources(input: {
     }
     return { name: null, seriesId: null };
   }
+}
+
+/**
+ * Spec 0200, REQ-011 (SH11-11): `value` as it was when `key` last changed; a new value for the same
+ * key (data from another device) does not replace it.
+ */
+export function useHeldDefault<T>(key: string, value: T): T {
+  const [held, setHeld] = useState<{ key: string; value: T }>();
+  const next = holdDefault(held, key, value);
+  if (next !== held) setHeld(next);
+  return next.value;
 }
 
 /**

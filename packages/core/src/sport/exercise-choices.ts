@@ -97,7 +97,8 @@ export function exercisePickerView(input: ExercisePickerInput): ExercisePickerVi
       ? { ...row, taken: true }
       : row;
   const sections = view.sections.map((section) => ({ ...section, rows: section.rows.map(mark) }));
-  // Spec 0154, AC-017 (R-18): searching, the ticked ones outside the hits stand above them.
+  // Spec 0154, AC-017 (R-18): searching, the ticked ones outside the hits stay in sight; spec 0200,
+  // REQ-004 (SH11-01): below the hits, so a hit is never pushed under the keyboard.
   if (input.query.trim() !== '' && (input.selected ?? []).length > 0) {
     const shown = new Set(sections.flatMap((section) => section.rows.map((row) => row.key)));
     const rows = pickerRows(input).filter(
@@ -105,7 +106,7 @@ export function exercisePickerView(input: ExercisePickerInput): ExercisePickerVi
     );
     const ordered = input.selected!.flatMap((key) => rows.filter((row) => row.key === key));
     if (ordered.length > 0) {
-      sections.unshift({ key: 'chosen', label: 'Ausgewählt', rows: ordered.map(mark) });
+      sections.push({ key: 'chosen', label: 'Ausgewählt', rows: ordered.map(mark) });
     }
   }
   return { ...view, sections };
