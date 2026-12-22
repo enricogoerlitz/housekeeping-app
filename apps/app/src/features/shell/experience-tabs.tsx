@@ -4,6 +4,7 @@ import {
   TAB_BAR_ROOM,
   NotesArea,
   OfflineBanner,
+  SkipLink,
   TAB_BAR_HEIGHT,
   TabBar,
   Text,
@@ -48,6 +49,9 @@ import { useActiveSection, usePressSection } from '@/lib/url-state';
 // The frame of an experience (Zuhause, Sport; spec 0110, task 0): the notes above the pages
 // (offline, update, install), the tab bar on phones or the sidebar on wider screens, and the moves
 // between the tabs. Each experience passes its tabs, its bar and its sidebar.
+
+/** The name of the tab bar and the sidebar (spec 0194, REQ-013). */
+export const NAVIGATION_LABEL = 'Hauptnavigation';
 
 /** What the sidebar of an experience gets. */
 export interface ExperienceSidebarProps {
@@ -125,6 +129,8 @@ export function ExperienceTabs(props: ExperienceTabsProps) {
         paddingRight: insets.right,
       }}
     >
+      {/* Spec 0194, REQ-013 (Y11-11): the first stop of the keyboard, past the navigation. */}
+      {Platform.OS === 'web' ? <SkipLink label="Zum Inhalt" /> : null}
       {presence.present && notes ? (
         // Closed it is as high as the status bar, the room the pages keep free without notes.
         <NotesArea open={presence.open} collapsedHeight={insets.top} testID="shell-notes">
@@ -319,7 +325,7 @@ function Navigation(props: BottomTabBarProps & { config: ExperienceTabsProps }) 
     // Over the pages: each keeps the room under it itself (BarRoom).
     <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0 }}>
       {config.renderAboveBar?.(activeKey)}
-      <TabBar items={nav} activeKey={activeKey} onSelect={select} />
+      <TabBar label={NAVIGATION_LABEL} items={nav} activeKey={activeKey} onSelect={select} />
     </View>
   );
 }

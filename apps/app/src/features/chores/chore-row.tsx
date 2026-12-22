@@ -85,9 +85,22 @@ export function ChoreRow(props: ChoreRowProps) {
       title={withTime(chore.title, chore.dueTime)}
       strike={checked}
       selected={props.selected}
-      accessibilityLabel={[chore.title, turn, 'Details'].filter(Boolean).join(', ')}
+      // The name holds the visible text in its order: title with time, rhythm, due text, reasons,
+      // bar (Spec 0194, REQ-009, Y11-10); the avatars' turn and "Details" follow.
+      accessibilityLabel={[
+        withTime(chore.title, chore.dueTime),
+        meta,
+        shownDue,
+        ...reasons.map((reason) => reason.line),
+        flexible && !props.paused ? flexibleBarLabel(progress) : undefined,
+        props.paused ? 'pausiert' : undefined,
+        avatars.length > 0 ? turn : 'egal wer',
+        'Details',
+      ]
+        .filter(Boolean)
+        .join(', ')}
       onPress={props.onOpen}
-      leading={
+      beside={
         check ? (
           <Checkbox
             testID={`chore-${chore.id}-check`}

@@ -146,6 +146,8 @@ export {
   type NavItem,
   type SidebarGroup,
 } from './shell';
+export { SkipLink } from './skip-link';
+export { installSpaceKey } from './space-key';
 export { columnsFor } from './grid-columns';
 export { Disclosure } from './disclosure';
 export { FoldGroup } from './fold-group';

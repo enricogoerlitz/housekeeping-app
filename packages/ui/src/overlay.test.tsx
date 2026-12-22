@@ -57,13 +57,84 @@ describe('Sheet (AC-029)', () => {
     expect(onClose).toHaveBeenCalledTimes(2);
   });
 
-  it('Nachklick 27.11., N-14: the scrim takes the focus of the modal without a frame around the page', () => {
+  it('spec 0194, AC-006 (Y11-03): the dialog is named by its title', () => {
     render(
-      <Sheet visible onClose={() => undefined} title="Entwurf verwerfen?" size="s" testID="sheet">
+      <Sheet visible onClose={() => undefined} title="Bad putzen" size="m" testID="sheet">
         <Text>Inhalt</Text>
       </Sheet>,
     );
-    expect(screen.getByTestId('sheet-scrim').style.outlineWidth).toBe('0px');
+    expect(screen.getByRole('dialog', { name: 'Bad putzen' })).toBeTruthy();
+  });
+
+  it('spec 0194, AC-008 (D11-10): the scrim closes on a click but is no tab stop and no button', () => {
+    const onClose = vi.fn();
+    render(
+      <Sheet visible onClose={onClose} title="Reisetasche anlegen" size="m" testID="sheet">
+        <Text>Inhalt</Text>
+      </Sheet>,
+    );
+    const scrim = screen.getByTestId('sheet-scrim');
+    expect(scrim.hasAttribute('tabindex')).toBe(false);
+    expect(scrim.getAttribute('role')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Schließen', hidden: false })).toBe(
+      screen.getByTestId('sheet-close'),
+    );
+    fireEvent.click(scrim);
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('spec 0194, AC-007 (Y11-03): a confirm that deletes starts on „Abbrechen“', () => {
+    render(
+      <Sheet
+        visible
+        onClose={() => undefined}
+        title="„F0194 Senf“ entfernen?"
+        size="s"
+        testID="confirm"
+        actions={{
+          cancel: { label: 'Abbrechen', onPress: () => undefined, testID: 'confirm-cancel' },
+          primary: {
+            label: 'Entfernen',
+            destructive: true,
+            onPress: () => undefined,
+            testID: 'confirm-confirm',
+          },
+        }}
+      >
+        <Text>Inhalt</Text>
+      </Sheet>,
+    );
+    expect(document.activeElement).toBe(screen.getAllByTestId('confirm-cancel').at(-1));
+  });
+
+  it('spec 0194, AC-007 (Y11-03): also over another window, whose focus trap pulls back', () => {
+    const confirm = (visible: boolean) => (
+      <>
+        <Sheet visible onClose={() => undefined} title="F0194 Senf" size="m" testID="item">
+          <Button label="Entfernen" onPress={() => undefined} testID="item-remove" />
+        </Sheet>
+        <Sheet
+          visible={visible}
+          onClose={() => undefined}
+          title="„F0194 Senf“ entfernen?"
+          size="s"
+          testID="confirm"
+          actions={{
+            cancel: { label: 'Abbrechen', onPress: () => undefined, testID: 'confirm-cancel' },
+            primary: {
+              label: 'Entfernen',
+              destructive: true,
+              onPress: () => undefined,
+              testID: 'confirm-confirm',
+            },
+          }}
+        />
+      </>
+    );
+    const { rerender } = render(confirm(false));
+    act(() => screen.getByTestId('item-remove').focus());
+    rerender(confirm(true));
+    expect(document.activeElement).toBe(screen.getAllByTestId('confirm-cancel').at(-1));
   });
 
   it('closed: not shown; after closing it is gone once faded out', () => {
@@ -778,6 +849,72 @@ describe('Toast with "Rückgängig" (spec 0005; spec 0019, AC-024)', () => {
     expect(screen.queryByRole('alert')).toBeNull();
     expect(onAction).not.toHaveBeenCalled();
     expect(onExpire).toHaveBeenCalledTimes(1);
+  });
+
+  it('spec 0194, AC-001 (Y11-01): focus on the toast holds it past five seconds', () => {
+    vi.useFakeTimers();
+    render(<ToastHost />);
+    act(() => toast.show({ message: 'Senf weg', actionLabel: 'Rückgängig', onAction: vi.fn() }));
+    const action = screen.getByRole('button', { name: 'Rückgängig' });
+    act(() => {
+      vi.advanceTimersByTime(4000);
+      action.focus();
+      vi.advanceTimersByTime(10_000);
+    });
+    expect(screen.getByRole('alert')).toBeTruthy();
+    act(() => {
+      action.blur();
+      vi.advanceTimersByTime(1999);
+    });
+    // One second was left; let go, it stays two.
+    expect(screen.getByRole('alert')).toBeTruthy();
+    act(() => {
+      vi.advanceTimersByTime(1);
+    });
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('spec 0194, AC-001 (Y11-01): the mouse alone on the message holds the toast', () => {
+    vi.useFakeTimers();
+    render(<ToastHost />);
+    act(() => toast.show({ message: 'Senf weg', actionLabel: 'Rückgängig', onAction: vi.fn() }));
+    const card = screen.getByRole('alert');
+    // The card lets touches through, so the pointer is watched on the page.
+    vi.spyOn(card, 'getBoundingClientRect').mockReturnValue(
+      DOMRect.fromRect({ x: 100, y: 500, width: 300, height: 56 }),
+    );
+    const move = (x: number, y: number, pointerType = 'mouse') =>
+      document.dispatchEvent(
+        Object.assign(new MouseEvent('pointermove', { clientX: x, clientY: y }), { pointerType }),
+      );
+    act(() => {
+      vi.advanceTimersByTime(4000);
+      move(200, 520, 'touch');
+      move(200, 520);
+      vi.advanceTimersByTime(10_000);
+    });
+    expect(screen.getByRole('alert')).toBeTruthy();
+    act(() => {
+      move(20, 20);
+      vi.advanceTimersByTime(2000);
+    });
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('spec 0194, AC-003 (Y11-01): after „Rückgängig“ the focus goes back where it was, not to the page', () => {
+    render(
+      <>
+        <button type="button">Nächste Zeile</button>
+        <ToastHost />
+      </>,
+    );
+    const before = screen.getByRole('button', { name: 'Nächste Zeile' });
+    before.focus();
+    act(() => toast.show({ message: 'Senf weg', actionLabel: 'Rückgängig', onAction: vi.fn() }));
+    const action = screen.getByRole('button', { name: 'Rückgängig' });
+    act(() => action.focus());
+    fireEvent.click(action);
+    expect(document.activeElement).toBe(before);
   });
 
   it('AC-024: on phones it stands above the tab bar and the home bar', () => {

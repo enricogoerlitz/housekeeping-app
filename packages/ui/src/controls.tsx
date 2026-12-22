@@ -33,12 +33,14 @@ import Animated, {
 } from 'react-native-reanimated';
 
 import { caretAtPoint } from './caret-at-point';
-import { installedApp, TAP_SLOP } from './dom-input';
+import { installedApp, isTextField, TAP_SLOP } from './dom-input';
 import { disguiseContactWords, fieldAutofill, isAppleTouchBrowser } from './field-autofill';
 import { mergeRefs, useHint } from './hint';
 import { HitArea } from './hit-area';
+import { lastInputWasKeyboard } from './input-modality';
+import { useTooltip } from './tooltip';
 import { icons, type IconName } from './icons';
-import { useFinePointer, useHover } from './pointer';
+import { finePointer as finePointerNow, useFinePointer, useHover } from './pointer';
 import { Icon, Text, useColor, type ColorToken } from './primitives';
 import {
   IDLE_STAR_POINTER,
@@ -80,7 +82,9 @@ const FILL_MIN_HEIGHT = 200;
 /** On the web a click also focuses a focusable view; only keyboard focus gets the ring. */
 export function keyboardFocus(event: unknown): boolean {
   const target = (event as { target?: { matches?: (selector: string) => boolean } }).target;
-  return target?.matches?.(':focus-visible') ?? true;
+  // Spec 0194, REQ-002 (A11-09, Z11-10): after a tap or a click no ring, also where the browser
+  // still counts letters typed in a window's field as the keyboard.
+  return (target?.matches?.(':focus-visible') ?? true) && lastInputWasKeyboard();
 }
 
 /**
@@ -316,6 +320,8 @@ export function IconButton({ ref, ...props }: IconButtonProps) {
             : 'muted');
   const hintRef = useHint(props.hint);
   const keepRef = useKeepFieldFocus(fieldSize !== undefined);
+  // Spec 0194, REQ-016 (D11-03): with a mouse a symbol says what it does, in its name's words.
+  const tip = useTooltip(props.label, props.testID, true);
   const slop = size < TOUCH_TARGET ? (TOUCH_TARGET - size) / 2 : 0;
   const framed = (props.touchFrame ?? fieldSize !== undefined) && slop > 0;
   // "Wolke" (spec 0058, REQ-004): every icon button sits on a soft bubble, even a plain one.
@@ -360,42 +366,46 @@ export function IconButton({ ref, ...props }: IconButtonProps) {
     </ToneContext.Provider>
   );
   return (
-    <Pressable
-      ref={mergeRefs(ref, hintRef, keepRef)}
-      testID={props.testID}
-      {...(props.keepsField ? KEEPS_FIELD : null)}
-      aria-pressed={variant === 'live' ? true : props.toggled}
-      accessibilityRole="button"
-      accessibilityLabel={props.label}
-      accessibilityHint={props.hint}
-      accessibilityState={{ disabled: !!props.disabled }}
-      disabled={props.disabled}
-      onPress={props.onPress}
-      hitSlop={framed ? 0 : slop}
-      style={(state) => {
-        const { pressed, hovered, focused } = state as PressState;
-        const opacity = props.disabled ? 0.4 : pressed ? 0.6 : 1;
-        if (framed) {
-          return [
-            {
-              width: TOUCH_TARGET,
-              height: TOUCH_TARGET,
-              margin: -slop,
-              borderRadius: TOUCH_TARGET / 2,
-              alignItems: 'center',
-              justifyContent: 'center',
-              opacity,
-            },
-            keyboardFocusRing(theme, focused),
-          ];
+    <>
+      <Pressable
+        ref={mergeRefs(ref, hintRef, keepRef, tip.onTarget)}
+        testID={props.testID}
+        {...tip.hoverProps}
+        {...(props.keepsField ? KEEPS_FIELD : null)}
+        aria-pressed={variant === 'live' ? true : props.toggled}
+        accessibilityRole="button"
+        accessibilityLabel={props.label}
+        accessibilityHint={props.hint}
+        accessibilityState={{ disabled: !!props.disabled }}
+        disabled={props.disabled}
+        onPress={props.onPress}
+        hitSlop={framed ? 0 : slop}
+        style={(state) => {
+          const { pressed, hovered, focused } = state as PressState;
+          const opacity = props.disabled ? 0.4 : pressed ? 0.6 : 1;
+          if (framed) {
+            return [
+              {
+                width: TOUCH_TARGET,
+                height: TOUCH_TARGET,
+                margin: -slop,
+                borderRadius: TOUCH_TARGET / 2,
+                alignItems: 'center',
+                justifyContent: 'center',
+                opacity,
+              },
+              keyboardFocusRing(theme, focused),
+            ];
+          }
+          return [...circle(hovered), { opacity }, keyboardFocusRing(theme, focused)];
+        }}
+      >
+        {(state) =>
+          framed ? <View style={circle((state as PressState).hovered)}>{icon}</View> : icon
         }
-        return [...circle(hovered), { opacity }, keyboardFocusRing(theme, focused)];
-      }}
-    >
-      {(state) =>
-        framed ? <View style={circle((state as PressState).hovered)}>{icon}</View> : icon
-      }
-    </Pressable>
+      </Pressable>
+      {tip.tooltip}
+    </>
   );
 }
 
@@ -458,8 +468,15 @@ export function Chip(props: ChipProps) {
 }
 
 /** A chip as a button (filters, toggles) or as one option of a ChoiceChips group. */
-export function ChipView(props: ChipProps & { role: 'button' | 'radio' }) {
+export function ChipView(
+  props: ChipProps & {
+    role: 'button' | 'radio';
+    /** An option's keys in its radio group (`useRadioKeys`, spec 0194, REQ-004). */
+    keys?: object;
+  },
+) {
   const theme = useTheme();
+  const { ref: keysRef, ...keys } = (props.keys ?? {}) as { ref?: Ref<HostInstance> };
   const hover = useHover();
   const hintRef = useHint(props.hint);
   // In a row that scrolls, a chosen chip stands whole, not half under its fade (iN-08).
@@ -587,7 +604,8 @@ export function ChipView(props: ChipProps & { role: 'button' | 'radio' }) {
   }
   return (
     <Pressable
-      ref={mergeRefs(hintRef, own)}
+      ref={mergeRefs(hintRef, own, keysRef)}
+      {...keys}
       testID={props.testID}
       // A chip with a selection sets a value, a removable one takes one away (specs 0173, 0176);
       // one without may open something.
@@ -607,7 +625,8 @@ export function ChipView(props: ChipProps & { role: 'button' | 'radio' }) {
           : { selected: !!props.selected, disabled: !!props.disabled }
       }
       aria-checked={props.role === 'radio' ? !!props.selected : undefined}
-      aria-selected={props.role === 'button' ? !!props.selected : undefined}
+      // Spec 0194, REQ-007 (Y11-07): a button says its state with aria-pressed, never
+      // aria-selected, which only tabs, options and cells have.
       aria-pressed={props.role === 'button' && !props.removable ? !!props.selected : undefined}
       disabled={props.disabled}
       onPress={props.onPress}
@@ -634,7 +653,7 @@ function ChipIcon(props: { name: IconName; selected: boolean; toneFg?: string })
   // Chips colour their icon from the tone foreground, which is outside the colour tokens.
   const Glyph = icons[props.name];
   const color = props.selected ? theme.colors.onAccent : (props.toneFg ?? theme.colors.text);
-  return <Glyph size={16} color={color} strokeWidth={theme.shape.stroke} />;
+  return <Glyph aria-hidden size={16} color={color} strokeWidth={theme.shape.stroke} />;
 }
 
 export interface CheckboxProps {
@@ -1388,6 +1407,21 @@ export function TextField(props: TextFieldProps) {
     autoComplete: props.autoComplete,
   });
   const words = autofill.disguise && onAppleTouch() ? disguiseContactWords : unchanged;
+  // Spec 0194, REQ-006 (Y11-06): the error or hint under the field describes it.
+  const messageId = `${autofill.id}-message`;
+  const errorShown = useRef(props.error);
+  useEffect(() => {
+    const appeared = !!props.error && props.error !== errorShown.current;
+    errorShown.current = props.error;
+    if (!appeared || Platform.OS !== 'web' || !finePointerNow()) return;
+    // With a mouse or a keyboard the first field with an error takes the cursor, as on the recipe
+    // page (spec 0189); on a touch screen that would open no keyboard (decision 6).
+    const input = own.current as unknown;
+    if (!(input instanceof HTMLElement) || isTextField(document.activeElement)) return;
+    const scope = input.closest('[aria-modal="true"]') ?? document;
+    if (scope.querySelector('[aria-invalid="true"]') === input)
+      input.focus({ preventScroll: true });
+  }, [props.error]);
   const inWindow = claimFocus !== undefined;
   useTapFocusInPlace(
     own,
@@ -1627,6 +1661,7 @@ export function TextField(props: TextFieldProps) {
             ref={mergeRefs(own, inputRef)}
             nativeID={autofill.id}
             aria-invalid={error || invalid ? true : undefined}
+            aria-describedby={error || hint ? messageId : undefined}
             testID={testID}
             placeholder={props.placeholder === undefined ? undefined : words(props.placeholder)}
             accessibilityLabel={accessibleName === undefined ? undefined : words(accessibleName)}
@@ -1687,13 +1722,19 @@ export function TextField(props: TextFieldProps) {
         </FieldRow>
       </View>
       {error ? (
-        <View ref={errorRef}>
-          <Text variant="small" color="warn" testID={testID ? `${testID}-error` : undefined}>
+        // Read out as it appears (spec 0194, REQ-006).
+        <View ref={errorRef} accessibilityRole="alert">
+          <Text
+            variant="small"
+            color="warn"
+            nativeID={messageId}
+            testID={testID ? `${testID}-error` : undefined}
+          >
             {error}
           </Text>
         </View>
       ) : hint ? (
-        <Text variant="small" color="muted">
+        <Text variant="small" color="muted" nativeID={messageId}>
           {hint}
         </Text>
       ) : null}

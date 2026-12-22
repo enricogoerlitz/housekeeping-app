@@ -7,6 +7,7 @@ import { AppSidebar } from '@/features/shell/app-sidebar';
 import { ExperienceTabs } from '@/features/shell/experience-tabs';
 import { navFor } from '@/features/shell/nav-items';
 import { useAssistant } from '@/lib/assistant';
+import { useDocumentTitle } from '@/lib/document-title';
 import { features } from '@/lib/features';
 
 const SECTION_OF_KEY: Record<string, Origin> = {
@@ -41,6 +42,8 @@ const SCREENS = [
 /** Zuhause: the household's tabs in the shared frame (spec 0110, task 0). */
 export default function TabsLayout() {
   useSearchIndexAtStart();
+  // Spec 0194, REQ-013 (Y11-11): each page has its own title in the browser.
+  useDocumentTitle();
   const view = useAppView();
   return (
     <ExperienceTabs

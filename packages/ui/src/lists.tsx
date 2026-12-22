@@ -132,6 +132,11 @@ export interface ListRowProps {
    * press area then gets `${testID}-open`.
    */
   controls?: ReactNode;
+  /**
+   * A control of its own at the left end, e.g. CheckRow's checkbox when the row opens details
+   * (spec 0194, REQ-007, Y11-08): beside the row's press area, not inside it.
+   */
+  beside?: ReactNode;
   onPress?: () => void;
   disabled?: boolean;
   strike?: boolean;
@@ -178,6 +183,26 @@ function selectionInside(node: unknown): boolean {
   const selection = window.getSelection();
   if (!selection || selection.isCollapsed || selection.toString().trim() === '') return false;
   return node.contains(selection.anchorNode) || node.contains(selection.focusNode);
+}
+
+/**
+ * Spec 0194, REQ-009 (Y11-10): a row's name holds the text it shows (WCAG 2.5.3), so voice control
+ * can say it and a screen reader hears the subtitle: a title and subtitle missing from the given
+ * name are added after it.
+ */
+function rowName(props: ListRowProps): string | undefined {
+  const title =
+    typeof props.title === 'string'
+      ? props.note
+        ? `${props.title} (${props.note})`
+        : props.title
+      : undefined;
+  const parts = [props.accessibilityLabel ?? title];
+  for (const shown of [title, typeof props.subtitle === 'string' ? props.subtitle : undefined]) {
+    if (shown && !parts.some((part) => part?.includes(shown))) parts.push(shown);
+  }
+  const name = parts.filter((part): part is string => !!part);
+  return name.length > 0 ? name.join(', ') : undefined;
 }
 
 export function ListRow(props: ListRowProps) {
@@ -280,11 +305,18 @@ export function ListRow(props: ListRowProps) {
         } as object)
       : null;
 
-  if (props.onPress && props.controls) {
+  if (props.onPress && (props.controls || props.beside)) {
     const { paddingVertical, paddingHorizontal, ...outer } = layout;
+    // Only a control beside it: the press area keeps the row's testID (a click on the row opens).
+    const ownID = props.controls ? props.testID : undefined;
+    const pressID = props.controls
+      ? props.testID
+        ? `${props.testID}-open`
+        : undefined
+      : props.testID;
     return wrap(
       <View
-        testID={props.testID}
+        testID={ownID}
         style={[
           outer,
           frame,
@@ -292,13 +324,16 @@ export function ListRow(props: ListRowProps) {
           props.disabled ? { opacity: 0.45 } : null,
         ]}
       >
+        {props.beside ? (
+          <View style={{ paddingLeft: paddingHorizontal, alignSelf: 'center' }}>
+            {props.beside}
+          </View>
+        ) : null}
         <Pressable
-          testID={props.testID ? `${props.testID}-open` : undefined}
+          testID={pressID}
           {...(checkable ? KEEPS_FIELD : null)}
           accessibilityRole={checkable ? 'checkbox' : copyable ? undefined : 'button'}
-          accessibilityLabel={
-            props.accessibilityLabel ?? (typeof props.title === 'string' ? props.title : undefined)
-          }
+          accessibilityLabel={rowName(props)}
           accessibilityHint={props.hint}
           accessibilityState={
             checkable
@@ -325,7 +360,7 @@ export function ListRow(props: ListRowProps) {
               alignItems: 'center',
               gap: layout.gap,
               paddingVertical,
-              paddingLeft: paddingHorizontal,
+              paddingLeft: props.beside ? 0 : paddingHorizontal,
             },
             { opacity: state.pressed ? 0.6 : 1 },
             hover((state as { hovered?: boolean }).hovered)
@@ -336,7 +371,7 @@ export function ListRow(props: ListRowProps) {
         >
           {content}
         </Pressable>
-        <View style={WRAPPED_CONTROLS}>{props.controls}</View>
+        {props.controls ? <View style={WRAPPED_CONTROLS}>{props.controls}</View> : null}
       </View>,
     );
   }
@@ -348,9 +383,7 @@ export function ListRow(props: ListRowProps) {
         // Ticking is a value: the cursor stays in the field (spec 0173, REQ-002).
         {...(checkable ? KEEPS_FIELD : null)}
         accessibilityRole={checkable ? 'checkbox' : 'button'}
-        accessibilityLabel={
-          props.accessibilityLabel ?? (typeof props.title === 'string' ? props.title : undefined)
-        }
+        accessibilityLabel={rowName(props)}
         accessibilityHint={props.hint}
         accessibilityState={
           checkable
@@ -359,7 +392,9 @@ export function ListRow(props: ListRowProps) {
         }
         // react-native-web drops accessibilityHint and accessibilityState.
         ref={ariaRef({ 'aria-description': props.hint })}
-        aria-selected={checkable ? undefined : !!props.selected}
+        // Spec 0194, REQ-007 (Y11-07): the row open beside the list is the current one; a button
+        // has no aria-selected.
+        aria-current={!checkable && props.selected ? 'true' : undefined}
         aria-checked={checkable ? props.checked : undefined}
         disabled={props.disabled}
         onPress={onPress}
@@ -401,11 +436,22 @@ export interface CheckRowProps {
   disabled?: boolean;
   /** Opens details; the checkbox still toggles on its own. */
   onPress?: () => void;
+  /** The checkbox's name, e.g. "Bad putzen erledigt"; the title by default. */
+  checkLabel?: string;
   testID?: string;
 }
 
 /** A row with a checkbox: shopping items, chores, selectable options. */
 export function CheckRow(props: CheckRowProps) {
+  const box = (
+    <Checkbox
+      testID={props.testID ? `${props.testID}-check` : undefined}
+      label={props.checkLabel ?? props.title}
+      checked={props.checked}
+      disabled={props.disabled}
+      onChange={props.onToggle ? () => props.onToggle?.() : undefined}
+    />
+  );
   return (
     <ListRow
       testID={props.testID}
@@ -418,15 +464,9 @@ export function CheckRow(props: CheckRowProps) {
       onPress={props.onPress}
       trailing={props.trailing}
       controls={props.controls}
-      leading={
-        <Checkbox
-          testID={props.testID ? `${props.testID}-check` : undefined}
-          label={props.title}
-          checked={props.checked}
-          disabled={props.disabled}
-          onChange={props.onToggle ? () => props.onToggle?.() : undefined}
-        />
-      }
+      // Spec 0194, REQ-007 (Y11-08): a row that opens details has its checkbox beside its button.
+      beside={props.onPress ? box : undefined}
+      leading={props.onPress ? undefined : box}
     />
   );
 }
@@ -454,9 +494,8 @@ export function SelectRow(props: SelectRowProps) {
     <ListRow
       testID={props.testID}
       title={props.title}
+      // The name holds the shown line, the hint in it (spec 0194, REQ-009); not read twice.
       subtitle={lines.length > 0 ? lines.join(' · ') : undefined}
-      accessibilityLabel={props.subtitle ? `${props.title}, ${props.subtitle}` : props.title}
-      hint={props.hint}
       checked={props.selected}
       disabled={props.disabled}
       onPress={props.onToggle}

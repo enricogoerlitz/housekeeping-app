@@ -122,7 +122,7 @@ export function ListEntry(props: {
       testID={props.testID}
       accessibilityRole="button"
       accessibilityLabel={props.label}
-      aria-selected={props.selected}
+      aria-current={props.selected ? 'true' : undefined}
       {...(props.href ? linkPress(props.href, props.onPress) : { onPress: props.onPress })}
       style={(state) => [
         {

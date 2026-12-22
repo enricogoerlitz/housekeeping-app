@@ -496,10 +496,10 @@ export function HouseholdDay(props: {
               struck={checked}
               dashed={item.approximate}
               size={props.compact ? 'compact' : 'row'}
-              leading={
+              beside={
                 <Checkbox
                   checked={checked}
-                  label={item.title}
+                  label={`${item.title} erledigt`}
                   disabled={online.disabled}
                   onChange={() => check.toggle(chore)}
                   testID={`chore-check-${chore.id}`}

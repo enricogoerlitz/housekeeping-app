@@ -29,6 +29,7 @@ import { manageGroups, SHOWROOM_ENTRY } from '@/features/manage/manage-entries';
 import { useOpenManageEntry } from '@/features/manage/navigation';
 import { NoticeBell } from '@/features/notices/notice-bell';
 import { discardFirst } from '@/features/shell/confirm-dialog';
+import { NAVIGATION_LABEL } from '@/features/shell/experience-tabs';
 import { authConfig } from '@/lib/auth-config';
 import { useAssistant } from '@/lib/assistant';
 import { features } from '@/lib/features';
@@ -119,6 +120,7 @@ export function AppSidebar(props: AppSidebarProps) {
   return (
     <>
       <Sidebar
+        label={NAVIGATION_LABEL}
         items={props.items}
         activeKey={props.activeKey}
         onSelect={props.onSelect}
@@ -180,7 +182,8 @@ export function ProfileEntry(props: { active: boolean; href?: '/sport/einstellun
     <Pressable
       testID="profile-button"
       accessibilityRole="button"
-      accessibilityLabel="Profil und Einstellungen"
+      // Spec 0194, REQ-009 (Y11-10): named by what it shows, "Enrico Einstellungen"; the avatar
+      // beside the name is hidden from screen readers.
       onPress={() => router.navigate(props.href ?? '/einstellungen')}
       style={(state) => {
         const { hovered, focused } = state as { hovered?: boolean; focused?: boolean };
@@ -198,7 +201,7 @@ export function ProfileEntry(props: { active: boolean; href?: '/sport/einstellun
         ];
       }}
     >
-      <Avatar name={member.name} color={member.color} size="m" />
+      <Avatar name={member.name} color={member.color} size="m" decorative />
       <View style={{ flex: 1, minWidth: 0 }}>
         <Text variant="smallStrong" numberOfLines={1}>
           {member.name}

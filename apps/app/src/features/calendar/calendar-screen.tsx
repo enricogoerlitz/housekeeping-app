@@ -84,6 +84,7 @@ import { DayPanel } from './day-panel';
 import { MonthView, WeekdayHeads } from './month-view';
 import { useEntryTitle, useMoveEntry } from './move-entry';
 import { PlannedLaterStrip } from './planned-later-strip';
+import { periodStepLabel } from './period-label';
 import { WeekMenuLine, WeekMenuSheet } from './week-menu';
 import { WeekView } from './week-view';
 import { YearView } from './year-view';
@@ -435,7 +436,7 @@ export function CalendarScreen() {
   const prev = (
     <IconButton
       icon="chevron-left"
-      label={view === 'week' ? 'Vorige Woche' : `Voriger ${unit}`}
+      label={periodStepLabel(unit, -1)}
       testID="week-prev"
       onPress={() => page(-1)}
     />
@@ -443,7 +444,7 @@ export function CalendarScreen() {
   const next = (
     <IconButton
       icon="chevron-right"
-      label={view === 'week' ? 'Nächste Woche' : `Nächster ${unit}`}
+      label={periodStepLabel(unit, 1)}
       testID="week-next"
       onPress={() => page(1)}
     />

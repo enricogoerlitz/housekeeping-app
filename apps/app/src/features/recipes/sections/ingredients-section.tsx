@@ -79,6 +79,7 @@ import { IngredientsPasteSheet } from '../ingredients-paste-sheet';
 import { ServingsStepper } from '../servings-stepper';
 
 import { CopyIngredientsSheet } from './copy-ingredients-sheet';
+import { ingredientEmptyLabel } from './ingredient-label';
 import { RecipeSection } from './common';
 import { OpenRows } from './open-rows';
 import { TextSheet } from './text-sheet';
@@ -340,7 +341,9 @@ function IngredientsRead(props: {
                         {/* ⋯ last in the row (review 03.12., finding 35). */}
                         <IconButton
                           icon="shopping-basket"
-                          label={`${articlesById[ingredient.articleId]?.name ?? ''} ist alle`}
+                          label={ingredientEmptyLabel(
+                            articlesById[ingredient.articleId]?.name ?? '',
+                          )}
                           onPress={() => markEmpty(ingredient)}
                           testID={`ingredient-empty-${ingredient.id}`}
                         />

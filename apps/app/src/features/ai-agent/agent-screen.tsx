@@ -82,6 +82,7 @@ import { AgentInput } from './agent-input';
 import { AgentOpenHost } from './agent-open';
 import type { OpenTarget } from './agent-open-context';
 import { AgentMessages } from './agent-messages';
+import { answerToAnnounce } from './live-announce';
 import { AgentSearchResult } from './agent-search-result';
 import { AgentSearchStart, AgentStart } from './agent-start';
 import { useAttachmentPreview, useLocalCopies } from './attachment-preview';
@@ -956,6 +957,16 @@ function AgentPage(props: { chatId: Id | undefined }) {
               onOpenChat={openChat}
             />
           ) : null}
+          {/* A screen reader hears an answer once it is complete, not token by token (Spec 0194,
+              REQ-011, Y11-18). Hidden: 1 px, no pointer. */}
+          <View
+            accessibilityLiveRegion="polite"
+            pointerEvents="none"
+            style={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', opacity: 0 }}
+            testID="agent-live-answer"
+          >
+            <Text>{answerToAnnounce(turns) ?? ''}</Text>
+          </View>
           <AgentMessages
             turns={turns}
             onExchange={(node) => {

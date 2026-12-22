@@ -92,7 +92,8 @@ function WeekLine(props: {
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`${props.text}, ${props.action}`}
+      // Name = the visible text, text then action (Spec 0194, REQ-009, Y11-10).
+      accessibilityLabel={`${props.text} ${props.action}`}
       onPress={props.onPress}
       testID={props.testID}
       style={(state) => {
@@ -115,8 +116,9 @@ function WeekLine(props: {
         {props.text}
       </Text>
       <Text variant="smallStrong" color="accent">
-        {`${props.action} ›`}
+        {props.action}
       </Text>
+      <Icon name="chevron-right" size={16} color="accent" />
     </Pressable>
   );
 }

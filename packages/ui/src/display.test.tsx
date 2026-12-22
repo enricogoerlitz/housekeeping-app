@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { pointer } from '../test/setup';
 import type { KeyboardState } from './keyboard-state';
-import { Button, IconButton } from './controls';
+import { Button, Checkbox, IconButton } from './controls';
 import {
   Avatar,
   AvatarStack,
@@ -53,6 +53,16 @@ describe('Avatar', () => {
     const avatar = screen.getByRole('img', { name: 'nadja' });
     expect(avatar).toBe(screen.getByTestId('avatar'));
     expect(avatar.textContent).toBe('N');
+  });
+});
+
+describe('Avatar beside its name (spec 0194, AC-019)', () => {
+  it('decorative: hidden from screen readers, so a button keeps only the written name', () => {
+    render(<Avatar testID="face" name="Nadja" color="#336699" decorative />);
+    const face = screen.getByTestId('face');
+    expect(face.getAttribute('aria-hidden')).toBe('true');
+    expect(face.getAttribute('aria-label')).toBeNull();
+    expect(screen.queryByRole('img')).toBeNull();
   });
 });
 
@@ -389,10 +399,10 @@ describe('MediaCard', () => {
     const { rerender } = render(card(true));
     const node = screen.getByRole('button', { name: 'Pizza' });
     const surface = node.firstElementChild as HTMLElement;
-    expect(node.getAttribute('aria-selected')).toBe('true');
+    expect(node.getAttribute('aria-current')).toBe('true');
     expect(surface.style.borderTopWidth).toBe('1.5px');
     rerender(card(false));
-    expect(node.getAttribute('aria-selected')).toBe('false');
+    expect(node.getAttribute('aria-current')).toBeNull();
     expect(surface.style.borderTopWidth).not.toBe('1.5px');
   });
 });
@@ -730,6 +740,30 @@ describe('KindLine (spec 0010, D19)', () => {
     expect(line.textContent).toBe('☐Bad putzenErinnerung 9:00Nadja');
     expect(line.querySelector('svg')).toBeNull();
     expect(screen.getByText('Bad putzen').style.textDecorationLine).toBe('line-through');
+  });
+
+  it('spec 0194, AC-019: a check box beside the line is no part of its button', () => {
+    const open = vi.fn();
+    const toggle = vi.fn();
+    render(
+      <KindLine
+        testID="line"
+        kind="chore"
+        title="Bad putzen"
+        beside={<Checkbox label="Bad putzen erledigt" checked={false} onChange={toggle} />}
+        onPress={open}
+        accessibilityLabel="Bad putzen, Details"
+      />,
+    );
+    const button = screen.getByRole('button', { name: 'Bad putzen, Details' });
+    const box = screen.getByRole('checkbox', { name: 'Bad putzen erledigt' });
+    expect(button.contains(box)).toBe(false);
+    expect(button.getAttribute('data-testid')).toBe('line');
+    fireEvent.click(box);
+    expect(toggle).toHaveBeenCalledTimes(1);
+    expect(open).not.toHaveBeenCalled();
+    fireEvent.click(button);
+    expect(open).toHaveBeenCalledTimes(1);
   });
 
   it('N-18 (review 0004): a row never breaks a word right before its hyphen ("Kichererbsen|-Eintopf")', () => {

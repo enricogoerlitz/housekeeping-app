@@ -239,7 +239,7 @@ function DateTile(props: { stripe: TripStripe }) {
         ...stripeSurface(colors, props.stripe.draft),
       }}
     >
-      <Text variant="caption" color="muted">
+      <Text variant="caption" color="text">
         {tile.weekday}
       </Text>
       <Text variant="bodyStrong">{tile.day}</Text>

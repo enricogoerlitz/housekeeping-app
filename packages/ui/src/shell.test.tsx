@@ -1339,7 +1339,7 @@ const items: NavItem[] = [
 describe('TabBar', () => {
   /** On the web the bar stays mounted and gives way to the keyboard by a rule (spec 0168, AC-002). */
   const barShown = () => {
-    const bar = screen.queryByRole('tablist');
+    const bar = screen.queryByRole('navigation');
     return bar !== null && getComputedStyle(bar).display !== 'none';
   };
 
@@ -1356,7 +1356,7 @@ describe('TabBar', () => {
         onSelect={onSelect}
       />,
     );
-    expect(screen.getAllByRole('tab')).toHaveLength(2);
+    expect(screen.getAllByRole('link')).toHaveLength(2);
     const action = screen.getByRole('button', { name: 'Training eintragen' });
     expect(action.getAttribute('aria-selected')).toBeNull();
     expect(screen.queryByText('Training eintragen')).toBeNull();
@@ -1377,9 +1377,9 @@ describe('TabBar', () => {
   it('spec 0168, AC-002 (TS-02): stays mounted while the keyboard is open, so it comes back with the page height and not with the next render', () => {
     render(<TabBar items={items} activeKey="today" onSelect={() => undefined} />);
     act(() => keyboard.open(400));
-    expect(screen.getByRole('tablist', { hidden: true }).hasAttribute('data-keyboard-hides')).toBe(
-      true,
-    );
+    expect(
+      screen.getByRole('navigation', { hidden: true }).hasAttribute('data-keyboard-hides'),
+    ).toBe(true);
   });
 
   it('spec 0091, AC-004: stays while a keyboard is only expected, goes as it comes (U-09)', () => {
@@ -1406,27 +1406,27 @@ describe('TabBar', () => {
   it('spec 0032, AC-003: 100 px less visible (browser bar) keeps it', () => {
     render(<TabBar items={items} activeKey="today" onSelect={() => undefined} />);
     act(() => keyboard.open(744));
-    expect(screen.getByRole('tablist')).toBeTruthy();
+    expect(screen.getByRole('navigation')).toBeTruthy();
   });
 
-  it('a tab list of named tabs; a tap selects another', () => {
+  it('a navigation of named links; a tap selects another', () => {
     const onSelect = vi.fn();
     render(<TabBar items={items} activeKey="today" onSelect={onSelect} />);
-    expect(screen.getByRole('tablist')).toBeTruthy();
-    expect(screen.getAllByRole('tab')).toHaveLength(2);
-    fireEvent.click(screen.getByRole('tab', { name: 'Rezepte' }));
+    expect(screen.getByRole('navigation')).toBeTruthy();
+    expect(screen.getAllByRole('link')).toHaveLength(2);
+    fireEvent.click(screen.getByRole('link', { name: 'Rezepte' }));
     expect(onSelect).toHaveBeenCalledWith('recipes');
     expect(screen.getByTestId('tab-today')).toBeTruthy();
   });
 
-  // react-native-web ignores `accessibilityState`; the tab sets `aria-selected` itself.
-  it('the active tab is announced as selected on the web', () => {
+  // Spec 0194, REQ-013: react-native-web ignores `accessibilityState`; the link says it itself.
+  it('the active tab is announced as the current page on the web', () => {
     render(
       <ThemeProvider themeId="frisch" mode="light">
         <TabBar items={items} activeKey="recipes" onSelect={() => undefined} />
       </ThemeProvider>,
     );
-    expect(screen.getByRole('tab', { name: 'Rezepte' }).getAttribute('aria-selected')).toBe('true');
+    expect(screen.getByRole('link', { name: 'Rezepte' }).getAttribute('aria-current')).toBe('page');
   });
 
   it('spec 0070, AC-045 (replaces spec 0058, AC-009/AC-010): in "Wolke" and "Markthalle" the active tab has a soft accent ground and a bold label', () => {
@@ -1457,22 +1457,23 @@ describe('TabBar', () => {
     const { rerender } = render(
       <TabBar items={[...items, agent]} activeKey="today" onSelect={() => undefined} />,
     );
-    const tab = screen.getByRole('tab', { name: 'AI Agent' });
+    const tab = screen.getByRole('link', { name: 'AI Agent' });
     expect(tab.textContent).toBe('AI Agent');
-    const label = () => within(screen.getByRole('tab', { name: 'AI Agent' })).getByText('AI Agent');
-    const other = within(screen.getByRole('tab', { name: 'Rezepte' })).getByText('Rezepte');
+    const label = () =>
+      within(screen.getByRole('link', { name: 'AI Agent' })).getByText('AI Agent');
+    const other = within(screen.getByRole('link', { name: 'Rezepte' })).getByText('Rezepte');
     expect(label().style.color).not.toBe(other.style.color);
     const quiet = label().style.fontWeight;
     rerender(<TabBar items={[...items, agent]} activeKey="agent" onSelect={() => undefined} />);
     expect(Number(label().style.fontWeight)).toBeGreaterThan(Number(quiet || 400));
-    const face = screen.getByRole('tab', { name: 'AI Agent' }).firstElementChild as HTMLElement;
+    const face = screen.getByRole('link', { name: 'AI Agent' }).firstElementChild as HTMLElement;
     expect(face.style.backgroundColor).toBe('rgba(0, 0, 0, 0)');
   });
 
   it('stands above the home bar', () => {
     safeArea.insets = { top: 0, right: 0, bottom: 34, left: 0 };
     render(<TabBar items={items} activeKey="today" onSelect={() => undefined} />);
-    const bar = screen.getByRole('tablist');
+    const bar = screen.getByRole('navigation');
     expect(bar.style.paddingBottom).toBe('42px');
     expect(bar.style.height).toBe('104px');
   });
@@ -1522,7 +1523,7 @@ describe('Screen restoreKey (spec 0115, REQ-005, V-10)', () => {
 });
 
 describe('Sidebar (spec 0005, REQ-010)', () => {
-  it('household button, areas as tabs, groups of links and a footer', () => {
+  it('household button, areas and groups as links, and a footer', () => {
     const onBrandPress = vi.fn();
     const onSelect = vi.fn();
     const onShops = vi.fn();
@@ -1562,8 +1563,8 @@ describe('Sidebar (spec 0005, REQ-010)', () => {
     expect(onBrandPress).toHaveBeenCalledTimes(1);
     expect(screen.getByText('WG')).toBeTruthy();
 
-    expect(screen.getAllByRole('tab')).toHaveLength(2);
-    fireEvent.click(screen.getByRole('tab', { name: 'Heute' }));
+    expect(within(screen.getByRole('navigation')).getAllByRole('link')).toHaveLength(4);
+    fireEvent.click(screen.getByRole('link', { name: 'Heute' }));
     expect(onSelect).toHaveBeenCalledWith('today');
 
     const groups = screen.getByTestId('sidebar-groups');
@@ -1611,7 +1612,8 @@ describe('Sidebar (spec 0005, REQ-010)', () => {
         ]}
       />,
     );
-    const recipes = screen.getByRole('tab', { name: 'Rezepte' });
+    // Spec 0194, REQ-013: an area is a link of the navigation, not a tab.
+    const recipes = screen.getByRole('link', { name: 'Rezepte' });
     expect(recipes.tagName).toBe('A');
     expect(recipes.getAttribute('href')).toBe('/recipes');
     fireEvent.click(recipes, { metaKey: true });
@@ -1629,12 +1631,12 @@ describe('Sidebar (spec 0005, REQ-010)', () => {
     expect(onShops).toHaveBeenCalledTimes(1);
   });
 
-  // As in the TabBar: `aria-selected`, since `accessibilityState` does not reach the browser.
-  it('the active area is announced as selected on the web', () => {
+  // Spec 0194, REQ-013: the current page, as `accessibilityState` does not reach the browser.
+  it('the active area is announced as the current page on the web', () => {
     render(
       <Sidebar brand="WG" brandLabel="WG" items={items} activeKey="today" onSelect={vi.fn()} />,
     );
-    expect(screen.getByRole('tab', { name: 'Heute' }).getAttribute('aria-selected')).toBe('true');
+    expect(screen.getByRole('link', { name: 'Heute' }).getAttribute('aria-current')).toBe('page');
   });
 
   // Spec 0110, AC-002: Sport's sidebar names "Kuschel-Nest" and "Sport", a heading, no ▾.
@@ -1693,7 +1695,7 @@ describe('Sidebar (spec 0005, REQ-010)', () => {
         onSelect={vi.fn()}
       />,
     );
-    expect(screen.getAllByRole('tab')).toHaveLength(2);
+    expect(screen.getAllByRole('link')).toHaveLength(2);
     expect(screen.queryByText('Training eintragen')).toBeNull();
   });
 
@@ -1703,8 +1705,7 @@ describe('Sidebar (spec 0005, REQ-010)', () => {
         <Sidebar brand="WG" brandLabel="WG" items={items} activeKey="today" onSelect={vi.fn()} />
       </ThemeProvider>,
     );
-    expect(screen.getAllByRole('tab')).toHaveLength(2);
-    expect(screen.queryByRole('link')).toBeNull();
+    expect(screen.getAllByRole('link')).toHaveLength(2);
   });
 });
 
@@ -1804,3 +1805,98 @@ function measurable(): { calls: { el: Element; top: unknown }[]; restore: () => 
     },
   };
 }
+
+describe('page structure (spec 0194, REQ-013)', () => {
+  it('Y11-11: the tab bar is a named navigation of links, the current one marked', () => {
+    const onSelect = vi.fn();
+    render(
+      <TabBar label="Hauptnavigation" items={items} activeKey="recipes" onSelect={onSelect} />,
+    );
+    const nav = screen.getByRole('navigation', { name: 'Hauptnavigation' });
+    const links = within(nav).getAllByRole('link');
+    expect(links).toHaveLength(2);
+    expect(screen.getByRole('link', { name: 'Rezepte' }).getAttribute('aria-current')).toBe('page');
+    expect(screen.getByRole('link', { name: 'Heute' }).getAttribute('aria-current')).toBeNull();
+    expect(screen.queryByRole('tab')).toBeNull();
+    fireEvent.click(screen.getByRole('link', { name: 'Heute' }));
+    expect(onSelect).toHaveBeenCalledWith('today');
+  });
+
+  it('Y11-11: Enter on a navigation link opens its area, in the tab bar and the sidebar', () => {
+    const onSelect = vi.fn();
+    render(
+      <>
+        <TabBar label="Hauptnavigation" items={items} activeKey="recipes" onSelect={onSelect} />
+        <Sidebar
+          label="Seitenleiste"
+          brand="WG"
+          brandLabel="WG, Haushalt wechseln"
+          items={items}
+          activeKey="today"
+          onSelect={onSelect}
+        />
+      </>,
+    );
+    const bar = screen.getByRole('navigation', { name: 'Hauptnavigation' });
+    const side = screen.getByRole('navigation', { name: 'Seitenleiste' });
+    for (const link of [
+      within(bar).getByRole('link', { name: 'Heute' }),
+      within(side).getByRole('link', { name: 'Rezepte' }),
+    ]) {
+      link.focus();
+      fireEvent.keyDown(link, { key: 'Enter', code: 'Enter' });
+      fireEvent.keyUp(link, { key: 'Enter', code: 'Enter' });
+    }
+    expect(onSelect.mock.calls).toEqual([['today'], ['recipes']]);
+  });
+
+  it('Y11-11: the sidebar is a named navigation, its areas links', () => {
+    render(
+      <Sidebar
+        label="Hauptnavigation"
+        brand="WG"
+        brandLabel="WG, Haushalt wechseln"
+        items={items}
+        activeKey="today"
+        onSelect={() => undefined}
+      />,
+    );
+    const nav = screen.getByRole('navigation', { name: 'Hauptnavigation' });
+    expect(within(nav).getByRole('link', { name: 'Heute' }).getAttribute('aria-current')).toBe(
+      'page',
+    );
+    expect(screen.queryByRole('tab')).toBeNull();
+  });
+
+  it('AC-024: a page is the main landmark, focusable for the skip link', () => {
+    render(
+      <Screen testID="page" header={header}>
+        <Text>Inhalt</Text>
+      </Screen>,
+    );
+    const main = screen.getByRole('main');
+    expect(main).toBe(screen.getByTestId('page'));
+    expect(main.getAttribute('tabindex')).toBe('-1');
+  });
+
+  it('AC-026: the page title is a heading of level 1', () => {
+    render(
+      <Screen testID="page" header={header}>
+        <Text>Inhalt</Text>
+      </Screen>,
+    );
+    expect(screen.getByRole('heading', { name: 'Rezepte', level: 1 })).toBeTruthy();
+  });
+
+  it('AC-025 (Y11-12): on a phone the head comes before the content in reading order', () => {
+    setWindow(390, 844);
+    render(
+      <Screen testID="page" header={header}>
+        <Text>Inhalt</Text>
+      </Screen>,
+    );
+    const title = screen.getByRole('heading', { name: 'Rezepte' });
+    const content = screen.getByText('Inhalt');
+    expect(title.compareDocumentPosition(content) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+});

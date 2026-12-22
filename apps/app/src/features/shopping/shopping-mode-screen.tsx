@@ -56,6 +56,7 @@ import { AreaPicker } from '@/features/stores/area-picker';
 
 import { useActiveShopper } from './active-shopper';
 import { OriginLine } from './origin-line';
+import { rowToFocusAfterRemoval } from './focus-after-removal';
 import { askToEndRun, useJoinedShoppingRun } from './shopping-run';
 import { SmartComposer } from './smart-composer';
 import { StoreChoiceSheet, WITHOUT_STORE_LABEL } from './store-choice-sheet';
@@ -66,6 +67,36 @@ const SHOPPING_MAX_WIDTH = 760;
 const LEAVE_CLEAR_MS = 400;
 /** Space between the rows of an area. */
 const ROW_GAP = 8;
+
+/** Web: the keyboard's focus is on a control of this row (Spec 0194, REQ-001, Y11-01). */
+function focusIsInRow(id: string): boolean {
+  if (Platform.OS !== 'web' || typeof document === 'undefined') return false;
+  return !!document
+    .querySelector(`[data-testid="sm-item-${id}"]`)
+    ?.contains(document.activeElement);
+}
+
+/**
+ * The row leaves its list, and the focus would fall to the page: it goes to the next row's first
+ * control, else the previous one's, else the page's heading (Spec 0194, REQ-001, Y11-01).
+ */
+function focusAfterRemoval(id: string, siblings: readonly ShoppingItem[]) {
+  const rows = siblings.filter((item) => item.id !== id);
+  const index = rowToFocusAfterRemoval(
+    siblings.findIndex((item) => item.id === id),
+    siblings.length,
+  );
+  setTimeout(() => {
+    const row = index === undefined ? undefined : rows[index];
+    const next = row ? document.querySelector(`[data-testid="sm-item-${row.id}"]`) : null;
+    const target =
+      next?.querySelector<HTMLElement>('button, [tabindex="0"]') ??
+      document.querySelector<HTMLElement>('[role="heading"]');
+    if (!target) return;
+    if (!target.matches('button, [tabindex]')) target.tabIndex = -1;
+    target.focus();
+  }, 0);
+}
 
 function SmRow(props: {
   item: ShoppingItem;
@@ -117,7 +148,8 @@ function SmRow(props: {
       <View style={[{ flex: 1 }, NAME_MIN_WIDTH]}>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={checked ? `${name} wieder offen` : `${name} abhaken`}
+          // The name holds the visible text, name and note (Spec 0194, REQ-009, Y11-10).
+          accessibilityLabel={`${name}${note ? ` (${note})` : ''}, ${checked ? 'wieder offen' : 'abhaken'}`}
           onPress={props.onToggle}
           style={{ minHeight: 44, justifyContent: 'center' }}
         >
@@ -289,8 +321,10 @@ export function ShoppingModeScreen() {
   };
   // Spec 0120, REQ-002: ⊘ acts at once and says where the row went, with „Rückgängig“. Both go
   // through the offline queue, offline too; the row returns to its place in its area.
-  const notHere = (item: ShoppingItem) => {
+  const notHere = (item: ShoppingItem, siblings: readonly ShoppingItem[]) => {
+    const keyboard = focusIsInRow(item.id);
     setItemNotAvailable(item.id, true);
+    if (keyboard) focusAfterRemoval(item.id, siblings);
     toast.show({
       message: `„${articlesById[item.articleId]?.name ?? 'Posten'}“ unter „Woanders kaufen“`,
       actionLabel: 'Rückgängig',
@@ -466,7 +500,9 @@ export function ShoppingModeScreen() {
         article={articlesById[item.articleId]}
         onToggle={() => check.toggle(item)}
         onNotHere={
-          !checked && !item.notAvailable && groupKey !== undefined ? () => notHere(item) : undefined
+          !checked && !item.notAvailable && groupKey !== undefined
+            ? () => notHere(item, groups.find((group) => group.key === groupKey)?.items ?? [item])
+            : undefined
         }
         onBackHere={
           item.notAvailable && !checked ? () => setItemNotAvailable(item.id, false) : undefined
