@@ -146,6 +146,9 @@ export function AddEntrySearchHeader(props: {
         onChangeText={props.onQuery}
         placeholder="Was steht an?"
         accessibilityLabel="Was steht an?"
+        // Spec 0180, REQ-002 (E8-03): a search, not a sentence; iOS's correction marks stayed
+        // over the chips of the next step and swallowed their taps (spec 0168, TS-10).
+        autoCorrect={false}
         round
         autoFocus
         {...(props.inputRef ? { inputRef: props.inputRef } : {})}

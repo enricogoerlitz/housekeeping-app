@@ -1,5 +1,5 @@
 import {
-  createPackingBag,
+  createPackingBagSaved,
   removePackingBagItem,
   renamePackingBag,
   updatePackingBagItem,
@@ -9,6 +9,7 @@ import {
 import {
   bagItemLabel,
   bagItemsOf,
+  findBagByName,
   formatPackingCount,
   groupProblem,
   MAX_PACKING_COUNT,
@@ -46,7 +47,13 @@ export function BagNameSheet(props: {
   const bags = usePackingBags();
   const online = useOnlineOnly();
   const [name, setName] = useState(props.bag?.name ?? '');
-  const [error, setError] = useState<{ message: string; existing?: PackingBag } | undefined>();
+  const [error, setError] = useState<
+    { message: string; existing?: PackingBag; taken?: string } | undefined
+  >();
+  // Spec 0180, REQ-009 (F8-07): a new bag opens once the server took it.
+  const [saving, setSaving] = useState(false);
+  // Refused by the server for a bag of another device: "Öffnen" once that bag is here too.
+  const existing = error?.existing ?? (error?.taken ? findBagByName(error.taken, bags) : undefined);
   const renaming = props.bag !== undefined;
   const testID = renaming ? 'bag-rename-sheet' : 'bag-new-sheet';
   // Spec 0171, REQ-004 (TF-10): a typed name is not dropped without asking.
@@ -68,7 +75,15 @@ export function BagNameSheet(props: {
         renamePackingBag(props.bag.id, name);
         props.onSaved(props.bag.id);
       } else {
-        props.onSaved(createPackingBag({ name }));
+        const { bagId, saved } = createPackingBagSaved({ name });
+        setSaving(true);
+        saved.then(
+          () => props.onSaved(bagId),
+          (caught: unknown) => {
+            setSaving(false);
+            setError({ message: messageOf(caught), taken: name });
+          },
+        );
       }
     } catch (caught) {
       setError({ message: messageOf(caught) });
@@ -86,7 +101,7 @@ export function BagNameSheet(props: {
         primary: {
           label: renaming ? 'Speichern' : 'Anlegen',
           onPress: submit,
-          disabled: online.disabled,
+          disabled: online.disabled || saving,
           hint: online.hint,
           testID: `${testID}-save`,
         },
@@ -111,14 +126,14 @@ export function BagNameSheet(props: {
           onSubmitEditing={submit}
           testID={`${testID}-name`}
         />
-        {error?.existing ? (
+        {existing ? (
           <Row>
             <Button
               label="Öffnen"
               variant="link"
               icon="arrow-right"
               onPress={() => {
-                if (error.existing) props.onOpenExisting(error.existing.id);
+                props.onOpenExisting(existing.id);
               }}
               testID={`${testID}-open-existing`}
             />

@@ -56,6 +56,11 @@ describe('FilterBar (spec 0005, REQ-007)', () => {
     expect(screen.queryByText('Alle Filterfelder')).toBeNull();
   });
 
+  it('spec 0180, AC-023 (S8-13): "Filter" opens a window, so the search field gives up its cursor', () => {
+    const { filter } = renderBar({ activeCount: 2 });
+    expect(filter.dataset.keepsField).toBeUndefined();
+  });
+
   it('review 03.12., finding 36: below desktop width the view switch stands beside the search; no chip peeks out under it', () => {
     renderBar({ trailing: <Text testID="switch">Ansicht</Text> });
     const search = screen.getByTestId('bar-search-row');

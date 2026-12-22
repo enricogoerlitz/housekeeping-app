@@ -17,6 +17,8 @@ import {
 } from '@housekeeping/api';
 import {
   AMOUNT_NOT_RECOGNIZED,
+  listPickEdited,
+  listPickKey,
   listPickerContinueLabel,
   listPickerPage,
   listPickerPreselection,
@@ -48,13 +50,15 @@ import {
   toast,
   expandableA11y,
   focusAfterChange,
+  scrollPlaceOf,
   Unfold,
 } from '@housekeeping/ui';
-import { useEffect, useRef, useState, type ComponentRef } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ComponentRef } from 'react';
 import { Platform, Pressable, TextInput, View } from 'react-native';
 
 import { PortionFields } from '@/features/meal-plan/plan-fields';
 import { ArticleChoice } from '@/features/recurring/recurring-form';
+import { discardFirst } from '@/features/shell/confirm-dialog';
 import { undoAction, useOnlineOnly } from '@/features/shell/offline';
 
 import {
@@ -248,10 +252,10 @@ export function PantryCheckSheet(props: PantryCheckSheetProps) {
   const searchInput = useRef<ComponentRef<typeof TextInput>>(null);
   const swapSearch = useRef<ComponentRef<typeof TextInput>>(null);
   const [start, setStart] = useState<ISODate>(firstStart);
-  const [selected, setSelected] = useState<Set<Id>>(
-    () =>
-      new Set(direct || props.fromRecipes ? [] : listPickerPreselection(pickerInput(firstStart))),
+  const [preselected] = useState<Id[]>(() =>
+    direct || props.fromRecipes ? [] : listPickerPreselection(pickerInput(firstStart)),
   );
+  const [selected, setSelected] = useState<Set<Id>>(() => new Set(preselected));
   const [chosen, setChosen] = useState<ChosenRecipe[]>([]);
   // Spec 0060, REQ-005: chosen Dauerposten with the day they were shown for; none preselected.
   const [recurringChosen, setRecurringChosen] = useState<
@@ -266,6 +270,18 @@ export function PantryCheckSheet(props: PantryCheckSheetProps) {
   const [people, setPeople] = useState(single?.portions ?? 1);
   // "Zutat tauschen" (spec 0025, REQ-016): the row being swapped, by its key.
   const [swapping, setSwapping] = useState<string | undefined>();
+  // Spec 0180, REQ-001 (E8-01): what step 2 was made from, and whether a tick, an amount, a swap
+  // or the portions were changed there since.
+  const [checkedKey, setCheckedKey] = useState<string | undefined>();
+  const [checkEdited, setCheckEdited] = useState(false);
+  // Spec 0180, REQ-007 (E8-08): back from "Zutat tauschen", the list stands where it stood.
+  const list = useRef<ComponentRef<typeof View>>(null);
+  const backToPlace = useRef<(() => void) | undefined>(undefined);
+  useLayoutEffect(() => {
+    if (step !== 'check') return;
+    backToPlace.current?.();
+    backToPlace.current = undefined;
+  }, [step]);
   // Other portions or variants keep what was swapped.
   const keepSwaps = (found: PantryCheckRow[]) =>
     found.map((row) => {
@@ -275,6 +291,7 @@ export function PantryCheckSheet(props: PantryCheckSheetProps) {
   const changePeople = (value: number) => {
     if (!single) return;
     const next = Math.max(1, value);
+    setCheckEdited(true);
     setPeople(next);
     setRows(keepSwaps(pantryCheckRows([], [pantryRecipeFor(single, next)])));
   };
@@ -287,6 +304,7 @@ export function PantryCheckSheet(props: PantryCheckSheetProps) {
   );
   const changeSplit = (next: PortionState) => {
     if (!single) return;
+    setCheckEdited(true);
     setSplit(next);
     // No portion at all is nothing to buy; without variants the list would take the default one.
     const found =
@@ -325,6 +343,22 @@ export function PantryCheckSheet(props: PantryCheckSheetProps) {
       !recurringRows.some((row) => row.item.id === item.id && row.onList),
   );
   const nothingChosen = dishes === 0 && pickedRecurring.length === 0;
+  const pickKey = listPickKey({
+    entryIds,
+    recipes: chosenRecipes,
+    recurringIds: pickedRecurring.map(({ item }) => item.id),
+  });
+  // Spec 0180, REQ-001 (E8-01): a tap beside the window, a drag or ✕ asks before choices go.
+  const edited =
+    checkEdited ||
+    (!direct &&
+      listPickEdited({
+        selected,
+        preselected,
+        chosen: chosen.length,
+        recurring: recurringChosen.size,
+      }));
+  const close = () => discardFirst(edited, props.onClose);
   const nextHint = online.hint ?? (nothingChosen ? PICK_AT_LEAST_ONE : undefined);
   const toggleRecurring = (row: RecurringPickerRow) =>
     setRecurringChosen((current) => {
@@ -367,6 +401,13 @@ export function PantryCheckSheet(props: PantryCheckSheetProps) {
     );
 
   const next = () => {
+    // Back with "Zurück" (or a drag) and on again with the same dishes: step 2 as it was left.
+    if (pickKey === checkedKey) {
+      setStep('check');
+      return;
+    }
+    setCheckedKey(pickKey);
+    setCheckEdited(false);
     const found = pantryCheckRows(entryIds, chosenRecipes, pickedRecurring);
     setRows(found);
     setKept(defaultKept(found));
@@ -379,10 +420,12 @@ export function PantryCheckSheet(props: PantryCheckSheetProps) {
     const nextKept = new Set(kept);
     if (nextKept.has(key)) nextKept.delete(key);
     else nextKept.add(key);
+    setCheckEdited(true);
     setKept(nextKept);
   };
 
   const swapTo = (articleId: Id) => {
+    setCheckEdited(true);
     setRows((current) =>
       current.map((row) => (rowKey(row) === swapping ? withPantrySwap(row, articleId) : row)),
     );
@@ -406,7 +449,7 @@ export function PantryCheckSheet(props: PantryCheckSheetProps) {
     return (
       <Sheet
         visible
-        onClose={props.onClose}
+        onClose={close}
         title="Rezept wählen"
         testID="pantry-check-sheet"
         size="l"
@@ -434,7 +477,7 @@ export function PantryCheckSheet(props: PantryCheckSheetProps) {
     return (
       <Sheet
         visible
-        onClose={props.onClose}
+        onClose={close}
         title="Zutat tauschen"
         testID="pantry-check-sheet"
         size="l"
@@ -476,7 +519,7 @@ export function PantryCheckSheet(props: PantryCheckSheetProps) {
     return (
       <Sheet
         visible
-        onClose={props.onClose}
+        onClose={close}
         title="Was soll auf die Liste?"
         testID="pantry-check-sheet"
         size="l"
@@ -579,6 +622,7 @@ export function PantryCheckSheet(props: PantryCheckSheetProps) {
               onPress={() =>
                 focusAfterChange(
                   () => {
+                    backToPlace.current = scrollPlaceOf(list.current);
                     setSwapping(key);
                     setStep('swap');
                   },
@@ -591,13 +635,14 @@ export function PantryCheckSheet(props: PantryCheckSheetProps) {
             <RowAmount
               row={row}
               kept={isKept}
-              onChange={(changed) =>
+              onChange={(changed) => {
+                setCheckEdited(true);
                 setRows((current) =>
                   current.map((candidate) =>
                     rowKey(candidate) === rowKey(changed) ? changed : candidate,
                   ),
-                )
-              }
+                );
+              }}
             />
           </View>
         }
@@ -612,7 +657,7 @@ export function PantryCheckSheet(props: PantryCheckSheetProps) {
   return (
     <Sheet
       visible
-      onClose={props.onClose}
+      onClose={close}
       title="Was brauchst du wirklich?"
       testID="pantry-check-sheet"
       size="l"
@@ -654,7 +699,7 @@ export function PantryCheckSheet(props: PantryCheckSheetProps) {
           Für diese Gerichte ist nichts einzukaufen.
         </Text>
       ) : (
-        <View>
+        <View ref={list}>
           {needed.length > 0 ? (
             <>
               <GroupLabel testID="pc-zone-needed">Kommt auf die Liste</GroupLabel>

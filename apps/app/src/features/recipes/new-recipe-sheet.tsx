@@ -42,7 +42,14 @@ import {
   type TabSwipe,
   type TabSwipeMotion,
 } from '@housekeeping/ui';
-import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from 'react';
+import {
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 import { Keyboard, View } from 'react-native';
 
 import { discardFirst } from '@/features/shell/confirm-dialog';
@@ -119,26 +126,35 @@ export function NewRecipeSheet(props: NewRecipeSheetProps) {
   const tabs = useAiFillTabs('web', search, NEW_TABS);
   const tabMotion = useTabSwipeMotion(NEW_TABS.length);
   const tab = features.aiRecipes ? tabs.tab : 'web';
-  // Every opening starts with the kind chosen (state adjusted while rendering).
+  // Every opening starts with the kind chosen and an empty form (state adjusted while rendering).
+  // Spec 0180, REQ-003 (F8-04): emptied as it opens again, not as it goes: the leaving window
+  // showed the empty form with "z. B. Spaghetti Bolognese" for two frames.
   const [shown, setShown] = useState(props.visible);
   if (props.visible !== shown) {
     setShown(props.visible);
-    if (props.visible) setKind(preset);
+    if (props.visible) {
+      setKind(preset);
+      setTitle('');
+      setIngredients('');
+      setPicks(new Map());
+      setRecipeIds([]);
+      setPhoto(undefined);
+      setExtras(new Set());
+      setError(undefined);
+    }
   }
 
-  const close = () => {
-    setTitle('');
-    setIngredients('');
-    setPicks(new Map());
-    setRecipeIds([]);
-    setPhoto(undefined);
-    setExtras(new Set());
-    setError(undefined);
+  // The tools hold photos and searches of their own: they stop once the window is closed (a web
+  // search left running would come back as a result to open); the leaving window keeps its look.
+  const resetTools = useEffectEvent(() => {
     fill.reset();
     search.reset();
     tabs.setTab('web');
-    props.onClose();
-  };
+  });
+  useLayoutEffect(() => {
+    if (!props.visible) resetTools();
+  }, [props.visible]);
+  const close = () => props.onClose();
 
   // Escape, a tap outside or "Abbrechen" ask before typed text goes (review 0003); an empty
   // window just closes.

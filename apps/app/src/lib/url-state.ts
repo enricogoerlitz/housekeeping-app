@@ -87,6 +87,8 @@ function subscribeClosing(listener: () => void): () => void {
   return () => closingListeners.delete(listener);
 }
 const closingNow = () => closing;
+/** How long a closed window's parameters must stay away before the page reads the address alone. */
+const ADDRESS_SETTLE_MS = 250;
 const notClosing = () => undefined;
 
 function location(): string {
@@ -279,7 +281,11 @@ export function usePageParams<K extends PageKey>(page: K): PageAddress<K> {
       : undefined;
   const shown = paramsWhileClosing(read.values, pending);
   useEffect(() => {
-    if (pending && shown.arrived) setClosing(undefined);
+    if (!pending || !shown.arrived) return;
+    // Spec 0180, REQ-003 (F8-04): the router may show the window's parameters once more after
+    // they arrived; read with the patch until the address stood still for a moment.
+    const settled = setTimeout(() => setClosing(undefined), ADDRESS_SETTLE_MS);
+    return () => clearTimeout(settled);
   }, [pending, shown.arrived]);
   const values = shown.values;
   const open = useCallback(
@@ -305,7 +311,11 @@ export function usePageParams<K extends PageKey>(page: K): PageAddress<K> {
         closingWindow = true;
         setClosing({ page, patch: patch as Record<string, unknown> });
         window.history.back();
-      } else replace(patch);
+      } else {
+        // A window opened by a link (no entry of its own) leaves through the same guard.
+        setClosing({ page, patch: patch as Record<string, unknown> });
+        replace(patch);
+      }
     },
     [page, replace],
   );

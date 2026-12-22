@@ -5,6 +5,8 @@ import {
   canPutRecipeOnList,
   entryIdsOnList,
   listPickerContinueLabel,
+  listPickEdited,
+  listPickKey,
   listPickerDayLabel,
   listPickerEntryLabel,
   listPickerPage,
@@ -391,5 +393,37 @@ describe('Sammlungen in step 1 (spec 0009, REQ-008)', () => {
       canPutOnList(entry('plan-fest', TODAY, { recipeId: sommerfest.id }), sommerfest, grillBook),
     ).toBe(true);
     expect(listPickerEntryLabel(recipesById['rec-lasagne'] as Recipe, grillBook)).toBe('Lasagne');
+  });
+});
+
+describe('the pantry check keeps what was set (spec 0180, REQ-001)', () => {
+  it('AC-001: step 1 as it opened is no change; a dish deselected, chosen or a Dauerposten is', () => {
+    const base = {
+      selected: new Set(['a', 'b']),
+      preselected: ['b', 'a'],
+      chosen: 0,
+      recurring: 0,
+    };
+    expect(listPickEdited(base)).toBe(false);
+    expect(listPickEdited({ ...base, selected: new Set(['a']) })).toBe(true);
+    expect(listPickEdited({ ...base, selected: new Set(['a', 'b', 'c']) })).toBe(true);
+    expect(listPickEdited({ ...base, chosen: 1 })).toBe(true);
+    expect(listPickEdited({ ...base, recurring: 1 })).toBe(true);
+  });
+
+  it('AC-003: the same dishes in another order give the same check; another portion or dish does not', () => {
+    const pick = {
+      entryIds: ['e2', 'e1'],
+      recipes: [{ recipeId: 'r1', portions: 4 }],
+      recurringIds: ['d1'],
+    };
+    expect(listPickKey(pick)).toBe(
+      listPickKey({ ...pick, entryIds: ['e1', 'e2'], recurringIds: ['d1'] }),
+    );
+    expect(listPickKey(pick)).not.toBe(listPickKey({ ...pick, entryIds: ['e1'] }));
+    expect(listPickKey(pick)).not.toBe(
+      listPickKey({ ...pick, recipes: [{ recipeId: 'r1', portions: 2 }] }),
+    );
+    expect(listPickKey(pick)).not.toBe(listPickKey({ ...pick, recurringIds: [] }));
   });
 });

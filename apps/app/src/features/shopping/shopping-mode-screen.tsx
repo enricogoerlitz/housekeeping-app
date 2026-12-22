@@ -397,6 +397,7 @@ export function ShoppingModeScreen() {
       >
         {/* The same input as "Was fehlt?", without microphone and assistant (REQ-012). */}
         <SmartComposer
+          draftKey="einkaufen"
           framed={false}
           placeholder="+ Posten hinzufügen"
           label="Posten hinzufügen"

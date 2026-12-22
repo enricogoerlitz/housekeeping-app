@@ -81,7 +81,8 @@ describe('toastEdge (spec 0033, REQ-009, decision 12)', () => {
     ).toEqual({ bottom: 95 });
   });
 
-  it('the top is taken as well: it stays at the bottom', () => {
+  // Replaces "the top is taken as well: it stays at the bottom" (spec 0033, decision 12).
+  it('spec 0180, AC-015: the top is taken as well: the top edge, off the rows one works in (E8-12, S8-15)', () => {
     expect(
       toastEdge({
         ...spot,
@@ -92,7 +93,7 @@ describe('toastEdge (spec 0033, REQ-009, decision 12)', () => {
           { top: 10, bottom: 50, left: 0, right: 390 },
         ],
       }),
-    ).toEqual({ bottom: 95 });
+    ).toEqual({ top: 8 });
   });
 });
 

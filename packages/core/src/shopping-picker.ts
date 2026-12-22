@@ -253,3 +253,42 @@ export function listPickerContinueLabel(dishes: number, recurring = 0): string {
   ].filter(Boolean);
   return parts.length === 0 ? 'Weiter' : `Weiter: ${parts.join(' · ')}`;
 }
+
+/**
+ * Spec 0180, REQ-001 (E8-01): whether step 1 of "Auf die Einkaufsliste" holds a choice of the
+ * person: a dish selected or deselected against what it opened with, a recipe or a Dauerposten
+ * chosen. Only then closing asks first.
+ */
+export function listPickEdited(input: {
+  selected: ReadonlySet<Id>;
+  preselected: readonly Id[];
+  /** Recipes chosen with "Rezept wählen …". */
+  chosen: number;
+  /** Dauerposten chosen. */
+  recurring: number;
+}): boolean {
+  const { selected, preselected } = input;
+  return (
+    input.chosen > 0 ||
+    input.recurring > 0 ||
+    selected.size !== new Set(preselected).size ||
+    preselected.some((id) => !selected.has(id))
+  );
+}
+
+/**
+ * Spec 0180, REQ-001 (E8-01): what the pantry check of step 2 is made from, as one key. "Zurück"
+ * (or a drag down) and "Weiter" with the same key keep the amounts, swaps and ticks set there.
+ */
+export function listPickKey(input: {
+  entryIds: readonly Id[];
+  recipes: readonly { recipeId: Id; portions: number; variants?: unknown }[];
+  recurringIds: readonly Id[];
+}): string {
+  const sorted = (values: readonly string[]) => [...values].sort();
+  return JSON.stringify([
+    sorted(input.entryIds),
+    sorted(input.recipes.map((recipe) => JSON.stringify(recipe))),
+    sorted(input.recurringIds),
+  ]);
+}

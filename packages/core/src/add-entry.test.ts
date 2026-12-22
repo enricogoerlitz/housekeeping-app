@@ -6,6 +6,7 @@ import {
   addEntryDate,
   addEntryReducer,
   addEntryRequest,
+  addEntryStepKey,
   duplicateEntryState,
   initialAddEntryState,
   parkedEntries,
@@ -540,5 +541,29 @@ describe('addEntryChanged (spec 0174, REQ-001)', () => {
     const copy = { ...chosen, note: 'Geburtstag' };
     expect(addEntryChanged(copy, copy)).toBe(false);
     expect(addEntryChanged({ ...copy, note: 'Feier' }, copy)).toBe(true);
+  });
+});
+
+describe('addEntryStepKey (spec 0180, REQ-008)', () => {
+  it('AC-014: "Anlegen" of a new activity leads to another step, which starts at the top (E8-10)', () => {
+    const creating = run(start(), { type: 'startCreating', kind: 'activity' });
+    const planned = {
+      ...creating,
+      creating: undefined,
+      choice: { kind: 'activity' as const, activity: { id: 'a1' } as Activity },
+    };
+    expect(addEntryStepKey(start())).toBe('search');
+    expect(addEntryStepKey(creating)).toBe('create:activity');
+    expect(addEntryStepKey(planned)).toBe('activity:a1');
+    expect(new Set([start(), creating, planned].map(addEntryStepKey)).size).toBe(3);
+  });
+
+  it('AC-014: typing in the same step keeps its place', () => {
+    const planned = {
+      ...start(),
+      choice: { kind: 'activity' as const, activity: { id: 'a1' } as Activity },
+    };
+    expect(addEntryStepKey({ ...planned, note: 'R8b Halle' })).toBe(addEntryStepKey(planned));
+    expect(addEntryStepKey({ ...planned, choice: { kind: 'text' } })).toBe('text');
   });
 });

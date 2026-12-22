@@ -1,4 +1,4 @@
-import { addShoppingItemFromText, useArticles, type AddedItem } from '@housekeeping/api';
+import { addShoppingItemSaved, useArticles, type AddedItem } from '@housekeeping/api';
 import {
   formatAmount,
   matchSearchOrCreate,
@@ -16,6 +16,7 @@ import {
   Text,
   TextField,
   useFinePointer,
+  useKeptDraft,
 } from '@housekeeping/ui';
 import { useRef, useState, type ComponentRef, type ReactNode, type RefObject } from 'react';
 import { ScrollView, View, type TextInput } from 'react-native';
@@ -83,9 +84,17 @@ export function SmartComposer(props: {
   onAdded?: (added: AddedItem) => void;
   /** Right of the field, e.g. the list's "Einkaufen" (spec 0175, AC-013). */
   beside?: ReactNode;
+  /** Where the field stands ("liste", "einkaufen"): its typed line outlives the page. */
+  draftKey: string;
 }) {
   const articles = useArticles();
-  const [text, setText] = useState('');
+  // Spec 0180, REQ-005 (E8-07): "Zur Liste" and back still shows what was typed and not added.
+  const [text, keepText] = useKeptDraft(`smart-composer:${props.draftKey}`);
+  const shown = useRef(text);
+  const setText = (value: string) => {
+    shown.current = value;
+    keepText(value);
+  };
   const [error, setError] = useState<string | undefined>();
   // "Meinst du Kokosmilch?" (AC-031): a typed name close to an article waits for "Ja" or
   // "Trotzdem neu" instead of creating a second article.
@@ -117,10 +126,15 @@ export function SmartComposer(props: {
     }
     setBrake(undefined);
     try {
-      const added = addShoppingItemFromText(line);
+      const { added, saved } = addShoppingItemSaved(line);
       setText('');
       setError(undefined);
       if (added) props.onAdded?.(added);
+      // Spec 0180, REQ-011 (E8-13): refused by the server (the hint says so), the line comes back
+      // into the field, unless something new was typed meanwhile.
+      saved.catch(() => {
+        if (shown.current === '') setText(line);
+      });
     } catch (caught) {
       setError(errorMessage(caught, FAILED_MESSAGE));
     }

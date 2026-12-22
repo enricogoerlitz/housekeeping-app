@@ -57,3 +57,18 @@ export function revealInScrollParent(
     Reflect.apply(HTMLElement.prototype.scrollTo, parent, [{ top, behavior: 'smooth' }]);
   else parent.scrollTop = top;
 }
+
+/**
+ * Spec 0180, REQ-007 (E8-08): the place of the scroll area around `node` now; the returned
+ * function puts the area back there, also after its content was swapped meanwhile (a step of a
+ * window and back). Undefined when nothing scrolls around it.
+ */
+export function scrollPlaceOf(node: unknown): (() => void) | undefined {
+  if (typeof document === 'undefined' || !(node instanceof HTMLElement)) return undefined;
+  const parent = scrollParent(node);
+  if (!parent) return undefined;
+  const top = parent.scrollTop;
+  return () => {
+    if (parent.isConnected) parent.scrollTop = top;
+  };
+}

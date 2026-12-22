@@ -17,6 +17,7 @@ import {
 import {
   addEntryDate,
   addEntryChanged,
+  addEntryStepKey,
   addEntryReducer,
   addEntryRequest,
   addEntrySeriesInput,
@@ -396,6 +397,8 @@ export function AddEntrySheet(props: {
       }
       title={props.seed ? 'Vorschlag prüfen' : addSheetTitle(date, slotName, slotChosen)}
       testID="add-entry-sheet"
+      // Spec 0180, REQ-008 (E8-10): a new step starts at the top, not mid-form.
+      contentKey={addEntryStepKey(state)}
       size="l"
       // Search and tabs stay at the top; switching tabs keeps the window's size (AC-022).
       header={

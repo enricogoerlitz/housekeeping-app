@@ -29,4 +29,31 @@ describe('useTitleFit', () => {
     rerender({ title: 'Übung wählen' });
     expect(result.current.ownLine).toBe(false);
   });
+
+  it('spec 0180, AC-020 (F8-11): back from a step, the head measured for the step does not keep the title below', () => {
+    const { result, rerender } = renderHook(
+      (props: { title: string }) =>
+        useTitleFit({ padding: 32, gap: 12, actions: 2, centred: true, keepBelow: props.title }),
+      { initialProps: { title: 'Artikel bearbeiten' } },
+    );
+    const title = result.current.titleRef as { current: unknown };
+    title.current = { scrollWidth: 140 };
+    act(() => {
+      result.current.onRow(layout(402));
+      result.current.onTitle(layout(140));
+      result.current.onAction(0)(layout(80));
+      result.current.onAction(1)(layout(50));
+    });
+    expect(result.current.ownLine).toBe(false);
+    // "Zusammenführen mit …": a long title, it goes below.
+    rerender({ title: 'Zusammenführen mit R8 Kerze und mehr' });
+    title.current = { scrollWidth: 300 };
+    act(() => result.current.onTitle(layout(300)));
+    expect(result.current.ownLine).toBe(true);
+    // "Zurück": the old title, still with the step's sizes for a frame, then measured anew.
+    rerender({ title: 'Artikel bearbeiten' });
+    title.current = { scrollWidth: 140 };
+    act(() => result.current.onTitle(layout(140)));
+    expect(result.current.ownLine).toBe(false);
+  });
 });
