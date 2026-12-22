@@ -202,11 +202,12 @@ export function calendarDraftSeed(
   };
 }
 
-/** A row of the drafts card (AC-014): "DB Fahrt" · "Fr 11.12. · 07:10–11:40" · "verknüpft". */
+/** A row of the drafts card (AC-014): "DB Fahrt" · "Fr 11.12. · 07:10–11:40" · "neu". */
 export interface DraftRow {
   title: string;
   detail: string;
-  status: 'verknüpft' | 'neu' | 'mehrdeutig' | 'Freitext' | 'offen';
+  /** Empty for a found target: nothing to say about it (spec 0204, AC-009). */
+  status: '' | 'neu' | 'mehrdeutig' | 'Freitext' | 'offen';
   /** Saving it creates the activity or restaurant first ("Prüfen und anlegen"). */
   creates: boolean;
   /**
@@ -227,7 +228,7 @@ function preview(label: string, value: string | null | undefined): string | unde
 }
 
 const STATUS: Record<ResolvedDraft['target']['status'], DraftRow['status']> = {
-  linked: 'verknüpft',
+  linked: '',
   new: 'neu',
   ambiguous: 'mehrdeutig',
   text: 'Freitext',

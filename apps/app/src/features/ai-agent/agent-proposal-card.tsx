@@ -144,7 +144,7 @@ export function AgentProposalCard(props: {
         !!data && preselected(action, resolveAction(action, data), all || index < FIRST_ROWS),
     })),
   );
-  const [restore, setRestore] = useState<(() => void) | undefined>();
+  const [restore, setRestore] = useState<(() => boolean) | undefined>();
   // Preview 28.11.: what applying made or changed shows as its card under the proposal.
   const [made, setMade] = useState<AgentEntityRef[]>([]);
   const [busy, setBusy] = useState(false);
@@ -348,7 +348,9 @@ export function AgentProposalCard(props: {
   const undoAll = () => {
     if (!restore) return;
     try {
-      restore();
+      // Spec 0204, AC-005 (C12-01): someone changed a row meanwhile – nothing was taken back, the
+      // toast says so, the card stays as it is.
+      if (!restore()) return;
       setStates((current) =>
         current.map((state, index) =>
           state.phase !== 'done'

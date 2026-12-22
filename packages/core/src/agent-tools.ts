@@ -384,10 +384,14 @@ const DIET_LABEL: Record<string, string> = {
   non_food: 'kein Lebensmittel',
 };
 
-/** core deriveRecipeDiet for the default variant: base and default ingredients, unknown wins over veg. */
-function recipeDiet(row: ToolRow, articleDiet: Map<string, string>): string {
+/**
+ * core deriveRecipeDiet: base and the variant's ingredients (by default the default variant),
+ * unknown wins over veg.
+ */
+function recipeDiet(row: ToolRow, articleDiet: Map<string, string>, variantId?: string): string {
   const variants = list(row.variants).map(record);
-  const chosen = str((variants.find((variant) => variant.isDefault === true) ?? variants[0])?.id);
+  const chosen =
+    variantId ?? str((variants.find((variant) => variant.isDefault === true) ?? variants[0])?.id);
   const diets = list(row.ingredients)
     .map(record)
     .filter((ingredient) => ingredient.variantId === undefined || ingredient.variantId === chosen)
@@ -529,6 +533,11 @@ interface ListTool {
   extra?: (data: ToolData, args: Args) => Record<string, unknown>;
   /** The step's detail besides the filters (the calendar's range). */
   detail?: (args: Args) => string | undefined;
+  /**
+   * Spec 0204, AC-002 (K12-02): each item is one article, so words no item has all of („Milch
+   * Eier“) are several things, and each word counts on its own.
+   */
+  anyWord?: true;
 }
 
 const read = (table: ToolTable, columns: string, filters: ToolRead['filters'] = []): ToolRead => ({
@@ -543,7 +552,11 @@ const paging = (
   maxLimit: number,
   emptyable: readonly string[] = [],
 ) => ({
-  query: { type: 'string', description: 'Freitext-Suche', max: AGENT_TOOL_LIMITS.query } as Param,
+  query: {
+    type: 'string',
+    description: 'Freitext-Suche; mehrere Dinge mit Komma („Milch, Eier“)',
+    max: AGENT_TOOL_LIMITS.query,
+  } as Param,
   ...(emptyable.length > 0
     ? {
         missing: {
@@ -607,8 +620,16 @@ const textLabel = (value: unknown, long: string): FilterLabel[] =>
   typeof value === 'string' && value !== ''
     ? [{ short: quoted(value), long: `${long} ${quoted(value)}` }]
     : [];
+/** Spec 0204, AC-003 (A12-07): „fällig bis 22. Dez.“ like the calendar's range, not 2026-12-22. */
 const dateLabel = (value: unknown, short: string, long: string): FilterLabel[] =>
-  typeof value === 'string' ? [{ short: `${short} ${value}`, long: `${long} ${value}` }] : [];
+  typeof value === 'string'
+    ? [
+        {
+          short: `${short} ${rangeLabel(value, value)}`,
+          long: `${long} ${rangeLabel(value, value)} ${value.slice(0, 4)}`,
+        },
+      ]
+    : [];
 const tagLabel = (value: unknown): FilterLabel[] => {
   const tags = strings(value);
   return tags.length > 0
@@ -674,6 +695,8 @@ const RECIPE_FIELDS = {
   cuisine: 'Küche',
   tags: 'Schlagworte',
   diet: 'Ernährung',
+  /** Spec 0204, AC-001: the diet of each variant („mit Hähnchen: mit Fleisch“). */
+  variant_diets: 'Ernährung je Variante',
   total_minutes: 'Zeit',
   servings: 'Portionen',
   last_cooked_on: 'zuletzt gekocht',
@@ -871,7 +894,7 @@ const listRecipes: ListTool = {
       type: 'enumArray',
       values: DIETS,
       description:
-        'Ernährung der Standard-Variante, eine davon; vegetarisch = vegan und vegetarian',
+        'Ernährung, eine davon; es genügt eine passende Variante (variant_diets); vegetarisch = vegan und vegetarian',
     },
     cuisine: { type: 'string', description: 'Küche, z. B. Indisch' },
     tags: { type: 'stringArray', description: 'Schlagworte, alle müssen passen' },
@@ -959,6 +982,16 @@ const listRecipes: ListTool = {
           tags: strings(row.tags),
           diet_code: recipeDiet(row, diet),
           diet: DIET_LABEL[recipeDiet(row, diet)] ?? 'unbekannt',
+          // Spec 0204, AC-001 (K12-01): the Mango-Curry „mit Hähnchen“ is a dish with meat too.
+          diet_codes: variants.length
+            ? variants.map((variant) => recipeDiet(row, diet, str(variant.id)))
+            : [recipeDiet(row, diet)],
+          variant_diets: variants.length
+            ? variants.map(
+                (variant) =>
+                  `${String(variant.name ?? '')}: ${DIET_LABEL[recipeDiet(row, diet, str(variant.id))] ?? 'unbekannt'}`,
+              )
+            : null,
           total_minutes: num(row.total_minutes) ?? null,
           servings: num(row.servings) ?? null,
           last_cooked_on: last,
@@ -1006,7 +1039,8 @@ const listRecipes: ListTool = {
     (typeof args.article !== 'string' || strings(item.article_lines).length > 0) &&
     (strings(args.course).length === 0 ||
       strings(args.course).includes(String(item.course_code))) &&
-    (strings(args.diet).length === 0 || strings(args.diet).includes(String(item.diet_code))) &&
+    (strings(args.diet).length === 0 ||
+      strings(item.diet_codes).some((code) => strings(args.diet).includes(code))) &&
     (typeof args.cuisine !== 'string' || contains([str(item.cuisine)], args.cuisine)) &&
     hasTags(item, args.tags) &&
     (typeof args.max_minutes !== 'number' ||
@@ -1030,6 +1064,7 @@ const listRecipes: ListTool = {
   entity: (item) => (item.kind === 'collection' ? 'collection' : 'recipe'),
   always: (args) => [
     ...(typeof args.article === 'string' ? ['article_lines'] : []),
+    ...(strings(args.diet).length > 0 ? ['variant_diets'] : []),
     // Spec 0165: to change a collection the agent needs what is in it.
     ...(args.kind === 'collection' ? ['contents'] : []),
   ],
@@ -1681,6 +1716,7 @@ function articleArea(data: ToolData) {
 
 const shoppingList: ListTool = {
   label: 'Liest die Einkaufsliste',
+  anyWord: true,
   params: {
     ...paging(SHOPPING_FIELDS, SHOPPING_SORTS, AGENT_TOOL_LIMITS.maxLimit),
     include_checked: { type: 'boolean', description: 'auch Abgehaktes (sonst nur Offenes)' },
@@ -1744,6 +1780,7 @@ const RECURRING_SORTS: Record<string, Sort> = {
 
 const listRecurringItems: ListTool = {
   label: 'Liest die Dauerposten',
+  anyWord: true,
   params: {
     ...paging(RECURRING_FIELDS, RECURRING_SORTS, AGENT_TOOL_LIMITS.maxLimit),
     paused: { type: 'boolean', description: 'pausiert' },
@@ -1958,6 +1995,7 @@ const ARTICLE_SORTS: Record<string, Sort> = {
 
 const listArticles: ListTool = {
   label: 'Liest die Artikel',
+  anyWord: true,
   params: {
     ...paging(ARTICLE_FIELDS, ARTICLE_SORTS, AGENT_TOOL_LIMITS.maxLimit, ['area']),
     area: { type: 'string', description: 'Bereich, z. B. Gewürze' },
@@ -2335,13 +2373,23 @@ export function runTool(
     .split(/,|\s+(?:und|oder)\s+/i)
     .map((part) => part.trim().split(/\s+/).filter(Boolean))
     .filter((words) => words.length > 0);
-  const matching = everything.filter(
+  const filtered = everything.filter(
+    (item) => tool.matches(item, args, data) && missingMatch(item, args) && idsMatch(item, args),
+  );
+  const hasAll = (item: Item, words: readonly string[]) =>
+    words.every((word) => contains(tool.search(item), word));
+  // Spec 0204, AC-002: in a list of articles, words that no item has together are several things.
+  const anyWord = tool.anyWord
+    ? wishes.filter((words) => words.length > 1 && !filtered.some((item) => hasAll(item, words)))
+    : [];
+  const matching = filtered.filter(
     (item) =>
-      tool.matches(item, args, data) &&
-      missingMatch(item, args) &&
-      idsMatch(item, args) &&
-      (query === undefined ||
-        wishes.some((words) => words.every((word) => contains(tool.search(item), word)))),
+      query === undefined ||
+      wishes.some((words) =>
+        anyWord.includes(words)
+          ? words.some((word) => contains(tool.search(item), word))
+          : hasAll(item, words),
+      ),
   );
   const sortKey = typeof args.sort === 'string' ? args.sort : tool.defaultSort;
   const sort = tool.sorts[sortKey] ?? tool.sorts[tool.defaultSort]!;
@@ -2361,10 +2409,18 @@ export function runTool(
       : (tool.defaultLimit ?? AGENT_TOOL_LIMITS.defaultLimit);
   const offset = typeof args.offset === 'number' ? args.offset : 0;
   const asked = strings(args.fields).length > 0 ? strings(args.fields) : [...tool.defaultFields];
-  const fields = [...asked, ...(tool.always?.(args) ?? [])];
+  const always = (tool.always?.(args) ?? []).filter((field) => !asked.includes(field));
+  // A field that only comes with a filter stays away where it has nothing to say.
   const page = sorted
     .slice(offset, offset + limit)
-    .map((item) => Object.fromEntries(fields.map((field) => [field, item[field] ?? null])));
+    .map((item) =>
+      Object.fromEntries([
+        ...asked.map((field) => [field, item[field] ?? null]),
+        ...always.flatMap((field) =>
+          item[field] === null || item[field] === undefined ? [] : [[field, item[field]]],
+        ),
+      ]),
+    );
   const extra = tool.extra?.(data, args) ?? {};
   // "asiatisch" with Thai and Vietnamese places: the agent said there were none.
   const worded = ['query', 'cuisine', 'kind', 'tags'].some(
@@ -2375,7 +2431,17 @@ export function runTool(
     tool.entity !== undefined && {
       hint: 'Kein Eintrag mit genau diesem Wort. Such mit search_household, bevor du sagst, dass es nichts gibt.',
     };
-  const fit = fitted({ total: sorted.length, offset, limit, ...extra, ...nothing }, page);
+  const fit = fitted(
+    {
+      total: sorted.length,
+      offset,
+      limit,
+      ...extra,
+      ...nothing,
+      ...(anyWord.length > 0 ? { any_word: true } : {}),
+    },
+    page,
+  );
   const { entity } = tool;
   return {
     output: fit.text,

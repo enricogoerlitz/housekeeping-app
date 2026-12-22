@@ -207,10 +207,11 @@ describe('the dialog with the draft (spec 0123, REQ-005)', () => {
 
 describe('the problems in the card and the window (spec 0123, REQ-004)', () => {
   it('AC-014: a row shows the target, day and times and whether it is linked', () => {
+    // Spec 0204, AC-009 (K12-05): a found target needs no word; „verknüpft“ was technical.
     expect(draftRow(one(entry({})))).toEqual({
       title: 'DB Fahrt',
       detail: 'Fr 11.12. · 07:10–11:40',
-      status: 'verknüpft',
+      status: '',
       creates: false,
     });
     const weekly = one(

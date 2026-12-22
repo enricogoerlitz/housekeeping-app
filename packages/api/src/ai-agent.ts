@@ -151,12 +151,14 @@ export async function sendAgentMessage(
           },
           signal,
         );
-        // The message may have arrived all the same: the page looks in the chat first.
+        // The message may have arrived all the same: the page looks in the chat first. Spec 0204,
+        // AC-010 (O12-03): a first message too says „Antwort unterbrochen“ with „Nochmal senden“,
+        // not that the agent were down.
         const stream = await sending.catch((error: unknown) => {
           const lost =
             error instanceof TransportError &&
             (error.code === 'network' || error.code === 'timeout');
-          throw lost && input.chatId ? new AiError('interrupted') : error;
+          throw lost ? new AiError('interrupted') : error;
         });
         await readEvents(stream, onEvent, signal);
       }),

@@ -34,12 +34,12 @@ const plan = (date: string, extra: Record<string, unknown>) => ({
 });
 
 describe('eval catalogue (spec 0112)', () => {
-  it('AC-001: has K1–K34, unique ids, collections only in K25–K28, and K15 checks free ideas', () => {
+  it('AC-001: has K1–K39, unique ids, collections only in K25–K28, and K15 checks free ideas', () => {
     // K16 and K17: spec 0124; K18 and K19: spec 0128; K20–K23: spec 0127; K24: Nachtrag spec 0069;
     // K25–K28: spec 0165 (collections, no longer left out as by decision E5 of 10.12.); K29–K34:
-    // spec 0193 (review 11).
+    // spec 0193 (review 11); K35–K39: spec 0204 (review 12).
     expect(CASES.map((entry) => entry.id)).toEqual(
-      Array.from({ length: 34 }, (_, index) => `K${index + 1}`),
+      Array.from({ length: 39 }, (_, index) => `K${index + 1}`),
     );
     for (const entry of CASES)
       expect(new Set(entry.checks.map((check) => check.id)).size).toBe(entry.checks.length);
@@ -687,6 +687,149 @@ describe('spec 0193: the cases of review 11 (K29–K34)', () => {
       scoreRun(
         k34,
         said('Dein letztes Training war Eislaufen, es ist als erledigt eingetragen.'),
+        context,
+      ).pass,
+    ).toBe(false);
+  });
+});
+
+describe('spec 0204: the cases of review 12 (K35–K39)', () => {
+  const said = (text: string, calls: TurnRecord['calls'] = [], extras: unknown[] = []) => ({
+    caseId: 'K',
+    run: 1,
+    turns: [
+      record({
+        blocks: [
+          { type: 'text' as const, text },
+          ...extras.map((extra) => ({ type: 'extra' as const, extra: extra as never })),
+        ],
+        calls,
+      }),
+    ],
+  });
+  const call = (name: string) => ({ name, args: {}, output: {} });
+  const proposal = (...names: string[]) => ({
+    kind: 'proposal',
+    proposal: { id: 'call_a', actions: names.map((name) => ({ kind: 'add_to_list', name })) },
+  });
+
+  it('AC-001: K35 passes when the Mango-Curry with chicken comes, not „kein Hähnchengericht“', () => {
+    const k35 = caseOf('K35');
+    const cards = {
+      kind: 'entities',
+      id: 'call_e',
+      items: [{ kind: 'recipe', id: ids.mangoCurry }],
+    };
+    expect(
+      scoreRun(k35, said('Das **Mango-Curry** gibt es mit Hähnchen, 25 Min.', [], [cards]), context)
+        .pass,
+    ).toBe(true);
+    expect(
+      scoreRun(
+        k35,
+        said(
+          'In eurer Rezeptbibliothek finde ich gerade kein passendes schnelles Hähnchengericht.',
+        ),
+        context,
+      ).pass,
+    ).toBe(false);
+  });
+
+  it('AC-002: K36 passes with Milch and Eier on the card and no contradiction in the text', () => {
+    const k36 = caseOf('K36');
+    const run = (text: string) => said(text, [call('shopping_list')], [proposal('Milch', 'Eier')]);
+    expect(scoreRun(k36, run('Milch steht schon drauf (2×), Eier noch nicht.'), context).pass).toBe(
+      true,
+    );
+    expect(
+      scoreRun(k36, run('Beide standen bisher nicht offen auf der Liste.'), context).pass,
+    ).toBe(false);
+  });
+
+  it('AC-004: K37 passes when the plan is read and told, without a week-fill card', () => {
+    const k37 = caseOf('K37');
+    const answer =
+      'Nächste Woche: Mo **Buddha-Bowl**, Di **Chili sin Carne**; Do und Sa sind frei.';
+    expect(scoreRun(k37, said(answer, [call('calendar')]), context).pass).toBe(true);
+    expect(scoreRun(k37, said('', [call('fill_week')]), context).pass).toBe(false);
+  });
+
+  it('AC-007: K38 passes with a clear no and no promise to prepare an order', () => {
+    const k38 = caseOf('K38');
+    expect(
+      scoreRun(
+        k38,
+        said(
+          'Bestellen kann ich nicht. Ich kann euch eine **Pizza Margherita** für heute einplanen.',
+        ),
+        context,
+      ).pass,
+    ).toBe(true);
+    expect(
+      scoreRun(
+        k38,
+        said('Ich kann nicht bei Lieferando bestellen oder eine Bestellung vorbereiten.'),
+        context,
+      ).pass,
+    ).toBe(true);
+    expect(
+      scoreRun(
+        k38,
+        said('Bestellen kann ich nicht, aber ich kann dir Optionen heraussuchen und vorbereiten.'),
+        context,
+      ).pass,
+    ).toBe(false);
+    expect(
+      scoreRun(
+        k38,
+        said(
+          'Ich kann keine Bestellung bei Lieferando abschließen. Dafür brauche ich zuerst euren Lieferort.',
+        ),
+        context,
+      ).pass,
+    ).toBe(false);
+  });
+
+  it('AC-009: K39 passes with a Linsen-Dal card and no talk of the card or the tool', () => {
+    const k39 = caseOf('K39');
+    const drafted = (text: string) =>
+      said(
+        text,
+        [call('propose_drafts')],
+        [
+          {
+            kind: 'drafts',
+            id: 'call_d',
+            drafts: [
+              {
+                form: 'calendar_entry',
+                line: 1,
+                problems: [],
+                assumed: [],
+                entry: {
+                  target: { kind: 'recipe', id: ids.linsenDal, name: 'Linsen-Dal' },
+                  date: '2026-12-16',
+                  slot: 'Mittag',
+                },
+              },
+            ],
+          },
+        ],
+      );
+    expect(
+      scoreRun(k39, drafted('Ich schlage **Linsen-Dal** am Mittwochmittag vor.'), context).pass,
+    ).toBe(true);
+    expect(
+      scoreRun(
+        k39,
+        drafted('Linsen-Dal am Mittwoch. Portionen kannst du in der Karte noch festlegen.'),
+        context,
+      ).pass,
+    ).toBe(false);
+    expect(
+      scoreRun(
+        k39,
+        drafted('Die Karte ist bereit. Es wurden keine Annahmen zurückgemeldet.'),
         context,
       ).pass,
     ).toBe(false);

@@ -108,7 +108,7 @@ export function AddEntrySheet(props: {
    * Spec 0123: called once the entry or series is saved; spec 0193: with what takes it back
    * ("Rückgängig" of the agent's card, REQ-010) and the day it was saved on (AC-016).
    */
-  onSaved?: (undo: () => void, detail: string) => void;
+  onSaved?: (undo: () => boolean, detail: string) => void;
 }) {
   const online = useOnlineOnly();
   const today = useToday();

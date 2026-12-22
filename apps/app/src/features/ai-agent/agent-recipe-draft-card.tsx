@@ -1,7 +1,9 @@
 import { useAgentProposalData } from '@housekeeping/api';
 import {
+  ingredientArticleName,
   newRecipe,
   normalizeText,
+  parseAmount,
   type AgentExtra,
   type RecipeDraftReply,
 } from '@housekeeping/core';
@@ -200,7 +202,8 @@ export function AgentRecipeDraftCard(props: {
               {row.amountText}
             </Text>
             <Text variant="small" style={{ flexShrink: 1 }}>
-              {row.name}
+              {/* Spec 0204, AC-009 (K12-05): „1 Zwiebel“ as on the recipe page, not „1 Zwiebeln“. */}
+              {ingredientArticleName(row.name ?? '', parseAmount(row.amountText ?? ''))}
             </Text>
             {row.article?.kind !== 'article' ? (
               <Badge label="neu" tone="accent" testID={`${testID}-new-${index}`} />

@@ -141,7 +141,7 @@ definition:
             type:
               - string
               - 'null'
-            description: Freitext-Suche
+            description: Freitext-Suche; mehrere Dinge mit Komma („Milch, Eier“)
           missing:
             type:
               - array
@@ -205,6 +205,7 @@ definition:
                 - cuisine
                 - tags
                 - diet
+                - variant_diets
                 - total_minutes
                 - servings
                 - last_cooked_on
@@ -271,7 +272,7 @@ definition:
                 - fish
                 - meat
                 - unknown
-            description: Ernährung der Standard-Variante, eine davon; vegetarisch = vegan und vegetarian
+            description: Ernährung, eine davon; es genügt eine passende Variante (variant_diets); vegetarisch = vegan und vegetarian
           cuisine:
             type:
               - string
@@ -356,7 +357,7 @@ definition:
             type:
               - string
               - 'null'
-            description: Freitext-Suche
+            description: Freitext-Suche; mehrere Dinge mit Komma („Milch, Eier“)
           missing:
             type:
               - array
@@ -500,7 +501,7 @@ definition:
             type:
               - string
               - 'null'
-            description: Freitext-Suche
+            description: Freitext-Suche; mehrere Dinge mit Komma („Milch, Eier“)
           missing:
             type:
               - array
@@ -653,7 +654,7 @@ definition:
             type:
               - string
               - 'null'
-            description: Freitext-Suche
+            description: Freitext-Suche; mehrere Dinge mit Komma („Milch, Eier“)
           sort:
             type:
               - string
@@ -727,7 +728,7 @@ definition:
             type:
               - string
               - 'null'
-            description: Freitext-Suche
+            description: Freitext-Suche; mehrere Dinge mit Komma („Milch, Eier“)
           sort:
             type:
               - string
@@ -800,7 +801,7 @@ definition:
             type:
               - string
               - 'null'
-            description: Freitext-Suche
+            description: Freitext-Suche; mehrere Dinge mit Komma („Milch, Eier“)
           sort:
             type:
               - string
@@ -873,7 +874,7 @@ definition:
             type:
               - string
               - 'null'
-            description: Freitext-Suche
+            description: Freitext-Suche; mehrere Dinge mit Komma („Milch, Eier“)
           sort:
             type:
               - string
@@ -970,7 +971,7 @@ definition:
             type:
               - string
               - 'null'
-            description: Freitext-Suche
+            description: Freitext-Suche; mehrere Dinge mit Komma („Milch, Eier“)
           sort:
             type:
               - string
@@ -1052,7 +1053,7 @@ definition:
             type:
               - string
               - 'null'
-            description: Freitext-Suche
+            description: Freitext-Suche; mehrere Dinge mit Komma („Milch, Eier“)
           missing:
             type:
               - array
@@ -1268,7 +1269,7 @@ definition:
                 - fish
                 - meat
                 - unknown
-            description: 'nur Rezepte: Ernährung, eine davon; vegetarisch = vegan und vegetarian'
+            description: 'nur Rezepte: Ernährung, eine davon; es genügt eine passende Variante (variant_diets); vegetarisch = vegan und vegetarian'
           max_minutes:
             type:
               - integer

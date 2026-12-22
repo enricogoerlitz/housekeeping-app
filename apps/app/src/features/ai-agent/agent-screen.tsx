@@ -848,6 +848,7 @@ function AgentPage(props: { chatId: Id | undefined }) {
             // short enough to leave the composer under the title.
             growLines={isPhone && keyboard.open && hasHints ? 4 : 7}
             editable={editable}
+            typing={!atLimit}
             placeholder={
               searchCommand
                 ? agentSearchOf(searchCommand).placeholder

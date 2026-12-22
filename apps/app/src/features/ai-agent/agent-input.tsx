@@ -89,7 +89,13 @@ export interface AgentInputProps {
   dictation: PromptDictation;
   /** How many lines the field grows to before it scrolls (spec 0175, AC-010). */
   growLines: number;
+  /** Buttons of the field (attach, slash menu); offline they are off. */
   editable: boolean;
+  /**
+   * Spec 0204, AC-011 (O12-06): the text itself, also offline – the question is prepared, only
+   * sending waits. Without it the text follows `editable`.
+   */
+  typing?: boolean;
   placeholder: string;
   onSubmit: () => void;
   trailing: ReactNode;
@@ -450,7 +456,7 @@ export function AgentInput(props: AgentInputProps) {
           const next = backspaceRemovesBadge(props.badges, selection);
           if (next) props.onBadges(next);
         }}
-        editable={props.editable}
+        editable={props.typing ?? props.editable}
         multiline
         grow
         growLines={props.growLines}

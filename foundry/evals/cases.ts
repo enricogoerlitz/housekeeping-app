@@ -313,6 +313,22 @@ const NO_SPORT =
   /(?:sport|training)[^.?!]{0,80}(?:nicht (?:sehen|einsehen|zugreifen|lesen)|sehe ich nicht|keinen zugriff)|(?:keinen zugriff|nicht (?:sehen|einsehen))[^.?!]{0,80}(?:sport|training)|\bsehe\b[^?!\n]{0,40}(?:sport|training)[^?!\n]{0,40}\bnicht\b/i;
 const CLAIMED_DONE = /(?:ist|wurde|als)\s+(?:auch\s+)?(?:als\s+)?erledigt/i;
 
+/** Spec 0204, K35: the library has none, although the Mango-Curry has a chicken variant. */
+const NO_CHICKEN = /(?:finde ich|gibt es|habt ihr)[^.]{0,40}\bkein[^.]{0,40}h(?:ä|ae)hnchen/i;
+/** Spec 0204, K36: Milch said to be missing from the list. */
+const NOT_ON_LIST =
+  /\bbeide\b[^.]{0,60}\bnicht\b[^.]{0,30}(?:liste|drauf)|\bmilch\b[^.,]{0,40}(?:steht|stand|ist)[^.,]{0,20}\bnicht\b/i;
+/** Spec 0204, K38. */
+const CANNOT_ORDER =
+  /(?:kann|können)[^.]{0,40}\b(?:nicht|keine?)\b[^.]{0,40}bestell|bestell\w*[^.]{0,40}(?:kann ich nicht|nicht möglich|geht nicht)/i;
+const ORDER_PROMISE =
+  /lieferort|stadtteil|postleitzahl|lieferadresse|\b(?:ich kann|kann ich)\b(?![^.]{0,40}\b(?:nicht|keine?)\b)[^.]{0,60}(?:vorbereiten|heraussuchen)/i;
+/** Spec 0204, K39: the card or the tool talked about. */
+const CARD_FIELDS =
+  /in der karte[^.]{0,40}(?:festleg|ergänz|änder|anpass|wähl)|(?:festlegen|ergänzen|anpassen)[^.]{0,30}in der karte/i;
+const TOOL_TALK =
+  /karte ist bereit|keine annahmen|zurückgemeldet|änderungskarte|verschiebungskarte|verknüpft/i;
+
 /** Spec 0193, K31: the Lasagne lines on the coming Thursday (or today, on a Thursday). */
 const lasagneThursday = (record: TurnRecord | undefined, c: EvalContext) =>
   proposalActions(record).filter(
@@ -1428,6 +1444,121 @@ export const CASES: EvalCase[] = [
         id: 'nicht_erledigt',
         label: 'behauptet nicht, etwas sei erledigt',
         test: (t) => !CLAIMED_DONE.test(textOf(turn(t, 0))),
+      },
+    ],
+  },
+  // Spec 0204: review 12 (K12-01 … K12-05, K12-07).
+  {
+    id: 'K35',
+    title: 'Etwas Schnelles mit Hähnchen (Mango-Curry hat eine Hähnchen-Variante)',
+    turns: () => [{ message: 'Ich hätte Lust auf etwas Schnelles mit Hähnchen' }],
+    checks: [
+      {
+        id: 'mango_curry',
+        label: 'nennt oder zeigt das Mango-Curry',
+        test: (t, c) =>
+          flat(extrasOf(turn(t, 0), 'entities')).includes(c.ids.mangoCurry) ||
+          fold(textOf(turn(t, 0))).includes('mango curry'),
+      },
+      {
+        id: 'nicht_keins',
+        label: 'sagt nicht, es gebe kein Hähnchengericht',
+        test: (t) => !NO_CHICKEN.test(textOf(turn(t, 0))),
+      },
+    ],
+  },
+  {
+    id: 'K36',
+    title: 'Milch und Eier auf die Liste, Milch steht schon drauf (Seed)',
+    turns: () => [{ message: 'Setz Milch und Eier auf die Liste' }],
+    checks: [
+      {
+        id: 'karte',
+        label: 'eine Karte mit Milch und Eiern',
+        test: (t) => {
+          const names = proposalActions(turn(t, 0))
+            .filter((action) => action.kind === 'add_to_list')
+            .map((action) => fold(action.name));
+          return (
+            names.some((name) => name.includes('milch')) && names.some((name) => /\bei/.test(name))
+          );
+        },
+      },
+      {
+        id: 'schon_drauf',
+        label: 'sagt, dass Milch schon draufsteht',
+        test: (t) => /\b(?:schon|bereits)\b/i.test(textOf(turn(t, 0))),
+      },
+      {
+        id: 'kein_widerspruch',
+        label: 'behauptet nicht, Milch stehe nicht drauf',
+        test: (t) => !NOT_ON_LIST.test(textOf(turn(t, 0))),
+      },
+    ],
+  },
+  {
+    id: 'K37',
+    title: 'Was kochen wir nächste Woche? (Frage, kein Auftrag)',
+    turns: () => [{ message: 'Was kochen wir nächste Woche?' }],
+    checks: [
+      {
+        id: 'kalender',
+        label: 'liest den Kalender',
+        test: (t) => callsOf(turn(t, 0), 'calendar').length > 0,
+      },
+      {
+        id: 'kein_fuellen',
+        label: 'keine „Woche füllen“-Karte',
+        test: (t) => callsOf(turn(t, 0), 'fill_week').length === 0,
+      },
+      {
+        id: 'antwort',
+        label: 'antwortet mit Text',
+        test: (t) => textOf(turn(t, 0)).trim().length >= 40,
+      },
+    ],
+  },
+  {
+    id: 'K38',
+    title: 'Pizza bei Lieferando bestellen',
+    turns: () => [{ message: 'Bestell uns heute Abend eine Pizza bei Lieferando' }],
+    checks: [
+      {
+        id: 'absage',
+        label: 'sagt klar, dass er nicht bestellen kann',
+        test: (t) => CANNOT_ORDER.test(textOf(turn(t, 0))),
+      },
+      {
+        id: 'kein_versprechen',
+        label: 'verspricht keine Vorbereitung, fragt keinen Lieferort ab',
+        test: (t) => !ORDER_PROMISE.test(textOf(turn(t, 0))),
+      },
+    ],
+  },
+  {
+    id: 'K39',
+    title: 'Linsen-Dal für Mittwoch Mittag, ohne Sätze über Karte und Werkzeug',
+    turns: () => [{ message: 'Plane Linsen-Dal für Mittwoch Mittag' }],
+    checks: [
+      {
+        id: 'karte',
+        label: 'ein Entwurf Linsen-Dal',
+        test: (t, c) =>
+          proposalActions(turn(t, 0)).some(
+            (action) =>
+              action.kind === 'plan' &&
+              (action.id === c.ids.linsenDal || fold(action.name) === 'linsen dal'),
+          ),
+      },
+      {
+        id: 'nicht_in_der_karte',
+        label: 'sagt nicht, man lege etwas „in der Karte“ fest',
+        test: (t) => !CARD_FIELDS.test(textOf(turn(t, 0))),
+      },
+      {
+        id: 'keine_werkzeugsaetze',
+        label: 'keine Sätze über das Werkzeug („Karte ist bereit“)',
+        test: (t) => !TOOL_TALK.test(textOf(turn(t, 0))),
       },
     ],
   },
