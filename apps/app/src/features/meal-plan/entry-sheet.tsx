@@ -8,6 +8,7 @@ import {
   snapshot,
   updatePlanEntry,
   useActivitiesById,
+  useActivityKindsById,
   useCurrentMember,
   useHousehold,
   useMembers,
@@ -20,6 +21,7 @@ import {
   type EntryFields,
 } from '@housekeeping/api';
 import {
+  shownActivityIcon,
   untilHint,
   defaultRepeat,
   repeatRule,
@@ -301,6 +303,8 @@ export function EntrySheet(props: {
     portions.setState({ eaterIds, guests, portions: count, variants });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only a newer entry moves the fields
   }, [current]);
+  // Spec 0201, REQ-016 (SA11-09): „Aktivität öffnen“ carries the activity's own symbol.
+  const kindsById = useActivityKindsById();
   if (!entry) return null;
   const title = entryTitle(entry, recipesById, entries, restaurantsById, activitiesById);
   const activity =
@@ -854,7 +858,7 @@ export function EntrySheet(props: {
             {ownPage(activity?.id ?? restaurant?.id) ? null : activity ? (
               <Button
                 label="Aktivität öffnen"
-                icon="mountain"
+                icon={shownActivityIcon(activity, kindsById)}
                 variant="secondary"
                 testID="entry-open-activity"
                 // The entry stays open underneath: "Zurück" returns to it (spec 0019, AC-016).

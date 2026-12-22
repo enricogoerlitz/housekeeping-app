@@ -229,6 +229,40 @@ export function EquipmentSheet(props: {
             />
           </Row>
         ) : null}
+        {/* Spec 0201, REQ-017: high in the window, so the hits of the search show below it. */}
+        {existing ? (
+          <Stack gap={6}>
+            <Text variant="smallStrong">Übungen an diesem Gerät</Text>
+            <Text variant="small" color="muted" testID="equipment-exercises">
+              {onIt.length === 0 ? 'Noch keine' : onIt.map((exercise) => exercise.name).join(', ')}
+            </Text>
+            {online.disabled ? null : (
+              <SearchOrCreate
+                query={linkQuery}
+                onQueryChange={setLinkQuery}
+                label="Übung verknüpfen"
+                placeholder="Übung verknüpfen …"
+                clearLabel="Suche leeren"
+                hits={linkHits.map((exercise) => ({
+                  key: exercise.id,
+                  title: exercise.name,
+                  // It moves from its device to this one.
+                  detail: exercise.equipmentId
+                    ? `jetzt an „${deviceName(exercise.equipmentId)}“`
+                    : undefined,
+                }))}
+                onSelect={(id) => {
+                  setLinked((current) => [...current, id]);
+                  setLinkQuery('');
+                  touch();
+                }}
+                createOptions={[]}
+                onCreate={() => undefined}
+                testID="equipment-link"
+              />
+            )}
+          </Stack>
+        ) : null}
         <Stack gap={8}>
           <Text variant="smallStrong">Art</Text>
           <Menu
@@ -263,39 +297,6 @@ export function EquipmentSheet(props: {
           }}
           testID="equipment-aliases"
         />
-        {existing ? (
-          <Stack gap={6}>
-            <Text variant="smallStrong">Übungen an diesem Gerät</Text>
-            <Text variant="small" color="muted" testID="equipment-exercises">
-              {onIt.length === 0 ? 'Noch keine' : onIt.map((exercise) => exercise.name).join(', ')}
-            </Text>
-            {online.disabled ? null : (
-              <SearchOrCreate
-                query={linkQuery}
-                onQueryChange={setLinkQuery}
-                label="Übung verknüpfen"
-                placeholder="Übung verknüpfen …"
-                clearLabel="Suche leeren"
-                hits={linkHits.map((exercise) => ({
-                  key: exercise.id,
-                  title: exercise.name,
-                  // It moves from its device to this one.
-                  detail: exercise.equipmentId
-                    ? `jetzt an „${deviceName(exercise.equipmentId)}“`
-                    : undefined,
-                }))}
-                onSelect={(id) => {
-                  setLinked((current) => [...current, id]);
-                  setLinkQuery('');
-                  touch();
-                }}
-                createOptions={[]}
-                onCreate={() => undefined}
-                testID="equipment-link"
-              />
-            )}
-          </Stack>
-        ) : null}
         {existing ? (
           <Button
             label="Gerät löschen"

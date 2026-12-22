@@ -95,12 +95,14 @@ function NextTimeSheet(props: { visible: boolean; workout: WorkoutListItem; onCl
   // Spec 0201, REQ-007 (SH11-04): a training gone through together plans for every person of it,
   // each with her own values; the page's training first.
   const group = useTrainingGroup(workout);
-  const parts = group
-    ? [
-        ...group.people.filter((person) => person.workout.id === workout.id),
-        ...group.people.filter((person) => person.workout.id !== workout.id),
-      ].map((person) => ({ name: person.name, workout: person.workout }))
-    : [{ name: '', workout }];
+  // A training alone has a group without people (useTrainingGroup): then only the page's training.
+  const parts =
+    group && group.people.length > 1
+      ? [
+          ...group.people.filter((person) => person.workout.id === workout.id),
+          ...group.people.filter((person) => person.workout.id !== workout.id),
+        ].map((person) => ({ name: person.name, workout: person.workout }))
+      : [{ name: '', workout }];
   const [date, setDate] = useState<ISODate>(initial);
   // Spec 0158, REQ-008: the plan hangs at a Termin of its new day, a new one if need be.
   const termin = useEntryChoice({
