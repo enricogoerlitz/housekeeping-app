@@ -28,6 +28,9 @@ export function toastBottom(input: {
   return result > windowHeight / 2 ? bottom : result;
 }
 
+/** Space between the toast and the controls it stands below. */
+const BELOW_GAP = 8;
+
 export interface Box extends Band {
   left: number;
   right: number;
@@ -62,7 +65,76 @@ export function toastEdge(input: {
   const free = (box: Box) => !input.pressable.some((other) => overlaps(box, other));
   return free(at(input.windowHeight - input.bottom - input.toastHeight))
     ? { bottom: input.bottom }
-    : { top: input.top };
+    : { top: topPlace({ ...input, lowest: input.windowHeight / 2 - input.toastHeight }) };
+}
+
+/**
+ * Spec 0183, REQ-006 (F9-13): where the toast stands at the top: at `top` while that covers
+ * nothing to press, else moved down below what it covers (the head's "‹ Verwalten" and "+", a
+ * chip row under it) until it covers nothing, its top edge no lower than `lowest` and the top
+ * quarter; otherwise at `top` as before (spec 0180, AC-015: a list of rows up to the top).
+ */
+function topPlace(input: {
+  windowWidth: number;
+  windowHeight: number;
+  toastWidth: number;
+  toastHeight: number;
+  top: number;
+  lowest: number;
+  pressable: readonly Box[];
+}): number {
+  const left = (input.windowWidth - input.toastWidth) / 2;
+  const hits = (top: number) => {
+    const box = { top, bottom: top + input.toastHeight, left, right: left + input.toastWidth };
+    return input.pressable.filter((other) => overlaps(box, other));
+  };
+  // Only in the top quarter: further down are list rows that scroll away under the toast.
+  const lowest = Math.min(input.lowest, input.windowHeight / 4);
+  let top = input.top;
+  for (;;) {
+    const hit = hits(top);
+    if (hit.length === 0) return top;
+    top = Math.max(...hit.map((box) => box.bottom)) + BELOW_GAP;
+    if (top > lowest) return input.top;
+  }
+}
+
+/** Whether a toast centred at `top` covers something to press. */
+export function toastCovers(
+  input: {
+    windowWidth: number;
+    toastWidth: number;
+    toastHeight: number;
+    pressable: readonly Box[];
+  },
+  top: number,
+): boolean {
+  const left = (input.windowWidth - input.toastWidth) / 2;
+  const box = { top, bottom: top + input.toastHeight, left, right: left + input.toastWidth };
+  return input.pressable.some((other) => overlaps(box, other));
+}
+
+/**
+ * Spec 0183, REQ-005 (E9-04): the toast keeps the top it appeared at while the keyboard comes or
+ * goes; placed anew it jumped from the top over the list to the bottom a second later. Unless it
+ * covers something there now, e.g. the head's buttons once the window it was placed over closed.
+ */
+export function keptToastPlace(
+  shown: { id: number; keyboard: boolean; place: { top: number } | { bottom: number } } | undefined,
+  next: { id: number; keyboard: boolean; place: { top: number } | { bottom: number } },
+  /** Whether the toast at this top covers something to press now (F9-13): then it moves. */
+  covers: (top: number) => boolean = () => false,
+): { top: number } | { bottom: number } {
+  if (
+    shown &&
+    shown.id === next.id &&
+    shown.keyboard !== next.keyboard &&
+    'top' in shown.place &&
+    !covers(shown.place.top)
+  ) {
+    return shown.place;
+  }
+  return next.place;
 }
 
 /**
@@ -120,5 +192,8 @@ export function keyboardToastEdge(input: {
   const left = (input.windowWidth - input.toastWidth) / 2;
   const top = input.windowHeight - bottom - input.toastHeight;
   const box = { top, bottom: top + input.toastHeight, left, right: left + input.toastWidth };
-  return input.pressable.some((other) => overlaps(box, other)) ? { top: input.top } : { bottom };
+  if (!input.pressable.some((other) => overlaps(box, other))) return { bottom };
+  // Above the keyboard, with a gap to it.
+  const lowest = input.windowHeight - input.inset - input.toastHeight - BELOW_GAP;
+  return { top: topPlace({ ...input, lowest }) };
 }

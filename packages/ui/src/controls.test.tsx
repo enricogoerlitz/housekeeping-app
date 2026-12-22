@@ -1274,6 +1274,112 @@ describe('TextField', () => {
       expect(input.selectionStart).toBe(3);
     });
 
+    /** WebKit's hit test on the copy of the text that `caretAtPoint` lays over the field. */
+    const caretLandsAt = (offset: number) => {
+      const seen: number[][] = [];
+      Object.defineProperty(document, 'caretRangeFromPoint', {
+        configurable: true,
+        value: (x: number, y: number) => {
+          seen.push([x, y]);
+          const copy = document.querySelector('[data-caret-copy]');
+          return copy?.firstChild ? { startContainer: copy.firstChild, startOffset: offset } : null;
+        },
+      });
+      return seen;
+    };
+    afterEach(() => {
+      Reflect.deleteProperty(document, 'caretRangeFromPoint');
+      Reflect.deleteProperty(navigator, 'standalone');
+    });
+
+    it('spec 0183, AC-002: in the installed app the tapped place of a long text gets the cursor', () => {
+      asIPhone();
+      Object.defineProperty(navigator, 'standalone', { value: true, configurable: true });
+      const seen = caretLandsAt(12);
+      render(
+        <SheetFocusContext.Provider value={() => () => undefined}>
+          <TextField
+            label="Prompt"
+            value={'Im Anhang sind PDFs mit Tickets.\nWeitere Angaben:'}
+            onChangeText={() => undefined}
+            multiline
+            testID="prompt"
+          />
+        </SheetFocusContext.Provider>,
+      );
+      const input = screen.getByTestId('prompt') as HTMLTextAreaElement;
+      const point = { identifier: 0, force: 1, clientX: 120, clientY: 30, pageX: 120, pageY: 30 };
+      const touches = [{ ...point, target: input }];
+      fireEvent.touchStart(input, { touches, changedTouches: touches });
+      expect(fireEvent.touchEnd(input, { changedTouches: touches })).toBe(false);
+      expect(seen).toEqual([[120, 30]]);
+      expect(document.activeElement).toBe(input);
+      expect(input.selectionStart).toBe(12);
+      expect(input.selectionEnd).toBe(12);
+      // The copy of the text is gone again.
+      expect(document.querySelector('[data-caret-copy]')).toBeNull();
+    });
+
+    it('spec 0183, AC-003: in Safari a caret iOS put at the start or the end goes where the finger was', async () => {
+      asIPhone();
+      caretLandsAt(9);
+      render(
+        <SheetFocusContext.Provider value={() => () => undefined}>
+          <TextField
+            label="Prompt"
+            value="Im Anhang sind PDFs"
+            onChangeText={() => undefined}
+            multiline
+            testID="safari-prompt"
+          />
+        </SheetFocusContext.Provider>,
+      );
+      const input = screen.getByTestId('safari-prompt') as HTMLTextAreaElement;
+      const point = { identifier: 0, force: 1, clientX: 80, clientY: 12, pageX: 80, pageY: 12 };
+      const touches = [{ ...point, target: input }];
+      fireEvent.touchStart(input, { touches, changedTouches: touches });
+      expect(fireEvent.touchEnd(input, { changedTouches: touches })).toBe(true);
+      // The keyboard's shield moved the field, and iOS (or the step to the end) left the caret at
+      // the end of the text.
+      act(() => {
+        input.focus();
+        input.setSelectionRange(19, 19);
+      });
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      });
+      expect(input.selectionStart).toBe(9);
+      expect(input.selectionEnd).toBe(9);
+    });
+
+    it('spec 0183, AC-003: a selection iOS made stays', async () => {
+      asIPhone();
+      caretLandsAt(9);
+      render(
+        <SheetFocusContext.Provider value={() => () => undefined}>
+          <TextField
+            label="Notiz"
+            value="Im Anhang sind PDFs"
+            onChangeText={() => undefined}
+            testID="selected"
+          />
+        </SheetFocusContext.Provider>,
+      );
+      const input = screen.getByTestId('selected') as HTMLInputElement;
+      const point = { identifier: 0, force: 1, clientX: 80, clientY: 12, pageX: 80, pageY: 12 };
+      const touches = [{ ...point, target: input }];
+      fireEvent.touchStart(input, { touches, changedTouches: touches });
+      fireEvent.touchEnd(input, { changedTouches: touches });
+      act(() => {
+        input.focus();
+        input.setSelectionRange(3, 9);
+      });
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      });
+      expect([input.selectionStart, input.selectionEnd]).toEqual([3, 9]);
+    });
+
     it('spec 0033, AC-016: an e-mail field keeps its words', () => {
       asIPhone();
       render(

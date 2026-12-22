@@ -18,6 +18,7 @@ import { collageInsets, collageLayout } from './collage-layout';
 import { Button, Checkbox, keyboardFocusRing } from './controls';
 import { useHover } from './pointer';
 import type { IconName } from './icons';
+import { useKeyboard } from './keyboard';
 import { Icon, Surface, Text, TITLE_BREAK } from './primitives';
 import { ToneContext, useTheme } from './theme-context';
 import { useTooltip } from './tooltip';
@@ -796,28 +797,47 @@ export interface EmptyStateProps {
   testID?: string;
 }
 
+/** The cursor is in a field of a window (web only). */
+function typingInWindow(): boolean {
+  if (typeof document === 'undefined') return false;
+  return document.activeElement?.closest('[aria-modal="true"]') != null;
+}
+
 export function EmptyState(props: EmptyStateProps) {
   const theme = useTheme();
+  // Spec 0183, REQ-010 (S9-18): with the keyboard open for the page (a search without hits) the
+  // picture and the room around it go and the buttons stand side by side, so "Alle zeigen" and
+  // "Im Web suchen" stay above the keyboard. A window's keyboard leaves the page behind it as it is.
+  const keyboard = useKeyboard();
+  const compact = keyboard.open && !keyboard.leaving && !typingInWindow();
   return (
     <View
       testID={props.testID}
-      style={{ alignItems: 'center', paddingVertical: 40, paddingHorizontal: 16, gap: 10 }}
+      style={{
+        alignItems: 'center',
+        paddingVertical: compact ? 16 : 40,
+        paddingHorizontal: 16,
+        gap: 10,
+      }}
     >
-      <View
-        style={{
-          width: 64,
-          height: 64,
-          borderRadius: 32,
-          backgroundColor: theme.colors.surfaceSunken,
-          alignItems: 'center',
-          justifyContent: 'center',
-          marginBottom: 4,
-        }}
-      >
-        <ToneContext.Provider value={undefined}>
-          <Icon name={props.icon} size={28} color="muted" />
-        </ToneContext.Provider>
-      </View>
+      {compact ? null : (
+        <View
+          testID={props.testID ? `${props.testID}-icon` : undefined}
+          style={{
+            width: 64,
+            height: 64,
+            borderRadius: 32,
+            backgroundColor: theme.colors.surfaceSunken,
+            alignItems: 'center',
+            justifyContent: 'center',
+            marginBottom: 4,
+          }}
+        >
+          <ToneContext.Provider value={undefined}>
+            <Icon name={props.icon} size={28} color="muted" />
+          </ToneContext.Provider>
+        </View>
+      )}
       <Text variant="heading" align="center" heading>
         {props.title}
       </Text>
@@ -827,7 +847,22 @@ export function EmptyState(props: EmptyStateProps) {
         </Text>
       ) : null}
       {props.children ? (
-        <View style={{ gap: 10, marginTop: 10, alignItems: 'center' }}>
+        <View
+          testID={props.testID ? `${props.testID}-steps` : undefined}
+          style={{
+            gap: 10,
+            marginTop: 10,
+            alignItems: 'center',
+            // Side by side while the keyboard is open, so they stay above it (S9-18).
+            ...(compact
+              ? {
+                  flexDirection: 'row' as const,
+                  flexWrap: 'wrap' as const,
+                  justifyContent: 'center' as const,
+                }
+              : null),
+          }}
+        >
           {/* A button keeps to the start of its box; each one gets a box of its own width, and
               the box is centred (spec 0031, AC-085). */}
           {Children.toArray(props.children).map((child, index) => (

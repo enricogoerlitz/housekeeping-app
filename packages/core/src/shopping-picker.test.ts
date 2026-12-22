@@ -7,6 +7,7 @@ import {
   listPickerContinueLabel,
   listPickEdited,
   listPickKey,
+  pantryCheckEdited,
   listPickerDayLabel,
   listPickerEntryLabel,
   listPickerPage,
@@ -425,5 +426,48 @@ describe('the pantry check keeps what was set (spec 0180, REQ-001)', () => {
       listPickKey({ ...pick, recipes: [{ recipeId: 'r1', portions: 2 }] }),
     );
     expect(listPickKey(pick)).not.toBe(listPickKey({ ...pick, recurringIds: [] }));
+  });
+
+  it('spec 0183, AC-004: step 2 counts only what differs from how it opened, not a tap that changed nothing', () => {
+    const opened = {
+      rows: [
+        { key: 'zwiebeln', amount: '2×' },
+        { key: 'sahne', amount: '200 ml' },
+      ],
+      kept: ['zwiebeln'],
+      people: 4,
+      split: { portions: 4, variants: { a: 4 } },
+    };
+    // An amount opened and left as it was, a swap step left with "Zurück": the same state.
+    expect(pantryCheckEdited(opened, { ...opened, kept: ['zwiebeln'] })).toBe(false);
+    expect(
+      pantryCheckEdited(opened, {
+        ...opened,
+        rows: [...opened.rows],
+        split: { variants: { a: 4 }, portions: 4 },
+      }),
+    ).toBe(false);
+    expect(
+      pantryCheckEdited(opened, {
+        ...opened,
+        rows: [{ key: 'zwiebeln', amount: '3×' }, opened.rows[1]!],
+      }),
+    ).toBe(true);
+    expect(
+      pantryCheckEdited(opened, {
+        ...opened,
+        rows: [{ key: 'zitronen', amount: '2×' }, opened.rows[1]!],
+      }),
+    ).toBe(true);
+    expect(pantryCheckEdited(opened, { ...opened, kept: ['zwiebeln', 'sahne'] })).toBe(true);
+    expect(pantryCheckEdited(opened, { ...opened, kept: [] })).toBe(true);
+    expect(pantryCheckEdited(opened, { ...opened, people: 2 })).toBe(true);
+    expect(
+      pantryCheckEdited(opened, { ...opened, split: { portions: 4, variants: { a: 3, b: 1 } } }),
+    ).toBe(true);
+    // Back at the start after a change: nothing to lose.
+    expect(pantryCheckEdited(opened, { ...opened, kept: ['zwiebeln'], people: 4 })).toBe(false);
+    // Not yet in step 2: nothing there to lose.
+    expect(pantryCheckEdited(undefined, opened)).toBe(false);
   });
 });

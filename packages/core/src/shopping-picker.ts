@@ -292,3 +292,48 @@ export function listPickKey(input: {
     sorted(input.recurringIds),
   ]);
 }
+
+/** What step 2 of "Auf die Einkaufsliste" shows that the person can change (spec 0183). */
+export interface PantryCheckState {
+  /** Each row by its key with the amount it shows, swaps included. */
+  rows: readonly { key: string; amount: string }[];
+  /** The keys of the rows that go on the list. */
+  kept: Iterable<string>;
+  /** "Für N Personen" of a single recipe. */
+  people?: number;
+  /** The portions per variant of a single recipe. */
+  split?: unknown;
+}
+
+/** A value as text with its keys in order, so two equal states read alike. */
+function stableText(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(stableText).join(',')}]`;
+  if (value !== null && typeof value === 'object') {
+    const entries = Object.entries(value as Record<string, unknown>)
+      .filter(([, inner]) => inner !== undefined)
+      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+    return `{${entries.map(([key, inner]) => `${JSON.stringify(key)}:${stableText(inner)}`).join(',')}}`;
+  }
+  return JSON.stringify(value) ?? 'undefined';
+}
+
+function pantryCheckText(state: PantryCheckState): string {
+  return stableText({
+    rows: state.rows.map((row) => `${row.key}\u0000${row.amount}`).sort(),
+    kept: [...state.kept].sort(),
+    people: state.people,
+    split: state.split,
+  });
+}
+
+/**
+ * Spec 0183, REQ-004 (E9-08): whether step 2 of the pantry check differs from how it opened, so
+ * closing asks first. A tapped amount left as it was or "Zutat tauschen" left with "Zurück" is no
+ * change, as spec 0180 (E8-01) meant: measured against the start, not against taps.
+ */
+export function pantryCheckEdited(
+  opened: PantryCheckState | undefined,
+  now: PantryCheckState,
+): boolean {
+  return opened !== undefined && pantryCheckText(opened) !== pantryCheckText(now);
+}

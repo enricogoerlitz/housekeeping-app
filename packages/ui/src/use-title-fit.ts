@@ -1,7 +1,13 @@
 import { useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import type { HostInstance, LayoutChangeEvent } from 'react-native';
 
-import { domTextWidth, fittedFontSize, naturalTitleWidth, titleOnOwnLine } from './title-fit';
+import {
+  domTextWidth,
+  fittedFontSize,
+  naturalTitleWidth,
+  titleBalance,
+  titleOnOwnLine,
+} from './title-fit';
 
 type Handler = (event: LayoutChangeEvent) => void;
 
@@ -48,6 +54,11 @@ export function useTitleFit(layout: {
   keepBelow?: string;
 }): {
   ownLine: boolean;
+  /**
+   * With `centred`, the padding on each side of the title's box that moves the title to the
+   * middle of the row as far as it stays whole (spec 0183, REQ-007).
+   */
+  balance: { left: number; right: number };
   onRow: Handler;
   titleRef: RefObject<HostInstance | null>;
   onTitle: Handler;
@@ -63,12 +74,10 @@ export function useTitleFit(layout: {
   }));
   const key = layout.keepBelow;
   const width = (event: LayoutChangeEvent) => Math.ceil(event.nativeEvent.layout.width);
-  const fits = titleOnOwnLine({
-    ...sizes,
-    padding: layout.padding,
-    gap: layout.gap,
-    centred: layout.centred,
-  });
+  const fits = titleOnOwnLine({ ...sizes, padding: layout.padding, gap: layout.gap });
+  const balance = layout.centred
+    ? titleBalance({ ...sizes, padding: layout.padding, gap: layout.gap })
+    : { left: 0, right: 0 };
   const [kept, setKept] = useState<{ key: string | undefined; below: boolean }>({
     key: layout.keepBelow,
     below: false,
@@ -82,6 +91,7 @@ export function useTitleFit(layout: {
     fits || (layout.keepBelow !== undefined && kept.key === layout.keepBelow && kept.below);
   return {
     ownLine,
+    balance,
     onRow: (event) => {
       const row = width(event);
       setSizes((current) =>

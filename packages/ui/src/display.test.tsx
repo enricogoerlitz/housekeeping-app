@@ -3,6 +3,7 @@ import { AccessibilityInfo, Animated } from 'react-native';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { pointer } from '../test/setup';
+import type { KeyboardState } from './keyboard-state';
 import { Button, IconButton } from './controls';
 import {
   Avatar,
@@ -35,6 +36,16 @@ const rgb = (hex: string) => {
   return `rgb(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255})`;
 };
 const PHOTO = { uri: 'https://example.org/curry.jpg' };
+
+const CLOSED: KeyboardState = { open: false, inset: 0, visibleHeight: 844 };
+let keyboard: KeyboardState = CLOSED;
+vi.mock('./keyboard', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./keyboard')>()),
+  useKeyboard: () => keyboard,
+}));
+afterEach(() => {
+  keyboard = CLOSED;
+});
 
 describe('Avatar', () => {
   it('is an image named by the member, showing the initial', () => {
@@ -459,6 +470,37 @@ describe('EmptyState', () => {
     );
     const [one, two] = screen.getAllByRole('button');
     expect(one?.parentElement).not.toBe(two?.parentElement);
+  });
+
+  it('spec 0183, AC-010: with the keyboard open it leaves out the picture and the room around it, so its buttons stay above the keyboard', () => {
+    const shown = () =>
+      render(
+        <EmptyState testID="empty" icon="search" title="Keine Favoriten für „pho“">
+          <Button label="Alle zeigen" />
+        </EmptyState>,
+      );
+    const calm = shown();
+    expect(screen.getByTestId('empty-icon')).toBeTruthy();
+    calm.unmount();
+    keyboard = { open: true, inset: 336, visibleHeight: 508 };
+    shown();
+    expect(screen.queryByTestId('empty-icon')).toBeNull();
+    expect(screen.getByTestId('empty').style.paddingTop).toBe('16px');
+    expect(screen.getByTestId('empty-steps').style.flexDirection).toBe('row');
+    expect(screen.getByRole('button', { name: 'Alle zeigen' })).toBeTruthy();
+  });
+
+  it('spec 0183, AC-010: the keyboard of a window leaves the page behind it as it is', () => {
+    keyboard = { open: true, inset: 336, visibleHeight: 508 };
+    const dialog = document.createElement('div');
+    dialog.setAttribute('aria-modal', 'true');
+    const field = document.createElement('input');
+    dialog.append(field);
+    document.body.append(dialog);
+    field.focus();
+    render(<EmptyState testID="empty" icon="search" title="Keine Rezepte" />);
+    expect(screen.getByTestId('empty-icon')).toBeTruthy();
+    dialog.remove();
   });
 
   it('only the title without text and steps', () => {

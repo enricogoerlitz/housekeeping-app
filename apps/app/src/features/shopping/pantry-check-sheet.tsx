@@ -18,6 +18,7 @@ import {
 import {
   AMOUNT_NOT_RECOGNIZED,
   listPickEdited,
+  pantryCheckEdited,
   listPickKey,
   listPickerContinueLabel,
   listPickerPage,
@@ -30,6 +31,7 @@ import {
   toggleDaySelection,
   type Id,
   type ISODate,
+  type PantryCheckState,
   type PortionState,
   type Recipe,
   type RecurringItem,
@@ -270,10 +272,8 @@ export function PantryCheckSheet(props: PantryCheckSheetProps) {
   const [people, setPeople] = useState(single?.portions ?? 1);
   // "Zutat tauschen" (spec 0025, REQ-016): the row being swapped, by its key.
   const [swapping, setSwapping] = useState<string | undefined>();
-  // Spec 0180, REQ-001 (E8-01): what step 2 was made from, and whether a tick, an amount, a swap
-  // or the portions were changed there since.
+  // Spec 0180, REQ-001 (E8-01): what step 2 was made from.
   const [checkedKey, setCheckedKey] = useState<string | undefined>();
-  const [checkEdited, setCheckEdited] = useState(false);
   // Spec 0180, REQ-007 (E8-08): back from "Zutat tauschen", the list stands where it stood.
   const list = useRef<ComponentRef<typeof View>>(null);
   const backToPlace = useRef<(() => void) | undefined>(undefined);
@@ -291,7 +291,6 @@ export function PantryCheckSheet(props: PantryCheckSheetProps) {
   const changePeople = (value: number) => {
     if (!single) return;
     const next = Math.max(1, value);
-    setCheckEdited(true);
     setPeople(next);
     setRows(keepSwaps(pantryCheckRows([], [pantryRecipeFor(single, next)])));
   };
@@ -304,7 +303,6 @@ export function PantryCheckSheet(props: PantryCheckSheetProps) {
   );
   const changeSplit = (next: PortionState) => {
     if (!single) return;
-    setCheckEdited(true);
     setSplit(next);
     // No portion at all is nothing to buy; without variants the list would take the default one.
     const found =
@@ -322,6 +320,22 @@ export function PantryCheckSheet(props: PantryCheckSheetProps) {
   };
   // "Vorrat & Gewürze" starts open, its rows still deselected (spec 0025, AC-026).
   const [showPantry, setShowPantry] = useState(true);
+  // Spec 0183, REQ-004 (E9-08): step 2 as it opened; only what differs from it is a change (a
+  // tapped amount left as it was, "Zutat tauschen" left with "Zurück" is none).
+  const checkState = (shown: {
+    rows: PantryCheckRow[];
+    kept: ReadonlySet<string>;
+    people: number;
+    split: PortionState | undefined;
+  }): PantryCheckState => ({
+    rows: shown.rows.map((row) => ({ key: rowKey(row), amount: row.amount })),
+    kept: shown.kept,
+    people: single ? shown.people : undefined,
+    split: shown.split,
+  });
+  const [checkOpened, setCheckOpened] = useState<PantryCheckState | undefined>(() =>
+    direct ? checkState({ rows, kept, people, split }) : undefined,
+  );
 
   const shown = listPickerPage(pickerInput(start));
   // Only entries that still exist count; one could be deleted on another device meanwhile.
@@ -350,7 +364,7 @@ export function PantryCheckSheet(props: PantryCheckSheetProps) {
   });
   // Spec 0180, REQ-001 (E8-01): a tap beside the window, a drag or ✕ asks before choices go.
   const edited =
-    checkEdited ||
+    pantryCheckEdited(checkOpened, checkState({ rows, kept, people, split })) ||
     (!direct &&
       listPickEdited({
         selected,
@@ -407,10 +421,10 @@ export function PantryCheckSheet(props: PantryCheckSheetProps) {
       return;
     }
     setCheckedKey(pickKey);
-    setCheckEdited(false);
     const found = pantryCheckRows(entryIds, chosenRecipes, pickedRecurring);
     setRows(found);
     setKept(defaultKept(found));
+    setCheckOpened(checkState({ rows: found, kept: defaultKept(found), people, split }));
     setShowPantry(true);
     setStep('check');
   };
@@ -420,12 +434,10 @@ export function PantryCheckSheet(props: PantryCheckSheetProps) {
     const nextKept = new Set(kept);
     if (nextKept.has(key)) nextKept.delete(key);
     else nextKept.add(key);
-    setCheckEdited(true);
     setKept(nextKept);
   };
 
   const swapTo = (articleId: Id) => {
-    setCheckEdited(true);
     setRows((current) =>
       current.map((row) => (rowKey(row) === swapping ? withPantrySwap(row, articleId) : row)),
     );
@@ -636,7 +648,6 @@ export function PantryCheckSheet(props: PantryCheckSheetProps) {
               row={row}
               kept={isKept}
               onChange={(changed) => {
-                setCheckEdited(true);
                 setRows((current) =>
                   current.map((candidate) =>
                     rowKey(candidate) === rowKey(changed) ? changed : candidate,
