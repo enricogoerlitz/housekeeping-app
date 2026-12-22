@@ -23,7 +23,6 @@ import {
   type WorkoutListItem,
 } from '@housekeeping/api';
 import {
-  activityIconOf,
   calendarTrainingLine,
   togetherRows,
   trainingIndex,
@@ -45,11 +44,12 @@ import {
   type TripStripe,
   type HouseholdRowItem,
   type Id,
-  type ActivityIcon,
   type ISODate,
   type KindRole,
   type MealPlanEntry,
   type Member,
+  shownActivityIcon,
+  type ShownActivityIcon,
 } from '@housekeeping/core';
 import { useMemo } from 'react';
 
@@ -148,10 +148,11 @@ export function useCalendarData() {
     plannedDays: (from: ISODate, to: ISODate) =>
       plannedDays(entries, seriesList, exceptions, from, to),
     /** Spec 0041: the symbol of an activity entry (AC-005); undefined for other kinds. */
-    activityIconOf: (entry: MealPlanEntry): ActivityIcon | undefined => {
+    activityIconOf: (entry: MealPlanEntry): ShownActivityIcon | undefined => {
       if (entry.kind !== 'activity' || entry.activityId === undefined) return undefined;
       const activity = activitiesById[entry.activityId];
-      return activity ? activityIconOf(activity, kindsById) : undefined;
+      // Spec 0201, REQ-016: a sport activity shows the symbol of its Sportart.
+      return activity ? shownActivityIcon(activity, kindsById) : undefined;
     },
     /**
      * "Enrico + 2" for an activity (spec 0041, AC-014), a recipe, collection or restaurant (spec

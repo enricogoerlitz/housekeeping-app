@@ -13,6 +13,7 @@ import {
   kindNameProblem,
   leavesActivityList,
   REMEMBER_FILTERS,
+  shownActivityIcon,
 } from './activity-kinds';
 import type { Activity, ActivityKind } from './types';
 
@@ -48,6 +49,23 @@ describe('symbols', () => {
     expect(activityIconOf(activity({ kindId: 'sport' }), kindsById)).toBe('dumbbell');
     expect(activityIconOf(activity({ kindId: 'deleted' }), kindsById)).toBe(DEFAULT_ACTIVITY_ICON);
     expect(activityIconOf(activity({}), kindsById)).toBe('mountain');
+  });
+
+  it('AC-034 (spec 0201): an activity with a Sportart shows its symbol, before the kind', () => {
+    const strength = activity({ name: 'Krafttraining', sportKeys: ['strength'] });
+    expect(shownActivityIcon(strength, kindsById)).toBe('dumbbell');
+    expect(shownActivityIcon(activity({ sportKeys: ['running'] }), kindsById)).toBe('footprints');
+    expect(
+      shownActivityIcon(activity({ kindId: 'sport', sportKeys: ['bouldering'] }), kindsById),
+    ).toBe('mountain-snow');
+    // Its own symbol still wins; an unknown key of a newer version falls back to the kind.
+    expect(
+      shownActivityIcon(activity({ icon: 'trophy', sportKeys: ['bouldering'] }), kindsById),
+    ).toBe('trophy');
+    expect(shownActivityIcon(activity({ kindId: 'sport', sportKeys: ['kiten'] }), kindsById)).toBe(
+      'dumbbell',
+    );
+    expect(shownActivityIcon(activity({ sportKeys: [] }), kindsById)).toBe(DEFAULT_ACTIVITY_ICON);
   });
 
   it('REQ-001: the default kinds use symbols of the list', () => {
