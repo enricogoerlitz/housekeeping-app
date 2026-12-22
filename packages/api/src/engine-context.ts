@@ -102,7 +102,8 @@ export interface EngineContext {
   readonly retryDelays: readonly number[];
 
   cache: SyncCache | undefined;
-  readonly persisted: Map<string, HouseholdCache>;
+  /** What is on the device per household; undefined: unknown after a failed write (spec 0188). */
+  readonly persisted: Map<string, HouseholdCache | undefined>;
   loaded: boolean;
   /** The household last chosen on this device (stored with the cache, so bound to the user). */
   chosenHouseholdId: string | undefined;

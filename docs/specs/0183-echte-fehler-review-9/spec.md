@@ -197,6 +197,7 @@ Quelle: S9-18. Offline: offline vollständig.
     - Pro: klein.
     - Contra: hilft nicht, wenn der laufende Pull hängt. Es ist nur ein Pflaster.
   - Empfehlung: A, weil dieselbe Ursache auch „Aktivitäten“ und andere Listen leer lässt.
+  - Entschieden: A, umgesetzt in Spec 0188.
 
 ## Daten
 
