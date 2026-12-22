@@ -46,6 +46,7 @@ import { View, type TextInput } from 'react-native';
 import { useOnlineOnly } from '@/features/shell/offline';
 import { useAddressedId, useMissingObject } from '@/lib/addressed';
 import { useOriginBack, usePageParams } from '@/lib/url-state';
+import { CHIP_ARROWS } from '@/features/shell/chip-arrows';
 
 import { ArticlePanel, ArticleSheet } from './article-sheet';
 import {
@@ -195,7 +196,7 @@ export function ArticlesScreen() {
         }
         testID="articles-search"
       />
-      <ScrollRow>
+      <ScrollRow arrows={CHIP_ARROWS}>
         <Menu
           label={sortLabel}
           accessibilityLabel={`Sortierung: ${sortLabel}`}

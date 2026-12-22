@@ -197,7 +197,15 @@ export function Button(props: ButtonProps) {
             paddingHorizontal: variant === 'link' ? 0 : small ? 14 : 18,
             borderRadius: theme.shape.radius.button,
             alignSelf: props.full ? 'stretch' : 'flex-start',
-            opacity: props.disabled ? 0.45 : pressed ? 0.75 : hover(hovered) ? 0.9 : 1,
+            // Spec 0205, REQ-007 (Y12-08): a text link under the mouse keeps its contrast and is
+            // underlined instead (below); every other button lightens a little.
+            opacity: props.disabled
+              ? 0.45
+              : pressed
+                ? 0.75
+                : hover(hovered) && variant !== 'link'
+                  ? 0.9
+                  : 1,
           },
           variant === 'primary' ? { backgroundColor: area?.fill ?? c.accent } : null,
           variant === 'secondary' ? { backgroundColor: c.surfaceSunken } : null,
@@ -206,12 +214,22 @@ export function Button(props: ButtonProps) {
         ];
       }}
     >
-      <ToneContext.Provider value={inArea ? { fg: area.onFill } : undefined}>
-        {props.icon ? <Icon name={props.icon} size={small ? 17 : 19} color={textColor} /> : null}
-        <Text variant={small ? 'smallStrong' : 'button'} color={textColor}>
-          {props.label}
-        </Text>
-      </ToneContext.Provider>
+      {(state) => (
+        <ToneContext.Provider value={inArea ? { fg: area.onFill } : undefined}>
+          {props.icon ? <Icon name={props.icon} size={small ? 17 : 19} color={textColor} /> : null}
+          <Text
+            variant={small ? 'smallStrong' : 'button'}
+            color={textColor}
+            style={
+              variant === 'link' && !props.disabled && hover((state as PressState).hovered)
+                ? { textDecorationLine: 'underline' }
+                : undefined
+            }
+          >
+            {props.label}
+          </Text>
+        </ToneContext.Provider>
+      )}
     </Pressable>
   );
 }

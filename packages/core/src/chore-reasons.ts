@@ -183,3 +183,28 @@ export function movedChoresText(count: number): string | undefined {
   if (count === 0) return undefined;
   return count === 1 ? '1 Aufgabe verschiebt sich' : `${count} Aufgaben verschieben sich`;
 }
+
+/** At most this many names in the hint after saving a trip; the rest is „+n“. */
+const NAMES_SHOWN = 3;
+
+function names(list: readonly string[]): string {
+  const shown = list.slice(0, NAMES_SHOWN).join(', ');
+  return list.length > NAMES_SHOWN ? `${shown} +${list.length - NAMES_SHOWN}` : shown;
+}
+
+/**
+ * The hint after saving an entry of "Urlaub & Reisen" (spec 0205, REQ-015, L12-10): which chores
+ * move, and what is still planned on the trip's days. Undefined when there is nothing to say.
+ */
+export function tripSavedText(input: {
+  moved: readonly string[];
+  planned: readonly string[];
+}): string | undefined {
+  const parts = [
+    input.moved.length > 0
+      ? `${movedChoresText(input.moved.length)}: ${names(input.moved)}`
+      : undefined,
+    input.planned.length > 0 ? `An den Reisetagen geplant: ${names(input.planned)}` : undefined,
+  ].filter(Boolean);
+  return parts.length > 0 ? parts.join(' · ') : undefined;
+}

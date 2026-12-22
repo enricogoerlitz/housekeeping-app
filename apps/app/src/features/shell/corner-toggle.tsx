@@ -1,4 +1,12 @@
-import { Icon, ariaRef, pressInLink, useTheme, type IconName } from '@housekeeping/ui';
+import {
+  Icon,
+  ariaRef,
+  mergeRefs,
+  pressInLink,
+  useTheme,
+  useTooltip,
+  type IconName,
+} from '@housekeeping/ui';
 import { Pressable, View } from 'react-native';
 
 import { useOnlineOnly } from './offline';
@@ -12,34 +20,41 @@ export function RememberButton(props: {
   testID: string;
 }) {
   const theme = useTheme();
+  const label = props.active ? 'Gemerkt' : 'Merken';
+  // With a mouse it says what it is, like every symbol button (spec 0205, REQ-010, D12-04).
+  const tip = useTooltip(label, props.testID, true);
   return (
-    <Pressable
-      testID={props.testID}
-      accessibilityRole="button"
-      accessibilityLabel={props.active ? 'Gemerkt' : 'Merken'}
-      accessibilityHint={props.hint}
-      // react-native-web drops accessibilityHint.
-      ref={ariaRef({ 'aria-description': props.hint })}
-      aria-pressed={props.active}
-      disabled={props.disabled}
-      onPress={props.onPress}
-      style={(state) => ({
-        width: 44,
-        height: 44,
-        borderRadius: 22,
-        alignItems: 'center',
-        justifyContent: 'center',
-        backgroundColor: theme.colors.surfaceSunken,
-        opacity: props.disabled ? 0.45 : state.pressed ? 0.6 : 1,
-      })}
-    >
-      <Icon
-        name="bookmark"
-        size={22}
-        color={props.active ? 'accent' : 'muted'}
-        filled={props.active}
-      />
-    </Pressable>
+    <>
+      <Pressable
+        testID={props.testID}
+        accessibilityRole="button"
+        accessibilityLabel={label}
+        accessibilityHint={props.hint}
+        {...tip.hoverProps}
+        // react-native-web drops accessibilityHint.
+        ref={mergeRefs(ariaRef({ 'aria-description': props.hint }), tip.onTarget)}
+        aria-pressed={props.active}
+        disabled={props.disabled}
+        onPress={props.onPress}
+        style={(state) => ({
+          width: 44,
+          height: 44,
+          borderRadius: 22,
+          alignItems: 'center',
+          justifyContent: 'center',
+          backgroundColor: theme.colors.surfaceSunken,
+          opacity: props.disabled ? 0.45 : state.pressed ? 0.6 : 1,
+        })}
+      >
+        <Icon
+          name="bookmark"
+          size={22}
+          color={props.active ? 'accent' : 'muted'}
+          filled={props.active}
+        />
+      </Pressable>
+      {tip.tooltip}
+    </>
   );
 }
 
@@ -61,42 +76,48 @@ export function CornerToggle(props: {
   testID: string;
 }) {
   const theme = useTheme();
+  // With a mouse it says what it is, like every symbol button (spec 0205, REQ-010, D12-04).
+  const tip = useTooltip(props.label, props.testID, true);
   return (
-    <Pressable
-      testID={props.testID}
-      accessibilityRole="button"
-      accessibilityLabel={props.label}
-      accessibilityHint={props.hint}
-      ref={ariaRef({ 'aria-description': props.hint })}
-      aria-pressed={props.active}
-      disabled={props.disabled}
-      onPress={pressInLink(props.onPress)}
-      style={(state) => ({
-        width: 44,
-        height: 44,
-        alignItems: 'center',
-        justifyContent: 'center',
-        opacity: props.disabled ? 0.45 : state.pressed ? 0.6 : 1,
-      })}
-    >
-      <View
-        style={{
-          width: 34,
-          height: 34,
-          borderRadius: 17,
+    <>
+      <Pressable
+        testID={props.testID}
+        accessibilityRole="button"
+        accessibilityLabel={props.label}
+        accessibilityHint={props.hint}
+        {...tip.hoverProps}
+        ref={mergeRefs(ariaRef({ 'aria-description': props.hint }), tip.onTarget)}
+        aria-pressed={props.active}
+        disabled={props.disabled}
+        onPress={pressInLink(props.onPress)}
+        style={(state) => ({
+          width: 44,
+          height: 44,
           alignItems: 'center',
           justifyContent: 'center',
-          backgroundColor: props.overlay ? theme.colors.surface : 'transparent',
-        }}
+          opacity: props.disabled ? 0.45 : state.pressed ? 0.6 : 1,
+        })}
       >
-        <Icon
-          name={props.icon}
-          size={20}
-          color={props.active ? 'accent' : 'muted'}
-          filled={props.active && props.fillActive !== false}
-        />
-      </View>
-    </Pressable>
+        <View
+          style={{
+            width: 34,
+            height: 34,
+            borderRadius: 17,
+            alignItems: 'center',
+            justifyContent: 'center',
+            backgroundColor: props.overlay ? theme.colors.surface : 'transparent',
+          }}
+        >
+          <Icon
+            name={props.icon}
+            size={20}
+            color={props.active ? 'accent' : 'muted'}
+            filled={props.active && props.fillActive !== false}
+          />
+        </View>
+      </Pressable>
+      {tip.tooltip}
+    </>
   );
 }
 

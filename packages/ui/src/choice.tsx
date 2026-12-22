@@ -746,7 +746,14 @@ export function Menu<T extends string>(props: MenuProps<T>) {
         )}
       </Pressable>
       {isOpen ? null : tip.tooltip}
-      <Modal visible={isOpen} transparent animationType="fade" onRequestClose={close}>
+      <Modal
+        visible={isOpen}
+        transparent
+        animationType="fade"
+        onRequestClose={close}
+        // Spec 0205, REQ-006 (Y12-06): react-native-web's dialog around the menu has its name.
+        {...({ 'aria-label': props.accessibilityLabel } as object)}
+      >
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={props.accessibilityLabel}

@@ -29,6 +29,7 @@ import {
   keyboardFocusRing,
   useHover,
   useTheme,
+  useTooltip,
   type IconName,
 } from '@housekeeping/ui';
 import { useIsFocused } from 'expo-router';
@@ -498,38 +499,49 @@ function CircleButton(props: {
   testID: string;
 }) {
   const theme = useTheme();
+  // A bare symbol says what it is with a mouse (spec 0205, REQ-010, D12-04); "Eintrag" says it.
+  const { onTarget, hoverProps, tooltip } = useTooltip(
+    props.text ? undefined : props.label,
+    props.testID,
+    true,
+  );
   return (
-    <Pressable
-      testID={props.testID}
-      accessibilityRole="button"
-      accessibilityLabel={props.label}
-      onPress={props.onPress}
-      style={(state) => ({
-        minWidth: 44,
-        height: 44,
-        paddingHorizontal: props.text ? 5 : 0,
-        alignItems: 'center',
-        justifyContent: 'center',
-        opacity: state.pressed ? 0.6 : 1,
-      })}
-    >
-      <View
-        style={{
-          minWidth: 34,
-          height: 34,
-          borderRadius: 17,
-          flexDirection: 'row',
-          gap: 6,
-          paddingHorizontal: props.text ? 10 : 0,
+    <>
+      <Pressable
+        ref={onTarget}
+        testID={props.testID}
+        accessibilityRole="button"
+        accessibilityLabel={props.label}
+        {...hoverProps}
+        onPress={props.onPress}
+        style={(state) => ({
+          minWidth: 44,
+          height: 44,
+          paddingHorizontal: props.text ? 5 : 0,
           alignItems: 'center',
           justifyContent: 'center',
-          backgroundColor: theme.colors.surface,
-        }}
+          opacity: state.pressed ? 0.6 : 1,
+        })}
       >
-        <Icon name={props.icon} size={18} color="text" />
-        {props.text ? <Text variant="smallStrong">{props.text}</Text> : null}
-      </View>
-    </Pressable>
+        <View
+          style={{
+            minWidth: 34,
+            height: 34,
+            borderRadius: 17,
+            flexDirection: 'row',
+            gap: 6,
+            paddingHorizontal: props.text ? 10 : 0,
+            alignItems: 'center',
+            justifyContent: 'center',
+            backgroundColor: theme.colors.surface,
+          }}
+        >
+          <Icon name={props.icon} size={18} color="text" />
+          {props.text ? <Text variant="smallStrong">{props.text}</Text> : null}
+        </View>
+      </Pressable>
+      {tooltip}
+    </>
   );
 }
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { choreReasons, choresMovedBy, movedChoresText } from './chore-reasons';
+import { choreReasons, choresMovedBy, movedChoresText, tripSavedText } from './chore-reasons';
 import { choreDueLabel, choreDueOn, choreTurn, type ChoreAway } from './chore-schedule';
 import { householdRow } from './household-row';
 import { enrico, nadja, trip, vera } from './test-fixtures';
@@ -252,5 +252,31 @@ describe('the hint after saving (Risiken)', () => {
     const asNeeded: Chore = { ...bad, recurrence: { type: 'asNeeded' }, nextDueOn: undefined };
     const paused: Chore = { ...bad, activeMonths: [6] };
     expect(choresMovedBy([asNeeded, paused], today, away(), away(reise))).toEqual([]);
+  });
+});
+
+describe('tripSavedText (spec 0205, REQ-015, L12-10)', () => {
+  it('AC-025: names the chores that move and, for the whole household, what is planned on its days', () => {
+    expect(
+      tripSavedText({
+        moved: ['Staubsaugen', 'Bad putzen'],
+        planned: ['Bouldern', 'Pizza Margherita', 'Grillabend'],
+      }),
+    ).toBe(
+      '2 Aufgaben verschieben sich: Staubsaugen, Bad putzen · An den Reisetagen geplant: Bouldern, Pizza Margherita, Grillabend',
+    );
+  });
+
+  it('AC-025: at most three names, then „+n“', () => {
+    expect(tripSavedText({ moved: [], planned: ['A', 'B', 'C', 'D', 'E'] })).toBe(
+      'An den Reisetagen geplant: A, B, C +2',
+    );
+    expect(tripSavedText({ moved: ['Bad putzen'], planned: [] })).toBe(
+      '1 Aufgabe verschiebt sich: Bad putzen',
+    );
+  });
+
+  it('AC-026: nothing moves and nothing is planned: no hint', () => {
+    expect(tripSavedText({ moved: [], planned: [] })).toBeUndefined();
   });
 });

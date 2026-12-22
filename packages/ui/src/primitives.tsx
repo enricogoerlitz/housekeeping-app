@@ -21,7 +21,7 @@ import {
 import { icons, type IconName } from './icons';
 import { ToneContext, useTheme } from './theme-context';
 import type { TextVariant, Theme } from './themes';
-import { cutStillNeeded, hyphenHang, wordOverflows } from './title-fit';
+import { cutStillNeeded, firstLineWords, hyphenHang, wordOverflows } from './title-fit';
 
 export type ColorToken =
   | 'text'
@@ -135,7 +135,14 @@ export function Text({ ref, ...props }: TextProps) {
   const color = useColor(props.color);
   const variant = theme.type[props.variant ?? 'body'];
   const hang = props.hangingHyphens ? hyphenHang(variant.fontSize ?? 16) : 0;
-  const fit = useWholeWords(props.wholeWords === true, props.children, hang + 1);
+  const fit = useWholeWords(
+    props.wholeWords === true,
+    props.children,
+    hang + 1,
+    props.numberOfLines ?? 1,
+  );
+  // Spec 0205, REQ-014 (A12-06): the whole words that fit on line 1, the rest cut on line 2.
+  const split = fit?.cut ? fit.split : undefined;
   const fitNode = fit?.node;
   const setRef = useCallback(
     (instance: HostInstance | null) => {
@@ -151,7 +158,7 @@ export function Text({ ref, ...props }: TextProps) {
     <RNText
       ref={setRef}
       testID={props.testID}
-      numberOfLines={fit?.cut ? 1 : props.numberOfLines}
+      numberOfLines={fit?.cut && !split ? 1 : props.numberOfLines}
       selectable={props.selectable}
       accessibilityRole={props.heading ? 'header' : undefined}
       aria-level={props.heading ? (props.level ?? headingLevel(props.variant)) : undefined}
@@ -168,7 +175,7 @@ export function Text({ ref, ...props }: TextProps) {
         props.style,
       ]}
     >
-      {props.children}
+      {split ? `${split.lead}\n${split.rest}` : props.children}
     </RNText>
   );
 }
@@ -183,16 +190,17 @@ export function Text({ ref, ...props }: TextProps) {
  * Titles cut before, with the width of their cut box: a title that mounts again (after a tab or
  * day swipe) starts cut instead of showing two lines for a frame (spec 0070, AC-041).
  */
-const cutTitles = new Map<string, number>();
+type Split = { lead: string; rest: string };
+const cutTitles = new Map<string, { width: number; split?: Split }>();
 const CUT_TITLES_KEPT = 500;
 
-function rememberCut(text: string, width: number | undefined): void {
+function rememberCut(text: string, width: number | undefined, split?: Split): void {
   if (width === undefined) {
     cutTitles.delete(text);
     return;
   }
   cutTitles.delete(text);
-  cutTitles.set(text, width);
+  cutTitles.set(text, { width, split });
   if (cutTitles.size > CUT_TITLES_KEPT) {
     const oldest = cutTitles.keys().next().value;
     if (oldest !== undefined) cutTitles.delete(oldest);
@@ -217,52 +225,67 @@ function useWholeWords(
   enabled: boolean,
   children: ReactNode,
   slack: number,
+  lines: number,
 ):
   | {
       cut: boolean;
+      split?: Split;
       onLayout: (event: LayoutChangeEvent) => void;
       node: (instance: HostInstance | null) => void;
     }
   | undefined {
   const text = typeof children === 'string' || typeof children === 'number' ? String(children) : '';
-  const [cutAt, setCutAt] = useState<{ text: string; width?: number } | undefined>(() => {
-    const width = enabled ? cutTitles.get(text) : undefined;
-    return width === undefined ? undefined : { text, width };
-  });
+  const [cutAt, setCutAt] = useState<{ text: string; width?: number; split?: Split } | undefined>(
+    () => {
+      const kept = enabled ? cutTitles.get(text) : undefined;
+      return kept === undefined ? undefined : { text, ...kept };
+    },
+  );
   const element = useRef<unknown>(null);
   const [node] = useState(() => (instance: HostInstance | null) => {
     element.current = instance;
   });
   const active = enabled && Platform.OS === 'web';
   const cut = cutAt !== undefined && cutAt.text === text;
+  // Spec 0205, REQ-014 (A12-06): with two lines, the words that fit stay whole on the first.
+  const splitAt = (target: unknown, width: number | undefined): Split | undefined => {
+    if (lines < 2 || !width) return undefined;
+    const measure = textMeasurer(target);
+    return measure ? firstLineWords(text, width, measure, slack) : undefined;
+  };
   // Spec 0082, AC-003: a title that mounts (the neighbouring day beside a swipe, the day it
   // brings) or gets a new text is measured before the browser paints it; the layout event comes
   // a frame or two later, so it would show two lines first and then one with "…".
   useLayoutEffect(() => {
     if (!active || cut) return;
-    if (wordOverflows(element.current as { scrollWidth?: number; clientWidth?: number }, slack))
-      setCutAt({ text });
-  }, [active, cut, text, slack]);
+    const target = element.current as { scrollWidth?: number; clientWidth?: number };
+    if (wordOverflows(target, slack))
+      setCutAt({ text, split: splitAt(target, target.clientWidth) });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `splitAt` reads only these
+  }, [active, cut, text, slack, lines]);
   if (!active) return undefined;
   return {
     cut,
+    split: cut ? cutAt.split : undefined,
     node,
     onLayout: (event) => {
       const width = event.nativeEvent.layout.width;
+      const target = (event.nativeEvent as { target?: unknown }).target;
       if (cut) {
         // The first layout of the cut text gives its width; only a later change measures again.
         if (cutAt.width === undefined) {
-          setCutAt({ text, width });
-          rememberCut(text, width);
+          const split = cutAt.split ?? splitAt(target, width);
+          setCutAt({ text, width, split });
+          rememberCut(text, width, split);
         } else if (width !== cutAt.width) {
           // Spec 0070, AC-051: measured with the canvas, a title stays cut while the window is
           // dragged as long as a word is still too wide; only without the canvas it measures by
           // showing it whole again.
-          const node = (event.nativeEvent as { target?: unknown }).target;
-          const measure = textMeasurer(node);
+          const measure = textMeasurer(target);
           if (measure && cutStillNeeded(text, width, measure, slack)) {
-            setCutAt({ text, width });
-            rememberCut(text, width);
+            const split = splitAt(target, width);
+            setCutAt({ text, width, split });
+            rememberCut(text, width, split);
           } else {
             setCutAt(undefined);
             rememberCut(text, undefined);
@@ -271,9 +294,8 @@ function useWholeWords(
         return;
       }
       // On the web the layout event carries the text's element.
-      const node = (event.nativeEvent as { target?: unknown }).target;
-      if (wordOverflows(node as { scrollWidth?: number; clientWidth?: number } | null, slack))
-        setCutAt({ text });
+      if (wordOverflows(target as { scrollWidth?: number; clientWidth?: number } | null, slack))
+        setCutAt({ text, split: splitAt(target, width) });
     },
   };
 }

@@ -402,6 +402,8 @@ function UpcomingChores(props: {
                 chore={chore}
                 today={today}
                 away={away}
+                // „Diese Woche“ says which day (spec 0205, REQ-016, L12-11a).
+                detailed={bucket === 'thisWeek'}
                 check={{
                   checked: check.isChecked(chore),
                   disabled: online.disabled,
