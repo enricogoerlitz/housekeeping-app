@@ -68,7 +68,7 @@ describe('spec 0208 REQ-009 (Y13-02): a chip with the focus stands whole, clear 
     );
   }
 
-  it("AC-017: a chip that takes the focus under the arrow scrolls in, the arrow's width clear", () => {
+  it("AC-017: a chip that takes the focus under the arrow scrolls in, the arrow's width clear", async () => {
     pointer.fine = true;
     render(<Filters />);
     const row = screen.getByTestId('filters');
@@ -82,8 +82,10 @@ describe('spec 0208 REQ-009 (Y13-02): a chip with the focus stands whole, clear 
     const similar = screen.getByTestId('similar');
     box(similar, 220, 70);
     fireEvent.focusIn(similar);
-    // 290 + 44 (arrow and its edge) − 300; the fade alone would give 18.
-    expect(scrollTo).toHaveBeenCalledWith(expect.objectContaining({ x: 34 }));
+    // A frame later, after the browser's own scroll to the focus.
+    await act(() => new Promise<void>((done) => requestAnimationFrame(() => done())));
+    // 290 + 48 (arrow and its edges) − 300; the fade alone would give 18.
+    expect(scrollTo).toHaveBeenCalledWith(expect.objectContaining({ x: 38 }));
   });
 
   it('AC-018: the arrows are no tab stop', () => {
@@ -99,6 +101,6 @@ describe('spec 0208 REQ-009 (Y13-02): a chip with the focus stands whole, clear 
   it('revealOffset keeps a wider margin when asked', () => {
     const at = { offset: 0, content: 500, view: 300 };
     expect(revealOffset(at, { start: 220, end: 290 })).toBe(18);
-    expect(revealOffset(at, { start: 220, end: 290 }, 44)).toBe(34);
+    expect(revealOffset(at, { start: 220, end: 290 }, 48)).toBe(38);
   });
 });

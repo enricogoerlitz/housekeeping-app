@@ -1,5 +1,5 @@
 ---
-status: freigegeben
+status: umgesetzt
 datum: 2026-12-23
 ---
 
@@ -184,8 +184,14 @@ Offline: offline vollständig.
     den Namen des Knopfs, und die Maus verdeckt nichts, das man lesen müsste.
 12. A13-03: Grenze 360 px Fensterbreite (Android mit großer Schrift macht die CSS-Breite kleiner);
     darunter die kurze Form. Der Zeitraum für Screenreader bleibt lang.
-13. D13-04: Bei der Aufgabe rechts geht der Fokus beim Öffnen auf die Überschrift, nicht auf ✕:
-    das ✕ sitzt im Aufgabenfenster (`chore-sheet.tsx`), das 0206 gerade umbaut. Nachziehen in 0211.
+13. D13-04: Bei der Aufgabe und beim Verlaufseintrag rechts geht der Fokus beim Öffnen auf die
+    Überschrift, nicht auf ✕: das ✕ sitzt im Aufgabenfenster (`chore-sheet.tsx`), das 0206 gerade
+    umbaut. Nachziehen in 0211.
+14. L13-01 am Desktop: Kam die Rezeptseite über einen Link mit `?id=` auf die Liste, bleibt nach
+    dem Zurückspringen `/erleben?id=…` in der Adresse stehen. Die Id gehört zum alten Haushalt und
+    zeigt nichts; harmlos, nicht behandelt.
+15. L13-05 ändert für Rezepte den Text aus Spec 0187, REQ-009 („heute geplant“ → „heute“) und den
+    Kommentar-Kopf aus Spec 0098 („Besuch am“ → „Gekocht am“); L13-07 den Hinweis aus Spec 0171.
 
 ## Daten
 
@@ -194,10 +200,36 @@ vorhandene Feld `cook_id` beim Anlegen des Eintrags.
 
 ## Umsetzung
 
-- [ ] 1. REQ-003 (AC-005 bis AC-008)
-- [ ] 2. REQ-001 (AC-001 bis AC-003)
-- [ ] 3. REQ-002, REQ-005, REQ-006, REQ-007 (AC-004, AC-011 bis AC-014)
-- [ ] 4. REQ-004 (AC-009, AC-010)
-- [ ] 5. REQ-008, REQ-009, REQ-010, REQ-011 (AC-015 bis AC-021)
-- [ ] Nachweis: `pnpm format:check && pnpm check` grün; Playwright Chromium und WebKit, hell und
+- [x] 1. REQ-003 (AC-005 bis AC-008)
+- [x] 2. REQ-001 (AC-001 bis AC-003)
+- [x] 3. REQ-002, REQ-005, REQ-006, REQ-007 (AC-004, AC-011 bis AC-014)
+- [x] 4. REQ-004 (AC-009, AC-010)
+- [x] 5. REQ-008, REQ-009, REQ-010, REQ-011 (AC-015 bis AC-021)
+- [x] Nachweis: `pnpm format:check && pnpm check` grün; Playwright Chromium und WebKit, hell und
       dunkel, Telefon und Desktop
+
+## Nachweis
+
+Rot vorher (Logs in `tmp/ux-review-13/fix-0208/red/`): `ui-title-lines.log` (7 rot),
+`ui-a11y-0208.log` (4 rot), `core-suggestions-leftovers.log` (3 rot), `core-comments.log`,
+`core-overview.log`, `app-node.log` (AC-001, AC-003, AC-013); im Browser `l01-browser-before.log`
+(Telefon: „Wechseln hat nicht geklappt“) und `l01-desktop-before.log` (Desktop: springt zurück).
+
+Grün danach, Playwright gegen den eigenen Dev-Server:
+
+| Befund | Prüfung                                                                   | Läufe |
+| ------ | ------------------------------------------------------------------------- | ----- |
+| L13-01 | Telefon und Desktop: Wechsel auf „Test“ über offenem Rezept bleibt        | 4/4   |
+| L13-01 | AC-003: Link auf ein Rezept des anderen Haushalts wechselt weiter         | 1/1   |
+| D13-01 | Woche 1280/1440/1600/1920 px, hell Chromium, dunkel WebKit: 0 Wortbrüche  | 8/8   |
+| D13-04 | Alle, Verlauf, Reisetaschen: Escape/Zurück schließen rechts, Fokus zurück | 2/2   |
+| Y13-04 | Tooltip: Escape blendet aus                                               | 2/2   |
+| Y13-02 | Pfeile tabindex -1; Chip per Tab ganz sichtbar                            | 2/2   |
+| A13-03 | 277–412 px: „›“ ganz, kurzer Zeitraum unter 360 px, Haushaltsname mit „…“ | 10/10 |
+| L13-07 | „Wird angelegt …“, Hinweis „… angelegt – du bist jetzt dort“              | 1/1   |
+| L13-06 | Kochmodus „Fertig“ › Eintragen: `cook_id` = Enrico; Übersicht „Du kochst“ | 1/1   |
+| L13-05 | Rezeptseite: „heute“, „Kommentar zum Tag“, „Gekocht am Mi 23.12.“         | 1/1   |
+| L13-10 | Do 24.12. belegt: keine Vorschläge; Fr 25.12. frei: „Vorschläge für …“    | 2/2   |
+
+Testdaten (Haushalt „F0208 WG“, Eintrag Lasagne 23.12. mit Bewertung) danach gelöscht. Wegen hoher
+Last keine Zeitmessung.

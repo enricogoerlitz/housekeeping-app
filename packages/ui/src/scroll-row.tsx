@@ -22,7 +22,7 @@ import {
 /** The round arrows over the edges of a row of cards. */
 const ARROW = 36;
 /** An arrow and its distance to the edge, kept clear around an item scrolled in (REQ-009). */
-const ARROW_ROOM = ARROW + 8;
+const ARROW_ROOM = ARROW + 12;
 
 export interface ScrollRowProps {
   children?: ReactNode;
@@ -102,7 +102,9 @@ export function ScrollRow(props: ScrollRowProps) {
   useEffect(() => {
     const node = scroller.current as unknown;
     if (!margin || typeof HTMLElement === 'undefined' || !(node instanceof HTMLElement)) return;
-    const onFocus = (event: FocusEvent) => reveal(event.target);
+    // A frame later: Safari's own scroll to the focused element would stop a smooth scroll begun
+    // in the same task.
+    const onFocus = (event: FocusEvent) => requestAnimationFrame(() => reveal(event.target));
     node.addEventListener('focusin', onFocus);
     return () => node.removeEventListener('focusin', onFocus);
   }, [margin, reveal]);
