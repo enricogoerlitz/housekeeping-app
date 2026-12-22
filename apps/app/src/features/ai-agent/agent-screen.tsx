@@ -504,7 +504,11 @@ function AgentPage(props: { chatId: Id | undefined }) {
     onText: takeImageLink,
   });
 
-  const newChat = () => {
+  /**
+   * Spec 0210, AC-012 (K13-05): out of a chat (`back`) the new one is a history entry like a
+   * window, so Back returns to the chat before; otherwise the address changes in place.
+   */
+  const newChat = ({ back = false }: { back?: boolean } = {}) => {
     chat.reset();
     clearInput();
     searches.clear();
@@ -513,11 +517,16 @@ function AgentPage(props: { chatId: Id | undefined }) {
     setOpened(undefined);
     setBadges(undefined);
     clearDraftPhoto();
-    address.replace({ chat: undefined });
+    if (back) address.open({ chat: undefined });
+    else address.replace({ chat: undefined });
   };
   // Spec 0107, REQ-003: "Neuer Chat" puts the cursor into the field within the tap, so iOS opens
   // the keyboard too.
-  const startNewChat = () => focusAfterChange(newChat, () => input.current);
+  const startNewChat = () =>
+    focusAfterChange(
+      () => newChat({ back: chat.chatId !== undefined }),
+      () => input.current,
+    );
   const openChat = (chatId: Id) => {
     address.replace({ chat: chatId });
     if (chatId !== chat.chatId) setBadges(undefined);

@@ -4,7 +4,7 @@ import {
   useCurrentMember,
   useRatingAverages,
 } from '@housekeeping/api';
-import type { AgentEntityRef, AgentExtra } from '@housekeeping/core';
+import { recipeInVariant, type AgentEntityRef, type AgentExtra } from '@housekeeping/core';
 import { View } from 'react-native';
 
 import { ActivityTile } from '@/features/activities/activity-entry';
@@ -85,7 +85,8 @@ export function AgentEntities(props: {
       return entry && { kind: 'activity', entry };
     }
     const entry = data.recipes.find((row) => row.id === ref.id);
-    return entry && { kind: 'recipe', entry };
+    // Spec 0210, AC-007 (K13-06): „Mango-Curry · mit Hähnchen“ with that variant's diet.
+    return entry && { kind: 'recipe', entry: recipeInVariant(entry, ref.variant) };
   };
   const items = props.extra.items.flatMap((ref, index): AgentResult[] => {
     const item = entryOf(ref);

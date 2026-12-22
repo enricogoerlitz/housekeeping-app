@@ -34,6 +34,7 @@ export {
   chooseVariant,
   defaultVariantId,
   ingredientsForVariant,
+  recipeInVariant,
   shownVariantId,
   type VariantChoice,
 } from './recipe-variants';

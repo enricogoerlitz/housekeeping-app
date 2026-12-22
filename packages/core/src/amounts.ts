@@ -487,6 +487,23 @@ export function formatKitchenAmount(qty: number, unit?: string): string {
   return `${formatScaledQty(qty, unit)} ${shownUnit(qty, unit)}`;
 }
 
+const DECIMAL_START = /^(\d+)[.,](\d+)(?=\s|$)/;
+
+/**
+ * Spec 0210, REQ-006 (D13-09): an amount the AI wrote as a decimal ("0,5", "0,5 TL") as the recipe
+ * writes it ("½", "½ TL") – only pieces and spoons in quarters; anything else stays as written.
+ */
+export function kitchenAmountText(text: string): string {
+  const start = DECIMAL_START.exec(text);
+  if (!start) return text;
+  const amount = parseAmount(text);
+  if (amount?.qty === undefined) return text;
+  // "0,5 Zitronen" has no unit: only a bare count is a piece.
+  if (amount.unit === undefined && text.trim() !== start[0]) return text;
+  if (!countsInHalves(amount.unit) || !Number.isInteger(amount.qty * 4)) return text;
+  return `${formatScaledQty(amount.qty, amount.unit)}${text.slice(start[0].length)}`;
+}
+
 /** Rounds up to a multiple of `step`; the small tolerance keeps float noise from adding a step. */
 function ceilTo(qty: number, step: number): number {
   const steps = Math.ceil(qty / step - 1e-6);

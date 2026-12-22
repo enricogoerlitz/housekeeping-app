@@ -30,9 +30,15 @@ export function useDecline(title: string, testID: string): { button: ReactNode; 
     line: declined ? (
       <Surface testID={`${testID}-declined`} style={{ paddingVertical: 6 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-          <Text variant="small" color="muted" numberOfLines={1} style={{ flex: 1 }}>
-            {`${title} · Abgelehnt`}
-          </Text>
+          {/* Spec 0210, AC-013 (K13-07): the title is cut, the state stays whole. */}
+          <View style={{ flex: 1, flexDirection: 'row', minWidth: 0 }}>
+            <Text variant="small" color="muted" numberOfLines={1} style={{ flexShrink: 1 }}>
+              {title}
+            </Text>
+            <Text variant="small" color="muted" style={{ flexShrink: 0 }}>
+              {' · Abgelehnt'}
+            </Text>
+          </View>
           <Button
             label="Zurückholen"
             variant="link"

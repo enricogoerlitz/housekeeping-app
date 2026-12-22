@@ -32,7 +32,7 @@ export function AgentRecipeChangeCard(props: {
     <Surface testID={testID} style={{ gap: 8 }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
         <Icon name="sparkles" size={18} color="accent" />
-        <Text variant="bodyStrong" style={{ flex: 1 }}>
+        <Text variant="bodyStrong" heading level={2} style={{ flex: 1 }}>
           {recipe?.title ?? extra.title}
         </Text>
       </View>

@@ -6,6 +6,7 @@ import {
   buyableQty,
   formatAmount,
   formatQty,
+  kitchenAmountText,
   parseAmount,
   parseIngredientBlock,
   parseIngredientLine,
@@ -400,5 +401,21 @@ describe('spec 0196, REQ-004: kitchen amounts when scaling', () => {
     expect(scaleAmount({ text: '1 TL', qty: 1, unit: 'TL' }, 0.2).text).toBe('¼ TL');
     expect(scaleAmount({ text: '1 Zehe', qty: 1, unit: 'Zehe' }, 0.5).text).toBe('½ Zehe');
     expect(scaleAmount({ text: '1 kg', qty: 1, unit: 'kg' }, 1.125).text).toBe('1,13 kg');
+  });
+});
+
+describe('kitchenAmountText (spec 0210, AC-009, D13-09)', () => {
+  it('AC-009: pieces and spoons in quarters as the recipe writes them', () => {
+    expect(kitchenAmountText('0,5')).toBe('½');
+    expect(kitchenAmountText('0.5 TL')).toBe('½ TL');
+    expect(kitchenAmountText('1,5 EL')).toBe('1½ EL');
+    expect(kitchenAmountText('0,25 Bund')).toBe('¼ Bund');
+    expect(kitchenAmountText('2,5 Dosen')).toBe('2½ Dosen');
+  });
+
+  it('AC-009: everything else stays as it was written', () => {
+    for (const text of ['1,5 kg', '0,33 l', '0,33', '250 g', '2', '½ TL', '1 Prise', 'etwas', '']) {
+      expect(kitchenAmountText(text)).toBe(text);
+    }
   });
 });

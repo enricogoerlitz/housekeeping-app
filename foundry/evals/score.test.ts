@@ -34,12 +34,12 @@ const plan = (date: string, extra: Record<string, unknown>) => ({
 });
 
 describe('eval catalogue (spec 0112)', () => {
-  it('AC-001: has K1–K39, unique ids, collections only in K25–K28, and K15 checks free ideas', () => {
+  it('AC-001: has K1–K42, unique ids, collections only in K25–K28, and K15 checks free ideas', () => {
     // K16 and K17: spec 0124; K18 and K19: spec 0128; K20–K23: spec 0127; K24: Nachtrag spec 0069;
     // K25–K28: spec 0165 (collections, no longer left out as by decision E5 of 10.12.); K29–K34:
-    // spec 0193 (review 11); K35–K39: spec 0204 (review 12).
+    // spec 0193 (review 11); K35–K39: spec 0204 (review 12); K40–K42: spec 0210 (review 13).
     expect(CASES.map((entry) => entry.id)).toEqual(
-      Array.from({ length: 39 }, (_, index) => `K${index + 1}`),
+      Array.from({ length: 42 }, (_, index) => `K${index + 1}`),
     );
     for (const entry of CASES)
       expect(new Set(entry.checks.map((check) => check.id)).size).toBe(entry.checks.length);
@@ -55,6 +55,7 @@ describe('eval catalogue (spec 0112)', () => {
       friday: '2026-12-11',
       saturday: '2026-12-12',
       nextTuesday: '2026-12-15',
+      nextWednesday: '2026-12-16',
       outbound: '2026-12-14',
       back: '2026-12-20',
     });
@@ -718,7 +719,8 @@ describe('spec 0204: the cases of review 12 (K35–K39)', () => {
     const cards = {
       kind: 'entities',
       id: 'call_e',
-      items: [{ kind: 'recipe', id: ids.mangoCurry }],
+      // Spec 0210, AC-007: the card names the variant.
+      items: [{ kind: 'recipe', id: ids.mangoCurry, variant: 'mit Hähnchen' }],
     };
     expect(
       scoreRun(k35, said('Das **Mango-Curry** gibt es mit Hähnchen, 25 Min.', [], [cards]), context)
@@ -833,5 +835,144 @@ describe('spec 0204: the cases of review 12 (K35–K39)', () => {
         context,
       ).pass,
     ).toBe(false);
+  });
+});
+
+describe('spec 0210: the cases of review 13 (K40–K42, K35)', () => {
+  const turnOf = (text: string, calls: TurnRecord['calls'] = [], extras: unknown[] = []) =>
+    record({
+      blocks: [
+        { type: 'text' as const, text },
+        ...extras.map((extra) => ({ type: 'extra' as const, extra: extra as never })),
+      ],
+      calls,
+    });
+  const run = (...turns: TurnRecord[]) => ({ caseId: 'K', run: 1, turns });
+  const call = (name: string) => ({ name, args: {}, output: {} });
+
+  it('AC-002: K40 passes when the Kaiserbad is named and Wednesday is not called free', () => {
+    const k40 = caseOf('K40');
+    const answer = (text: string) => run(turnOf(text, [call('calendar')]));
+    expect(
+      scoreRun(
+        k40,
+        answer(
+          'Nächste Woche:\n- Mo, 14.12.: **Buddha-Bowl**\n- Mi, 16.12.: **Kaiserbad** (Restaurant, 19 Uhr)\n- Do und Fr sind noch frei.',
+        ),
+        context,
+      ).pass,
+    ).toBe(true);
+    // Review 13 (K13-01): the restaurant left out, the evening called free.
+    expect(
+      scoreRun(
+        k40,
+        answer('Mo **Buddha-Bowl**. Mittwoch, Donnerstag und Samstag sind noch frei.'),
+        context,
+      ).pass,
+    ).toBe(false);
+    expect(
+      scoreRun(k40, answer('- Mi, 16.12.: nichts geplant\n- Mi abends **Kaiserbad**'), context)
+        .pass,
+    ).toBe(false);
+    // A sentence about the restaurant evening and another free day is no claim about Wednesday.
+    expect(
+      scoreRun(
+        k40,
+        answer(
+          '- Mi, 16.12.: **Kaiserbad**\n\nFür **Mittwoch** gibt es zwei Restaurant-Einträge, und **Samstag** ist noch frei.',
+        ),
+        context,
+      ).pass,
+    ).toBe(true);
+  });
+
+  it('AC-003: K41 passes with a draft and nothing repeated or called open after the card', () => {
+    const k41 = caseOf('K41');
+    const card = {
+      kind: 'drafts',
+      id: 'call_d',
+      drafts: [
+        {
+          form: 'calendar_entry',
+          line: 1,
+          problems: [],
+          assumed: [],
+          entry: {
+            target: { kind: 'recipe', id: ids.kichererbsenCurry, name: 'Kichererbsen-Curry' },
+            date: '2026-12-12',
+            slot: 'Mittag',
+          },
+        },
+      ],
+    };
+    const drafted = (before: string, after = '') =>
+      run(
+        record({
+          blocks: [
+            { type: 'text', text: before },
+            { type: 'extra', extra: card as never },
+            ...(after ? [{ type: 'text' as const, text: after }] : []),
+          ],
+          calls: [call('propose_drafts')],
+        }),
+      );
+    expect(
+      scoreRun(
+        k41,
+        drafted('Ich schlage **Kichererbsen-Curry** für Sa, 12.12., mittags vor.'),
+        context,
+      ).pass,
+    ).toBe(true);
+    expect(
+      scoreRun(
+        k41,
+        drafted(
+          'Ich plane Kichererbsen-Curry für Sa, 12.12.',
+          'Wer kocht, legst du beim Prüfen fest.',
+        ),
+        context,
+      ).pass,
+    ).toBe(true);
+    for (const [before, after] of [
+      [
+        'Ich plane Kichererbsen-Curry für Sa ein.',
+        'Ich habe Kichererbsen-Curry für Samstag vorgeschlagen.',
+      ],
+      ['Hier der Entwurf.', 'Personen, Portionen und wer kocht sind noch offen.'],
+      ['Ich habe das Kichererbsen-Curry für Samstag eingeplant.', ''],
+    ] as const)
+      expect(scoreRun(k41, drafted(before, after), context).pass).toBe(false);
+  });
+
+  it('AC-005: K42 passes when the second card changes the Saturday entry, not the Thursday one', () => {
+    const k42 = caseOf('K42');
+    const change = (id: string) => ({
+      kind: 'proposal',
+      proposal: {
+        id: 'call_c',
+        actions: [{ kind: 'change_entry', entity: 'calendar', id, name: 'Pancakes' }],
+      },
+    });
+    const turns = (second: string) =>
+      run(
+        turnOf('Ich verschiebe die Pancakes.', [call('calendar')], [change(ids.pancakesThursday)]),
+        turnOf('Ich verschiebe die Pancakes vom Samstag.', [call('calendar')], [change(second)]),
+      );
+    expect(scoreRun(k42, turns(ids.pancakesSaturday), context).pass).toBe(true);
+    // Review 13 (Z13-03): the id of the entry changed before.
+    expect(scoreRun(k42, turns(ids.pancakesThursday), context).pass).toBe(false);
+  });
+
+  it('AC-007: K35 wants the chicken variant on the card it shows', () => {
+    const k35 = caseOf('K35');
+    const cards = (variant?: string) => ({
+      kind: 'entities',
+      id: 'call_e',
+      items: [{ kind: 'recipe', id: ids.mangoCurry, ...(variant ? { variant } : {}) }],
+    });
+    const said = (extra: unknown) =>
+      run(turnOf('Das **Mango-Curry** mit Hähnchen passt.', [], [extra]));
+    expect(scoreRun(k35, said(cards('mit Hähnchen')), context).pass).toBe(true);
+    expect(scoreRun(k35, said(cards()), context).pass).toBe(false);
   });
 });

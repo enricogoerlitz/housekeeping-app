@@ -498,7 +498,22 @@ const DRAFTS_HOLD =
 
 /** Spec 0123, REQ-004: nothing is saved; the person checks each draft in the app's dialog. */
 const DRAFTS_SHOWN =
-  'Nichts ist eingetragen: die Person prüft die Entwürfe in der Karte und trägt sie im Dialog der App ein. Sag in einem Satz, was du angenommen hast (assumed) und was offen ist (open, problems); wiederhol die Einträge nicht.';
+  'Nichts ist eingetragen: die Person prüft die Entwürfe in der Karte und trägt sie im Dialog der App ein. Sag nach der Karte in einem Satz nur, was du angenommen hast (assumed) und was offen ist (open, problems); wiederhol weder die Einträge noch deinen Satz vor der Karte.';
+
+/**
+ * Spec 0210, REQ-002 (K13-02): nothing assumed or open – the model said „Personen und Portionen
+ * sind noch offen“ for what the dialog fills in, and repeated its sentence after the card.
+ */
+const DRAFTS_SHOWN_QUIET =
+  'Nichts ist eingetragen: die Person prüft die Entwürfe in der Karte und trägt sie im Dialog der App ein; Personen und Portionen sind dort vorbelegt. Nichts ist angenommen oder offen: schreib nach der Karte nichts.';
+
+/** Whether a draft's feedback names something to tell: an assumption, a gap or a problem. */
+const tellsMore = (feedback: readonly Record<string, unknown>[]) =>
+  feedback.some((draft) =>
+    ['assumed', 'open', 'problems', 'similar', 'candidates'].some(
+      (key) => Array.isArray(draft[key]) && (draft[key] as unknown[]).length > 0,
+    ),
+  );
 
 /**
  * propose_drafts (spec 0123): each draft checked on its own, target, people, cook and Tageszeit
@@ -565,7 +580,7 @@ async function runDraftsTool(
     entries: resolved.length + forms.length,
     drafts,
     ...problems,
-    note: DRAFTS_SHOWN,
+    note: parsed.problems.length > 0 || tellsMore(drafts) ? DRAFTS_SHOWN : DRAFTS_SHOWN_QUIET,
   });
 }
 

@@ -85,7 +85,8 @@ type RowState =
   /** `detail`: the day the dialog saved, when it differs from the draft's (spec 0193, AC-016). */
   | { phase: 'done'; detail?: string }
   | { phase: 'failed'; reason: string }
-  | { phase: 'undone' };
+  /** Spec 0210, AC-010 (K13-03): the day the dialog saved stays the day taken back. */
+  | { phase: 'undone'; detail?: string };
 
 type Item =
   | { kind: 'calendar'; line: number; row: ResolvedDraft }
@@ -373,7 +374,9 @@ export function AgentDraftCard(props: { extra: DraftsExtra; loaded: boolean; tes
       // toast says so, the card stays as it is.
       if (!restore()) return;
       setStates((current) =>
-        current.map((state) => (state.phase === 'done' ? { phase: 'undone' } : state)),
+        current.map((state) =>
+          state.phase === 'done' ? { phase: 'undone', detail: state.detail } : state,
+        ),
       );
       setRestore(undefined);
     } catch (error) {
@@ -387,7 +390,12 @@ export function AgentDraftCard(props: { extra: DraftsExtra; loaded: boolean; tes
   // once the dialog saved another day it would contradict the row.
   const movedDay = states.some((state, index) => {
     const item = items[index];
-    return state.phase === 'done' && item && state.detail && state.detail !== itemLine(item).detail;
+    return (
+      (state.phase === 'done' || state.phase === 'undone') &&
+      item &&
+      state.detail &&
+      state.detail !== itemLine(item).detail
+    );
   });
   const first = items[0];
   const firstLine = first ? itemLine(first) : undefined;
@@ -400,14 +408,14 @@ export function AgentDraftCard(props: { extra: DraftsExtra; loaded: boolean; tes
           size={18}
           color="accent"
         />
-        <Text variant="bodyStrong" style={{ flex: 1 }}>
+        <Text variant="bodyStrong" heading level={2} style={{ flex: 1 }}>
           {(movedDay ? undefined : extra.title) ??
             (calendarOnly ? (single ? 'Termin' : 'Termine') : single ? 'Vorschlag' : 'Vorschläge')}
         </Text>
       </View>
       {props.loaded ? (
         <Text variant="small" color="muted" testID={`${testID}-loaded`}>
-          Vorschlag aus diesem Chat – zum Übernehmen frag noch einmal.
+          Früherer Vorschlag – Übernommenes steht schon in der App. Für Neues frag noch einmal.
         </Text>
       ) : null}
       <View>
@@ -462,7 +470,9 @@ export function AgentDraftCard(props: { extra: DraftsExtra; loaded: boolean; tes
                 <Text variant="rowTitle">{line.title}</Text>
                 <Text variant="small" color="muted" testID={`${rowId}-status`}>
                   {withStatus(
-                    state.phase === 'done' && state.detail ? state.detail : line.detail,
+                    (state.phase === 'done' || state.phase === 'undone') && state.detail
+                      ? state.detail
+                      : line.detail,
                     status,
                   )}
                 </Text>

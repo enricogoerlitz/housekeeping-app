@@ -787,6 +787,40 @@ describe('calendar', () => {
     ]);
   });
 
+  it('spec 0210, AC-001 (K13-01): filtered by kinds, the other entries of the range come along', () => {
+    const result = run(
+      'calendar',
+      { from: '2026-11-28', to: '2026-11-29', kinds: ['recipe', 'text', 'leftovers'] },
+      calendarHousehold(),
+    );
+    expect((result.json.items as { title: string }[]).map((item) => item.title)).toEqual([
+      'Mango-Curry',
+      'Grillabend bei Anna',
+    ]);
+    expect(result.json.other_kinds).toEqual([
+      {
+        date: '2026-11-28',
+        weekday: 'Samstag',
+        slot: 'Mittag',
+        kind: 'Aktivität',
+        title: 'Schwimmen',
+      },
+      {
+        date: '2026-11-29',
+        weekday: 'Sonntag',
+        slot: 'Mittag',
+        kind: 'Restaurant',
+        title: 'Katz Orange',
+      },
+    ]);
+    expect(String(result.json.other_kinds_note)).toMatch(
+      /Frei ist eine Tageszeit nur ganz ohne Eintrag/,
+    );
+    // Without kinds nothing is left out, so nothing comes along.
+    const all = run('calendar', { from: '2026-11-28', to: '2026-11-29' }, calendarHousehold());
+    expect(all.json.other_kinds).toBeUndefined();
+  });
+
   it('a range over 62 days, the wrong way round or a broken date is refused', () => {
     for (const args of [
       { from: '2026-01-01', to: '2026-06-01' },

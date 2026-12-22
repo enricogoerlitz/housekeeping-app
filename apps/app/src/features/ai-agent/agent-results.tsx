@@ -57,7 +57,13 @@ export function AgentResults(props: {
     >
       {props.title || switchable ? (
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-          <Text variant="smallStrong" style={{ flex: 1 }} testID={`${props.testID}-heading`}>
+          <Text
+            variant="smallStrong"
+            heading={!!props.title}
+            level={2}
+            style={{ flex: 1 }}
+            testID={`${props.testID}-heading`}
+          >
             {props.title ?? ''}
           </Text>
           {switchable ? (

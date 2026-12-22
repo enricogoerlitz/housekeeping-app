@@ -1722,6 +1722,30 @@ describe('ai-agent: calendar drafts (spec 0123)', () => {
     });
   });
 
+  it('spec 0210, AC-004 (K13-02): nothing assumed or open: the model writes nothing after the card', async () => {
+    const tables = {
+      activities: [{ household_id: HOUSEHOLD_ID, id: ACT_DB, name: 'DB Fahrt' }],
+    };
+    const quiet = drafted(
+      { title: null, drafts: [calendarDraft({ name: 'DB Fahrt' })] },
+      { tables },
+    );
+    await events(await handler(send({ chatId: CHAT_ID, ...app }), quiet.deps));
+    const note = String(JSON.parse(outputOf(quiet.state, 'call_d')).note);
+    expect(note).toContain('schreib nach der Karte nichts');
+    expect(note).not.toContain('was offen ist');
+    // A person who is no member is a problem: then one sentence says it.
+    const told = drafted(
+      { title: null, drafts: [calendarDraft({ name: 'DB Fahrt' }, { people: ['Zoe'] })] },
+      { tables },
+    );
+    await events(await handler(send({ chatId: CHAT_ID, ...app }), told.deps));
+    const output = JSON.parse(outputOf(told.state, 'call_d')) as Record<string, unknown>;
+    expect(JSON.stringify(output.drafts)).toContain('problems');
+    expect(String(output.note)).toContain('was offen ist');
+    expect(String(output.note)).not.toContain('schreib nach der Karte nichts');
+  });
+
   it('AC-009: three currys hold the card once; sent again unchanged it shows', async () => {
     const curry = { title: null, drafts: [calendarDraft({ kind: 'recipe', name: 'Curry' })] };
     const recipes = ['Mango-Curry', 'Linsen-Curry', 'Kokos-Curry'].map((title, index) => ({
