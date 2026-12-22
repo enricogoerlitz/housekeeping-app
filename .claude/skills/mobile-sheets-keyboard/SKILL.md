@@ -104,9 +104,16 @@ something is missing, extend `packages/ui` first (`40-ui.md`). The general skill
    registers with `useBackLayer(active, back)` (`@housekeeping/ui`): `Sheet`, `Menu`, `Popover`
    (desktop) and `PhotoViewer` do it themselves; a page edit mode calls
    `useBackLayer(editing, cancel)` with the same handler as its "Abbrechen", so typed content asks
-   "Änderungen verwerfen?" before it goes. `url-state.ts` gives each layer its history entry and
-   routes Back (button, swipe, mouse) to `back`. Never an own `popstate` listener, `pushState` or
-   `history.back()` in a feature; the in-app "‹" goes through `useOriginBack`.
+   "Änderungen verwerfen?" before it goes. A screen that would lose something only sometimes is
+   a layer only then: the cooking mode while a timer runs, with the same handler as its "Fertig"
+   (spec 0203). `ListDetail` beside a list (desktop) is a layer when it has an entry and
+   `onClose`; Escape closes it when no field has the focus (spec 0203, D12-01). The history logic
+   is pure and tested in `packages/core/src/history-layers.ts`; `url-state.ts` only wires it to
+   the browser and routes Back (button, swipe, mouse) to `back`. Never an own `popstate`
+   listener, `pushState` or `history.back()` in a feature; the in-app "‹" goes through
+   `useOriginBack`. A question a layer asks starts on its safe answer ("Abbrechen", "Weiter
+   bearbeiten"), even when a field below had the cursor; a destructive action is `destructive`,
+   never the accent primary (spec 0203, REQ-007).
 
 10. **Android's keyboard** (spec 0197, REQ-012). Chrome on Android makes the page itself lower
     (`interactive-widget=resizes-content`), so `useKeyboard()` stays closed there and windows move

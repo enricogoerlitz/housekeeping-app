@@ -1,7 +1,6 @@
 import {
   commitHeld,
   ITEM_NOTE_MAX_LENGTH,
-  NotSavedError,
   removeItemOrigin,
   setItemChecked,
   setItemNote,
@@ -40,7 +39,7 @@ import {
   TextField,
   toast,
 } from '@housekeeping/ui';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { View } from 'react-native';
 
 import { MergeArticleDialog } from '@/features/articles/merge-article-dialog';
@@ -53,6 +52,7 @@ import { AreaPicker } from '@/features/stores/area-picker';
 import { CountStepper, removeAfterAsking } from './item-controls';
 import { useDatedOrigins } from './origin-line';
 import { errorMessage } from '@/features/shell/error-message';
+import { useHeldSave } from '@/features/shell/held-save';
 
 const NOTE_TOO_LONG = `Höchstens ${ITEM_NOTE_MAX_LENGTH} Zeichen`;
 const FAILED = 'Das hat nicht geklappt.';
@@ -179,15 +179,8 @@ function ItemEditor(props: {
   const [manual, setManual] = useState(initialManual);
   const [error, setError] = useState<string | undefined>();
   // Spec 0192, REQ-005 (O11-01): the window waits for the server; a lost connection keeps it open.
-  const [saving, setSaving] = useState(false);
-  const [notSaved, setNotSaved] = useState(false);
-  const open = useRef(true);
-  useEffect(
-    () => () => {
-      open.current = false;
-    },
-    [],
-  );
+  const held = useHeldSave();
+  const { saving, notSaved } = held;
   const [step, setStep] = useState<Step>('main');
   const [merging, setMerging] = useState<Id | undefined>();
   const [synonymTyped, setSynonymTyped] = useState(false);
@@ -213,32 +206,23 @@ function ItemEditor(props: {
       props.onClose();
       return;
     }
-    setSaving(true);
     setError(undefined);
-    setNotSaved(false);
     const restore = snapshot();
-    let removed = false;
-    try {
+    const result = await held.run(async () => {
       if (noteChanged) await commitHeld(() => setItemNote(item.id, note));
-      if (manualChanged) {
-        const change = await commitHeld(() => setManualAmount(item.id, manual));
-        if (change === null) {
-          props.onGone();
-          return;
-        }
-        removed = change.removed;
-      }
-    } catch (caught) {
-      const message = errorMessage(caught, FAILED);
-      if (!open.current) {
-        toast.show({ message: `${name}: ${message}` });
-        return;
-      }
-      setError(message);
-      setNotSaved(caught instanceof NotSavedError);
-      setSaving(false);
+      if (!manualChanged) return { gone: false, removed: false };
+      const change = await commitHeld(() => setManualAmount(item.id, manual));
+      return change === null ? { gone: true, removed: false } : { gone: false, ...change };
+    }, name);
+    if (!result.ok) {
+      if (held.isOpen()) setError(result.message);
       return;
     }
+    if (result.value.gone) {
+      props.onGone();
+      return;
+    }
+    const { removed } = result.value;
     props.onClose();
     if (removed) {
       toast.show({
@@ -422,6 +406,9 @@ function ItemEditor(props: {
           <List>
             <ListRow
               title="Menge"
+              // Spec 0203, REQ-009 (T12-06): the same stepper as on the list, it counts at once
+              // (offline too, as a store action); „Abbrechen“ does not take it back.
+              subtitle={count !== undefined ? 'Gilt sofort' : undefined}
               trailing={
                 count !== undefined ? (
                   <CountStepper
@@ -447,7 +434,7 @@ function ItemEditor(props: {
             onChangeText={(value) => {
               setManual(value);
               setError(undefined);
-              setNotSaved(false);
+              held.clearNotSaved();
             }}
             placeholder="z. B. 500 g oder 2"
             hint={fieldOffline ?? 'Kommt zu den Mengen aus Rezepten dazu. Leer: keine eigene Menge'}
@@ -465,7 +452,7 @@ function ItemEditor(props: {
           onChangeText={(value) => {
             setNote(value);
             setError(undefined);
-            setNotSaved(false);
+            held.clearNotSaved();
           }}
           placeholder="z. B. laktosefrei"
           hint={fieldOffline ?? 'Erscheint in Klammern hinter dem Artikel'}

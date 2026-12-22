@@ -702,6 +702,7 @@ function ErlebenView() {
       {split ? (
         <ListDetail
           detailKey={selectedId}
+          onClose={closeQuick}
           list={recipeList}
           detail={
             <RecipeDetail

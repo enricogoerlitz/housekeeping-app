@@ -209,6 +209,7 @@ Ablauf und Regeln: siehe `AGENTS.md`, Abschnitt „Workflow per feature“.
 | [0200](0200-sport-fenster-start/spec.md)                    | Sport: Fenster, Tastatur und Start-Blatt (Review 11)                        | freigegeben |
 | [0201](0201-sport-plaene-offline/spec.md)                   | Sport: Pläne, Gemeinsam, Offline und Zahlen                                 | freigegeben |
 | [0202](0202-liste-einkauf-reste/spec.md)                    | Liste und Einkauf: Reste aus Review 12                                      | umgesetzt   |
+| [0203](0203-zurueck-kochen-laden/spec.md)                   | Zurück, Fenster, Kochen, Laden (Review 12)                                  | umgesetzt   |
 | [0204](0204-ki-agent-reste/spec.md)                         | KI-Agent: Reste aus Review 12                                               | umgesetzt   |
 | [0205](0205-barrierefreiheit-desktop-reste/spec.md)         | Barrierefreiheit, Desktop, Layout-Reste (Review 12)                         | umgesetzt   |
 

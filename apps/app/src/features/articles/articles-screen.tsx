@@ -375,6 +375,7 @@ export function ArticlesScreen() {
     >
       <ListDetail
         detailKey={selected?.id}
+        onClose={closeEditor}
         list={list}
         detail={
           selected ? (

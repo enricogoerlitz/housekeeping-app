@@ -58,6 +58,7 @@ import {
   useBottomInset,
   useWakeLock,
   Unfold,
+  useBackLayer,
 } from '@housekeeping/ui';
 import { Redirect, useIsFocused, useRouter } from 'expo-router';
 import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from 'react';
@@ -158,7 +159,8 @@ function Cooking(props: {
   const [footerHeight, setFooterHeight] = useState<number | undefined>();
   useToastClearance(footerHeight === undefined ? undefined : footerHeight - bottomEdge);
   // Only while it is the page on screen, not while a page lies above it.
-  useWakeLock(useIsFocused());
+  const focused = useIsFocused();
+  useWakeLock(focused);
   useArrowKeys(index, steps.length, setIndex);
   const step = steps[Math.min(index, steps.length - 1)];
   const last = index >= steps.length - 1;
@@ -187,6 +189,13 @@ function Cooking(props: {
       testID: 'cook-leave-timer',
     });
   };
+  // Spec 0203, REQ-001 (L12-03): the browser's Back, Android's back gesture and the swipe from the
+  // edge ask like "Fertig" while a timer runs; without one they leave at once as before.
+  const timerRuns = leaveCookingPrompt(timers, now) !== undefined;
+  useBackLayer(focused && timerRuns, unlessTimerRuns(props.onLeave));
+  // Spec 0203, REQ-002 (L12-05): on the last step both "Fertig" do the same, asking "Heute gekocht
+  // eintragen?" where the one below does.
+  const finish = unlessTimerRuns(last ? cooked.finish : props.onLeave);
 
   // One step's page; the steps beside it stand next to it while a finger moves it (spec 0116,
   // REQ-012, R-07).
@@ -305,13 +314,7 @@ function Cooking(props: {
               </View>
               <View style={{ flex: 1 }}>
                 {last ? (
-                  <Button
-                    label="Fertig"
-                    icon="check"
-                    full
-                    onPress={unlessTimerRuns(cooked.finish)}
-                    testID="cook-done"
-                  />
+                  <Button label="Fertig" icon="check" full onPress={finish} testID="cook-done" />
                 ) : (
                   <Button
                     label="Weiter"
@@ -367,7 +370,7 @@ function Cooking(props: {
             variant="secondary"
             size="sm"
             hint="Kochmodus beenden"
-            onPress={unlessTimerRuns(props.onLeave)}
+            onPress={finish}
             testID="cook-close"
           />
         </Row>

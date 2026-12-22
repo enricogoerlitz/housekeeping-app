@@ -32,6 +32,7 @@ import {
   Text,
   openKeyboardNow,
   stickyTopStyle,
+  useListDetailClose,
   useTheme,
 } from '@housekeeping/ui';
 import { useRouter } from 'expo-router';
@@ -121,6 +122,7 @@ export function RestaurantDetail(props: RestaurantDetailProps) {
 function RestaurantDetailBody(props: RestaurantDetailProps & { restaurant: Restaurant }) {
   const theme = useTheme();
   const closedByWindow = useClosedByWindow();
+  const closeRef = useListDetailClose();
   const { restaurant } = props;
   const online = useOnlineOnly();
   const me = useCurrentMember();
@@ -222,6 +224,7 @@ function RestaurantDetailBody(props: RestaurantDetailProps & { restaurant: Resta
           >
             {props.onClose && !closedByWindow ? (
               <IconButton
+                ref={closeRef}
                 icon="x"
                 label="Restaurant schließen"
                 onPress={props.onClose}

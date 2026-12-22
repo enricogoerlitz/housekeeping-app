@@ -110,14 +110,18 @@ async function readDeviceState(ctx: EngineContext): Promise<void> {
   // Kept across cache versions and app updates, so an entry may no longer parse: it is dropped,
   // and the user is told that an action got lost.
   const { entries, dropped } = parseStoredQueue(await storage.get('queue'));
+  // Spec 0203 (security check): signed out while this read; the storage stays empty.
+  if (ctx.cleared) return;
   ctx.queue = entries;
   if (dropped > 0) {
     await storage.setMany([['queue', ctx.queue]]);
     ctx.options.onWriteRejected?.(WRITE_REJECTED_MESSAGE);
   }
   const chosen = await storage.get('active');
+  const choices = await storage.get('store-choices');
+  if (ctx.cleared) return;
   ctx.chosenHouseholdId = typeof chosen === 'string' ? chosen : undefined;
-  ctx.storeChoices = storeChoicesFrom(await storage.get('store-choices'));
+  ctx.storeChoices = storeChoicesFrom(choices);
   for (const entry of ctx.queue) ctx.entrySeq.set(entry, ++ctx.seq);
 }
 
@@ -136,7 +140,11 @@ export async function load(ctx: EngineContext): Promise<void> {
     // Mitschrift (spec 0135).
     await readDeviceState(ctx);
     const captureImages = await storage.get(CAPTURE_IMAGES_KEY);
+    // Spec 0203 (security check): the start no longer waits for a slow load, so a sign-out can
+    // come meanwhile; what it cleared is not written back.
+    if (ctx.cleared) return;
     await storage.clear();
+    if (ctx.cleared) return;
     const kept: [string, unknown][] = [
       ['meta', meta(ctx)],
       ['queue', ctx.queue],

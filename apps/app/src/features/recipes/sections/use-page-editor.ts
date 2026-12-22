@@ -164,6 +164,10 @@ export interface PageEditor {
   proposal: ChangeProposal | undefined;
   /** A kept draft of this recipe from before (spec 0056, REQ-006), offered while reading. */
   backup: { notice: string; resume: () => void; discard: () => void } | undefined;
+  /** The edit mode holds something not saved yet. */
+  changed: boolean;
+  /** Spec 0203 (Z12-05): deleted on another device while edited; nothing saves any more. */
+  gone: boolean;
 }
 
 /** A text field's input as its ref sees it. */
@@ -189,6 +193,8 @@ export function usePageEditor(
     unsaved?: boolean;
     /** Leaves the page after "Verwerfen" of an unsaved recipe: there is nothing to show. */
     onDiscard?: () => void;
+    /** Spec 0203 (Z12-05): the recipe was deleted on another device while edited. */
+    gone?: boolean;
   } = {},
 ): PageEditor {
   const recipeId = recipe.id;
@@ -337,9 +343,10 @@ export function usePageEditor(
     };
   });
 
+  const gone = options.gone === true;
   const save = () => {
     const draft = state.draft;
-    if (!draft || state.saving) return;
+    if (!draft || state.saving || gone) return;
     const invalid = validatePageDraft(draft);
     if (invalid.length > 0) {
       dispatch({ type: 'invalid' });
@@ -651,6 +658,8 @@ export function usePageEditor(
     fieldRef: fields.ref,
     stored: () => pageDraft(recipe, contents),
     saveNow,
+    changed,
+    gone,
     proposal: state.draft ? proposal : undefined,
     backup:
       kept && !state.draft

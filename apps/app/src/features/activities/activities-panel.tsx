@@ -518,6 +518,8 @@ export function ActivitiesScreen(props: { switcher: ReactNode; swipe: TabSwipe }
       {split ? (
         <ListDetail
           detailKey={selectedId}
+          // Opened from another section, Back already leads there.
+          onClose={fromOther ? undefined : closeBeside}
           list={
             <ScrollColumn>
               {offlineHint}

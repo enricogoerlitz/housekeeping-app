@@ -480,6 +480,8 @@ export function RestaurantsPanel(props: { switcher: ReactNode; swipe: TabSwipe }
       {split ? (
         <ListDetail
           detailKey={selectedId}
+          // Opened from another section, Back already leads there.
+          onClose={fromOther ? undefined : closeDetail}
           list={restaurantList}
           detail={
             <RestaurantDetail

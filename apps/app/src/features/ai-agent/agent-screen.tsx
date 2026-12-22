@@ -47,6 +47,7 @@ import {
   useBreakpoint,
   useChatKeyboard,
   useKeyboard,
+  useKeptDraft,
   WIDE_GUTTER,
 } from '@housekeeping/ui';
 import {
@@ -212,7 +213,9 @@ function AgentPage(props: { chatId: Id | undefined }) {
   // Beside an entry the chat can be as narrow as a phone; its header then uses the phone's icons.
   const [chatWidth, setChatWidth] = useState(0);
   const narrow = isPhone || (chatWidth > 0 && chatWidth < NARROW_CHAT);
-  const [text, setText] = useState('');
+  // Spec 0203, REQ-010 (T12-05): what was typed and not sent stays for its chat when the agent
+  // closes (✕, Zurück) and opens again, like a comment (spec 0187, REQ-001); gone with sign-out.
+  const [text, setText] = useKeptDraft(`ki-agent:${props.chatId ?? 'neu'}`);
   // Spec 0101: the window of the saved prompts, from "+" or from a message.
   const [prompts, setPrompts] = useState<PromptsStart | undefined>();
   // Spec 0075, REQ-008: a command stays for its chat until it is removed: what the person chose

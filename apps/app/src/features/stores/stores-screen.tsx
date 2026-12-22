@@ -251,6 +251,8 @@ export function StoresScreen() {
       ) : split ? (
         <ListDetail
           detailKey={selected?.id}
+          // Spec 0203 (D12-01): a store chosen in the list; Back shows the default one again.
+          onClose={chosenId ? () => replace({ markt: undefined }) : undefined}
           list={
             <ScrollColumn>
               <StoresList

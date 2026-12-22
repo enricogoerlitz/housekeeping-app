@@ -15,7 +15,7 @@ import { withBackend, H } from './backend-test-helpers';
 import { setItemNote } from './commands-shopping';
 import { ENRICO } from './seed/demo';
 import { createMemoryStorage, type Storage } from './storage';
-import { commitHeld, getData, NotSavedError } from './store';
+import { commitHeld, commitWatched, getData, NotSavedError } from './store';
 import { TransportError } from './transport';
 
 const fx = withBackend();
@@ -210,6 +210,31 @@ describe('REQ-005: a held save keeps its window when the network fails', () => {
       WRITE_REJECTED_MESSAGE,
     );
     expect(noteOf(item.id)).toBeUndefined();
+  });
+
+  it('AC-020: a second save started while a held one waits for the server is not held', async () => {
+    // Spec 0203 (C12-04): `holding` must cover only the synchronous command, not the round trip.
+    await fx.startEnrico();
+    const open = getData().items.filter((candidate) => !candidate.checked);
+    const first = open[0];
+    const second = open[1];
+    if (!first || !second) throw new Error('fixture: no two open items');
+    // Both calls fail: the held change first, then the other window's.
+    fx.server.failNext('apply_changes', new TransportError('transient', 'network', 0));
+    fx.server.failNext('apply_changes', new TransportError('transient', 'network', 0));
+    const held = commitHeld(() => setItemNote(first.id, 'F0203 Gehalten')).then(
+      () => 'saved',
+      (error: unknown) => error,
+    );
+    // Another window saves while the first change is still on its way.
+    const other = commitWatched(() => setItemNote(second.id, 'F0203 Zweites Fenster')).then(
+      () => 'saved',
+      (error: unknown) => error,
+    );
+    expect(await held).toBeInstanceOf(NotSavedError);
+    expect(noteOf(first.id)).toBeUndefined();
+    // The other window's change is kept as a change of unknown outcome, not taken back.
+    expect(await other).not.toBeInstanceOf(NotSavedError);
   });
 
   it('resolves once the server took the change', async () => {

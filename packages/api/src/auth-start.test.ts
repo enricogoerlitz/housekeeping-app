@@ -247,7 +247,7 @@ describe('spec 0093: startAuth limits', () => {
     }
   });
 
-  it('AC-011: loading the cache that hangs ends after 10 s on the login with the message; nothing starts later', async () => {
+  it('spec 0203, AC-004 (replaces spec 0093, AC-011): loading the cache that hangs says so after 10 s, keeps loading and the session; it opens once done', async () => {
     vi.useFakeTimers();
     let finish: () => void = () => undefined;
     fake.startBackend.mockImplementation(
@@ -256,22 +256,21 @@ describe('spec 0093: startAuth limits', () => {
           finish = resolve;
         }),
     );
+    const sessionStorage = memorySessionStorage({ 'housekeeping.auth': storedSession('u-enrico') });
     const auth = await freshAuth();
     const controller = auth.startAuth(CONFIG, {
       cacheStorage: createMemoryStorage(),
-      sessionStorage: memorySessionStorage({ 'housekeeping.auth': storedSession('u-enrico') }),
+      sessionStorage,
     });
     await vi.advanceTimersByTimeAsync(9_000);
-    expect(controller.getState().status).toBe('loading');
+    expect(controller.getState()).toEqual({ status: 'loading' });
     await vi.advanceTimersByTimeAsync(1_000);
-    expect(controller.getState()).toEqual({
-      status: 'signedOut',
-      error: auth.SIGN_IN_FAILED_MESSAGE,
-    });
-    expect(fake.stopBackend).toHaveBeenCalled();
+    expect(controller.getState()).toEqual({ status: 'loading', stalled: 'slow' });
+    expect(fake.stopBackend).not.toHaveBeenCalled();
+    expect(await sessionStorage.getItem('housekeeping.auth')).not.toBeNull();
     finish();
     await vi.advanceTimersByTimeAsync(1_000);
-    expect(controller.getState().status).toBe('signedOut');
+    expect(controller.getState().status).toBe('signedIn');
   });
 
   it('AC-002: the stored session is read from the session storage without waiting for getSession', async () => {

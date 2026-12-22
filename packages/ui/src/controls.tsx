@@ -95,7 +95,10 @@ export function keyboardFocus(event: unknown): boolean {
  * (`FOCUS_RING_ROOM`, e.g. `ScrollRow`).
  */
 export function keyboardFocusRing(theme: Theme, focused: boolean | undefined): ViewStyle | null {
-  if (!keyboardFocused(focused)) return null;
+  if (!focused) return null;
+  // Spec 0203, REQ-006 (T12-03): focused by a tap or by script after one, the browser's own ring
+  // goes too; Safari draws it where it counts a script's focus as `:focus-visible`.
+  if (!keyboardFocused(focused)) return NO_RING;
   return {
     outlineWidth: 2,
     outlineColor: theme.colors.text,
@@ -116,6 +119,7 @@ export function keyboardFocused(focused: boolean | undefined): boolean {
   return keyboardFocus({ target: active });
 }
 
+const NO_RING = { outlineStyle: 'none' } as unknown as ViewStyle;
 const FOCUS_RING_OFFSET = 2;
 /** The room the ring needs around a control: width plus offset. */
 export const FOCUS_RING_ROOM = 2 + FOCUS_RING_OFFSET;

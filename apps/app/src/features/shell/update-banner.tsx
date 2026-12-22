@@ -1,4 +1,5 @@
 import { useAppVersionState, useSyncState } from '@housekeeping/api';
+import { unsentAfterReloadText } from '@housekeeping/core';
 import { Button, StatusBanner } from '@housekeeping/ui';
 import { useState } from 'react';
 
@@ -21,13 +22,23 @@ export function useUpdateBannerVisible(): boolean {
 export function UpdateBanner() {
   const state = useAppVersionState();
   const visible = useUpdateBannerVisible();
+  const { unsent } = useSyncState();
   const [reloading, setReloading] = useState(false);
   if (!visible) return null;
   const unsupported = state === 'nicht-unterstuetzt';
+  // Spec 0203, REQ-017 (O12-05): the offline line is gone once the network is back, but the held
+  // queue still waits; say it here.
+  const waiting = unsupported ? unsentAfterReloadText(unsent) : undefined;
   return (
     <StatusBanner
       icon={unsupported ? 'circle-alert' : 'refresh-cw'}
-      text={unsupported ? UNSUPPORTED_TEXT : NEW_VERSION_TEXT}
+      text={
+        unsupported
+          ? waiting
+            ? `${UNSUPPORTED_TEXT} · ${waiting}`
+            : UNSUPPORTED_TEXT
+          : NEW_VERSION_TEXT
+      }
       testID={unsupported ? 'version-unsupported' : 'version-update'}
       action={
         canReloadToNewVersion ? (

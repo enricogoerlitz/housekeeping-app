@@ -107,7 +107,7 @@ describe('Sheet (AC-029)', () => {
     expect(document.activeElement).toBe(screen.getAllByTestId('confirm-cancel').at(-1));
   });
 
-  it('spec 0194, AC-007 (Y11-03): also over another window, whose focus trap pulls back', () => {
+  it('spec 0194, AC-007 (Y11-03): also over another window, whose focus trap pulls back', async () => {
     const confirm = (visible: boolean) => (
       <>
         <Sheet visible onClose={() => undefined} title="F0194 Senf" size="m" testID="item">
@@ -133,7 +133,52 @@ describe('Sheet (AC-029)', () => {
     );
     const { rerender } = render(confirm(false));
     act(() => screen.getByTestId('item-remove').focus());
+    // Spec 0203: the safe answer takes the focus once the trap is done (a microtask later).
+    await act(async () => rerender(confirm(true)));
+    expect(document.activeElement).toBe(screen.getAllByTestId('confirm-cancel').at(-1));
+  });
+
+  it('spec 0203, AC-014 (Y12-07): asked while a field below has the cursor, the question starts on the safe answer once the focus comes into it', async () => {
+    const confirm = (visible: boolean) => (
+      <>
+        <Sheet visible onClose={() => undefined} title="Aufgabe anlegen" size="m" testID="chore">
+          <TextField
+            label="Name"
+            value="F0203"
+            onChangeText={() => undefined}
+            testID="chore-name"
+          />
+        </Sheet>
+        <Sheet
+          visible={visible}
+          onClose={() => undefined}
+          title="Änderungen verwerfen?"
+          size="s"
+          testID="confirm"
+          actions={{
+            cancel: {
+              label: 'Weiter bearbeiten',
+              onPress: () => undefined,
+              testID: 'confirm-cancel',
+            },
+            primary: {
+              label: 'Verwerfen',
+              destructive: true,
+              onPress: () => undefined,
+              testID: 'confirm-confirm',
+            },
+          }}
+        />
+      </>
+    );
+    const { rerender } = render(confirm(false));
+    const field = screen.getByTestId('chore-name');
+    act(() => field.focus());
     rerender(confirm(true));
+    // The focus trap hands the focus from the field to the question's frame: the safe answer
+    // takes it from there.
+    const panel = screen.getAllByTestId('confirm').at(-1) as HTMLElement;
+    await act(async () => panel.focus());
     expect(document.activeElement).toBe(screen.getAllByTestId('confirm-cancel').at(-1));
   });
 
@@ -907,6 +952,57 @@ describe('Toast with "Rückgängig" (spec 0005; spec 0019, AC-024)', () => {
       vi.advanceTimersByTime(2000);
     });
     expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it.each([
+    ['the pointer leaves the window', () => document.dispatchEvent(new MouseEvent('pointerout'))],
+    ['the window loses focus', () => window.dispatchEvent(new Event('blur'))],
+  ])('AC-021: a toast held by the mouse expires after %s', (_name, leave) => {
+    // Spec 0203 (C12-07): leaving over the toast sends no pointermove, so the hold must not stay.
+    vi.useFakeTimers();
+    render(<ToastHost />);
+    act(() => toast.show({ message: 'Senf weg', actionLabel: 'Rückgängig', onAction: vi.fn() }));
+    const card = screen.getByRole('alert');
+    vi.spyOn(card, 'getBoundingClientRect').mockReturnValue(
+      DOMRect.fromRect({ x: 100, y: 500, width: 300, height: 56 }),
+    );
+    act(() => {
+      vi.advanceTimersByTime(4000);
+      document.dispatchEvent(
+        Object.assign(new MouseEvent('pointermove', { clientX: 200, clientY: 520 }), {
+          pointerType: 'mouse',
+        }),
+      );
+      vi.advanceTimersByTime(10_000);
+    });
+    expect(screen.getByRole('alert')).toBeTruthy();
+    act(() => {
+      leave();
+      vi.advanceTimersByTime(2000);
+    });
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('AC-021: moving from the toast to another element does not release by itself', () => {
+    vi.useFakeTimers();
+    render(<ToastHost />);
+    act(() => toast.show({ message: 'Senf weg', actionLabel: 'Rückgängig', onAction: vi.fn() }));
+    const card = screen.getByRole('alert');
+    vi.spyOn(card, 'getBoundingClientRect').mockReturnValue(
+      DOMRect.fromRect({ x: 100, y: 500, width: 300, height: 56 }),
+    );
+    act(() => {
+      vi.advanceTimersByTime(4000);
+      document.dispatchEvent(
+        Object.assign(new MouseEvent('pointermove', { clientX: 200, clientY: 520 }), {
+          pointerType: 'mouse',
+        }),
+      );
+      // Still inside the page: only a pointermove outside the card releases.
+      document.dispatchEvent(new MouseEvent('pointerout', { relatedTarget: document.body }));
+      vi.advanceTimersByTime(10_000);
+    });
+    expect(screen.getByRole('alert')).toBeTruthy();
   });
 
   it('spec 0194, AC-003 (Y11-01): after „Rückgängig“ the focus goes back where it was, not to the page', () => {

@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+// @vitest-environment jsdom
+import { describe, expect, it, vi } from 'vitest';
 
 import { inputModality } from './input-modality';
 
@@ -32,5 +33,26 @@ describe('input modality (spec 0194, REQ-002, A11-09, Z11-10)', () => {
 
   it('before any input the browser decides (keyboard)', () => {
     expect(inputModality().keyboard()).toBe(true);
+  });
+
+  it('spec 0203, AC-012 (T12-03, A12-05): Enter, arrows and Backspace typed in a field are editing, not navigation; Tab and Escape still count', () => {
+    const modality = inputModality();
+    for (const key of ['Enter', 'ArrowLeft', 'Backspace', ' ']) {
+      modality.pointer();
+      modality.key({ key, target: { tagName: 'INPUT' } });
+      expect(modality.keyboard(), key).toBe(false);
+    }
+    for (const key of ['Tab', 'Escape']) {
+      modality.pointer();
+      modality.key({ key, target: { tagName: 'TEXTAREA' } });
+      expect(modality.keyboard(), key).toBe(true);
+    }
+  });
+
+  it('spec 0203, AC-012 (T12-03): a tap before the first question counts, also when nothing asked about the modality yet', async () => {
+    vi.resetModules();
+    const fresh = await import('./input-modality');
+    document.dispatchEvent(new Event('pointerdown'));
+    expect(fresh.lastInputWasKeyboard()).toBe(false);
   });
 });

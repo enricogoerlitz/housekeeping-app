@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { Platform } from 'react-native';
 
+import { isTextField } from './dom-input';
 import { layoutKeyboard, type LayoutRest } from './layout-keyboard';
 
 // Spec 0197, REQ-012: the page's attribute `data-layout-keyboard` while Android's keyboard is up
@@ -8,14 +9,15 @@ import { layoutKeyboard, type LayoutRest } from './layout-keyboard';
 
 const ATTRIBUTE = 'data-layout-keyboard';
 const RULE = `html[${ATTRIBUTE}] [data-tab-bar], html[${ATTRIBUTE}] [data-bar-room] { display: none !important; }`;
-const TEXT_INPUTS = new Set(['text', 'search', 'email', 'url', 'tel', 'password', 'number']);
+// Date and time fields open a picker on Android Chrome, not the soft keyboard, so they stay out.
+const PICKER_INPUTS = /^(date|time|datetime-local|month|week)$/;
 
 /** A text field has the cursor (also for `useShortWindow`). */
 export function typingInField(): boolean {
   const field = document.activeElement;
   if (!(field instanceof HTMLElement)) return false;
   if (field.isContentEditable || field instanceof HTMLTextAreaElement) return true;
-  return field instanceof HTMLInputElement && TEXT_INPUTS.has(field.type);
+  return isTextField(field) && !PICKER_INPUTS.test(field.type);
 }
 
 let users = 0;

@@ -370,7 +370,7 @@ export async function commitConfirmed<T>(spec: CommitSpec<T>, run: () => T): Pro
 
 /** The changes `commitWatched` waits for; set only while its command runs. */
 let watching: Promise<void>[] | undefined;
-/** Set while `commitHeld` runs its command. */
+/** Set only while `commitHeld`'s command runs, never across the network. */
 let holding = false;
 
 /**
@@ -380,13 +380,17 @@ let holding = false;
  * Only for commands that set a value: the change may have arrived after all, and "Erneut
  * versuchen" sends it again (no inserts with a server id, no counters).
  */
-export async function commitHeld<T>(run: () => T): Promise<T> {
-  holding = true;
-  try {
-    return await commitWatched(run);
-  } finally {
-    holding = false;
-  }
+export function commitHeld<T>(run: () => T): Promise<T> {
+  // Spec 0203 (C12-04): held only while the command runs. Across the network round trip another
+  // window's save would be held too and taken back on a failure although it may have arrived.
+  return commitWatched(() => {
+    holding = true;
+    try {
+      return run();
+    } finally {
+      holding = false;
+    }
+  });
 }
 
 /**

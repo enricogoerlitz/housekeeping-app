@@ -1,4 +1,5 @@
 import {
+  commitHeld,
   confirmArticle,
   deleteArticle,
   updateArticle,
@@ -38,6 +39,7 @@ import {
   Text,
   TextField,
   toast,
+  useListDetailClose,
   type SheetAction,
   type SheetActions,
 } from '@housekeeping/ui';
@@ -51,6 +53,7 @@ import {
   type ChangeProposal,
 } from '@/features/shell/change-proposal';
 import { confirmFirst, discardFirst } from '@/features/shell/confirm-dialog';
+import { useHeldSave } from '@/features/shell/held-save';
 import { useOnlineOnly } from '@/features/shell/offline';
 import { useRecurringForm } from '@/features/recurring/recurring-form';
 import { AreaPicker } from '@/features/stores/area-picker';
@@ -198,6 +201,12 @@ export function useArticleEditor(props: ArticleEditorProps): {
   const [synonym, setSynonym] = useState('');
   const [synonymError, setSynonymError] = useState<string | undefined>();
   const [error, setError] = useState<string | undefined>();
+  // Spec 0203, REQ-018 (O12-02): "Fertig" waits for the server; a lost connection keeps the window
+  // open with the typed name, as in "Posten bearbeiten" (spec 0192, REQ-005).
+  const held = useHeldSave();
+  // A save of the name running now (blur starts it before the tap on "Fertig" arrives).
+  const nameSave = useRef<Promise<boolean> | undefined>(undefined);
+  const finishing = useRef(false);
   // "Prüfen" in a recipe leads to the next article in the same window (spec 0076, REQ-010).
   const [openedFor, setOpenedFor] = useState(props.articleId);
   if (openedFor !== props.articleId) {
@@ -238,13 +247,26 @@ export function useArticleEditor(props: ArticleEditorProps): {
           { id: article.id, name: newName, synonyms: article.synonyms },
           articles,
         ).find((problem) => problem.field === 'name');
-  // Blur, Enter and "Fertig" write nothing without a change (AC-057).
-  const saveName = (): boolean => {
-    if (newName === undefined) return true;
-    if (nameProblem) return false;
-    if (!write(() => updateArticle(article.id, { name: newName }))) return false;
-    setShownName(newName);
-    return true;
+  // Blur, Enter and "Fertig" write nothing without a change (AC-057). One save at a time: "Fertig"
+  // joins the one the blur started instead of finding the name already "saved".
+  const saveName = (): Promise<boolean> => {
+    if (newName === undefined) return Promise.resolve(true);
+    if (nameProblem) return Promise.resolve(false);
+    if (nameSave.current) return nameSave.current;
+    setError(undefined);
+    const saving = held
+      .run(() => commitHeld(() => updateArticle(article.id, { name: newName })), article.name)
+      .then((result) => {
+        nameSave.current = undefined;
+        if (!result.ok) {
+          if (held.isOpen()) setError(result.message);
+          return false;
+        }
+        setShownName(newName);
+        return true;
+      });
+    nameSave.current = saving;
+    return saving;
   };
   /** Adds the typed synonym; false when it cannot be (the field says why). Nothing typed: true. */
   const addSynonym = (): boolean => {
@@ -268,8 +290,13 @@ export function useArticleEditor(props: ArticleEditorProps): {
     return true;
   };
   // Spec 0178, REQ-002 (E7-06): "Fertig" takes a typed synonym along, like the name.
-  const done = () => {
-    if (online.disabled || (saveName() && addSynonym())) props.onClose();
+  const done = async () => {
+    // A second tap while the first waits for the server would add the typed synonym twice.
+    if (finishing.current) return;
+    finishing.current = true;
+    const saved = online.disabled || ((await saveName()) && held.isOpen() && addSynonym());
+    finishing.current = false;
+    if (saved) props.onClose();
   };
   const removeSynonym = (removed: string) => {
     const synonyms = shown.synonyms.filter((candidate) => candidate !== removed);
@@ -472,10 +499,11 @@ export function useArticleEditor(props: ArticleEditorProps): {
           onChangeText={(value) => {
             setName(value);
             setError(undefined);
+            held.clearNotSaved();
           }}
           // A proposal saves its name with "Speichern" (spec 0128, decision 3).
-          onSubmitEditing={() => (proposal ? undefined : saveName())}
-          onBlur={() => (proposal ? undefined : saveName())}
+          onSubmitEditing={() => (proposal ? undefined : void saveName())}
+          onBlur={() => (proposal ? undefined : void saveName())}
           returnKeyType="done"
           editable={!online.disabled}
           error={nameProblem?.message}
@@ -715,7 +743,7 @@ export function useArticleEditor(props: ArticleEditorProps): {
         testID: 'article-proposal-save',
       }
     : {
-        label: 'Fertig',
+        label: held.notSaved ? 'Erneut versuchen' : 'Fertig',
         disabled: !online.disabled && nameProblem !== undefined,
         onPress: done,
         testID: 'article-done',
@@ -768,6 +796,8 @@ export function ArticleSheet(
 /** "Artikel bearbeiten" in the right column of "Liste und Detail" (AC-025). */
 export function ArticlePanel(props: ArticleEditorProps) {
   const editor = useArticleEditor(props);
+  const close = () => discardFirst(editor.typed, props.onClose);
+  const closeRef = useListDetailClose(close);
   return (
     <Surface testID="article-panel" padding={20} style={{ gap: 18 }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
@@ -780,9 +810,10 @@ export function ArticlePanel(props: ArticleEditorProps) {
           {editor.title}
         </Text>
         <IconButton
+          ref={closeRef}
           icon="x"
           label="Schließen"
-          onPress={() => discardFirst(editor.typed, props.onClose)}
+          onPress={close}
           testID="article-panel-close"
         />
       </View>

@@ -152,14 +152,28 @@ describe('keyboard focus ring (spec 0019, REQ-002)', () => {
     expect(keyboardFocusRing(theme, true)).toMatchObject({ outlineWidth: 2, outlineOffset: 2 });
   });
 
-  it('a click focus (not :focus-visible) gets no ring', () => {
+  it("a click focus (not :focus-visible) gets no ring, not even the browser's own", () => {
     render(<Button label="Speichern" />);
     const button = screen.getByRole('button', { name: 'Speichern' });
     act(() => button.focus());
     const matches = vi.spyOn(button, 'matches').mockReturnValue(false);
     expect(keyboardFocused(true)).toBe(false);
-    expect(keyboardFocusRing(theme, true)).toBeNull();
+    expect(keyboardFocusRing(theme, true)).toEqual({ outlineStyle: 'none' });
     matches.mockRestore();
+  });
+
+  it('spec 0203, AC-013 (T12-03): a focus by script after a tap shows no ring, also where the browser counts it :focus-visible', () => {
+    render(<Button label="Weiter bearbeiten" />);
+    const button = screen.getByRole('button', { name: 'Weiter bearbeiten' });
+    document.dispatchEvent(new Event('pointerdown'));
+    act(() => button.focus());
+    const matches = vi.spyOn(button, 'matches').mockReturnValue(true);
+    expect(keyboardFocused(true)).toBe(false);
+    expect(keyboardFocusRing(theme, true)).toEqual({ outlineStyle: 'none' });
+    expect(button.style.outlineStyle).toBe('none');
+    matches.mockRestore();
+    // The keyboard again for the tests after this one.
+    fireEvent.keyDown(document.body, { key: 'Tab' });
   });
 
   it('D-07 (review 0004): while a text field has the cursor no button shows a ring', () => {
@@ -168,7 +182,7 @@ describe('keyboard focus ring (spec 0019, REQ-002)', () => {
     render(<TextField label="Name" testID="name" />);
     act(() => (screen.getByTestId('name') as HTMLInputElement).focus());
     expect(keyboardFocused(true)).toBe(false);
-    expect(keyboardFocusRing(theme, true)).toBeNull();
+    expect(keyboardFocusRing(theme, true)).toEqual({ outlineStyle: 'none' });
   });
 
   it('a control focused by keyboard draws the outline', () => {

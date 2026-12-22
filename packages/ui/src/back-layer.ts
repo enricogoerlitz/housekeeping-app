@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef } from 'react';
+import { useCallback, useLayoutEffect, useRef } from 'react';
 
 // Spec 0190 (A11-01, D11-01): the browser's Back closes the top layer over the page first – a
 // window, menu, question, photo or the edit mode of a page – the way Escape closes it. Each layer
@@ -40,9 +40,11 @@ function tell(change: BackLayerChange) {
 /**
  * Makes the caller a layer while `active`: a Back closes it with `back` before anything below
  * (Escape's way, e.g. `onClose`, which asks "Änderungen verwerfen?" where something was typed).
+ * Returns whether it is the top layer now: a layer handling Escape itself leaves it to one above.
  */
-export function useBackLayer(active: boolean, back: () => void): void {
+export function useBackLayer(active: boolean, back: () => void): () => boolean {
   const latest = useRef(back);
+  const own = useRef<BackLayer | undefined>(undefined);
   useLayoutEffect(() => {
     latest.current = back;
   });
@@ -51,12 +53,15 @@ export function useBackLayer(active: boolean, back: () => void): void {
   useLayoutEffect(() => {
     if (!active) return undefined;
     const layer: BackLayer = { id: nextId++, back: () => latest.current() };
+    own.current = layer;
     layers.push(layer);
     tell({ kind: 'open', layer });
     return () => {
       const at = layers.indexOf(layer);
       if (at >= 0) layers.splice(at, 1);
+      own.current = undefined;
       tell({ kind: 'close', layer });
     };
   }, [active]);
+  return useCallback(() => own.current !== undefined && layers.at(-1) === own.current, []);
 }

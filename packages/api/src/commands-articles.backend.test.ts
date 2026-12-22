@@ -24,7 +24,15 @@ import { addShoppingItemFromText, pantryCheckRows, setItemChecked } from './comm
 import { indexById } from './queries';
 import { NADJA } from './seed/demo';
 import { starterCatalogEntries } from './starter/entries';
-import { commit, getData, OfflineError, snapshot, updateData } from './store';
+import {
+  commit,
+  commitHeld,
+  getData,
+  NotSavedError,
+  OfflineError,
+  snapshot,
+  updateData,
+} from './store';
 import { TransportError, type ChangeOp } from './transport';
 
 const fx = withBackend();
@@ -153,6 +161,26 @@ describe('updateArticle', () => {
     ]);
     const seen = fx.nadjaData(nadja).articles.find((article) => article.id === 'a-mk');
     expect(seen).toMatchObject({ name: 'Kokosnussmilch2', needsReview: false });
+  });
+
+  it('AC-018: a rename held until the server took it rejects with NotSavedError on a lost connection and is taken back', async () => {
+    seedMilchkokos();
+    await fx.startEnrico();
+    fx.server.failNext('apply_changes', new TransportError('transient', 'network', 0));
+    const saving = commitHeld(() => updateArticle('a-mk', { name: 'Kokosnussmilch3' })).then(
+      () => 'saved',
+      (error: unknown) => error,
+    );
+    expect(byName('Kokosnussmilch3').id).toBe('a-mk');
+    expect(await saving).toBeInstanceOf(NotSavedError);
+    expect(getData().articles.find((article) => article.id === 'a-mk')?.name).not.toBe(
+      'Kokosnussmilch3',
+    );
+    // "Erneut versuchen" sets the same name again, once the engine is back online.
+    await fx.settle();
+    await commitHeld(() => updateArticle('a-mk', { name: 'Kokosnussmilch3' }));
+    await fx.settle();
+    expect(byName('Kokosnussmilch3').id).toBe('a-mk');
   });
 
   it('AC-032: area, Vorrat and diet reach the list, the pantry check and the "Vegan" filter', async () => {
