@@ -206,6 +206,34 @@ function TextInputHost() {
   return <input data-testid="comment" aria-label="Kommentar schreiben" />;
 }
 
+describe('Fab under an open menu (spec 0187, REQ-006, B10-05)', () => {
+  it('AC-007: aside on "Einplanen", it stays aside while the ⋯ menu lies over the page', async () => {
+    render(<Page />);
+    const actions = screen.getByTestId('actions');
+    const fab = screen.getByTestId('fab');
+    place(actions, 680, 730);
+    place(fab, 690, 748);
+    stack(actions, fab);
+    act(() => {
+      document.dispatchEvent(new Event('scroll'));
+    });
+    await settle();
+    expect(fab.style.opacity).toBe('0');
+    const menu = document.createElement('div');
+    menu.setAttribute('aria-modal', 'true');
+    const backdrop = document.createElement('div');
+    menu.appendChild(backdrop);
+    place(backdrop, 0, 874);
+    stack(backdrop, actions, fab);
+    await act(async () => {
+      document.body.appendChild(menu);
+      await new Promise((resolve) => setTimeout(resolve, 40));
+    });
+    expect(fab.style.opacity).toBe('0');
+    menu.remove();
+  });
+});
+
 describe('avoidedBands under a window (spec 0178, REQ-006)', () => {
   function Bar() {
     const field = useRef(null);

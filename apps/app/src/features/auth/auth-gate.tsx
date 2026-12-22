@@ -1,5 +1,5 @@
 import { onWriteRejected, startAuth, useAuth, useSyncState } from '@housekeeping/api';
-import { Text, toast, useTheme } from '@housekeeping/ui';
+import { forgetKeptDrafts, Text, toast, useTheme } from '@housekeeping/ui';
 import { useEffect, type ReactNode } from 'react';
 import { View } from 'react-native';
 
@@ -29,6 +29,8 @@ function clearDeviceStores(): void {
   closeConfirm();
   closeKnownEntries();
   clearSearchIndex();
+  // Spec 0187, REQ-001: what was typed and not sent ("Was fehlt?", comments).
+  forgetKeptDrafts();
 }
 
 /**

@@ -51,7 +51,7 @@ export default defineConfig({
           name: 'components',
           include: ['src/**/*.test.tsx'],
           environment: 'jsdom',
-          setupFiles: ['test/setup.ts'],
+          setupFiles: ['test/idle.ts', 'test/setup.ts'],
           server: { deps: { inline: ['lucide-react-native', 'react-native-svg'] } },
         },
       },

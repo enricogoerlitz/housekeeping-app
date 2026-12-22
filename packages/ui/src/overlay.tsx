@@ -60,6 +60,7 @@ import {
   keyboardAskedRecently,
 } from './keyboard-proxy';
 import { isAppleTouchBrowser } from './field-autofill';
+import { isTextField } from './dom-input';
 import { finePointer } from './pointer';
 import { devWarning } from './dev-warning';
 import { requestsOpened } from './request-slot';
@@ -283,17 +284,7 @@ function touchWithoutKeyboard(): boolean {
     typeof document !== 'undefined' &&
     isAppleTouchBrowser(navigator) &&
     !finePointer() &&
-    !isTextInput(document.activeElement)
-  );
-}
-
-/** A field that takes typed text (and brings the keyboard on a phone). */
-function isTextInput(element: unknown): element is HTMLInputElement | HTMLTextAreaElement {
-  return (
-    (typeof HTMLTextAreaElement !== 'undefined' && element instanceof HTMLTextAreaElement) ||
-    (typeof HTMLInputElement !== 'undefined' &&
-      element instanceof HTMLInputElement &&
-      !/^(button|checkbox|radio|file|submit|range|color|image|reset)$/.test(element.type))
+    !isTextField(document.activeElement)
   );
 }
 
@@ -398,7 +389,7 @@ export function Sheet(given: SheetProps) {
     if (!props.visible || typeof document === 'undefined') return undefined;
     const remember = (event: FocusEvent) => {
       const box = panel.current as unknown;
-      if (isTextInput(event.target) && box instanceof Node && box.contains(event.target)) {
+      if (isTextField(event.target) && box instanceof Node && box.contains(event.target)) {
         lastField.current = event.target;
         draggedTyping.current = false;
       }
@@ -441,7 +432,7 @@ export function Sheet(given: SheetProps) {
     if (keyboardNow.leaving) keyboardGoingAtOpen.current = true;
     if (!keyboardNow.open || keyboardNow.expected) return;
     keyboardUpAtOpen.current = true;
-    if (isTextInput(document.activeElement)) return;
+    if (isTextField(document.activeElement)) return;
     keyboardGoingAtOpen.current = true;
     keyboardLeaving(true);
     followKeyboard((count) => count + 1);
@@ -1134,7 +1125,7 @@ export function Sheet(given: SheetProps) {
     const active = document.activeElement;
     // A field with the cursor (the tap's keyboard, the page's field) keeps it: the window's own
     // field or the field's leaving decide.
-    if (isTextInput(active) || (active instanceof Node && node.contains(active))) return;
+    if (isTextField(active) || (active instanceof Node && node.contains(active))) return;
     node.focus({ preventScroll: true });
   }, [props.visible, mounted]);
   function focusLate(input: unknown) {

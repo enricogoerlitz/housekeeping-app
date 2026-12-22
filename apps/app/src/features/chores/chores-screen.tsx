@@ -305,7 +305,7 @@ export function ChoresScreen() {
           title="Haushalt"
           titleOneLine
           right={
-            <>
+            <StartPageActions>
               <CreateButton
                 label="Aufgabe anlegen"
                 onPress={startCreating}
@@ -313,8 +313,7 @@ export function ChoresScreen() {
                 hint={online.hint}
                 testID="chore-new"
               />
-              <StartPageActions />
-            </>
+            </StartPageActions>
           }
         />
       }

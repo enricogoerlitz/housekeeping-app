@@ -10,6 +10,7 @@
 
 import { flushSync } from 'react-dom';
 
+import { isTextField } from './dom-input';
 import { isAppleTouchBrowser } from './field-autofill';
 import { expectKeyboard } from './keyboard';
 import { finePointer } from './pointer';
@@ -20,14 +21,6 @@ import { HANDOVER_MS } from './sheet-timing';
 let proxy: HTMLInputElement | null = null;
 let timer: ReturnType<typeof setTimeout> | undefined;
 let nativeFocus: HTMLElement['focus'] | null = null;
-
-function isTextField(element: unknown): boolean {
-  return (
-    element instanceof HTMLTextAreaElement ||
-    (element instanceof HTMLInputElement &&
-      !/^(button|checkbox|radio|file|submit)$/.test(element.type))
-  );
-}
 
 /** A text field in the page, out of sight, that takes the keyboard without showing it. */
 function hiddenField(): HTMLInputElement {
@@ -103,6 +96,15 @@ function release() {
   if (nativeFocus) HTMLElement.prototype.focus = nativeFocus;
   nativeFocus = null;
   if (proxy && document.activeElement === proxy) proxy.blur();
+}
+
+/**
+ * Ends a hand-over still waiting, with its timer and its hold on `focus()` (spec 0187, C10-10).
+ *
+ * @public The component tests' setup calls it after each test.
+ */
+export function releaseKeyboardHandOver(): void {
+  release();
 }
 
 /**

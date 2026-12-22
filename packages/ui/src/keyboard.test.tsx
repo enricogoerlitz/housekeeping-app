@@ -1286,6 +1286,28 @@ describe('spec 0179: moving with the keyboard instead of waiting for WebKit', ()
     expect(glides).toEqual([]);
   });
 
+  it('spec 0187, AC-022 (C10-10): the last listener gone, nothing of the engine runs on and no movement carries into the next test', () => {
+    asIPhone();
+    const view = render(<Listener />);
+    const field = document.createElement('input');
+    document.body.append(field);
+    tapAndReport(field, 184);
+    closeKeyboard(field);
+    tapAndReport(field, 110);
+    closeKeyboard(field);
+    clock = 5000;
+    act(() => field.focus());
+    expect(keyboardMotion()).toMatchObject({ rising: true });
+    const height = appHeight();
+    const scrolled = vi.mocked(window.scrollTo).mock.calls.length;
+    view.unmount();
+    expect(keyboardMotion()).toBeUndefined();
+    // The expected keyboard (1.5 s) and the reveal two frames on would read the page.
+    act(() => vi.advanceTimersByTime(2000));
+    expect(vi.mocked(window.scrollTo).mock.calls.length).toBe(scrolled);
+    expect(appHeight()).toBe(height);
+  });
+
   it('AC-007: the layout the keyboard will give is measured ahead and put back', () => {
     const root = document.documentElement;
     const seen = measureWithKeyboard(

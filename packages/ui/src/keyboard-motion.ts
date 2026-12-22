@@ -1,3 +1,4 @@
+import { EASE_OUT } from './dom-input';
 import { cubicBezier } from './glide';
 
 // Spec 0179: the iPhone keyboard's own motion, ahead of WebKit. Around the keyboard WebKit draws
@@ -84,8 +85,6 @@ export function motionShift(from: number, to: number, motion: KeyboardMotion, no
 }
 
 const at = (y: number) => `translateY(${y}px)`;
-/** The rest of a glide joined late: CSS `ease-out`. */
-const EASE_OUT: MotionTiming['curve'] = [0, 0, 0.58, 1];
 
 /** The eased part of a glide: from `from` at `start` over `duration` on `curve`. */
 export interface MotionTrack extends MotionTiming {

@@ -18,7 +18,7 @@ import {
   type RatableKind,
 } from '@housekeeping/core';
 import { Icon, List, ListRow, Row, Section, Text, useTheme } from '@housekeeping/ui';
-import { useIsFocused, useRouter } from 'expo-router';
+import { useIsFocused } from 'expo-router';
 import { createContext, useContext, type ComponentRef, type Ref, type RefObject } from 'react';
 import { Platform, Pressable, View } from 'react-native';
 
@@ -33,7 +33,7 @@ import { VisitStars } from './visit-stars';
 
 // "Besuche" of a restaurant or an activity (spec 0024, REQ-007) and "Gekocht" of a recipe (spec
 // 0079, REQ-005): the line "Zuletzt: vor 19 Tagen · 1 Besuch ›" jumps to the section, and every day
-// there opens the calendar in its week.
+// there opens its entry's window over the page (spec 0187, REQ-009).
 
 export type SectionRef = RefObject<ComponentRef<typeof View> | null>;
 
@@ -168,13 +168,14 @@ function PlannedWindow(props: { itemId: Id }) {
 }
 
 /**
- * The times up to today, newest first (spec 0079, REQ-005): the day opens the calendar in its week;
+ * The times up to today, newest first (spec 0079, REQ-005): the day opens its entry's window over
+ * the page (spec 0187, REQ-009);
  * under it the Notiz and everyone's stars. The own stars of a time can be set, changed and deleted
  * here, only by who was there (AC-009). A recipe also lists the times its collection was planned;
  * those stars are the collection's.
  */
 function VisitHistory({ ref, ...props }: VisitListProps) {
-  const router = useRouter();
+  const address = usePlannedWindowAddress();
   const theme = useTheme();
   const today = useToday();
   const entries = usePlanEntries();
@@ -205,7 +206,8 @@ function VisitHistory({ ref, ...props }: VisitListProps) {
                     leading={<Icon name="calendar-days" size={20} color="muted" />}
                     title={formatLongDate(date)}
                     subtitle={[
-                      daysAgoLabel(daysBetween(date, today)),
+                      // Spec 0187, REQ-009 (B10-10): today's time may still be ahead (dinner).
+                      date === today ? 'heute geplant' : daysAgoLabel(daysBetween(date, today)),
                       collection ? `mit „${collection}“` : undefined,
                       entry.note,
                       entry.notes,
@@ -213,9 +215,9 @@ function VisitHistory({ ref, ...props }: VisitListProps) {
                       .filter(Boolean)
                       .join(' · ')}
                     trailing={<Icon name="chevron-right" size={18} color="muted" />}
-                    onPress={() =>
-                      router.navigate({ pathname: '/kalender', params: { tag: date } })
-                    }
+                    // Spec 0187, REQ-009 (B10-10): like "Geplant", the entry's window over the
+                    // page; Back closes it and the page stays.
+                    onPress={() => address.open({ eintrag: entry.id })}
                   />
                   {own ? (
                     <VisitStars

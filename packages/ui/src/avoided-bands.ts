@@ -102,6 +102,9 @@ export function useOnAvoided(ref: RefObject<unknown>): boolean {
       const node = ref.current;
       if (typeof HTMLElement === 'undefined' || !(node instanceof HTMLElement)) return;
       const own = node.getBoundingClientRect();
+      // Spec 0187, REQ-006 (B10-05): under a menu or window (the ⋯ menu of "Sommerfest") the
+      // buttons it stood on count as covered; it would come back under the menu, so it stays.
+      if (underWindow(node, own)) return;
       setOn(
         avoidedBands(node).some((band) => band.top < own.bottom && band.bottom > own.top) ||
           coversControl(node, own),

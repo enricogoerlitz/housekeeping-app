@@ -201,7 +201,8 @@ describe('listPickerPage (spec 0025, REQ-001)', () => {
     const page = listPickerPage(pageInput({ start: next }));
     expect(page.title).toBe('29. Nov – 5. Dez');
     expect(page.canGoBack).toBe(true);
-    expect(shown(page)).toEqual([['KW 49 · 30. Nov – 5. Dez', [['Di 1', ['Shakshuka']]]]]);
+    // Spec 0187, AC-016 (B10-11): one week alone repeats no days that differ from the title.
+    expect(shown(page)).toEqual([['KW 49', [['Di 1', ['Shakshuka']]]]]);
     expect(shiftListPickerStart(next, SUNDAY, -1)).toBe(SUNDAY);
   });
 
@@ -231,6 +232,14 @@ describe('listPickerPage (spec 0025, REQ-001)', () => {
       'KW 52 · 27. Dez',
       'KW 53 · 28. Dez – 2. Jan',
     ]);
+  });
+
+  it('spec 0187, AC-016 (B10-11): "22.–28. Dez" with dishes only in KW 52: the group says "KW 52", not "22.–27. Dez"', () => {
+    const today = '2026-12-22';
+    const entries = [entry('plan-shakshuka', today), entry('plan-lasagne', '2026-12-26')];
+    const page = listPickerPage(pageInput({ today, start: today, entries }));
+    expect(page.title).toBe('22.–28. Dez');
+    expect(page.groups.map((group) => group.label)).toEqual(['KW 52']);
   });
 
   it('AC-006: seven days without a recipe have no groups; Vorgemerkt stays', () => {

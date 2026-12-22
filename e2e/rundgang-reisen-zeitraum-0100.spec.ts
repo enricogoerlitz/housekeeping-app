@@ -63,6 +63,11 @@ async function openTrips(page: Page, query = ''): Promise<void> {
   await expect(tid(page, 'trips-period')).toBeVisible();
 }
 
+/** "Fertig" of the panel, on phones ✕ of the window (spec 0187, AC-012). */
+async function closePeriod(page: Page): Promise<void> {
+  await tid(page, 'trips-period-done').or(tid(page, 'trips-period-panel-close')).click();
+}
+
 async function expectTrips(page: Page, shown: string[]): Promise<void> {
   for (const trip of TRIPS) {
     if (shown.includes(trip.note)) await expect(tripRow(page, trip.note)).toBeVisible();
@@ -96,7 +101,7 @@ test('AC-002: two years show the trips of both; the choice stays on reload', asy
   await tid(page, `trips-period-year-${YEAR}-open`).click();
   await expect(page).toHaveURL(zeitraum(LAST_YEAR, YEAR));
   await expect(tid(page, `trips-period-year-${YEAR}-open`)).toHaveAttribute('aria-checked', 'true');
-  await tid(page, 'trips-period-done').click();
+  await closePeriod(page);
   await expect(tid(page, 'trips-period')).toHaveText(new RegExp(`${LAST_YEAR}, ${YEAR}`));
   await expectTrips(page, ['Toskana', 'Ostsee', 'Schweden']);
   await page.reload();
@@ -113,7 +118,7 @@ test('AC-003: a month of an unfolded year shows only the trips starting in it', 
   await expect(tid(page, `trips-period-month-${LAST_YEAR}-07`)).toHaveCount(0);
   await tid(page, `trips-period-month-${MARCH}`).click();
   await expect(page).toHaveURL(zeitraum(MARCH));
-  await tid(page, 'trips-period-done').click();
+  await closePeriod(page);
   await expect(tid(page, 'trips-period')).toHaveText(new RegExp(`März ${YEAR}`));
   await expectTrips(page, ['Ostsee']);
 });
@@ -133,7 +138,7 @@ test('AC-004: a month tapped in a chosen year becomes the only choice', async ({
   );
   await expect(march).toHaveAttribute('aria-checked', 'true');
   await expect(tid(page, `trips-period-month-${YEAR}-08`)).toHaveAttribute('aria-checked', 'false');
-  await tid(page, 'trips-period-done').click();
+  await closePeriod(page);
   await expect(tid(page, 'trips-period')).toHaveText(new RegExp(`März ${YEAR}`));
 });
 

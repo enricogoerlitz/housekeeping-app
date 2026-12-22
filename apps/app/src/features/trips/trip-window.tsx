@@ -38,7 +38,7 @@ import {
   toast,
   useBreakpoint,
 } from '@housekeeping/ui';
-import { useEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { Platform, View, type HostInstance } from 'react-native';
 
 import { AddToCalendar, appLink } from '@/features/calendar/add-to-calendar';
@@ -140,9 +140,11 @@ export function TripWindow(props: {
   const { proposal } = props;
   const packingList = useRef<HostInstance>(null);
   const atPackingList = props.atPackingList === true;
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!atPackingList || Platform.OS !== 'web') return undefined;
-    // After the window laid out its content, before it finished sliding in.
+    // Spec 0187, REQ-007 (B10-06): before the first frame is drawn, so the form's top never shows
+    // for a frame; again after the window laid out its content, before it finished sliding in.
+    revealInScrollParent(packingList.current, { align: 'start' });
     let second: number | undefined;
     const first = requestAnimationFrame(() => {
       second = requestAnimationFrame(() =>

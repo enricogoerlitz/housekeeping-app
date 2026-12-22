@@ -183,6 +183,15 @@ export function openerOf(state: PlaceState, pathname: string): Place | undefined
 }
 
 /**
+ * Spec 0187, REQ-005 (B10-04): a page that stays mounted between two openings ("Verwalten", a tab
+ * outside the bar) and is shown again from one of the five tabs is opened anew: its "Zurück" names
+ * that tab, and it starts at the top. Back from a page under it, it keeps its place.
+ */
+export function openedFromTab(opener: Place | undefined): boolean {
+  return opener !== undefined && TAB_SECTIONS.has(opener.section);
+}
+
+/**
  * The quick view beside a start page's list (wide screens), opened from another section: its ✕
  * and the header's "‹ Kalender" lead back there (spec 0035, REQ-002). Without `von`, or from the
  * own section, ✕ only closes it.
@@ -322,4 +331,21 @@ export function paramsWhileClosing<T extends Record<string, unknown>>(
     ([name, value]) => JSON.stringify(values[name]) === JSON.stringify(value),
   );
   return arrived ? { values, arrived } : { values: { ...values, ...patch }, arrived };
+}
+
+/**
+ * Spec 0187 (C10-03): the longest a closed window's parameters cover the address. The page that
+ * clears the lock once the address has them may unmount first (✕, then at once Back from a stack
+ * page); without an end, the next arrival with a window parameter would stay covered.
+ */
+export const CLOSING_LOCK_MAX_MS = 1000;
+
+/** The parameters a window closing on `page` still lays over the address, while the lock holds. */
+export function closingPatch(
+  lock: { page: string; patch: Record<string, unknown>; since: number } | undefined,
+  page: string,
+  now: number,
+): Record<string, unknown> | undefined {
+  if (!lock || lock.page !== page) return undefined;
+  return now - lock.since < CLOSING_LOCK_MAX_MS ? lock.patch : undefined;
 }

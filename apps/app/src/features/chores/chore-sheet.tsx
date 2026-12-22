@@ -19,6 +19,7 @@ import {
   choreDueOn,
   choreFieldsOf,
   choreNextDate,
+  choreNextLabel,
   choreNoticeLabel,
   choreReasons,
   postponedNotice,
@@ -280,13 +281,12 @@ function useChoreDetail(props: ChoreDetailProps): {
   const reasons = choreReasons(chore, today, away);
   // The trip's line below says why (review 03.12., finding 22).
   const afterTrip = next?.afterTrip && !reasons.some((reason) => reason.key === 'trip');
+  // Spec 0187, REQ-009 (B10-13): overdue, "Fällig seit gestern (Mo 21.12.)".
+  const nextLabel = choreNextLabel(chore, today, away, afterTrip === true);
   const nextText = asNeeded
     ? 'Ohne Termin – bei Bedarf'
-    : next
-      ? withTime(
-          `Nächstes Mal ${chore.recurrence.type === 'flexible' ? 'etwa ' : ''}${dayWithDate(next.date, today)}${afterTrip ? ' · nach der Reise' : ''}`,
-          chore.dueTime,
-        )
+    : nextLabel
+      ? withTime(nextLabel, chore.dueTime)
       : 'Noch kein Termin';
   // „Zuletzt erledigt“ from the form has no entry, so no avatar (spec 0026, AC-004).
   const lastEntry = lastDone && lastDone.doneOn === chore.lastDoneOn ? lastDone : undefined;

@@ -5,7 +5,7 @@ const drafts = new Map<string, string>();
 
 /**
  * A text field's text that outlives its page: "Kommentar schreiben" of a restaurant still holds
- * what was typed when the page opens again, until it is sent (set to '') or the app reloads.
+ * what was typed when the page opens again, until it is sent (set to ''), the app reloads or the user signs out.
  */
 export function useKeptDraft(key: string): [string, (text: string) => void] {
   const [shown, setShown] = useState({ key, text: drafts.get(key) ?? '' });
@@ -21,4 +21,12 @@ export function useKeptDraft(key: string): [string, (text: string) => void] {
     [key],
   );
   return [current.text, set];
+}
+
+/**
+ * Spec 0187, REQ-001 (C10-02): signing out does not reload the page, so the texts go here, like
+ * every other store of the device; the next account starts with empty fields.
+ */
+export function forgetKeptDrafts(): void {
+  drafts.clear();
 }

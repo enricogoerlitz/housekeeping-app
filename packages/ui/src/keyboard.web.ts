@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react';
 
+import { EASE_OUT, installedApp, isTextField, TAP_SLOP } from './dom-input';
 import { isAppleTouchBrowser } from './field-autofill';
 import { createSettler, KEYBOARD_DRIFT_MS, KEYBOARD_SETTLE_MS } from './keyboard-settle';
 import { keyboardRevealScrollTop, sheetOnKeyboard } from './keyboard-reveal';
@@ -130,15 +131,10 @@ const TIMING_KEY = 'housekeeping.keyboard-timing.v1';
 /** Kept in memory where the storage is unavailable (private mode). */
 let timings: Record<string, number[]> | undefined;
 
-/** The app from the home screen (`standalone` is Safari's own property). */
-function installed(): boolean {
-  return (navigator as Navigator & { standalone?: boolean }).standalone === true;
-}
-
 /** The keyboard comes at its own pace in Safari and in the installed app, upright or across. */
 function timingKey(): string {
   const wide = (document.documentElement.clientWidth || window.innerWidth) > windowHeight();
-  return `${installed() ? 'app' : 'safari'}-${wide ? 'wide' : 'tall'}`;
+  return `${installedApp() ? 'app' : 'safari'}-${wide ? 'wide' : 'tall'}`;
 }
 
 function readTimings(): Record<string, number[]> {
@@ -273,8 +269,9 @@ export function onKeyboardLayout(listener: (next: KeyboardState) => void): () =>
 let notifying: ReturnType<typeof setTimeout> | undefined;
 
 /**
- * The keyboard going takes about 125 ms, and a field gliding along ends about 160 ms after the tap
- * (`LEAVE` in `keyboard-glide.ts`; simulator frames, 10.12.).
+ * The keyboard going takes about 120 ms from 36 ms (installed 44 ms) after the field lost the
+ * cursor, and a field gliding along ends about 160 ms after it (`KEYBOARD_SINK` and `sinkDelay`
+ * in `keyboard-motion.ts`; simulator frames, 10.12.).
  */
 const KEYBOARD_GOING_MS = 200;
 
@@ -376,7 +373,7 @@ function update() {
   if (next.open && (!state.open || state.expected)) {
     motion = {
       rising: true,
-      start: performance.now() + riseAfterReport(installed()),
+      start: performance.now() + riseAfterReport(installedApp()),
       ...KEYBOARD_RISE,
     };
   }
@@ -428,7 +425,7 @@ export function expectKeyboard(ms: number): void {
   const delay = predictedDelay(readTimings()[timingKey()] ?? []);
   motion =
     last !== undefined && delay !== undefined && keyboardsSinceLoad > 0
-      ? { rising: true, start: askedAt + delay + riseAfterReport(installed()), ...KEYBOARD_RISE }
+      ? { rising: true, start: askedAt + delay + riseAfterReport(installedApp()), ...KEYBOARD_RISE }
       : undefined;
   // Spec 0184, REQ-001: foreseen, a tall window rides up with it from the tap on too.
   take({ ...expectedKeyboard(height, last), ...(motion ? { foreseen: true } : {}) });
@@ -481,7 +478,11 @@ function leave(drawFirst: boolean) {
   expectation = undefined;
   endArrival();
   endLeaving();
-  motion = { rising: false, start: performance.now() + sinkDelay(installed()), ...KEYBOARD_SINK };
+  motion = {
+    rising: false,
+    start: performance.now() + sinkDelay(installedApp()),
+    ...KEYBOARD_SINK,
+  };
   leaving = setTimeout(() => {
     leaving = undefined;
     take(read());
@@ -542,14 +543,6 @@ function shield(field: HTMLElement) {
 }
 
 // ---------- The field with the cursor (REQ-004) ----------
-
-function isTextField(element: unknown): element is HTMLInputElement | HTMLTextAreaElement {
-  return (
-    element instanceof HTMLTextAreaElement ||
-    (element instanceof HTMLInputElement &&
-      !/^(button|checkbox|radio|file|submit|range|color|image|reset)$/.test(element.type))
-  );
-}
 
 function scrollArea(node: HTMLElement): HTMLElement | null {
   for (let parent = node.parentElement; parent; parent = parent.parentElement) {
@@ -776,17 +769,17 @@ function rideFrom(area: HTMLElement, by: number, engine: KeyboardMotion) {
 }
 
 /**
- * Rising with the tap, before WebKit reports the keyboard (as `LIFT` in `keyboard-glide.ts`): even,
- * so the content does not run ahead of the keyboard. Driven by frames with at most `MAX_FRAME_MOVE`
+ * Rising with the tap, before WebKit reports the keyboard: even, so the content does not run ahead
+ * of the keyboard (`KEYBOARD_RISE` in `keyboard-motion.ts` is the keyboard's own curve). Driven by frames with at most `MAX_FRAME_MOVE`
  * each (spec 0167, REQ-007): as a CSS animation it ran on while Safari stood still for the keyboard
  * and then jumped up to 310 pt in one frame ("Schritt anlegen", TF-05).
  */
 const RISE: ContentTiming = { duration: 300, easing: cubicBezier(0.25, 0.1, 0.25, 1) };
 /**
- * Sinking with the keyboard as it goes, held two frames until Safari shows the taller page (as
- * `LEAVE` in `keyboard-glide.ts`; spec 0168, TS-06). CSS `ease-out`.
+ * Sinking with the keyboard as it goes (`KEYBOARD_SINK` in `keyboard-motion.ts`), held two frames
+ * until Safari shows the taller page (spec 0168, TS-06). CSS `ease-out`.
  */
-const SINK: ContentTiming = { duration: 100, easing: cubicBezier(0, 0, 0.58, 1) };
+const SINK: ContentTiming = { duration: 100, easing: cubicBezier(...EASE_OUT) };
 
 interface ContentTiming {
   duration: number;
@@ -1174,7 +1167,7 @@ function afterTap(run: () => void) {
  * for it. A list dragged with the keyboard open sends the keyboard away while the finger is down,
  * and the page waited for the lift and 300 ms more, short over an empty area as the keyboard went.
  */
-const DRAG_SLOP = 10;
+const DRAG_SLOP = TAP_SLOP;
 
 let touchedAt: { x: number; y: number } | undefined;
 
@@ -1339,6 +1332,16 @@ function subscribe(listener: () => void): () => void {
       lastField = undefined;
       clearTimeout(notifying);
       notifying = undefined;
+      // Spec 0187 (C10-10): nothing of the engine runs on after its last listener (a test's end).
+      clearTimeout(expectation);
+      expectation = undefined;
+      motion = undefined;
+      askedAt = undefined;
+      if (frame !== undefined) cancelAnimationFrame(frame);
+      frame = undefined;
+      clearTimeout(afterGlide);
+      showCaret();
+      stopContentGlide();
     }
   };
 }

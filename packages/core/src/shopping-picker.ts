@@ -110,7 +110,10 @@ export interface ListPickerDay {
 
 export interface ListPickerGroup {
   weekNumber: number;
-  /** "KW 48 · 23.–28. Nov": the week and the days of it that the page shows. */
+  /**
+   * "KW 48 · 23.–28. Nov": the week and the days of it that the page shows; "KW 48" when it is the
+   * only week with something to show (spec 0187, REQ-009).
+   */
   label: string;
   /** Only days with something to put on the list. */
   days: ListPickerDay[];
@@ -202,11 +205,19 @@ export function listPickerPage(input: ListPickerInput): ListPickerPage {
     (a, b) => slotPosition(a) - slotPosition(b),
   );
 
+  // Spec 0187, REQ-009 (B10-11): a week standing alone names no days; its days ("22.–27. Dez")
+  // would differ from the title ("22.–28. Dez") when the next week has nothing to show.
+  const filled = groups.filter((group) => group.days.length > 0);
+  const shownGroups =
+    filled.length === 1
+      ? filled.map((group) => ({ ...group, label: `KW ${group.weekNumber}` }))
+      : filled;
+
   return {
     start: input.start,
     end,
     title: dateRangeLabel(input.start, end),
-    groups: groups.filter((group) => group.days.length > 0),
+    groups: shownGroups,
     parked: pickerEntries(parked, input, onList),
     canGoBack: input.start > input.today,
   };

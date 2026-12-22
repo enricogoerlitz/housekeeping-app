@@ -166,7 +166,7 @@ Quelle: S9-18. Offline: offline vollständig.
      `caretRangeFromPoint` bzw. `caretPositionFromPoint` (`caret-at-point.ts`).
    - Die Kopie übernimmt Schrift, Abstände, Rahmen, Zeilenumbruch, Scrollstand und `zoom` (lange
      Texte, `text-zoom.web.ts`).
-   - Der Tipp-Weg von 0181 und `stepWith` im Proxy bleiben unberührt.
+   - Der Tipp-Weg von 0181 bleibt unberührt.
    - Getestet in Safari, nicht in der installierten App (Nachweis).
 3. **S9-09 ist nicht geändert.**
    - Die Ansicht liest `useAiChats()` richtig, ohne Filter (`history-sheet.tsx`).

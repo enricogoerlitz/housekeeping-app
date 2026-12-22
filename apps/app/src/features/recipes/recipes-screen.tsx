@@ -348,7 +348,7 @@ function ErlebenView() {
     <ScreenHeader
       title="Erleben"
       right={
-        <>
+        <StartPageActions>
           {/* "+" creates a recipe at once; the window offers "Sammlung" too (spec 0054, REQ-002). */}
           <CreateButton
             label="Rezept anlegen"
@@ -357,8 +357,7 @@ function ErlebenView() {
             onPress={() => openNew('recipe')}
             testID="recipe-new"
           />
-          <StartPageActions />
-        </>
+        </StartPageActions>
       }
     />
   );

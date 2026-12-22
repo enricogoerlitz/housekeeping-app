@@ -252,8 +252,7 @@ export function ActivitiesScreen(props: { switcher: ReactNode; swipe: TabSwipe }
       onBack={fromOther ? origin.back : undefined}
       right={
         <Row gap={8}>
-          {addButton}
-          <StartPageActions />
+          <StartPageActions>{addButton}</StartPageActions>
         </Row>
       }
       testID="activities-title"

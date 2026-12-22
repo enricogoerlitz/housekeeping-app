@@ -1098,7 +1098,16 @@ export function Screen(props: ScreenProps) {
               {header}
               {tabs}
             </View>
-            {aside}
+            {/* Spec 0187, REQ-003 (B10-02): a panel pulled to full height covers the page head
+              instead of sliding its own head, handle and ✕ under it. */}
+            {aside ? (
+              <View
+                pointerEvents="box-none"
+                style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, zIndex: 2 }}
+              >
+                {aside}
+              </View>
+            ) : null}
           </View>
           {footer}
         </View>

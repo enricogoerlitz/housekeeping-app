@@ -47,7 +47,11 @@ something is missing, extend `packages/ui` first (`40-ui.md`). The general skill
    (`keyboard-motion.ts`, the iOS curves). Whatever moves with the keyboard (`useKeyboardGlide`,
    `Sheet`) runs as a Web Animation made at the tap or the blur, held by a keyframe until the
    keyboard starts, never by a start time in the future and never driven by frames: WebKit draws
-   nothing for 40–300 ms around the keyboard, a compositor animation goes on. The page height
+   nothing for 40–300 ms around the keyboard, a compositor animation goes on. Two movements still
+   glide by frames with at most `MAX_FRAME_MOVE` each, on purpose (spec 0179, decision 4): a
+   page's content scrolling to its field (and back as the keyboard goes), and a `Sheet` without a
+   foreseen keyboard (riding in or onto the first keyboard). Chats follow through `useChatScroll`
+   (`chat-keyboard-follow.ts`, spec 0182). The page height
    (`--app-height`) follows only once a predicted keyboard has arrived. The first keyboard after
    loading is not predicted and comes as before. The engine reveals the field with the cursor and
    hides the caret while the field moves. Buttons that belong to a field
@@ -67,7 +71,8 @@ something is missing, extend `packages/ui` first (`40-ui.md`). The general skill
 8. **Tapping with the keyboard open** (specs 0173, 0176). A finger on a value control leaves the
    cursor and the keyboard in the field of the same window: chips with `selected` or `removable`
    (and a chip's own ✕), `ChoiceChips`, `ViewTabs`, `Checkbox`, `SwitchRow`, `ListRow` with
-   `checked`, `Stars` and both buttons of a `Stepper` are marked (`KEEPS_FIELD`) in `packages/ui`.
+   `checked`, `Stars`, both buttons of a `Stepper` and the days and arrows of a `MonthCalendar`
+   (spec 0183) are marked (`KEEPS_FIELD`) in `packages/ui`.
    Every counter "− value +" is a `Stepper`, never two own `IconButton`s. Another single button
    that only changes a value gets `IconButton keepsField`; one that opens a step with its own
    field (⇆ in the pantry check) gets it too and opens the step with

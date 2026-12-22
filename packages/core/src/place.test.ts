@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  CLOSING_LOCK_MAX_MS,
+  closingPatch,
   EMPTY_PLACE,
   forgetPlace,
   isOwnWindowOnTop,
+  openedFromTab,
   openerOf,
   originBackPlan,
   originFor,
@@ -565,5 +568,35 @@ describe('a window closed through the address (spec 0174, REQ-004)', () => {
   it('without a window closing the address is read as it is', () => {
     const values = { fenster: 'erledigt' };
     expect(paramsWhileClosing(values, undefined)).toEqual({ values, arrived: true });
+  });
+});
+
+describe('the closing lock (spec 0187, C10-03)', () => {
+  const lock = { page: 'kalender', patch: { fenster: undefined }, since: 1_000 };
+
+  it('AC-019: while fresh, it covers the address of its own page only', () => {
+    expect(closingPatch(lock, 'kalender', 1_100)).toEqual({ fenster: undefined });
+    expect(closingPatch(lock, 'liste', 1_100)).toBeUndefined();
+    expect(closingPatch(undefined, 'kalender', 1_100)).toBeUndefined();
+  });
+
+  it('AC-019: a lock left behind by a page that unmounted ends, and a later window opens', () => {
+    const later = closingPatch(lock, 'kalender', 1_000 + CLOSING_LOCK_MAX_MS);
+    expect(later).toBeUndefined();
+    expect(paramsWhileClosing({ fenster: 'einplanen' }, later).values).toEqual({
+      fenster: 'einplanen',
+    });
+  });
+});
+
+describe('openedFromTab (spec 0187, REQ-005, B10-04)', () => {
+  it('AC-006: shown again from a tab, a page that stays mounted counts as opened anew', () => {
+    expect(openedFromTab({ href: '/haushalt', section: 'haushalt' })).toBe(true);
+    expect(openedFromTab({ href: '/kalender?ansicht=monat', section: 'kalender' })).toBe(true);
+  });
+
+  it('AC-006: back from a page under it, or without an opener, it keeps its place', () => {
+    expect(openedFromTab({ href: '/artikel', section: 'verwalten' })).toBe(false);
+    expect(openedFromTab(undefined)).toBe(false);
   });
 });

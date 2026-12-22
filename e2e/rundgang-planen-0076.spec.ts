@@ -192,7 +192,7 @@ test('AC-023: "Rezeptzutaten übernehmen" counts each variant of a chosen recipe
   await expect(chosen).toContainText('4 Portionen');
 
   await tid(page, 'pc-next').click();
-  await expect(sheet).toContainText('Was brauchst du wirklich?');
+  await expect(sheet).toContainText('Was brauchst du?');
   await expect(sheet.getByText('Lasagneplatten Test', { exact: true })).toHaveCount(1);
   await expect(sheet).toContainText('400 g');
   await expect(sheet).toContainText('300 g');
