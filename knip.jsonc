@@ -19,6 +19,8 @@
         "public-sport/theme-boot.js",
         "scripts/sw-template.js",
         "scripts/finish-web-export.mjs",
+        // Spec 0195: metro.config.js puts it in place of zod's language packs.
+        "src/lib/zod-locales.ts",
       ],
     },
     // index.ts of api and ui holds only what the app uses (spec 0031, REQ-022).

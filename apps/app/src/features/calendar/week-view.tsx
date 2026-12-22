@@ -23,7 +23,7 @@ import {
   useHover,
   useTheme,
 } from '@housekeeping/ui';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Pressable, View } from 'react-native';
 
 import { OFFLINE_EDIT_HINT, useOnlineOnly } from '@/features/shell/offline';
@@ -362,10 +362,18 @@ function StripeBar(props: { stripe: TripStripe; on: boolean; data: CalendarData 
   );
 }
 
+/**
+ * A day's head that stays at the top until the next day pushes it out (spec 0030, AC-002), below
+ * the tabs and the week's line (spec 0092, REQ-007). Its own component: while the week's line
+ * glides, only the heads follow the tabs' height, not the whole week (spec 0195, P11-07).
+ */
+function StickyDayHead(props: { background: string; children: ReactNode }) {
+  const sticky = usePeriodSticky();
+  return <View style={sticky(props.background)}>{props.children}</View>;
+}
+
 function WeekList(props: WeekViewProps) {
   const theme = useTheme();
-  // Spec 0092, REQ-007: below the tabs and the week's line, which stay over the list.
-  const sticky = usePeriodSticky();
   const { data } = props;
   const dates = weekDates(props.weekStart);
   const first = dates[0] ?? props.weekStart;
@@ -418,9 +426,11 @@ function WeekList(props: WeekViewProps) {
             >
               {/* Spec 0030, AC-002: the day's head stays at the top until the next day pushes it
                   out; on the day's own colour. */}
-              <View style={sticky(date === data.today ? theme.colors.accentSoft : theme.colors.bg)}>
+              <StickyDayHead
+                background={date === data.today ? theme.colors.accentSoft : theme.colors.bg}
+              >
                 <DayHead date={date} today={data.today} upper />
-              </View>
+              </StickyDayHead>
               {labelled.map((stripe) => (
                 <TripStripeView
                   key={stripe.key}

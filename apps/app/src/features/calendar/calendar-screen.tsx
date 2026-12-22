@@ -285,7 +285,9 @@ export function CalendarScreen() {
   const changeView = (next: CalendarView) => {
     if (next === view) return;
     show(next, switchView(view, next, start, today, selected));
-    requestScroll();
+    // No scroll request: the new view's grid scrolls itself when it mounts (useScrollTo); a
+    // request here first rendered the old view once more, the whole year (spec 0195, P11-07).
+    setSwiped(null);
   };
   const page = (steps: number) => {
     show(view, shiftPeriod(view, start, steps));

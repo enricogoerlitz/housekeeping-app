@@ -12,18 +12,21 @@
 // 4. Spec 0110 (ADR-0025): the Sport build (EXPO_PUBLIC_APP_VARIANT=sport) gets the files of
 //    public-sport/ over the export's (manifest, icons, start images, theme-boot.js; same paths) and
 //    the Sport head in index.html, before the service worker lists them.
+// 5. Spec 0195 (P11-06): Housekeeping's index.html preloads the fonts of the default design
+//    (font-preload.mjs).
 // Only the export gets these; the dev server stays without service worker and CSP.
 // check-web-export.mjs then verifies the result (part of build:web).
 //
 // Usage: node scripts/finish-web-export.mjs [distDir]
 import { createHash } from 'node:crypto';
-import { cpSync, readFileSync, writeFileSync } from 'node:fs';
+import { cpSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { injectManifest } from 'workbox-build';
 
 import { appVariant, VARIANTS, variantHtml } from './app-variant.mjs';
+import { withFontPreloads } from './font-preload.mjs';
 
 const appDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const dist = path.resolve(appDir, process.argv[2] ?? 'dist');
@@ -120,6 +123,14 @@ try {
 const overlay = VARIANTS[variant].public;
 if (overlay) cpSync(path.join(appDir, overlay), dist, { recursive: true });
 html = variantHtml(html, variant);
+// ---------- 5. Font preloads ----------
+if (variant === 'home') {
+  try {
+    html = withFontPreloads(html, readdirSync(dist, { recursive: true }));
+  } catch (error) {
+    fail(error.message);
+  }
+}
 
 const csp = contentSecurityPolicy(html);
 // First in <head>, so it applies to everything after it.

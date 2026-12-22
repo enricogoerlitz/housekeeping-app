@@ -11,6 +11,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import {
+  bundleProblems,
   checkExport,
   effectiveHeaders,
   precachedUrls,
@@ -551,4 +552,59 @@ test('--scan without a directory fails with usage', () => {
   const result = runScan(['--scan']);
   assert.equal(result.status, 2);
   assert.match(result.stderr, /Usage/);
+});
+
+// Spec 0195: what the Housekeeping bundle must not carry (P11-03, P11-04).
+const smallEntry = 'var a=1;';
+
+test('spec 0195 AC-002: an entry bundle over the budget fails and names the budget', () => {
+  const entry = 'x'.repeat(7.6 * 1024 * 1024);
+  const problems = bundleProblems({ variant: 'home', devLogin: undefined, entry });
+  assert.equal(problems.length, 1);
+  assert.match(problems[0], /7\.5 MB/);
+  assert.deepEqual(bundleProblems({ variant: 'home', devLogin: undefined, entry: smallEntry }), []);
+});
+
+test('spec 0195 AC-003: the Housekeeping bundle carries no Sport route; the Sport bundle does', () => {
+  const entry = `${smallEntry}{"./sport/_layout.tsx":function(){}}`;
+  assert.deepEqual(bundleProblems({ variant: 'home', devLogin: '1', entry }), [
+    'the Housekeeping bundle contains the Sport routes (./sport/…)',
+  ]);
+  assert.deepEqual(bundleProblems({ variant: 'sport', devLogin: '1', entry }), []);
+});
+
+test('spec 0195 AC-004: the showroom route only in a build with the test accounts', () => {
+  const entry = `${smallEntry}{"./showroom.tsx":function(){}}`;
+  assert.deepEqual(bundleProblems({ variant: 'home', devLogin: undefined, entry }), [
+    'the bundle contains the showroom route without EXPO_PUBLIC_DEV_LOGIN=1',
+  ]);
+  assert.deepEqual(bundleProblems({ variant: 'home', devLogin: '1', entry }), []);
+});
+
+test("spec 0195 AC-005: zod's language packs stay out of the bundle", () => {
+  const entry = `${smallEntry}return"Ongeldige invoer"`;
+  assert.deepEqual(bundleProblems({ variant: 'sport', devLogin: '1', entry }), [
+    "the bundle contains zod's language packs (zod/v4/locales)",
+  ]);
+});
+
+test('spec 0195 AC-007: hashed assets (fonts, photos, icons) are immutable, so the service worker takes them from the HTTP cache', () => {
+  const asset =
+    '/assets/__node_modules/@expo-google-fonts/fraunces/600SemiBold/Fraunces_600SemiBold.e995588822b0867215ce518a9a79175b.ttf';
+  assert.equal(
+    effectiveHeaders(JSON.parse(realConfigText), asset).get('cache-control'),
+    'public, max-age=31536000, immutable',
+  );
+  assert.deepEqual(
+    staticWebAppConfigProblems(
+      JSON.parse(
+        configWith((config) => {
+          config.routes = config.routes.filter((rule) => rule.route !== '/assets/*');
+        }),
+      ),
+    ),
+    [
+      '/assets/x/Font.0123456789abcdef0123456789abcdef.ttf does not send Cache-Control: public, max-age=31536000, immutable',
+    ],
+  );
 });
