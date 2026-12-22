@@ -145,7 +145,9 @@ function RestaurantDetailBody(props: RestaurantDetailProps & { restaurant: Resta
   // in made it judder (Nachklick 27.11., Ruckeln). An action aimed at a field ("Notiz
   // hinzufügen") puts the cursor there, with the keyboard on the iPhone (spec 0033, REQ-006).
   const edit = (at?: RestaurantFormFocus) => {
-    if (at) openKeyboardNow();
+    // Name and note correct as you type, the link does not: the keyboard comes as the field has it,
+    // or it grows by its suggestion bar once the field takes over (spec 0199, F10-10).
+    if (at) openKeyboardNow(at === 'link' ? undefined : { autoCorrect: true });
     setFocus(at);
     props.onWindow('bearbeiten');
   };

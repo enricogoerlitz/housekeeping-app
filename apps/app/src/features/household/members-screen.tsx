@@ -88,7 +88,8 @@ export function MembersScreen() {
               hint={online.hint}
               onPress={() => {
                 // "Name" has the cursor (iPhone: the keyboard with the tap).
-                openKeyboardNow();
+                // Spec 0199, REQ-001: with the name field's suggestion bar at once.
+                openKeyboardNow({ autoCorrect: true });
                 address.open({ fenster: 'umbenennen' });
               }}
               testID="household-rename"
