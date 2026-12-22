@@ -351,6 +351,32 @@ describe('SwipeArea grows with the neighbour it brings (spec 0169, REQ-008, WN-0
     }
   });
 
+  it('spec 0186 AC-009 (N10-09): a neighbour that grows once drawn (its timer) is measured anew', () => {
+    const heights = { ...HEIGHTS };
+    const height = vi
+      .spyOn(HTMLElement.prototype, 'offsetHeight', 'get')
+      .mockImplementation(function (this: HTMLElement) {
+        const own = this.getAttribute('data-testid') === 'area-content';
+        const text = own ? 'Schritt 5' : (this.textContent ?? '');
+        return heights[text] ?? 0;
+      });
+    try {
+      render(<Steps onSwipe={vi.fn()} page={5} />);
+      const area = screen.getByRole('button', { name: 'Schritt 5' });
+      mouse(area, 'mousedown', 300);
+      mouse(area, 'mousemove', 285);
+      mouse(area, 'mousemove', 285 - 207);
+      expect(content().style.height).toBe('150px');
+      // Its timer chip came after the first picture: 60 higher.
+      heights['Schritt 6'] = 260;
+      mouse(area, 'mousemove', 285 - 207 - 1);
+      expect(Number.parseFloat(content().style.height)).toBeGreaterThan(179);
+      mouse(area, 'mousemove', 300);
+    } finally {
+      height.mockRestore();
+    }
+  });
+
   it('AC-019: once the new step stands, the area has its own height again', () => {
     const height = vi
       .spyOn(HTMLElement.prototype, 'offsetHeight', 'get')

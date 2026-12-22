@@ -64,6 +64,7 @@ import {
   compactTitleAt,
   compactTitleShown,
   headShift,
+  swipeBlend,
   headerSnap,
   pageEnd,
   toolbarOffset,
@@ -696,12 +697,89 @@ export function Screen(props: ScreenProps) {
     },
     [toolbarScroll],
   );
-  const toolbarStyle = useAnimatedStyle(() => ({
-    transform: [{ translateY: pull.get() - toolbarShift.get() }],
-  }));
-  const slideStyle = useAnimatedStyle(() => ({
-    transform: [{ translateY: pull.get() - shift.get() }],
-  }));
+  // Spec 0186, REQ-005 (N10-05): while a finger swipes the content towards a neighbour, header and
+  // toolbar move as far towards where that neighbour starts (its top, or its remembered place); they
+  // stand there with it and do not fall in after the landing. Not where the swipe replaces the
+  // page (`replaces`), nor towards an end with no neighbour.
+  const blends = useSharedValue(false);
+  const swipeCount = useSharedValue(props.tabSwipe?.count ?? 0);
+  const neighbourStart = useSharedValue({ prev: 0, next: 0 });
+  const swipesToolbar = useSharedValue(false);
+  const blendable = overlay && props.tabSwipe !== undefined && props.tabSwipe.replaces !== true;
+  const swipeCountNow = props.tabSwipe?.count ?? 0;
+  const toolbarSwipesNow = props.toolbarSwipes === true;
+  useLayoutEffect(() => {
+    blends.set(blendable);
+    swipeCount.set(swipeCountNow);
+    swipesToolbar.set(toolbarSwipesNow);
+  }, [blendable, swipeCountNow, toolbarSwipesNow, blends, swipeCount, swipesToolbar]);
+  useLayoutEffect(() => {
+    neighbourStart.set({ prev: 0, next: 0 });
+  }, [swipeKey, neighbourStart]);
+  const [onNeighbourStart] = useState(() => (step: number, y: number) => {
+    if (step === 1) neighbourStart.set({ ...neighbourStart.get(), next: y });
+    else if (step === -1) neighbourStart.set({ ...neighbourStart.get(), prev: y });
+  });
+  // Every shared value is read in the styles themselves: a style follows only the values its own
+  // worklet reads, not those of a worklet it calls.
+  const blendTo = (
+    value: number,
+    toolbar: boolean,
+    swipe: {
+      blends: boolean;
+      offset: number;
+      width: number;
+      index: number;
+      count: number;
+      starts: { prev: number; next: number };
+      toolbarSwipes: boolean;
+      bigMax: number;
+      toolbarMax: number;
+    },
+  ): number => {
+    'worklet';
+    const offset = swipe.offset;
+    if (!swipe.blends || offset === 0) return value;
+    const side = offset < 0 ? 1 : -1;
+    const at = swipe.index + side;
+    if (at < 0 || at >= swipe.count) return value;
+    const y = side === 1 ? swipe.starts.next : swipe.starts.prev;
+    // A target with its own place and a toolbar that swipes with the content: nothing glides at
+    // the release either (`onSwipeCommit`).
+    if (y > 0 && swipe.toolbarSwipes) return value;
+    const target = toolbar
+      ? toolbarOffset(0, y, y, swipe.bigMax, swipe.toolbarMax)
+      : headShift(y, swipe.bigMax);
+    return swipeBlend(value, target, offset, swipe.width);
+  };
+  const toolbarStyle = useAnimatedStyle(() => {
+    const swipe = {
+      blends: blends.get(),
+      offset: swipeOffset.get(),
+      width: swipeWidth.get(),
+      index: swipeIndex.get(),
+      count: swipeCount.get(),
+      starts: neighbourStart.get(),
+      toolbarSwipes: swipesToolbar.get(),
+      bigMax: bigMax.get(),
+      toolbarMax: toolbarMax.get(),
+    };
+    return { transform: [{ translateY: pull.get() - blendTo(toolbarShift.get(), true, swipe) }] };
+  });
+  const slideStyle = useAnimatedStyle(() => {
+    const swipe = {
+      blends: blends.get(),
+      offset: swipeOffset.get(),
+      width: swipeWidth.get(),
+      index: swipeIndex.get(),
+      count: swipeCount.get(),
+      starts: neighbourStart.get(),
+      toolbarSwipes: swipesToolbar.get(),
+      bigMax: bigMax.get(),
+      toolbarMax: toolbarMax.get(),
+    };
+    return { transform: [{ translateY: pull.get() - blendTo(shift.get(), false, swipe) }] };
+  });
 
   const onChromeLayout = (event: LayoutChangeEvent) => {
     const now = event.nativeEvent.layout.height;
@@ -944,6 +1022,7 @@ export function Screen(props: ScreenProps) {
       over={toolbarSwipes ? toolbar : undefined}
       onArrive={arriveAtTop}
       onCommit={onSwipeCommit}
+      onNeighbourStart={onNeighbourStart}
       motion={swipeMotion}
       chrome={
         chrome.expanded === undefined
@@ -1577,6 +1656,14 @@ export const KEYBOARD_HIDES = (
   Platform.OS === 'web' ? { dataSet: { keyboardHides: '' } } : {}
 ) as object;
 
+/**
+ * The tab bar hides with the keyboard; a page leaving as a copy ends above it (spec 0186, REQ-003,
+ * `holdPageCopy`), so the bar stays one and still.
+ */
+const TAB_BAR_MARK = (
+  Platform.OS === 'web' ? { dataSet: { keyboardHides: '', tabBar: 'true' } } : {}
+) as object;
+
 /** The round action button in the tab bar (spec 0111). */
 const TAB_ACTION_SIZE = 50;
 
@@ -1600,7 +1687,7 @@ export function TabBar(props: TabBarProps) {
   return (
     <View
       accessibilityRole="tablist"
-      {...KEYBOARD_HIDES}
+      {...TAB_BAR_MARK}
       style={{
         flexDirection: 'row',
         height: TAB_BAR_HEIGHT + bottom,

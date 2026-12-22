@@ -26,6 +26,7 @@ import {
 import { useIsFocused, useRouter, type Href } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, View } from 'react-native';
+import { useReducedMotion } from 'react-native-reanimated';
 
 import { useShowChoreEntries } from '@/features/chores/chore-history-screen';
 import { ChoreSheet } from '@/features/chores/chore-sheet';
@@ -98,6 +99,9 @@ function Bell(props: { notices: Notice[] }) {
   // Spec 0088, REQ-007: an entry or a chore opens its window over the page the bell is on.
   const [shown, setShown] = useState<NotificationTarget | undefined>();
   const { isPhone } = useBreakpoint();
+  // The window slides and so can be taken over (overlay.tsx).
+  const reduced = useReducedMotion();
+  const takesOver = isPhone && !reduced;
   const badge = noticeBadge(notices.length);
   return (
     <>
@@ -119,10 +123,13 @@ function Bell(props: { notices: Notice[] }) {
           onClose={() => setOpen(false)}
           onShow={(target) => {
             // Spec 0169, REQ-013 (BL-06): the entry's window grows out of "Mitteilungen" instead of
-            // the page standing bare between the two.
+            // the page standing bare between the two. Spec 0186, REQ-011 (N10-12): on phones in
+            // the same frame, as "Wie war's?" hands over; a window taken over gives no focus
+            // back, so the new one's focus trap has nothing to catch (N-10).
             handOverWindow();
             setOpen(false);
-            afterWindowGone('notices-sheet', () => setShown(target));
+            if (takesOver) setShown(target);
+            else afterWindowGone('notices-sheet', () => setShown(target));
           }}
         />
       ) : null}

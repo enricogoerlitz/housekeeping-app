@@ -265,8 +265,9 @@ export function ViewTabs<T extends string>(props: ViewTabsProps<T>) {
     before.current = { index: current, ahead };
     if (previous.index === current) return;
     placed.set(current);
-    // A change a swipe brought: the line already went there with the content.
-    if (reduced || (follows && previous.ahead !== 0)) return;
+    // A change a swipe brought: the line already went there with the content. A window's tabs
+    // have no arrival count: its swipe is told by the arrival it left (spec 0186, N10-07).
+    if (reduced || (follows && (previous.ahead !== 0 || arrivingBySwipe()))) return;
     tapGlide.set(previous.index - current);
     tapGlide.set(withTiming(0, LINE_GLIDE));
   });

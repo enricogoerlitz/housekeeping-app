@@ -83,7 +83,7 @@ if (Platform.OS === 'web' && typeof window !== 'undefined') {
   );
   // Spec 0088, decision 2: after the capture listeners, so a Back that only closes a window (it
   // stops the event, url-state.ts) takes no copy of the page; before the router's own listener.
-  window.addEventListener('popstate', holdPageLeftBack);
+  window.addEventListener('popstate', () => holdPageLeftBack());
 }
 
 /** The next page change within a moment does not slide: the caller animates it itself. */
@@ -94,6 +94,7 @@ export function skipStackTransition(): void {
 /**
  * The next page change within a moment goes back (spec 0082, REQ-004): a page outside the tab bar
  * shown by it comes in from the left, whatever its place in the tab order.
+ * @public scripts/stack-options.test.mjs tests it; the app reaches it through leaveToStartPage.
  */
 export function backStackTransition(): void {
   backUntil = Date.now() + SKIP_MS;
@@ -160,10 +161,10 @@ export function followTabs(name: string, path: string): TabMove {
  * On a way back the page shown slides out as a still copy (spec 0088, decision 2); taken before
  * the router drops it. Nothing when iOS's own edge swipe animates already (spec 0082, AC-009).
  */
-export function holdPageLeftBack(): void {
+function holdPageLeftBack(cover = false): void {
   if (Platform.OS !== 'web' || typeof document === 'undefined') return;
   if (!phoneWeb() || systemSwipeNavigation(edgeSwipe)) return;
-  holdPageCopy(document);
+  holdPageCopy(document, { cover });
 }
 
 let toStartPage = false;
@@ -173,10 +174,10 @@ let toStartPage = false;
  * like "Zurück": the page slides out to the right over the start page, as on iOS, whether that page
  * is the tab's own (its stack changes at once under the copy) or one of another section.
  */
-export function leaveToStartPage(): void {
+export function leaveToStartPage(options: { cover?: boolean } = {}): void {
   backStackTransition();
   skipStackTransition();
-  holdPageLeftBack();
+  holdPageLeftBack(options.cover);
   toStartPage = true;
 }
 

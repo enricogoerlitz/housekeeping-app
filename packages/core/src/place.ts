@@ -142,16 +142,29 @@ export function tabPressAction(state: PlaceState, section: Origin, today?: ISODa
   // Spec 0136: Sport's calendar is the same page under /sport/kalender.
   const shown: Origin = section === 'sportkalender' ? 'kalender' : section;
   if (today !== undefined && !showsToday(shown, href, today)) return { kind: 'today' };
+  // Spec 0186, REQ-012 (N10-13): in Zuhause's week of today the tab brings today up, where the
+  // week stands when it opens; a scroll to its top left today under the fold.
+  if (today !== undefined && section === 'kalender' && calendarViewOf(href, today) === 'week')
+    return { kind: 'today' };
   return { kind: 'top' };
 }
 
-function showsToday(section: Origin, href: string, today: ISODate): boolean {
-  if (section !== 'kalender' && section !== 'uebersicht') return true;
+function paramsOf(href: string): Record<string, string> {
   const raw: Record<string, string> = {};
   for (const pair of (href.split('?')[1] ?? '').split('&')) {
     const [name = '', value = ''] = pair.split('=');
     if (name !== '') raw[decodeURIComponent(name)] = decodeURIComponent(value);
   }
+  return raw;
+}
+
+function calendarViewOf(href: string, today: ISODate): string {
+  return calendarFromParams(readPageParams('kalender', paramsOf(href)).values, today).view;
+}
+
+function showsToday(section: Origin, href: string, today: ISODate): boolean {
+  if (section !== 'kalender' && section !== 'uebersicht') return true;
+  const raw = paramsOf(href);
   if (section === 'uebersicht') {
     const day = readPageParams('uebersicht', raw).values.tag;
     return day === undefined || day === today;
@@ -180,6 +193,26 @@ export function openerOf(state: PlaceState, pathname: string): Place | undefined
     return state.previous && pathOf(state.previous) !== pathname ? state.previous : undefined;
   if (state.current && pathOf(state.current) !== pathname) return state.current;
   return state.previous && pathOf(state.previous) !== pathname ? state.previous : undefined;
+}
+
+/** The opener a page remembered for the address it was shown with. */
+export interface KeptOpener {
+  pathname: string;
+  opener: Place | undefined;
+}
+
+/**
+ * The opener of a page, kept while it shows the same address (spec 0186, REQ-002, N10-02): the
+ * stack shows a page again for another entry when one of its kind is open already (a recipe in
+ * "Erleben", then one from the calendar), and that page then names the opener at that time.
+ */
+export function keptOpener(
+  kept: KeptOpener | undefined,
+  state: PlaceState,
+  pathname: string,
+): KeptOpener {
+  if (kept?.pathname === pathname) return kept;
+  return { pathname, opener: openerOf(state, pathname) };
 }
 
 /**

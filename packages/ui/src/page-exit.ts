@@ -17,6 +17,8 @@ let held:
   | {
       copy: HTMLElement;
       drop: ReturnType<typeof setTimeout>;
+      /** The windows a covering copy took along, hidden meanwhile. */
+      covered: HTMLElement[];
     }
   | undefined;
 let restoring = false;
@@ -124,7 +126,17 @@ function adoptStyles(doc: Document, shadow: ShadowRoot): void {
  * slides: in the document while the router built the page coming back, it made that work many
  * times slower on the iPhone (simulator, 05.12.: 1.5 s instead of 30 ms).
  */
-export function holdPageCopy(doc: Document): void {
+export function holdPageCopy(
+  doc: Document,
+  options: {
+    /**
+     * Spec 0186, REQ-007 (N10-08): the copy lies over the page at once, e.g. with the question
+     * that deleted the page in it: that question goes under it unseen instead of vanishing for a
+     * moment and coming back in the copy.
+     */
+    cover?: boolean;
+  } = {},
+): void {
   if (held) return;
   const root = doc.getElementById('root') ?? doc.body.firstElementChild;
   if (!root) return;
@@ -139,8 +151,35 @@ export function holdPageCopy(doc: Document): void {
     .map((element) => view?.getComputedStyle(element).backgroundColor)
     .find((color) => color && color !== 'transparent' && !/^rgba\(.*,\s*0\)$/.test(color));
   copy.removeAttribute('id');
+  // Spec 0186, REQ-003 (N10-03): the tab bar stays where it is, one and still; the copy ends above
+  // it and keeps the page's whole height, cut off there instead of squeezed. A picture of the bar
+  // inside a page (it leaves with that page under one without it) is part of the page.
+  const bar = Array.from(root.querySelectorAll('[data-tab-bar]')).find(
+    (element) => !element.closest('[data-testid^="scene-"]') && drawn(element, root),
+  );
+  const barTop = options.cover ? undefined : bar?.getBoundingClientRect().top;
+  const height = barTop !== undefined && barTop > box.top ? barTop - box.top : box.height;
+  // Spec 0186, N10-08: a covering copy takes the windows open over the page with it (layers of
+  // their own beside the root); they cover the tab bar, so it keeps the whole height.
+  const covered = options.cover
+    ? Array.from(doc.body.children).filter(
+        (element): element is HTMLElement =>
+          element !== root &&
+          element instanceof HTMLElement &&
+          element.tagName === 'DIV' &&
+          element.id === '' &&
+          !element.hasAttribute('data-page-exit') &&
+          (element.textContent ?? '').trim() !== '',
+      )
+    : [];
+  const layers = covered.map((layer) => layer.cloneNode(true) as HTMLElement);
   // The root's own rules (index.html) are on its id: it fills the copy as it fills the window.
-  Object.assign(copy.style, { display: 'flex', flex: '1', height: '100%', minWidth: '0' });
+  Object.assign(copy.style, {
+    display: 'flex',
+    flex: '1',
+    height: height < box.height ? `${box.height}px` : '100%',
+    minWidth: '0',
+  });
   const host = doc.createElement('div');
   host.setAttribute('data-page-exit', '');
   host.setAttribute('inert', '');
@@ -151,7 +190,7 @@ export function holdPageCopy(doc: Document): void {
     left: `${box.left}px`,
     top: `${box.top}px`,
     width: `${box.width}px`,
-    height: `${box.height}px`,
+    height: `${height}px`,
     overflow: 'hidden',
     pointerEvents: 'none',
     // Above react-native-web's Modal layers (z-index 9999): a window that comes back with its
@@ -166,6 +205,13 @@ export function holdPageCopy(doc: Document): void {
   const shadow = host.attachShadow({ mode: 'open' });
   adoptStyles(doc, shadow);
   shadow.appendChild(copy);
+  for (const layer of layers) {
+    layer.querySelectorAll('[id]').forEach((element) => element.removeAttribute('id'));
+    layer
+      .querySelectorAll('[data-testid]')
+      .forEach((element) => element.removeAttribute('data-testid'));
+    shadow.appendChild(layer);
+  }
   // Scroll places and typed text are no attributes: found again by path, set once laid out.
   const twin = (element: Element) => follow(copy, pathOf(element, root));
   const scrolled = Array.from(root.querySelectorAll('*'))
@@ -210,13 +256,25 @@ export function holdPageCopy(doc: Document): void {
     if (copied instanceof HTMLInputElement || copied instanceof HTMLTextAreaElement)
       copied.value = value;
   }
-  held = { copy: host, drop: setTimeout(dropPageCopy, UNCLAIMED_MS) };
+  held = { copy: host, drop: setTimeout(dropPageCopy, UNCLAIMED_MS), covered };
+  if (options.cover) {
+    doc.body.appendChild(host);
+    // The windows leave in the copy only: their own exit would show under it.
+    for (const layer of covered) layer.style.visibility = 'hidden';
+  }
+}
+
+/** Shows the windows a covering copy hid again, those still there. */
+function uncover(layers: readonly HTMLElement[]): void {
+  for (const layer of layers) layer.style.visibility = '';
 }
 
 /** Drops the copy unseen: the way back stayed in the tab, its own stack moves the page. */
 export function dropPageCopy(): void {
   if (!held) return;
   clearTimeout(held.drop);
+  held.copy.remove();
+  uncover(held.covered);
   held = undefined;
 }
 
@@ -231,7 +289,7 @@ export function slidePageCopyOut(options: {
   under?: Element | null;
 }): boolean {
   if (!held) return false;
-  const { copy } = held;
+  const { copy, covered } = held;
   clearTimeout(held.drop);
   held = undefined;
   copy.ownerDocument.body.appendChild(copy);
@@ -257,6 +315,7 @@ export function slidePageCopyOut(options: {
     },
     onDone: () => {
       copy.remove();
+      uncover(covered);
       if (under) under.style.transform = '';
       restoring = false;
     },

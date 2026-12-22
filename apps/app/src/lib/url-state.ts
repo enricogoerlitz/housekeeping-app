@@ -6,6 +6,7 @@ import {
   isOwnWindowOnTop,
   openedFromTab,
   openerOf,
+  keptOpener,
   originBackPlan,
   originFor as originForPlace,
   pageTransition,
@@ -17,6 +18,7 @@ import {
   readPageParams,
   tabPressAction,
   windowClosedByBack,
+  type KeptOpener,
   type Origin,
   type PageKey,
   type PageParams,
@@ -47,11 +49,7 @@ import {
   type ReactNode,
 } from 'react';
 import { scrollShownToTop } from '@housekeeping/ui';
-import {
-  backStackTransition,
-  holdPageLeftBack,
-  leaveToStartPage,
-} from '@/features/shell/stack-transition';
+import { leaveToStartPage } from '@/features/shell/stack-transition';
 import { Platform } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
 
@@ -490,26 +488,29 @@ export function useOriginBack(
 ): OriginBack {
   const router = useRouter();
   const pathname = usePathname();
-  // The address the page was opened from, as it was while the page rendered first.
-  const [opener] = useState(() => openerOf(place, pathname));
+  // The address the page was opened from, as it was while the page rendered first with its
+  // address (spec 0186, REQ-002: the stack may show the page again for another entry).
+  const opener = useKeptOpener(pathname);
   const openerTitle = opener ? titleOf?.(opener.href.split('?')[0] ?? opener.href) : undefined;
   const plan = originBackPlan({ von, own, opener, place, home, openerTitle });
   const { historyBack, href } = plan;
   const back = useCallback(() => {
-    // Also where it opens the origin anew: still a way back (spec 0082, REQ-004).
-    backStackTransition();
-    if (!historyBack) {
-      // A way back by the router, no Back of the browser: the page left slides out all the same
-      // (spec 0088, REQ-003).
-      holdPageLeftBack();
-      router.navigate(href as never);
-    } else if (isWeb) window.history.back();
+    // Also where it opens the origin anew: still a way back (spec 0082, REQ-004). The page left
+    // slides out as a copy, frame by frame, also inside its own section (spec 0186, REQ-004,
+    // N10-04): the stack's slide ran by the clock while the list below drew again, and its
+    // first frames were all that showed of it. By the router, no Back of the browser, it slides
+    // out all the same (spec 0088, REQ-003).
+    leaveToStartPage();
+    if (!historyBack) router.navigate(href as never);
+    else if (isWeb) window.history.back();
     else router.back();
   }, [historyBack, href, router]);
   const leave = useCallback(() => {
     // Spec 0114, REQ-002 (R-20): the page slides out as a copy, frame by frame, while the deletion
     // re-renders the lists below; the stack's own slide lost its frames to that and jumped.
-    leaveToStartPage();
+    // Spec 0186, REQ-007 (N10-08): the copy covers the page at once, with the question that
+    // deleted it, so that question never vanishes and comes back in the copy.
+    leaveToStartPage({ cover: true });
     if (!historyBack) router.replace(href as never);
     else if (isWeb) window.history.back();
     else router.back();
@@ -523,8 +524,7 @@ export function useOriginBack(
  * finding 44).
  */
 export function useOpenerBack(fallback: Origin): OriginBack {
-  const pathname = usePathname();
-  const [opener] = useState(() => openerOf(place, pathname));
+  const opener = useKeptOpener(usePathname());
   return useOriginBack(opener?.section, fallback);
 }
 
@@ -543,6 +543,14 @@ export function useOpening(): number {
     setSeen({ focused, count: seen.count + (anew ? 1 : 0) });
   }
   return seen.count;
+}
+
+/** The opener of the page at `pathname`, kept while it shows that address. */
+function useKeptOpener(pathname: string) {
+  const [kept, setKept] = useState<KeptOpener>(() => keptOpener(undefined, place, pathname));
+  const now = keptOpener(kept, place, pathname);
+  if (now !== kept) setKept(now);
+  return now.opener;
 }
 
 // ---------- Old addresses ----------

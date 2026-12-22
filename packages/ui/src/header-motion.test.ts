@@ -10,6 +10,7 @@ import {
   toolbarOffset,
   headerSnap,
   pageEnd,
+  swipeBlend,
 } from './header-motion';
 
 describe('headShift (spec 0086, REQ-002)', () => {
@@ -203,5 +204,21 @@ describe('pageEnd (spec 0118, REQ-002)', () => {
   it('above the top and without a known end the offset stays as it is', () => {
     expect(pageEnd(-30, 96)).toBe(-30);
     expect(pageEnd(300, undefined)).toBe(300);
+  });
+});
+
+describe('swipeBlend (spec 0186, REQ-005, N10-05)', () => {
+  it('AC-006: header and toolbar move towards where the neighbour starts as far as the finger moved the content', () => {
+    // Scrolled far down: the toolbar is 120 up; the next day starts at its top (0).
+    expect(swipeBlend(120, 0, 0, 400)).toBe(120);
+    expect(swipeBlend(120, 0, -100, 400)).toBe(90);
+    expect(swipeBlend(120, 0, 200, 400)).toBe(60);
+    // Where the neighbour stands in place, they stand where it starts: nothing moves on landing.
+    expect(swipeBlend(120, 0, -400, 400)).toBe(0);
+    expect(swipeBlend(120, 0, -450, 400)).toBe(0);
+  });
+
+  it('AC-006: without a width (not laid out yet) nothing moves', () => {
+    expect(swipeBlend(120, 0, -100, 0)).toBe(120);
   });
 });
