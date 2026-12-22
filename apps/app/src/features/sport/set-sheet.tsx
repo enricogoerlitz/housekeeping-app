@@ -37,6 +37,8 @@ export interface SetSheetRequest {
   /** In a training empty for an open or new set; in a plan the plan. */
   texts: SetFormTexts;
   reference: SetSheetReference | undefined;
+  /** Spec 0201, REQ-011 (SA11-03): „Zuletzt …“ beside the plan when last time was different. */
+  lastReference?: SetSheetReference;
   note: string;
   /** A set that exists: „Satz löschen“. */
   existing: boolean;
@@ -71,9 +73,10 @@ export function SetSheet(props: {
     if (read.values && (!read.empty || reopening))
       props.onSave(read.values, note.trim() === '' ? null : note);
   };
-  const reference = request.reference;
-  const fill = () => {
-    if (!reference) return;
+  const references = [request.reference, request.lastReference].flatMap((item) =>
+    item ? [item] : [],
+  );
+  const fill = (reference: SetSheetReference) => {
     const filled: SetFormTexts = {};
     for (const field of request.fields) {
       const value = reference.values[field.key];
@@ -99,15 +102,16 @@ export function SetSheet(props: {
       }}
     >
       <Stack gap={16}>
-        {reference ? (
+        {references.map((reference, index) => (
           <Pressable
+            key={reference.label}
             // Spec 0200, REQ-006 (SH11-07): a value button (spec 0176): field and keyboard stay.
             {...KEEPS_FIELD}
             accessibilityRole="button"
             accessibilityLabel={`${reference.label}: ${reference.text} übernehmen`}
-            onPress={fill}
+            onPress={() => fill(reference)}
             hitSlop={6}
-            testID="set-sheet-take"
+            testID={index === 0 ? 'set-sheet-take' : 'set-sheet-take-last'}
             style={({ pressed }) => ({
               minHeight: 44,
               justifyContent: 'center',
@@ -126,7 +130,7 @@ export function SetSheet(props: {
               </Text>
             </Row>
           </Pressable>
-        ) : null}
+        ))}
         <Row gap={12} align="flex-start">
           {request.fields.map((field, index) => (
             <View key={field.key} style={{ flex: 1 }}>
