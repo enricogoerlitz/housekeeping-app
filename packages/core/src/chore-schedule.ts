@@ -226,6 +226,29 @@ export function choreDayLabel(day: ISODate, today: ISODate): string {
   return `${weekdayShort(day)} ${formatShortDate(day)}${year}`;
 }
 
+/**
+ * The line of an opened chore about its next time: "Nächstes Mal Fr 11.12.", "Nächstes Mal etwa
+ * Fr 11.12.", with " · nach der Reise" unless `sayAfterTrip` is false (the trip's own line says
+ * it). Overdue it says since when (spec 0187, REQ-009, B10-13): "Fällig seit gestern (Mo 21.12.)",
+ * never "Nächstes Mal" on a day already past. Undefined without a next time.
+ */
+export function choreNextLabel(
+  chore: Chore,
+  today: ISODate,
+  away: ChoreAway,
+  sayAfterTrip = true,
+): string | undefined {
+  const next = choreNextDate(chore, today, away);
+  if (!next) return undefined;
+  const day = choreDayLabel(next.date, today);
+  if (choreDueState(chore, today, away) === 'overdue') {
+    const since = overdueText(daysOverdue(chore, today, away));
+    return `${since.charAt(0).toUpperCase()}${since.slice(1)} (${day})`;
+  }
+  const about = chore.recurrence.type === 'flexible' ? 'etwa ' : '';
+  return `Nächstes Mal ${about}${day}${sayAfterTrip && next.afterTrip ? ' · nach der Reise' : ''}`;
+}
+
 /** "fällig seit gestern", "fällig seit 3 Tagen" (REQ-009; never "überfällig"). */
 export function overdueText(days: number): string {
   return days === 1 ? 'fällig seit gestern' : `fällig seit ${days} Tagen`;

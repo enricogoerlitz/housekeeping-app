@@ -70,8 +70,11 @@ export function ConfirmDialog(props: {
   );
 }
 
-/** The buttons that delete, remove or take back: never in the accent (DESIGN.md, „Akzent“). */
-const DESTRUCTIVE_LABELS = new Set(['Löschen', 'Entfernen', 'Zurückziehen']);
+/**
+ * The buttons that delete, remove or take back: never in the accent (DESIGN.md, „Akzent“). Spec
+ * 0187, REQ-008 (B10-12): „Verwerfen“ too, so „Weiter bearbeiten“ beside it is grey.
+ */
+const DESTRUCTIVE_LABELS = new Set(['Löschen', 'Entfernen', 'Zurückziehen', 'Verwerfen']);
 
 function isDestructiveLabel(label: string): boolean {
   return DESTRUCTIVE_LABELS.has(label);

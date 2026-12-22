@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef } from 'react';
 import { Platform, type HostInstance } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
 
+import { EASE_OUT, installedApp as installed } from './dom-input';
 import { cubicBezier } from './glide';
 import { keyboardMotion, measureWithKeyboard, onKeyboardLayout, useKeyboard } from './keyboard';
 import {
@@ -25,13 +26,6 @@ import type { KeyboardState } from './keyboard-state';
  */
 const OTHER_RISING: MotionTiming = { duration: 250, curve: [0.38, 0.7, 0.125, 1] };
 const OTHER_SINKING: MotionTiming = { duration: 250, curve: [0.4, 0, 0.2, 1] };
-/** The rest of a glide whose place moved while it ran (the tab bar back): CSS `ease-out`. */
-const EASE_OUT: readonly [number, number, number, number] = [0, 0, 0.58, 1];
-
-/** The app from the home screen (`standalone` is Safari's own property). */
-function installed(): boolean {
-  return (navigator as Navigator & { standalone?: boolean }).standalone === true;
-}
 
 /** The room marked `data-keyboard-room` on `nodes`. */
 function marked(nodes: (Element | null)[]): number {

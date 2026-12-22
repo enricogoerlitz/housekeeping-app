@@ -106,7 +106,7 @@ export { SwipeArea } from './swipe-area';
 export { Unfold } from './unfold';
 export { crossfadeScreen } from './crossfade';
 export { useToastAvoid } from './avoided-bands';
-export { useKeptDraft } from './kept-draft';
+export { forgetKeptDrafts, useKeptDraft } from './kept-draft';
 export { CHECK_WINDOW_MS } from './check-window';
 export {
   ARRIVE,

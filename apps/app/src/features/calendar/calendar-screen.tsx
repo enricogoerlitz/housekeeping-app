@@ -396,20 +396,25 @@ export function CalendarScreen() {
   );
 
   // No ⋯ (spec 0054, REQ-004): trips are drawn over the days or entered on "Reisen".
-  const actions = (
+  const basket = (
+    <IconButton
+      icon="shopping-basket"
+      label="Auf die Einkaufsliste"
+      size={36}
+      disabled={online.disabled}
+      hint={online.hint}
+      onPress={() => openWindow('aus-kalender')}
+      testID="plan-to-list"
+    />
+  );
+  // Spec 0158, REQ-001: Sport's bell and profile on phones.
+  const actions = IS_SPORT ? (
     <>
-      <IconButton
-        icon="shopping-basket"
-        label="Auf die Einkaufsliste"
-        size={36}
-        disabled={online.disabled}
-        hint={online.hint}
-        onPress={() => openWindow('aus-kalender')}
-        testID="plan-to-list"
-      />
-      {/* Spec 0158, REQ-001: Sport's bell and profile on phones. */}
-      {IS_SPORT ? isPhone ? <SportHeaderActions /> : null : <StartPageActions />}
+      {basket}
+      {isPhone ? <SportHeaderActions /> : null}
     </>
+  ) : (
+    <StartPageActions>{basket}</StartPageActions>
   );
 
   const title =
@@ -831,13 +836,6 @@ export function CalendarScreen() {
           {view === 'month' ? laterStrip : null}
           {view === 'week' && !periodSwipe ? parked(true) : null}
           {adding ? <AddEntrySheet target={adding} onClose={() => setAdding(undefined)} /> : null}
-          {weekMenuOpen && view === 'week' ? (
-            <WeekMenuSheet
-              weekStart={start}
-              onClose={() => setWeekMenuOpen(false)}
-              onPlanned={(ids) => setMenuPlanned({ weekStart: start, ids })}
-            />
-          ) : null}
           <WhileFocused>
             {(focused) => (
               <>
@@ -849,6 +847,15 @@ export function CalendarScreen() {
                 {/* A window stays in the address while a page opened from it is on top (AC-016); it
               stays open meanwhile, only hidden, and stands at once on the way back (spec 0106,
               REQ-002). */}
+                {weekMenuOpen && view === 'week' ? (
+                  <WeekMenuSheet
+                    weekStart={start}
+                    onClose={() => setWeekMenuOpen(false)}
+                    onPlanned={(ids) => setMenuPlanned({ weekStart: start, ids })}
+                    // Spec 0187, REQ-002 (B10-01): "Rezept öffnen" puts its page over the window.
+                    suspended={!focused}
+                  />
+                ) : null}
                 {openEntry ? (
                   <EntrySheet
                     key={openEntry.id}

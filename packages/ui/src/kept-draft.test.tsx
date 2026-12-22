@@ -2,7 +2,7 @@
 import { act, cleanup, renderHook } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { useKeptDraft } from './kept-draft';
+import { forgetKeptDrafts, useKeptDraft } from './kept-draft';
 
 afterEach(cleanup);
 
@@ -35,5 +35,15 @@ describe('useKeptDraft (spec 0178, REQ-003)', () => {
     one.rerender({ key: 'recipe:lasagne' });
     expect(one.result.current[0]).toBe('R7c Lasagne');
     act(() => one.result.current[1](''));
+  });
+});
+
+describe('forgetKeptDrafts (spec 0187, REQ-001, C10-02)', () => {
+  it('AC-001: after a sign-out nothing typed and not sent is there for the next account', () => {
+    const typed = renderHook(() => useKeptDraft('smart-composer:liste:h1'));
+    act(() => typed.result.current[1]('R10d geheim'));
+    typed.unmount();
+    forgetKeptDrafts();
+    expect(renderHook(() => useKeptDraft('smart-composer:liste:h1')).result.current[0]).toBe('');
   });
 });

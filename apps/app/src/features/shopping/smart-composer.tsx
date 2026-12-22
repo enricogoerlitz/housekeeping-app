@@ -1,4 +1,9 @@
-import { addShoppingItemSaved, useArticles, type AddedItem } from '@housekeeping/api';
+import {
+  addShoppingItemSaved,
+  useActiveHouseholdId,
+  useArticles,
+  type AddedItem,
+} from '@housekeeping/api';
 import {
   formatAmount,
   matchSearchOrCreate,
@@ -89,7 +94,9 @@ export function SmartComposer(props: {
 }) {
   const articles = useArticles();
   // Spec 0180, REQ-005 (E8-07): "Zur Liste" and back still shows what was typed and not added.
-  const [text, keepText] = useKeptDraft(`smart-composer:${props.draftKey}`);
+  // Spec 0187, REQ-001 (C10-02): per household, so another household's list never shows it.
+  const householdId = useActiveHouseholdId();
+  const [text, keepText] = useKeptDraft(`smart-composer:${householdId}:${props.draftKey}`);
   const shown = useRef(text);
   const setText = (value: string) => {
     shown.current = value;

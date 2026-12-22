@@ -231,7 +231,7 @@ type Step = 'pick' | 'search' | 'check' | 'swap';
 
 /**
  * "Auf die Einkaufsliste" in one large window with two steps: "Was soll auf die Liste?" and the
- * pantry check "Was brauchst du wirklich?" (REQ-008, REQ-009). Mount it fresh for every opening so
+ * pantry check "Was brauchst du?" (REQ-008, REQ-009). Mount it fresh for every opening so
  * the preselection is current.
  */
 export function PantryCheckSheet(props: PantryCheckSheetProps) {
@@ -669,7 +669,9 @@ export function PantryCheckSheet(props: PantryCheckSheetProps) {
     <Sheet
       visible
       onClose={close}
-      title="Was brauchst du wirklich?"
+      // Spec 0187, REQ-007 (B10-07): short enough for the head beside "‹ Zurück" and "32
+      // übernehmen", so it neither stands on a line of its own nor jumps there with the step.
+      title="Was brauchst du?"
       testID="pantry-check-sheet"
       size="l"
       actions={{

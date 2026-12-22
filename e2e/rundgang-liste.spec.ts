@@ -578,7 +578,7 @@ test('AC-055 / AC-056 / AC-057 (0006): the pantry check of a planned Mango-Curry
   await expect(tid(page, 'pc-next')).toHaveText('Weiter: 1 Gericht');
   await tid(page, 'pc-next').click();
 
-  await expect(tid(page, 'pantry-check-sheet')).toContainText('Was brauchst du wirklich?');
+  await expect(tid(page, 'pantry-check-sheet')).toContainText('Was brauchst du?');
   await expect(tid(page, 'pc-zone-needed')).toHaveText('Kommt auf die Liste');
   for (const key of ['mango', 'kokosmilch']) {
     await expect(tid(page, `pc-row-${article(key)}-open`), key).toHaveAttribute(
@@ -653,7 +653,7 @@ test('AC-058 (0006): "Auf die Liste" on the recipe page skips step 1 and scales 
   await tid(page, 'servings-plus').click();
   await expect(tid(page, 'servings-value')).toHaveText('6');
   await tid(page, 'recipe-to-list').click();
-  await expect(tid(page, 'pantry-check-sheet')).toContainText('Was brauchst du wirklich?');
+  await expect(tid(page, 'pantry-check-sheet')).toContainText('Was brauchst du?');
   await expect(page.locator(`[data-testid="pc-back"]${ACTIVE}`)).toHaveCount(0);
   await expect(tid(page, `pc-row-${article('kokosmilch')}`)).toContainText('600 ml');
   await tid(page, 'pc-apply').click();

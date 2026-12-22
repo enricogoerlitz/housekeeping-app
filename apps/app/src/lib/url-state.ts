@@ -1,7 +1,10 @@
 import {
+  CLOSING_LOCK_MAX_MS,
+  closingPatch,
   forgetPlace,
   EMPTY_PLACE,
   isOwnWindowOnTop,
+  openedFromTab,
   openerOf,
   originBackPlan,
   originFor as originForPlace,
@@ -24,6 +27,7 @@ import { useToday } from '@housekeeping/api';
 import {
   Redirect,
   useGlobalSearchParams,
+  useIsFocused,
   useLocalSearchParams,
   useNavigation,
   usePathname,
@@ -75,18 +79,28 @@ const afterClose: (() => void)[] = [];
 
 // Spec 0174, REQ-004 (F6-05, E6-04): the parameters a window closed by ✕ leaves behind, read by its
 // page from the tap on until the address has them (`paramsWhileClosing`).
-let closing: { page: PageKey; patch: Record<string, unknown> } | undefined;
+let closing: { page: PageKey; patch: Record<string, unknown>; since: number } | undefined;
 const closingListeners = new Set<() => void>();
-function setClosing(next: typeof closing): void {
+let closingEnd: ReturnType<typeof setTimeout> | undefined;
+function setClosing(next: Omit<NonNullable<typeof closing>, 'since'> | undefined): void {
   if (closing === next) return;
-  closing = next;
+  clearTimeout(closingEnd);
+  const lock = next && { ...next, since: Date.now() };
+  closing = lock;
+  // Spec 0187 (C10-03): ends by itself, also when the page that would clear it is gone.
+  if (lock)
+    closingEnd = setTimeout(() => {
+      if (closing === lock) setClosing(undefined);
+    }, CLOSING_LOCK_MAX_MS);
   for (const listener of [...closingListeners]) listener();
 }
 function subscribeClosing(listener: () => void): () => void {
   closingListeners.add(listener);
   return () => closingListeners.delete(listener);
 }
-const closingNow = () => closing;
+// A lock past its time counts no more, also before its timer has told the pages.
+const closingNow = () =>
+  closing && closingPatch(closing, closing.page, Date.now()) ? closing : undefined;
 /** How long a closed window's parameters must stay away before the page reads the address alone. */
 const ADDRESS_SETTLE_MS = 250;
 const notClosing = () => undefined;
@@ -512,6 +526,23 @@ export function useOpenerBack(fallback: Origin): OriginBack {
   const pathname = usePathname();
   const [opener] = useState(() => openerOf(place, pathname));
   return useOriginBack(opener?.section, fallback);
+}
+
+/**
+ * Spec 0187, REQ-005 (B10-04): counts the openings of a page that stays mounted between them (a
+ * tab outside the bar, like "Verwalten"). Shown again from one of the five tabs, the number grows:
+ * as the page's `key` it starts anew, at the top and with "Zurück" to that tab. Back from a page
+ * under it, the number stays and the page keeps its place.
+ */
+export function useOpening(): number {
+  const focused = useIsFocused();
+  const pathname = usePathname();
+  const [seen, setSeen] = useState({ focused, count: 0 });
+  if (seen.focused !== focused) {
+    const anew = focused && openedFromTab(openerOf(place, pathname));
+    setSeen({ focused, count: seen.count + (anew ? 1 : 0) });
+  }
+  return seen.count;
 }
 
 // ---------- Old addresses ----------

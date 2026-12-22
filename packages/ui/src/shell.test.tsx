@@ -900,6 +900,20 @@ describe('Screen (spec 0005, REQ-002)', () => {
     expect(content.style.paddingBottom).toBe('324px');
   });
 
+  it('spec 0187, AC-004 (B10-02): on phones a panel in `aside` lies above the page head, so a full panel keeps its head, handle and ✕ in sight', () => {
+    render(
+      <Screen aside={<Text>Panel</Text>} header={header}>
+        <Text>Inhalt</Text>
+      </Screen>,
+    );
+    const chrome = screen.getByTestId('screen-chrome');
+    let layer: HTMLElement | null = screen.getByText('Panel');
+    while (layer && layer.style.zIndex === '') layer = layer.parentElement;
+    expect(layer).not.toBeNull();
+    expect(layer!.contains(chrome)).toBe(false);
+    expect(Number(layer!.style.zIndex)).toBeGreaterThan(Number(chrome.style.zIndex));
+  });
+
   it('without the assistant button the page ends with a small gap', () => {
     render(
       <Screen clearFab={false}>

@@ -4,25 +4,23 @@
 // last control focused outside any window, and the window hands the focus back to it; when that
 // control went with what the window created, the heading of the page takes it.
 
+import { isTextField } from './dom-input';
+
 const MODAL = '[aria-modal="true"]';
 
 let tracking = false;
 let lastOutside: HTMLElement | null = null;
 
-function isTextField(element: Element): boolean {
-  return (
-    element instanceof HTMLTextAreaElement ||
-    (element instanceof HTMLInputElement &&
-      !/^(button|checkbox|radio|file|submit)$/.test(element.type)) ||
-    (element instanceof HTMLElement && element.isContentEditable)
-  );
+/** Text the phone brings its keyboard for (spec 0187: sliders and colour wells are none). */
+function takesText(element: Element): boolean {
+  return isTextField(element) || (element instanceof HTMLElement && element.isContentEditable);
 }
 
 function onFocusIn(event: FocusEvent): void {
   const target = event.target;
   if (!(target instanceof HTMLElement) || target.closest(MODAL)) return;
   // Back in a text field the phone would bring up its keyboard.
-  if (isTextField(target)) return;
+  if (takesText(target)) return;
   lastOutside = target;
 }
 

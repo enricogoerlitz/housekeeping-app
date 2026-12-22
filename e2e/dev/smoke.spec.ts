@@ -102,7 +102,7 @@ test('dev smoke: every screen renders without a React warning or error', async (
   // "Was brauchst du wirklich?" down to its rows: a row is one checkbox, its "− n× +" are buttons
   // of their own beside it, so React reports no nested button (spec 0031, AC-066).
   await tid(page, 'recipe-to-list').click();
-  await expect(tid(page, 'pantry-check-sheet')).toContainText('Was brauchst du wirklich?');
+  await expect(tid(page, 'pantry-check-sheet')).toContainText('Was brauchst du?');
   const mango = `pc-row-${seedIds['art-mango']}`;
   await expect(tid(page, `${mango}-open`)).toHaveAttribute('role', 'checkbox');
   const count = await tid(page, `${mango}-count`).innerText();

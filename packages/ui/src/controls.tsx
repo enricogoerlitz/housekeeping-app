@@ -33,6 +33,7 @@ import Animated, {
 } from 'react-native-reanimated';
 
 import { caretAtPoint } from './caret-at-point';
+import { installedApp, TAP_SLOP } from './dom-input';
 import { disguiseContactWords, fieldAutofill, isAppleTouchBrowser } from './field-autofill';
 import { mergeRefs, useHint } from './hint';
 import { HitArea } from './hit-area';
@@ -1133,11 +1134,8 @@ function onAppleTouch(): boolean {
 
 /** The app from the home screen of an iPhone or iPad (`standalone` is Safari's own property). */
 function installedOnAppleTouch(): boolean {
-  return onAppleTouch() && (navigator as Navigator & { standalone?: boolean }).standalone === true;
+  return onAppleTouch() && installedApp();
 }
-
-/** A finger that moved this far is scrolling, not tapping. */
-const TAP_SLOP = 10;
 
 /** A finger resting longer is iOS's long press that selects text, not a tap. */
 const LONG_PRESS_MS = 450;

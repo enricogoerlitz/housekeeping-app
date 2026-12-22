@@ -216,7 +216,7 @@ export function RestaurantsPanel(props: { switcher: ReactNode; swipe: TabSwipe }
       backLabel={fromOther ? origin.label : undefined}
       onBack={fromOther ? origin.back : undefined}
       right={
-        <>
+        <StartPageActions>
           <CreateButton
             label="Restaurant anlegen"
             disabled={online.disabled}
@@ -224,8 +224,7 @@ export function RestaurantsPanel(props: { switcher: ReactNode; swipe: TabSwipe }
             onPress={() => setSheet({ focus: 'name' })}
             testID="restaurant-new"
           />
-          <StartPageActions />
-        </>
+        </StartPageActions>
       }
     />
   );

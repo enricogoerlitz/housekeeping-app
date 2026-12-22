@@ -172,6 +172,8 @@ export function WeekMenuSheet(props: {
   weekStart: ISODate;
   onClose: () => void;
   onPlanned: (entryIds: Id[]) => void;
+  /** A page opened from it is on top: hidden, and back on the way back (spec 0187, REQ-002). */
+  suspended?: boolean;
 }) {
   const online = useOnlineOnly();
   // On phones the bar ends the scrolling content; a short line in the fixed head shows the
@@ -251,7 +253,8 @@ export function WeekMenuSheet(props: {
   };
 
   // Spec 0070, AC-007: "Rezept öffnen" – on phones in the app over the window (back returns to
-  // it), with a wide screen in a new tab, so the Wochenkarte stays as it is.
+  // it, spec 0187, REQ-002: the window goes under the page and stands again on the way back), with
+  // a wide screen in a new tab, so the Wochenkarte stays as it is.
   const openDish = (recipeId: Id) => {
     if (isPhone) openRecipe(recipeId);
     else openExternalLink(`/rezept/${recipeId}`);
@@ -350,6 +353,7 @@ export function WeekMenuSheet(props: {
     <Sheet
       visible
       onClose={props.onClose}
+      suspended={props.suspended}
       title="Was kochen wir?"
       size="l"
       testID="week-menu-sheet"

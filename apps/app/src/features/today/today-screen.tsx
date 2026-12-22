@@ -164,10 +164,9 @@ export function TodayScreen() {
           }
           right={
             isPhone ? (
-              <>
+              <StartPageActions>
                 <NewButton />
-                <StartPageActions />
-              </>
+              </StartPageActions>
             ) : twoColumns ? (
               <>
                 {nav}
