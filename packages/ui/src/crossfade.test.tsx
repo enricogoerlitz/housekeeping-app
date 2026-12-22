@@ -1,7 +1,7 @@
 import { act, render, screen } from '@testing-library/react';
 import { useRef, useState } from 'react';
 import { Pressable } from 'react-native';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { glides } from '../test/mocks/glide';
 import { finishAnimations, heldAnimations } from '../test/mocks/reanimated';
@@ -9,7 +9,20 @@ import { crossfadeScreen } from './crossfade';
 import { Text } from './primitives';
 import { Screen } from './shell';
 
+// Fake clocks, no sleeps (spec 0198, C11-05): the frames the fade waits for come on demand.
+beforeEach(() => {
+  vi.useFakeTimers({
+    toFake: ['setTimeout', 'clearTimeout', 'requestAnimationFrame', 'cancelAnimationFrame', 'Date'],
+  });
+});
+
+const frames = (ms: number) =>
+  act(async () => {
+    await vi.advanceTimersByTimeAsync(ms);
+  });
+
 afterEach(() => {
+  vi.useRealTimers();
   heldAnimations.on = false;
   heldAnimations.pending.length = 0;
   glides.length = 0;
@@ -46,9 +59,7 @@ describe('crossfadeScreen (spec 0090, REQ-010, U-37)', () => {
     expect(copy?.textContent).toContain('Enrico & Nadja');
     expect(copy?.querySelector('[data-testid]')).toBeNull();
     // It fades once the new page has drawn (a few frames).
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 100));
-    });
+    await frames(100);
     expect(glides).toContainEqual({ duration: 260 });
     act(() => finishAnimations());
     expect(document.querySelector('[data-crossfade]')).toBeNull();
@@ -82,9 +93,7 @@ describe('crossfadeScreen (spec 0090, REQ-010, U-37)', () => {
     heldAnimations.on = true;
     act(() => screen.getByTestId('go').click());
     expect(told).toBe(0);
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 100));
-    });
+    await frames(100);
     expect(told).toBe(1);
   });
 
@@ -121,18 +130,14 @@ describe('crossfadeScreen (spec 0090, REQ-010, U-37)', () => {
     render(<Page />);
     heldAnimations.on = true;
     act(() => screen.getByTestId('go').click());
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 60));
-    });
+    await frames(60);
     // Changed underneath while the window still leaves; the copy shows the old page meanwhile.
     expect(screen.getByText('Test')).toBeTruthy();
     expect(document.querySelector('[data-crossfade]')?.textContent).toContain('Enrico & Nadja');
     expect(glides).not.toContainEqual({ duration: 260 });
     // Once the window is out, the copy fades without waiting any more.
     act(() => gate?.());
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 40));
-    });
+    await frames(40);
     expect(glides).toContainEqual({ duration: 260 });
   });
 
@@ -176,9 +181,7 @@ describe('crossfadeScreen onFaded (spec 0171, REQ-010)', () => {
     render(<Page />);
     heldAnimations.on = true;
     act(() => screen.getByTestId('go').click());
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 100));
-    });
+    await frames(100);
     expect(glides).toContainEqual({ duration: 260 });
     expect(told).toBe(0);
     act(() => finishAnimations());

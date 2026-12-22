@@ -1,4 +1,4 @@
-import { normalizeText } from './text';
+import { collapseSpaces, normalizeText } from './text';
 import type { Area, Article, Id } from './types';
 
 // Rules of "Märkte & Bereiche" (spec 0007, REQ-009, REQ-010) without a screen.
@@ -22,7 +22,7 @@ export function validateAreaName(
   areas: readonly Area[],
   ownId?: Id,
 ): AreaNameProblem | undefined {
-  const trimmed = name.replace(/\s+/g, ' ').trim();
+  const trimmed = collapseSpaces(name);
   if (trimmed === '') return { kind: 'missing', message: 'Name fehlt' };
   if (Array.from(trimmed).length > MAX_AREA_NAME_LENGTH) {
     return { kind: 'tooLong', message: 'Höchstens 80 Zeichen' };

@@ -203,6 +203,21 @@ never logged.
 - `_shared/signature.ts` — the HMAC check of requests the database sends through pg_net.
 - `deno.json` — import map for Deno (`zod`, `@supabase/supabase-js`, same pins as `package.json`).
   Source files use relative `.ts` imports and these two bare specifiers only.
+- `deno.lock` — the integrity hashes of both packages and every package they pull in (spec 0198,
+  S-02). `supabase functions deploy` bundles with the Deno of the CLI's edge runtime, which reads
+  it next to `deno.json` and refuses a package whose hash differs. `scripts/ci/supabase-config.test.mjs`
+  fails when `deno.json` and the lock disagree. After changing a pin in `deno.json`, or when the
+  pinned Supabase CLI brings another edge runtime, write it anew with the Deno of that runtime
+  (CLI 3.2.0: edge runtime v1.79.1, Deno 2.1.4, lock version 4; a newer Deno writes a version the
+  runtime cannot read). The copy without `package.json` keeps Deno from looking for `node_modules`:
+
+  ```sh
+  rm -rf tmp/deno-lock && mkdir -p tmp/deno-lock && rsync -a --exclude node_modules \
+    --exclude package.json --exclude deno.lock supabase/functions/ tmp/deno-lock/
+  (cd tmp/deno-lock && docker run --rm -v "$PWD":/f -w /f denoland/deno:2.1.4 cache \
+    --config deno.json --lock=deno.lock $(ls */index.ts | grep -v _shared))
+  cp tmp/deno-lock/deno.lock supabase/functions/deno.lock
+  ```
 
 ## Commands
 

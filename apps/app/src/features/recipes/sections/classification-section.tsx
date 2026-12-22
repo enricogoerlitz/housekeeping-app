@@ -1,6 +1,7 @@
 import { useArticlesById, useRecipes } from '@housekeeping/api';
 import {
   addTag,
+  collapseSpaces,
   courseLabel,
   cuisineValues,
   dietLabel,
@@ -276,7 +277,7 @@ export function ValuePicker(props: {
 }) {
   const [query, setQuery] = useState('');
   const result = valueSuggestions(query, props.values);
-  const name = query.replace(/\s+/g, ' ').trim();
+  const name = collapseSpaces(query);
   const pick = (value: string) => {
     setQuery('');
     props.onPick(value);

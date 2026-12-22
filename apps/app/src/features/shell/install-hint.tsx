@@ -1,6 +1,8 @@
+import { isAppleTouchDevice } from '@housekeeping/core';
 import { IconButton, Notice } from '@housekeeping/ui';
 import { Platform, View } from 'react-native';
 
+import { installedWebApp } from '@/lib/installed-web-app';
 import { useSettings } from '@/lib/settings';
 
 const INSTALL_HINT =
@@ -12,15 +14,7 @@ const INSTALL_HINT =
  */
 function isIosBrowserTab(): boolean {
   if (Platform.OS !== 'web' || typeof navigator === 'undefined') return false;
-  const ios =
-    /iPad|iPhone|iPod/.test(navigator.userAgent) ||
-    // iPadOS reports itself as a Mac with touch.
-    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-  if (!ios) return false;
-  const standalone =
-    (navigator as Navigator & { standalone?: boolean }).standalone === true ||
-    (typeof window !== 'undefined' && window.matchMedia?.('(display-mode: standalone)').matches);
-  return !standalone;
+  return isAppleTouchDevice(navigator) && !installedWebApp();
 }
 
 export function useInstallHintVisible(): boolean {

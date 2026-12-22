@@ -204,6 +204,7 @@ Ablauf und Regeln: siehe `AGENTS.md`, Abschnitt „Workflow per feature“.
 | [0195](0195-tempo-paketgroesse/spec.md)                     | Tempo und Paketgröße                                                        | umgesetzt   |
 | [0196](0196-alltagslogik-und-texte/spec.md)                 | Alltagslogik und Texte (Review 11)                                          | freigegeben |
 | [0197](0197-layout-schmal-und-desktop/spec.md)              | Layout schmal und groß, Desktop-Details (Review 11)                         | freigegeben |
+| [0198](0198-code-hygiene-review-11/spec.md)                 | Code-Hygiene nach Review 11                                                 | umgesetzt   |
 | [0199](0199-tastatur-reste-nachgemessen/spec.md)            | Tastatur-Reste nachgemessen (Nachfolge 0189)                                | umgesetzt   |
 
 ## Welle 2 (0019–0028): Bau-Reihenfolge und Regeln

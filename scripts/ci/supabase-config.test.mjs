@@ -378,3 +378,47 @@ describe(
     });
   },
 );
+
+// Spec 0198, REQ-005 (Review 11, S-02): the edge functions' npm packages, the indirect ones too,
+// are pinned with integrity hashes. `supabase functions deploy` bundles with Deno, which reads
+// supabase/functions/deno.lock next to deno.json and refuses a package whose hash differs; a
+// version changed in deno.json without the lock would not be checked at all.
+describe('edge functions lock (spec 0198, REQ-005)', () => {
+  const functions = path.join(root, 'supabase/functions');
+
+  test('AC-007: deno.lock pins exactly the imports of deno.json, each package with its hash', () => {
+    assert.ok(existsSync(path.join(functions, 'deno.lock')), 'supabase/functions/deno.lock fehlt');
+    const imports = Object.values(
+      JSON.parse(readFileSync(path.join(functions, 'deno.json'), 'utf8')).imports,
+    ).sort();
+    const lock = JSON.parse(readFileSync(path.join(functions, 'deno.lock'), 'utf8'));
+    // Deno 2.1 of the edge runtime (Supabase CLI 3.2.0) reads version 4 only.
+    assert.equal(lock.version, '4');
+    assert.deepEqual(Object.keys(lock.specifiers).sort(), imports);
+    assert.deepEqual([...lock.workspace.dependencies].sort(), imports);
+    for (const specifier of imports) {
+      const [, name, version] = /^npm:(.+)@([^@]+)$/.exec(specifier) ?? [];
+      assert.equal(lock.specifiers[specifier], version, specifier);
+      assert.ok(lock.npm[`${name}@${version}`], `${specifier} without its package`);
+    }
+    for (const [name, entry] of Object.entries(lock.npm)) {
+      assert.match(entry.integrity, /^sha512-[A-Za-z0-9+/]+=*$/, name);
+    }
+  });
+
+  test('AC-007: a package in both locks has the same hash in deno.lock as in pnpm-lock.yaml', () => {
+    const lock = JSON.parse(readFileSync(path.join(functions, 'deno.lock'), 'utf8'));
+    const pnpm = readFileSync(path.join(root, 'pnpm-lock.yaml'), 'utf8');
+    let compared = 0;
+    for (const [name, entry] of Object.entries(lock.npm)) {
+      const quoted = name.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
+      const known = new RegExp(`^  '?${quoted}'?:\\n    resolution: \\{integrity: (\\S+)\\}`, 'm');
+      const integrity = known.exec(pnpm)?.[1];
+      if (integrity === undefined) continue;
+      assert.equal(entry.integrity, integrity, name);
+      compared += 1;
+    }
+    // zod and supabase-js are in both: the comparison never runs empty.
+    assert.ok(compared >= 2, `only ${compared} packages compared`);
+  });
+});

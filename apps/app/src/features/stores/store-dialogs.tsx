@@ -7,6 +7,7 @@ import {
   useStores,
 } from '@housekeeping/api';
 import {
+  collapseSpaces,
   matchSearchOrCreate,
   parseMapsLink,
   validateAreaName,
@@ -204,7 +205,7 @@ export function AddAreaSheet(props: { storeId: Id; onClose: () => void }) {
 
   const order = fullAreaOrder(store);
   const result = matchSearchOrCreate(query, areas);
-  const name = query.trim().replace(/\s+/g, ' ');
+  const name = collapseSpaces(query);
   const visible = (area: Area) => order.includes(area.id) && !store.hiddenAreaIds.includes(area.id);
 
   const pick = (areaId: Id) => {

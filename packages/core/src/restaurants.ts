@@ -89,17 +89,24 @@ export function mapsOpening(url: string, environment: { installedIosApp: boolean
 }
 
 /**
- * Whether this is the web app installed on an iPhone or iPad's home screen. iPadOS reports itself
- * as a Mac; only the touch points tell it apart from a Mac with a mouse.
+ * An iPhone, iPod or iPad. iPadOS reports itself as a Mac; only the touch points tell it apart from
+ * a Mac with a mouse.
  */
+export function isAppleTouchDevice(device: {
+  userAgent: string;
+  maxTouchPoints?: number;
+}): boolean {
+  if (/iPhone|iPad|iPod/.test(device.userAgent)) return true;
+  return /Macintosh/.test(device.userAgent) && (device.maxTouchPoints ?? 0) > 1;
+}
+
+/** Whether this is the web app installed on an iPhone or iPad's home screen. */
 export function isInstalledIosApp(device: {
   userAgent: string;
   maxTouchPoints: number;
   standalone: boolean;
 }): boolean {
-  if (!device.standalone) return false;
-  if (/iPhone|iPad|iPod/.test(device.userAgent)) return true;
-  return /Macintosh/.test(device.userAgent) && device.maxTouchPoints > 1;
+  return device.standalone && isAppleTouchDevice(device);
 }
 
 /** An existing restaurant with the same normalised name, or within ~40 m of the same location. */

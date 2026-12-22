@@ -1,5 +1,6 @@
 import { useArticles } from '@housekeeping/api';
 import {
+  collapseSpaces,
   pastedSaveNotice,
   validateArticleDraft,
   type DraftArticle,
@@ -205,7 +206,7 @@ function ArticlePicker(props: { initial: string; onChoose: (article: DraftArticl
   const [query, setQuery] = useState(props.initial);
   const [error, setError] = useState<string | undefined>();
   const search = useArticleSearch(query);
-  const name = query.replace(/\s+/g, ' ').trim();
+  const name = collapseSpaces(query);
 
   const create = () => {
     const [problem] = validateArticleDraft({ name, synonyms: [] }, articles);

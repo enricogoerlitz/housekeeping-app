@@ -1229,7 +1229,15 @@ describe('TextField', () => {
       Reflect.deleteProperty(navigator, 'standalone');
     });
 
+    // Fake clocks, no sleeps (spec 0198, C11-05): the caret's correction after the focus runs on
+    // demand.
+    const clockOnDemand = () =>
+      vi.useFakeTimers({
+        toFake: ['setTimeout', 'clearTimeout', 'requestAnimationFrame', 'cancelAnimationFrame'],
+      });
+
     it('spec 0171, AC-014: in Safari a tapped note of a window whose caret iOS left at the start gets it at the end', async () => {
+      clockOnDemand();
       asIPhone();
       render(
         <SheetFocusContext.Provider value={() => () => undefined}>
@@ -1254,13 +1262,14 @@ describe('TextField', () => {
         input.setSelectionRange(0, 0);
       });
       await act(async () => {
-        await new Promise((resolve) => setTimeout(resolve, 50));
+        await vi.advanceTimersByTimeAsync(50);
       });
       expect(input.selectionStart).toBe(8);
       expect(input.selectionEnd).toBe(8);
     });
 
     it('spec 0171, AC-014: a caret Safari placed inside the text stays there', async () => {
+      clockOnDemand();
       asIPhone();
       render(
         <SheetFocusContext.Provider value={() => () => undefined}>
@@ -1277,7 +1286,7 @@ describe('TextField', () => {
         input.setSelectionRange(3, 3);
       });
       await act(async () => {
-        await new Promise((resolve) => setTimeout(resolve, 50));
+        await vi.advanceTimersByTimeAsync(50);
       });
       expect(input.selectionStart).toBe(3);
     });
@@ -1296,6 +1305,7 @@ describe('TextField', () => {
       return seen;
     };
     afterEach(() => {
+      vi.useRealTimers();
       Reflect.deleteProperty(document, 'caretRangeFromPoint');
       Reflect.deleteProperty(navigator, 'standalone');
     });
@@ -1329,6 +1339,7 @@ describe('TextField', () => {
     });
 
     it('spec 0183, AC-003: in Safari a caret iOS put at the start or the end goes where the finger was', async () => {
+      clockOnDemand();
       asIPhone();
       caretLandsAt(9);
       render(
@@ -1354,13 +1365,14 @@ describe('TextField', () => {
         input.setSelectionRange(19, 19);
       });
       await act(async () => {
-        await new Promise((resolve) => setTimeout(resolve, 50));
+        await vi.advanceTimersByTimeAsync(50);
       });
       expect(input.selectionStart).toBe(9);
       expect(input.selectionEnd).toBe(9);
     });
 
     it('spec 0183, AC-003: a selection iOS made stays', async () => {
+      clockOnDemand();
       asIPhone();
       caretLandsAt(9);
       render(
@@ -1383,7 +1395,7 @@ describe('TextField', () => {
         input.setSelectionRange(3, 9);
       });
       await act(async () => {
-        await new Promise((resolve) => setTimeout(resolve, 50));
+        await vi.advanceTimersByTimeAsync(50);
       });
       expect([input.selectionStart, input.selectionEnd]).toEqual([3, 9]);
     });

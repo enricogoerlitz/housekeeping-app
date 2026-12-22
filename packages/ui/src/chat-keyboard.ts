@@ -1,10 +1,10 @@
 import { useEffect, useEffectEvent, type RefObject } from 'react';
 import { Keyboard, Platform, type HostInstance } from 'react-native';
 
+import { isTextField, TAP_SLOP } from './dom-input';
 import { scrollParent } from './scroll-reveal';
 
-/** A finger that moved further, or stayed longer, did not tap. */
-const TAP_SLOP = 10;
+/** A finger that moved further than TAP_SLOP, or stayed longer, did not tap. */
 const TAP_MS = 500;
 
 /**
@@ -98,10 +98,7 @@ export function useChatKeyboard(input: {
         Math.hypot(now.x - start.x, now.y - start.y) <= TAP_SLOP;
       start = undefined;
       // A field in the chat (a survey's own answer) takes the keyboard over: no down and up again.
-      const toField =
-        event.target instanceof HTMLInputElement ||
-        event.target instanceof HTMLTextAreaElement ||
-        keepsKeyboard(event.target);
+      const toField = isTextField(event.target) || keepsKeyboard(event.target);
       if (tapped && !toField && !onControl(event.target)) dismissing();
     };
     const onCancel = () => {

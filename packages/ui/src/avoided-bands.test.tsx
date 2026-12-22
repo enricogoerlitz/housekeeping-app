@@ -2,7 +2,7 @@
 import { act, cleanup, render, screen } from '@testing-library/react';
 import { useRef, type ReactNode } from 'react';
 import { View } from 'react-native';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { avoidedBands, useToastAvoid } from './avoided-bands';
 import { Fab } from './shell';
@@ -37,13 +37,22 @@ function Page() {
   );
 }
 
-const settle = () =>
+// Fake clocks, no sleeps (spec 0198, C11-05): frames and the 500 ms quiet time come on demand.
+const wait = (ms: number) =>
   act(async () => {
-    await new Promise((resolve) => setTimeout(resolve, 40));
+    await vi.advanceTimersByTimeAsync(ms);
   });
+const settle = () => wait(40);
+
+beforeEach(() => {
+  vi.useFakeTimers({
+    toFake: ['setTimeout', 'clearTimeout', 'requestAnimationFrame', 'cancelAnimationFrame'],
+  });
+});
 
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   Reflect.deleteProperty(document, 'elementsFromPoint');
 });
 
@@ -212,9 +221,7 @@ describe('Fab clear of the page’s actions (spec 0116, REQ-011)', () => {
     await settle();
     expect(fab.style.opacity).toBe('1');
     place(note, 636, 666, 250, 380);
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 600));
-    });
+    await wait(600);
     expect(fab.style.opacity).toBe('0');
   });
 
@@ -256,10 +263,10 @@ describe('Fab under an open menu (spec 0187, REQ-006, B10-05)', () => {
     menu.appendChild(backdrop);
     place(backdrop, 0, 874);
     stack(backdrop, actions, fab);
-    await act(async () => {
+    act(() => {
       document.body.appendChild(menu);
-      await new Promise((resolve) => setTimeout(resolve, 40));
     });
+    await settle();
     expect(fab.style.opacity).toBe('0');
     menu.remove();
   });

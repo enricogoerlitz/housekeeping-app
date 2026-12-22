@@ -312,19 +312,35 @@ export async function verifyDownloadedPhoto(downloaded: Blob): Promise<Blob | un
   }
 }
 
-let activeDownloads = 0;
-const waitingDownloads: (() => void)[] = [];
+/**
+ * The DOWNLOAD_SLOTS of one device session (spec 0198, C11-04): a download of an ended session
+ * that never comes back keeps its slot in that session's pool, not in the next one's.
+ */
+interface DownloadSlots {
+  epoch: number;
+  active: number;
+  waiting: (() => void)[];
+}
+let downloadSlots: DownloadSlots | undefined;
+
+function slotsOf(session: DeviceSession): DownloadSlots {
+  if (downloadSlots?.epoch !== session.epoch) {
+    downloadSlots = { epoch: session.epoch, active: 0, waiting: [] };
+  }
+  return downloadSlots;
+}
 
 /** Runs a download once one of the DOWNLOAD_SLOTS is free; a finished one hands its slot on. */
-async function inDownloadSlot<T>(task: () => Promise<T>): Promise<T> {
-  if (activeDownloads < DOWNLOAD_SLOTS) activeDownloads += 1;
-  else await new Promise<void>((resolve) => waitingDownloads.push(resolve));
+async function inDownloadSlot<T>(session: DeviceSession, task: () => Promise<T>): Promise<T> {
+  const slots = slotsOf(session);
+  if (slots.active < DOWNLOAD_SLOTS) slots.active += 1;
+  else await new Promise<void>((resolve) => slots.waiting.push(resolve));
   try {
     return await task();
   } finally {
-    const next = waitingDownloads.shift();
+    const next = slots.waiting.shift();
     if (next) next();
-    else activeDownloads -= 1;
+    else slots.active -= 1;
   }
 }
 
@@ -347,7 +363,7 @@ async function download(
 ): Promise<Blob | 'missing' | undefined> {
   // A download is a read: it also runs below the minimum app version (spec 0014, AC-025).
   if (isNetworkOffline()) return undefined;
-  return inDownloadSlot(async () => {
+  return inDownloadSlot(session, async () => {
     if (!isCurrent(session) || (wanted && !wanted())) return undefined;
     try {
       // The session's signal cancels the download at sign-out or when another user signs in.

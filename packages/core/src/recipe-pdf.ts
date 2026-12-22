@@ -5,7 +5,7 @@ import { scaleAmount } from './amounts';
 import { servingsLabel } from './cooking';
 import { groupIngredients, groupName, type IngredientGroup } from './ingredient-groups';
 import { defaultVariantId, ingredientsForVariant } from './recipe-variants';
-import { courseLabel, stepsForVariants } from './recipes';
+import { courseLabel, ingredientArticleName, stepsForVariants } from './recipes';
 import type { Id, ISODate, Recipe, RecipeIngredient } from './types';
 
 /** One ingredient: the amount for its own column and the rest of the line. */
@@ -70,13 +70,15 @@ export function recipePdfContent(input: RecipePdfInput): RecipePdfContent {
   const line = (ingredient: RecipeIngredient): RecipePdfLine => {
     const prep = ingredient.prepNote?.trim();
     const shopping = ingredient.shoppingNote?.trim();
+    const amount = ingredient.amount ? scaleAmount(ingredient.amount, factor) : undefined;
     const text = [
-      input.articleName(ingredient.articleId),
+      // "1 Zwiebel" as on the page (spec 0196, REQ-004; spec 0198, REQ-001).
+      ingredientArticleName(input.articleName(ingredient.articleId), amount),
       prep ? ` · ${prep}` : '',
       shopping ? ` (${shopping})` : '',
     ].join('');
     return {
-      amount: pdfSafeText(ingredient.amount ? scaleAmount(ingredient.amount, factor).text : ''),
+      amount: pdfSafeText(amount?.text ?? ''),
       text: pdfSafeText(text),
     };
   };

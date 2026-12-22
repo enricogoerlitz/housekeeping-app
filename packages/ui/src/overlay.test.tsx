@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { useContext } from 'react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { finishAnimations, heldAnimations, reducedMotion } from '../test/mocks/reanimated';
 import { safeArea } from '../test/mocks/safe-area';
@@ -347,6 +347,14 @@ describe('Sheet heads on wider screens (review 03.12., finding 42)', () => {
 });
 
 describe('Sheet hands the focus back (review 03.12., findings 2/3)', () => {
+  // Fake clocks, no sleeps (spec 0198, C11-05): the focus goes back on the next turn of the clock.
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   function Page(props: { open: boolean; mounted?: boolean; opener?: boolean }) {
     return (
       <>
@@ -372,7 +380,7 @@ describe('Sheet hands the focus back (review 03.12., findings 2/3)', () => {
     expect(document.activeElement).not.toBe(screen.getByTestId('opener'));
     act(() => rerender(<Page open={false} />));
     await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 0));
+      await vi.advanceTimersByTimeAsync(0);
     });
     expect(document.activeElement).toBe(screen.getByTestId('opener'));
   });
@@ -383,7 +391,7 @@ describe('Sheet hands the focus back (review 03.12., findings 2/3)', () => {
     rerender(<Page open />);
     act(() => rerender(<Page open mounted={false} />));
     await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 0));
+      await vi.advanceTimersByTimeAsync(0);
     });
     expect(document.activeElement).toBe(screen.getByTestId('opener'));
   });
@@ -394,7 +402,7 @@ describe('Sheet hands the focus back (review 03.12., findings 2/3)', () => {
     rerender(<Page open />);
     act(() => rerender(<Page open={false} opener={false} />));
     await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 0));
+      await vi.advanceTimersByTimeAsync(0);
     });
     expect(document.activeElement).toBe(screen.getByTestId('page-title'));
   });
