@@ -269,7 +269,8 @@ async function restorePhotos(
   try {
     await ctx.transport.addWorkoutCapturePhotos(entry.householdId, entry.workout.id, photos);
   } catch (error) {
-    if (isTransient(error)) throw error;
+    // An expired token is retried with the training (REQ-002), as a network failure.
+    if (isTransient(error) || isAuthFailure(error)) throw error;
     const code = error instanceof TransportError ? error.code : 'unknown';
     console.warn(`Pictures of a restored training not kept: ${code}`);
   }

@@ -471,7 +471,8 @@ function TrainingActions(props: {
       }
     };
     // Her part goes when it joined the group; with sets entered already it asks first.
-    const entered = person.workout.groupId
+    const joined = !!person.workout.groupId && person.workout.groupId !== person.workout.id;
+    const entered = joined
       ? person.workout.exercises.reduce(
           (sum, exercise) => sum + exercise.sets.filter((set) => set.doneAt !== undefined).length,
           0,

@@ -4,6 +4,7 @@ import { addDays } from '@housekeeping/core';
 import { describe, expect, it } from 'vitest';
 
 import { withBackend } from './backend-test-helpers';
+import { TransportError } from './transport';
 import { addTrainingEntry, planTraining } from './commands-training';
 import {
   deleteTrainingWithTermin,
@@ -155,6 +156,19 @@ describe('deleting a plan (spec 0201, REQ-006)', () => {
     await fx.settle();
     expect(fx.server.row(SPORT, 'workouts', plan.id)).toBeUndefined();
     expect(fx.server.row(SPORT, 'meal_plan_entries', entryId)).toBeDefined();
+  });
+
+  it('AC-018: a refused Termin removal brings no second Termin with „Rückgängig“', async () => {
+    await start();
+    const { plan, entryId } = await planWithOwnTermin();
+    fx.server.failNext('apply_changes', new TransportError('permanent', 'boom', 400));
+    const removed = deleteTrainingWithTermin(plan.id);
+    await fx.settle();
+    expect(fx.server.row(SPORT, 'meal_plan_entries', entryId)).toBeDefined();
+    await restoreTrainingWithTermin(removed.workout!, removed.termin);
+    await fx.settle();
+    expect(fx.server.rows(SPORT, 'meal_plan_entries')).toHaveLength(1);
+    expect(fx.server.row(SPORT, 'workouts', plan.id)).toMatchObject({ plan_entry_id: entryId });
   });
 
   it('AC-019: offline the plan goes and the Termin stays', async () => {

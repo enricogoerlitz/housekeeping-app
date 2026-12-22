@@ -61,7 +61,7 @@ export interface SetSheetLive {
  * Spec 0201, REQ-005 (SA11-12): what the sheet says when the set was saved elsewhere while I had
  * typed into it.
  */
-export function savedMeanwhileText(live: Pick<SetSheetLive, 'valuesText' | 'by'>): string {
+function savedMeanwhileText(live: Pick<SetSheetLive, 'valuesText' | 'by'>): string {
   const who = live.by ? `${live.by} hat den Satz` : 'Der Satz wurde';
   const did = live.by ? 'gerade gespeichert' : 'gerade anderswo gespeichert';
   return `${who} ${did} (${live.valuesText}) – speicherst du, gilt deins.`;

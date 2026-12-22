@@ -251,6 +251,20 @@ describe('REQ-003: „Rückgängig“ keeps the pictures of the Mitschrift (SC11
     expect(fx.server.row(SPORT, 'workouts', next.id)).toBeDefined();
   });
 
+  it('AC-009: pictures refused with an expired token (401) go along on the next try', async () => {
+    await start([{ capture_photos: [photo(1)] }]);
+    const deleted = deleteWorkout(W);
+    if (!deleted) throw new Error('fixture');
+    await fx.settle();
+    fx.server.failNext(
+      'add_workout_capture_photos',
+      new TransportError('permanent', 'not_authenticated', 401),
+    );
+    restoreWorkout(deleted);
+    await fx.settle();
+    expect(fx.server.row(SPORT, 'workouts', W)?.capture_photos).toEqual([photo(1)]);
+  });
+
   it('a training without pictures sends no extra call', async () => {
     await start([{}]);
     const deleted = deleteWorkout(W);

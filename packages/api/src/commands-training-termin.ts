@@ -69,13 +69,15 @@ export function deleteTrainingWithTermin(id: Id): { workout?: Workout; termin?: 
  * „Rückgängig“ after `deleteTrainingWithTermin`: the Termin comes back (a new entry, confirmed by
  * the server first, since save_workout drops a link to an entry it does not know), then the
  * training at it. When the Termin cannot come back (offline, its activity is gone) the training
- * comes back without a Termin.
+ * comes back without a Termin; when its removal was refused, the training goes back to it.
  */
 export async function restoreTrainingWithTermin(
   workout: Workout,
   termin: MealPlanEntry | undefined,
 ): Promise<void> {
-  if (!termin || termin.date === null || termin.activityId === undefined) {
+  // A removal the server refused put the Termin back in the cache: the training goes back to it.
+  const kept = termin && getData().planEntries.some((entry) => entry.id === termin.id);
+  if (!termin || kept || termin.date === null || termin.activityId === undefined) {
     restoreWorkout(workout);
     return;
   }

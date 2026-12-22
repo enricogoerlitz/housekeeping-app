@@ -1,5 +1,5 @@
 ---
-status: freigegeben
+status: umgesetzt
 datum: 2026-12-22
 ---
 
@@ -148,12 +148,17 @@ lesend.
 - AC-024: Angenommen ich habe „Nächstes Mal planen“ getippt und bin auf dem neuen Plan · Wenn ich
   „‹ Trainings“ tippe · Dann bin ich auf der Liste „Trainings“
 
-**REQ-010 — Partner wieder herausnehmen (SH11-16).** Der Hinweis „Nadja trainiert mit“ hat
-„Rückgängig“; im ⋯ steht „Nadja herausnehmen“, das ihren Teil löscht (mit Rückfrage, wenn sie
-schon Sätze eingetragen hat) und „Rückgängig“ anbietet. Offline: offline vollständig (Trainings).
+**REQ-010 — Partner wieder herausnehmen (SH11-16).** Der Hinweis „Nadja trainiert mit“ (und „Du
+trainierst mit“) hat „Rückgängig“, das genau zurücknimmt, was das Dazunehmen getan hat: ein dafür
+angelegtes Training wird gelöscht, ein schon vorhandenes, nur verknüpftes Training verlässt die
+Gruppe und bleibt. Im ⋯ steht „Nadja herausnehmen“, das ihren dazugekommenen Teil löscht (mit
+Rückfrage, wenn sie schon Sätze eingetragen hat; ist ihr Training der Kern der Gruppe, bleibt es und
+die anderen verlassen die Gruppe) und „Rückgängig“ anbietet. Offline: offline vollständig
+(Trainings).
 
 - AC-025: Angenommen ich habe Nadja dazugenommen · Wenn ich im Hinweis „Rückgängig“ tippe · Dann ist
-  ihr Teil weg Und das Training wieder nur meines
+  ihr Teil weg Und das Training wieder nur meines; war mein Training „Push“ schon vorher da und wurde
+  bei „Mitmachen“ nur verknüpft, bleibt es nach „Rückgängig“ mit seinen Sätzen stehen
 - AC-026: Angenommen Nadja trainiert mit und hat Sätze eingetragen · Wenn ich ⋯ › „Nadja
   herausnehmen“ tippe · Dann fragt es zuerst Und nach „Herausnehmen“ ist ihr Teil weg Und
   „Rückgängig“ bringt ihn mit den Sätzen zurück
@@ -239,8 +244,25 @@ Keine Verhaltensänderung. Offline: unverändert.
 6. SH11-04: Plant für die Personen des gemeinsamen Trainings, die noch im Haushalt sind; jede Person
    bekommt ihre eigenen Werte (`nextTimeExercises` je Teil).
 7. SA11-11: Startwert ist der beste Wert der Übung vor dem Startdatum des Ziels; kein neues Feld.
-8. SH11-12: Das Symbol kommt aus der Sportart der Aktivität (erste Sportart); eine ausdrückliche Art
-   mit eigenem Symbol gewinnt.
+8. SH11-12: Reihenfolge des Symbols: eigenes Symbol der Aktivität, dann ihre (erste) Sportart, dann
+   ihre Art, sonst das allgemeine. Eine Art ohne eigenes Symbol ist allgemeiner als die Sportart.
+   Der „Spieleabend“-Teil von SH11-12 gehört zum Start-Blatt (Spec 0200).
+9. SH11-16 (aus dem Sicherheits-Check): „Rückgängig“ im Hinweis nimmt genau das Dazunehmen zurück
+   (`trainTogetherWithUndo`, `addTrainingPartnerWithUndo`, `undoJoin`), statt „herausnehmen“
+   aufzurufen — sonst löschte es ein schon vorhandenes, nur verknüpftes Training. Eine Gruppe
+   verlässt ein Training, indem es seine eigene id als `groupId` bekommt: `save_workout` behält eine
+   gespeicherte Gruppe, wenn das Dokument keine hat (Spec 0143, Entscheidung 2). Keine Migration.
+10. SH11-06 ersetzt Spec 0131, AC-025 und Entscheidung 6: „Geschafft · Gesamtzeit“ zählt den
+    Vorlauf nicht mehr mit (Tabata 8 × 20/10 zeigt 3:50 statt 4:00).
+11. SA11-16: „Übung verknüpfen …“ ist ein Suchfeld (wie „Übung hinzufügen“), kein Menü — der
+    Katalog hat zu viele Übungen für ein Menü. Es steht oben im Fenster, damit die Treffer über der
+    Tastatur sichtbar sind.
+12. SA11-02 ändert Spec 0111, AC-022: ein „gelöscht“ auf ein wartendes Training bleibt kein
+    Fehlerzustand, sagt aber jetzt einen Hinweis.
+13. REQ-006: Ein Termin gilt nur ohne Gäste als „für dieses Training“ (`terminOnlyFor`); wer ihn
+    angelegt hat, zählt nicht (jede Person im Haushalt darf jeden Termin ändern).
+14. „Nicht gemacht“ auf „Heute“ nimmt den Termin nicht mit; nur „Termin ändern“ und „Training
+    löschen“ (die Fälle aus SA11-04/SH11-13).
 
 ## Daten
 
@@ -250,29 +272,48 @@ Gelesen und geschrieben wie bisher: `workouts` über die Offline-Warteschlange, 
 
 ## Risiken
 
-| Risiko                                                              | Gegenmaßnahme                                                                   | Test                                                        |
-| ------------------------------------------------------------------- | ------------------------------------------------------------------------------- | ----------------------------------------------------------- |
-| Ein abgelaufenes Token hält die Warteschlange ewig                  | Wiederholung mit Backoff (bis 30 s), andere Fehler bleiben dauerhaft            | `engine-offline-queue` AC-007, AC-008                       |
-| Ein fremder Haushalt bekommt Bilder angehängt                       | `add_workout_capture_photos` prüft Mitgliedschaft und Pfad je Training (Server) | pgTAP bestehend; Backend-Test AC-010 (Fehler stoppt nichts) |
-| Ein Termin, der jemand anderem gehört, wird mit gelöscht            | Strenge Regel REQ-006; nur online; Rückfrage nennt es; „Rückgängig“ bringt ihn  | core `terminOnlyFor` AC-016, AC-017; Backend AC-018, AC-019 |
-| „Rückgängig“ legt den Termin an, das Training findet ihn aber nicht | Erst Termin bestätigt (`commitWatched`), dann Training mit neuem Link           | Backend AC-018                                              |
-| `editedAt` in der Zukunft verdrängt fremde Änderungen               | Nur +1 ms über dem gezeigten Stand; der Server kappt weiter auf `now()`         | Unit AC-011, AC-012                                         |
-| Ein Hinweis verrät Daten eines fremden Haushalts                    | Hinweis nur für Haushalte im Cache, nur der Name des eigenen Trainings          | Backend AC-001 (fremder Haushalt: kein Hinweis)             |
-| Abgemeldet: Einträge eines anderen Kontos werden gesendet           | Unverändert: Warteschlange gehört zur Sitzung (Spec 0111)                       | bestehend                                                   |
+| Risiko                                                              | Gegenmaßnahme                                                                                                                                                                                                                                                   | Test                                                        |
+| ------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
+| Ein abgelaufenes Token hält die Warteschlange ewig                  | Wiederholung mit Backoff (bis 30 s), andere Fehler bleiben dauerhaft                                                                                                                                                                                            | `engine-offline-queue` AC-007, AC-008                       |
+| Ein fremder Haushalt bekommt Bilder angehängt                       | `add_workout_capture_photos` prüft Mitgliedschaft und Pfad je Training (Server)                                                                                                                                                                                 | pgTAP bestehend; Backend-Test AC-010 (Fehler stoppt nichts) |
+| Ein Termin, der jemand anderem gehört, wird mit gelöscht            | Strenge Regel REQ-006; nur online; Rückfrage nennt es; „Rückgängig“ bringt ihn                                                                                                                                                                                  | core `terminOnlyFor` AC-016, AC-017; Backend AC-018, AC-019 |
+| „Rückgängig“ legt den Termin an, das Training findet ihn aber nicht | Erst Termin bestätigt (`commitWatched`), dann Training mit neuem Link                                                                                                                                                                                           | Backend AC-018                                              |
+| `editedAt` in der Zukunft verdrängt fremde Änderungen               | Nur +1 ms über dem gezeigten Stand; der Server kappt weiter auf `now()`                                                                                                                                                                                         | Unit AC-011, AC-012                                         |
+| Ein Hinweis verrät Daten eines fremden Haushalts                    | Hinweis nur für Haushalte im Cache, nur der Name des eigenen Trainings                                                                                                                                                                                          | Backend AC-001 (fremder Haushalt: kein Hinweis)             |
+| Abgemeldet: Einträge eines anderen Kontos werden gesendet           | Unverändert: Warteschlange gehört zur Sitzung (Spec 0111)                                                                                                                                                                                                       | bestehend                                                   |
+| „Rückgängig“ nach „Mitmachen“ löscht ein vorhandenes Training       | Entscheidung 9: Rückgängig nimmt genau das Dazunehmen zurück                                                                                                                                                                                                    | Backend AC-025 (vorhandenes Training bleibt)                |
+| „Herausnehmen“ verlässt die Gruppe nur auf dem Gerät                | Eigene id als `groupId`, weil `save_workout` `null` als „behalten“ liest                                                                                                                                                                                        | Backend AC-025 (Server: `group_id` = eigene id)             |
+| Termin-Entfernen abgelehnt, „Rückgängig“ legt einen zweiten an      | Steht der Termin wieder im Cache, geht das Training an ihn zurück                                                                                                                                                                                               | Backend AC-018 (abgelehnt: ein Termin)                      |
+| Bilder nach „Rückgängig“ mit abgelaufenem Token verloren            | 401 beim Anhängen wird wie das Training wiederholt                                                                                                                                                                                                              | Backend AC-009 (401)                                        |
+| Akzeptiert: Termin (online) und Training (Warteschlange) getrennt   | Abweichung von „eine RPC je Aktion“: Termine sind kein Offline-Schreiben. Wird das Verschieben auf dem Server „veraltet“, ist der alte Termin weg und das Training ohne Termin (sichtbar, neu verknüpfbar). Die Regel „nur für dieses Training“ liest den Cache | core `terminOnlyFor`; Backend AC-015 bis AC-019             |
+| Akzeptiert: 401 ohne Obergrenze wiederholt                          | Backoff bis 30 s, das Training bleibt sichtbar „Wird gesendet“; der Supabase-Client erneuert den Token, nach erneuter Anmeldung geht es durch                                                                                                                   | Backend AC-007                                              |
 
 ## Umsetzung
 
-- [ ] 1. Spec, rot zuerst je Bereich
-- [ ] 2. REQ-001 bis REQ-004 (Warteschlange, Befehle) mit Backend- und Unit-Tests
-- [ ] 3. REQ-005 Satz-Maske
-- [ ] 4. REQ-006 bis REQ-011 (Pläne, Termine, Gemeinsam, Zuletzt)
-- [ ] 5. REQ-012 bis REQ-017 (Zahlen, Symbole, Gerät)
-- [ ] 6. REQ-018 Aufräumen
-- [ ] 7. Playwright: Enrico und Nadja, Handy (WebKit iPhone 15, Chromium Pixel 7) und Desktop,
+- [x] 1. Spec, rot zuerst je Bereich
+- [x] 2. REQ-001 bis REQ-004 (Warteschlange, Befehle) mit Backend- und Unit-Tests
+- [x] 3. REQ-005 Satz-Maske
+- [x] 4. REQ-006 bis REQ-011 (Pläne, Termine, Gemeinsam, Zuletzt)
+- [x] 5. REQ-012 bis REQ-017 (Zahlen, Symbole, Gerät)
+- [x] 6. REQ-018 Aufräumen
+- [x] 7. Playwright: Enrico und Nadja, Handy (WebKit iPhone 15, Chromium Pixel 7) und Desktop,
       hell und dunkel
-- [ ] 8. `/security-check` auf den Diff
-- [ ] Nachweis: `pnpm format:check && pnpm check && pnpm build:web` grün
+- [x] 8. `/security-check` auf den Diff
+- [x] Nachweis: `pnpm format:check && pnpm check && pnpm build:web` grün
 
 ## Nachweis
 
-_folgt_
+- Rot zuerst: `tmp/ux-review-11/fix-0201/red/` (REQ-001 bis REQ-004, REQ-005, REQ-006 bis REQ-017,
+  REQ-018, dazu die drei Befunde des Sicherheits-Checks).
+- `pnpm format:check && pnpm check` grün (22.12.2026): core 4072, ui 2742, api 1581 Tests (22
+  übersprungen, Integration), Typen, Lint, knip.
+- Playwright (Dev-Server Sport, Port 8104, Test-Enrico und Test-Nadja): Desktop Chromium hell 18/18
+  (AC-001, AC-013, AC-014, AC-015, AC-018, AC-019, AC-020, AC-022, AC-024, AC-025 zweimal, AC-026,
+  AC-027, AC-028, AC-030, AC-031, AC-034, AC-035); iPhone 15 WebKit hell 3/3 (Plan-Zelle mit
+  „Zuletzt“, Termin-Fenster mit Hantel, „Nächstes Mal planen“ allein); Pixel 7 Chromium dunkel 1/1
+  (Satz-Maske mit „Zuletzt … übernehmen“ und Hinweis „Nadja hat den Satz gerade gespeichert“).
+  REQ-014 (Ziel-Balken) und REQ-015 (Zirkel-Gesamtzeit) nur mit Unit-Tests.
+- `/security-check` (security-auditor) auf den Diff: 1 hoch, 1 mittel, 3 niedrig, 1 Hinweis. Behoben:
+  hoch (Entscheidung 9), mittel (b) (abgelehnter Termin, kein zweiter), niedrig `editedAt` in
+  `saveChanged` (`laterEditedAt`) und 401 beim Anhängen der Bilder. Als Risiko angenommen: mittel
+  (a)/(c) und 401 ohne Obergrenze (Tabelle „Risiken“). Hinweis `terminOnlyFor`: Entscheidung 13.
