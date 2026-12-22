@@ -28,6 +28,7 @@ import {
 } from '@housekeeping/core';
 import {
   Button,
+  focusAfterChange,
   Row,
   SearchOrCreate,
   Stack,
@@ -37,7 +38,7 @@ import {
   toast,
   type SheetAction,
 } from '@housekeeping/ui';
-import { useState, type ComponentRef, type ReactNode, type Ref } from 'react';
+import { useRef, useState, type ComponentRef, type ReactNode, type Ref } from 'react';
 import { TextInput, View } from 'react-native';
 
 import { RepeatFields } from '@/features/activities/series-fields';
@@ -195,6 +196,7 @@ export function useRecurringForm(props: RecurringFormProps): RecurringForm {
     paused: shown?.paused ?? false,
   });
   const [articleId, setArticleId] = useState<Id | undefined>(() => stored().articleId);
+  const amountInput = useRef<ComponentRef<typeof TextInput>>(null);
   const [amountText, setAmountText] = useState(() => stored().amountText);
   const [note, setNote] = useState(() => stored().note);
   const [repeat, setRepeat] = useState<RepeatDraft>(() => stored().repeat);
@@ -304,7 +306,14 @@ export function useRecurringForm(props: RecurringFormProps): RecurringForm {
         </Row>
       ) : (
         <ArticleChoice
-          onChosen={setArticleId}
+          // Spec 0181, REQ-005 (F9-15): as with an ingredient, the cursor goes on to "Menge" within
+          // the tap, so the keyboard stays.
+          onChosen={(id) =>
+            focusAfterChange(
+              () => setArticleId(id),
+              () => amountInput.current,
+            )
+          }
           onQueryChange={setTyped}
           disabled={online.disabled}
           {...(seed ? { initialQuery: seed.query } : {})}
@@ -329,6 +338,7 @@ export function useRecurringForm(props: RecurringFormProps): RecurringForm {
           <View style={{ width: 120 }}>
             <TextField
               label="Menge"
+              inputRef={amountInput}
               value={amountText}
               onChangeText={(value) => {
                 setAmountText(value);

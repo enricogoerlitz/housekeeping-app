@@ -6,9 +6,7 @@ import {
   focusAfterChange,
   focusOnArrival,
   handOverKeyboard,
-  keepKeyboardInStep,
   openKeyboardNow,
-  refreshKeyboard,
 } from './keyboard-proxy';
 import { Sheet } from './overlay';
 import { HANDOVER_MS } from './sheet-timing';
@@ -255,74 +253,66 @@ describe('focusOnArrival (spec 0121; spec 0117, REQ-012)', () => {
   });
 });
 
-describe('keepKeyboardInStep (spec 0180, REQ-004)', () => {
-  const textField = (traits: Record<string, string>, type = 'text') => {
-    const input = document.createElement('input');
-    input.type = type;
-    for (const [name, value] of Object.entries(traits)) input.setAttribute(name, value);
-    document.body.append(input);
-    return input;
-  };
-  /** The elements the cursor went to, in order. */
+describe('spec 0181: the cursor goes only where the app or the finger sends it (REQ-001)', () => {
+  /** Every element `focus()` ran on, in order; installed before the fields mount. */
   const watchFocus = () => vi.spyOn(HTMLElement.prototype, 'focus');
+  const others = (focus: ReturnType<typeof watchFocus>, ...fields: HTMLElement[]) =>
+    focus.mock.contexts.filter((element) => !fields.includes(element as HTMLElement));
 
-  it('AC-005: on an iPhone the next field is read afresh through a twin with its traits, unheard by the app (F8-06, F7-11)', () => {
+  it('AC-001: on an iPhone the cursor goes from field to field and stays there: nothing hops in between (F9-01)', () => {
     asIPhone();
-    keepKeyboardInStep();
-    const name = textField({ autocapitalize: 'sentences' });
-    const link = textField({ autocapitalize: 'none', autocorrect: 'off' }, 'url');
-    name.focus();
-    act(() => vi.runAllTimers());
-    const heard: string[] = [];
-    link.addEventListener('focus', () => heard.push('focus'));
-    link.addEventListener('blur', () => heard.push('blur'));
     const focus = watchFocus();
-    link.focus();
-    act(() => vi.advanceTimersByTime(0));
-    const twin = focus.mock.contexts.find((el) => el !== link) as HTMLInputElement | undefined;
-    expect(twin?.type).toBe('url');
-    expect(twin?.getAttribute('autocapitalize')).toBe('none');
-    expect(twin?.getAttribute('autocorrect')).toBe('off');
-    expect(focused()).toBe(link);
-    act(() => vi.runAllTimers());
-    expect(heard).toEqual(['focus']);
+    render(
+      <>
+        <TextField label="Titel" value="R9a" onChangeText={() => undefined} testID="title" />
+        <TextField label="Raum" value="" onChangeText={() => undefined} testID="room" />
+      </>,
+    );
+    const title = screen.getByTestId('title');
+    const room = screen.getByTestId('room');
+    act(() => title.focus());
+    act(() => vi.advanceTimersByTime(3000));
+    act(() => room.focus());
+    act(() => vi.advanceTimersByTime(3000));
+    expect(focused()).toBe(room);
+    expect(others(focus, title, room)).toEqual([]);
     focus.mockRestore();
-    name.remove();
-    link.remove();
   });
 
-  it('AC-006: a cursor left at the start of the next field goes to its end, as with a tap (S8-16)', () => {
+  it('AC-002: „Weiter bearbeiten“ hands the field the keyboard of the tap, and later nothing takes it away (F9-02, E9-01)', () => {
     asIPhone();
-    keepKeyboardInStep();
-    const amount = textField({});
-    const note = textField({});
-    note.value = 'laktosefrei';
-    amount.focus();
-    note.focus();
-    note.setSelectionRange(0, 0);
-    act(() => vi.advanceTimersByTime(0));
-    expect(focused()).toBe(note);
-    expect(note.selectionStart).toBe(note.value.length);
-    amount.remove();
-    note.remove();
+    render(<TextField label="Titel" value="R9a" onChangeText={() => undefined} testID="title" />);
+    const title = screen.getByTestId('title');
+    act(() => vi.advanceTimersByTime(1000));
+    const focus = watchFocus();
+    act(() =>
+      focusAfterChange(
+        () => undefined,
+        () => title,
+      ),
+    );
+    expect(focused()).toBe(title);
+    const handedOver = focus.mock.contexts.length;
+    act(() => vi.advanceTimersByTime(3000));
+    expect(focused()).toBe(title);
+    expect(focus.mock.contexts.slice(handedOver)).toEqual([]);
+    focus.mockRestore();
   });
 
-  it('AC-007: a field emptied with the cursor in it is read afresh; elsewhere nothing moves (E8-06)', () => {
-    const line = textField({ autocapitalize: 'sentences' });
-    line.focus();
-    act(() => vi.runAllTimers());
-    let focus = watchFocus();
-    refreshKeyboard(line);
-    act(() => vi.runAllTimers());
+  it('AC-003: a field emptied with the cursor in it („+“, Enter) keeps the cursor without a hop', () => {
+    asIPhone();
+    const line = (value: string) => (
+      <TextField label="Was fehlt?" value={value} onChangeText={() => undefined} testID="line" />
+    );
+    const { rerender } = render(line('R9a hose'));
+    const input = screen.getByTestId('line');
+    act(() => input.focus());
+    act(() => vi.advanceTimersByTime(3000));
+    const focus = watchFocus();
+    rerender(line(''));
+    act(() => vi.advanceTimersByTime(3000));
+    expect(focused()).toBe(input);
     expect(focus).not.toHaveBeenCalled();
     focus.mockRestore();
-    asIPhone();
-    focus = watchFocus();
-    refreshKeyboard(line);
-    act(() => vi.runAllTimers());
-    expect(focus.mock.contexts.some((el) => el !== line)).toBe(true);
-    expect(focused()).toBe(line);
-    focus.mockRestore();
-    line.remove();
   });
 });

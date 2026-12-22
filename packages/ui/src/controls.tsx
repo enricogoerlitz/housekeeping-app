@@ -60,7 +60,6 @@ import {
   GROW_PADDING,
 } from './field-grow';
 import { HoldDot } from './hold-color';
-import { keepKeyboardInStep, refreshKeyboard } from './keyboard-proxy';
 import { PersonDot } from './person-color';
 import { revealsError } from './reveal-error';
 import { ScrollRowRevealContext } from './scroll-fade';
@@ -1355,15 +1354,6 @@ export function TextField(props: TextFieldProps) {
     if (!autoFocus || !claimFocus || !own.current) return;
     return claimFocus(own.current);
   }, [autoFocus, claimFocus]);
-  // Spec 0180, REQ-004: the keyboard follows the field the cursor moves to (iPhone, iPad).
-  useEffect(keepKeyboardInStep, []);
-  // Emptied with the cursor in it ("+", Enter): the next entry starts with a capital (E8-06).
-  const shownValue = useRef(props.value);
-  useEffect(() => {
-    const before = shownValue.current;
-    shownValue.current = props.value;
-    if (before && !props.value) refreshKeyboard(own.current);
-  }, [props.value]);
   // Spec 0033, REQ-005: never "Kontakt autom. ausfüllen" on iOS (field-autofill.ts says how);
   // react-native-web does not pass `name` on.
   const [serial] = useState(nextFieldSerial);

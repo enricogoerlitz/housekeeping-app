@@ -173,6 +173,10 @@ AC-017 und AC-018 sind nicht vergeben.
    Zwilling mit denselben Eigenschaften und zurück; alle `focus`/`blur` dieses Sprungs werden am
    Fenster abgefangen, die App merkt nichts, die Tastatur bleibt stehen (`keepKeyboardInStep`,
    `refreshKeyboard` in `keyboard-proxy.web.ts`).
+   **Zurückgenommen durch Spec 0181, Entscheidung 1:** Der Sprung lief außerhalb des Tipps und
+   ließ nach „Weiter bearbeiten“ und „⋯ › Bearbeiten“ den Fokus ohne Tastatur zurück, bei offener
+   Tastatur fiel sie beim Feldwechsel kurz weg (UX-Review 9, F9-01/F9-02). REQ-004 mit AC-005,
+   AC-006, AC-007 und AC-025 gilt nicht mehr; F8-06, E8-06 und F7-11 sind wieder bekannte Reste.
 2. F8-05: WebKit bietet ˄ ˅ nur für Felder an, die beim Wechsel nicht von einem Scrollbereich
    abgeschnitten sind (Probe). Der zweite Durchgang nach dem Gleiten macht ˅ aktiv, sobald das
    Nachbarfeld im Bild ist; ein Feld hinter der Tastatur („Gruppe“ beim Packstück) bleibt grau.

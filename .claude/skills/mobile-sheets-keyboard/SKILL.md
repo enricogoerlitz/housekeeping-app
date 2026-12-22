@@ -24,6 +24,9 @@ something is missing, extend `packages/ui` first (`40-ui.md`). The general skill
    that should open calm (a draft to check, view first) gives the field no `autoFocus`
    (`autoFocus={!props.seed}`, or `autoFocus={useFinePointer()}` for desktop only). In development
    `Sheet` warns ("opened by a tap without openKeyboardNow") on a touch device when this is missed.
+   Never move the cursor after the tap (a timer, a "settled" callback, a hop through a hidden field
+   to make iOS re-read shift key or ˄ ˅): iOS then keeps the focus ring but drops the keyboard, or
+   lets it sink and rise (spec 0181, the removed hop of spec 0180).
 3. **`autoFocus` works only when the window opens.** A field that appears later inside an open
    window (second step, "Ändern", a tapped amount, "Zur Suche") gets the cursor only via
    `focusAfterChange(() => setState(...), () => ref.current)` (`TextField inputRef`); for a swipe

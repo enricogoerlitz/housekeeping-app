@@ -186,6 +186,14 @@ export function NewRecipeSheet(props: NewRecipeSheetProps) {
     setError(undefined);
     setKind(next);
   };
+  // Spec 0181, REQ-004 (F9-09): back to "Rezept" the recipe's title takes the cursor within the
+  // tap, so the keyboard stays; without a cursor before, none comes.
+  const chooseRecipeKind = (next: RecipeKind) =>
+    focusAfterChange(
+      () => chooseKind(next),
+      () => tabs.webField.current ?? tabs.promptField.current,
+      { onlyWhenTyping: true },
+    );
   // Walk-through 04.12.: "Sammlung" shows a new "Titel"; it takes the cursor within the tap, so
   // the keyboard stays on the iPhone (`autoFocus` came after the tap).
   const collectionTitle = useRef<unknown>(null);
@@ -447,7 +455,7 @@ export function NewRecipeSheet(props: NewRecipeSheetProps) {
             label="Art"
             options={[...NEW_ENTRY_KINDS]}
             value={kind}
-            onChange={chooseKind}
+            onChange={chooseRecipeKind}
             disabled={online.disabled}
             hint={online.hint}
             testID="new-recipe-kind"

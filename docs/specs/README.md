@@ -187,6 +187,7 @@ Ablauf und Regeln: siehe `AGENTS.md`, Abschnitt „Workflow per feature“.
 | [0178](0178-getipptes-bleibt-hinweise-am-platz/spec.md)     | Getipptes geht nicht verloren, Hinweise und Fenster am Platz           | umgesetzt   |
 | [0179](0179-mit-der-tastatur-gleiten/spec.md)               | Mit der Tastatur gleiten statt auf WebKit warten                       | umgesetzt   |
 | [0180](0180-rueckfragen-schreibweise-kleinkram/spec.md)     | Rückfragen, Schreibweise, Hilfsleiste, Kleinkram                       | umgesetzt   |
+| [0181](0181-rueckschritte-fokus-ohne-tastatur/spec.md)      | Rückschritte: Fokus ohne Tastatur, Tastatur fällt beim Feldwechsel     | umgesetzt   |
 
 ## Welle 2 (0019–0028): Bau-Reihenfolge und Regeln
 
