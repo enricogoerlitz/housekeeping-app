@@ -368,7 +368,8 @@ describe('Chip', () => {
     render(<Chip label="Vegan" selected onPress={onPress} icon="leaf" />);
     const chip = screen.getByRole('button', { name: 'Vegan' });
     expect(chip.getAttribute('aria-pressed')).toBe('true');
-    expect(chip.getAttribute('aria-selected')).toBe('true');
+    // Spec 0194, AC-016 (Y11-07): aria-selected is not allowed on a button.
+    expect(chip.getAttribute('aria-selected')).toBeNull();
     fireEvent.click(chip);
     expect(onPress).toHaveBeenCalledTimes(1);
   });
@@ -1793,5 +1794,58 @@ describe('spec 0176, REQ-003: removing a value leaves the cursor in the field (F
     );
     expect(keeps('attachment-remove')).toBe('true');
     expect(keeps('attachment-open')).toBeUndefined();
+  });
+});
+
+describe('spec 0194, REQ-006 (Y11-06): a field and its error', () => {
+  it('AC-015: the error is linked to the field and announced; with a mouse the field takes the focus', () => {
+    pointer.fine = true;
+    const form = (error?: string) => (
+      <>
+        <TextField
+          label="Name"
+          value=""
+          onChangeText={() => undefined}
+          error={error}
+          testID="name"
+        />
+        <Button label="Anlegen" onPress={() => undefined} />
+      </>
+    );
+    const { rerender } = render(form());
+    const field = screen.getByTestId('name');
+    screen.getByRole('button', { name: 'Anlegen' }).focus();
+    rerender(form('Name fehlt'));
+    const described = field.getAttribute('aria-describedby') ?? '';
+    const message = document.getElementById(described);
+    expect(message?.textContent).toBe('Name fehlt');
+    expect(message?.closest('[role="alert"], [aria-live]')).not.toBeNull();
+    expect(document.activeElement).toBe(field);
+  });
+
+  it('AC-015: on a phone the field does not take the focus (no keyboard without a tap)', () => {
+    const form = (error?: string) => (
+      <>
+        <TextField
+          label="Name"
+          value=""
+          onChangeText={() => undefined}
+          error={error}
+          testID="name"
+        />
+        <Button label="Anlegen" onPress={() => undefined} />
+      </>
+    );
+    const { rerender } = render(form());
+    const button = screen.getByRole('button', { name: 'Anlegen' });
+    button.focus();
+    rerender(form('Name fehlt'));
+    expect(document.activeElement).toBe(button);
+  });
+
+  it('a hint under the field describes it', () => {
+    render(<TextField label="Zusatz" hint="Erscheint in Klammern" testID="note" />);
+    const id = screen.getByTestId('note').getAttribute('aria-describedby') ?? '';
+    expect(document.getElementById(id)?.textContent).toBe('Erscheint in Klammern');
   });
 });

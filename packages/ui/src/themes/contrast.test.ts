@@ -59,12 +59,17 @@ const TEXT_PAIRS: [fg: Role, bg: Role][] = [
   ['textMuted', 'changedBg'],
   ['removedText', 'surface'],
   ['removedText', 'bg'],
+  // Spec 0194, AC-027 (Y11-14): the active entry of the navigation and „Heute“ in the calendar.
+  ['accent', 'accentSoft'],
 ];
 // Non-text UI (WCAG 1.4.11): the check mark fill and the assistant button must stand out from
 // the card and the page by at least 3:1.
 const GRAPHIC_PAIRS: [fg: Role, bg: Role][] = [
   ['success', 'surface'],
   ['fabBg', 'bg'],
+  // Spec 0194, AC-027 (Y11-02): the edge of an empty checkbox, on cards and on the page.
+  ['checkLine', 'surface'],
+  ['checkLine', 'bg'],
 ];
 
 /** `over` of the chat's field (spec 0075, REQ-010): its surface lets this much of the chat through. */

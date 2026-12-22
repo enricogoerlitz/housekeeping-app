@@ -172,6 +172,8 @@ function DueChores(props: { chores: Chore[]; done: HouseholdRowItem[]; today: IS
                 <CheckRow
                   testID={`today-chore-${chore.id}`}
                   title={withTime(chore.title, chore.dueTime)}
+                  // Spec 0194, REQ-007 (Y11-08): as on „Haushalt“, the tick says what it does.
+                  checkLabel={`${chore.title} erledigt`}
                   checked={checked}
                   disabled={online.disabled}
                   onToggle={() => check.toggle(chore)}
@@ -276,6 +278,7 @@ function PlannedChores(props: { items: HouseholdRowItem[]; chores: Chore[] }) {
               <CheckRow
                 testID={`today-chore-${item.key}`}
                 title={householdItemTitle(item)}
+                checkLabel={`${householdItemTitle(item)} erledigt`}
                 checked={check.isChecked(chore)}
                 disabled={online.disabled}
                 onToggle={() => check.toggle(chore)}

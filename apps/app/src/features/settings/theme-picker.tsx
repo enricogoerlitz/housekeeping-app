@@ -65,7 +65,6 @@ function ThemeCard(props: {
       testID={`theme-${props.family.id}`}
       accessibilityRole="radio"
       accessibilityLabel={`Theme ${props.family.name}`}
-      aria-selected={props.selected}
       aria-checked={props.selected}
       onPress={props.onSelect}
       style={(state) => [

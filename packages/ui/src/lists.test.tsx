@@ -258,7 +258,7 @@ describe('ListRow', () => {
   it('review 0031: selected and the hint reach the browser', () => {
     render(<ListRow title="Curry" selected hint="Öffnet das Rezept" onPress={() => undefined} />);
     const row = screen.getByRole('button', { name: 'Curry' });
-    expect(row.getAttribute('aria-selected')).toBe('true');
+    expect(row.getAttribute('aria-current')).toBe('true');
     expect(row.getAttribute('aria-description')).toBe('Öffnet das Rezept');
   });
 
@@ -414,6 +414,49 @@ describe('CheckRow', () => {
   });
 });
 
+describe('spec 0194: rows for screen readers', () => {
+  it('AC-017 (Y11-08): a row that opens has its checkbox beside the button, not inside it', () => {
+    const toggle = vi.fn();
+    const open = vi.fn();
+    render(
+      <CheckRow
+        testID="chore"
+        title="Fenster Wohnzimmer"
+        checkLabel="Fenster Wohnzimmer erledigt"
+        checked={false}
+        onToggle={toggle}
+        onPress={open}
+      />,
+    );
+    const box = screen.getByRole('checkbox', { name: 'Fenster Wohnzimmer erledigt' });
+    expect(box.parentElement?.closest('[role="button"], button')).toBeNull();
+    fireEvent.click(box);
+    expect(toggle).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByTestId('chore'));
+    expect(open).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId('chore').getAttribute('aria-label')).toBe('Fenster Wohnzimmer');
+  });
+
+  it('AC-019 (Y11-10): the name of a row holds its visible title and subtitle', () => {
+    render(
+      <ListRow
+        title="Bad putzen"
+        subtitle="alle 7 Tage"
+        accessibilityLabel="Bad putzen, Details"
+        onPress={() => undefined}
+      />,
+    );
+    expect(screen.getByRole('button').getAttribute('aria-label')).toBe(
+      'Bad putzen, Details, alle 7 Tage',
+    );
+  });
+
+  it('AC-019 (Y11-10): a name that holds them already stays as it is', () => {
+    render(<ListRow title="Milch" subtitle="1 l" onPress={() => undefined} />);
+    expect(screen.getByRole('button').getAttribute('aria-label')).toBe('Milch, 1 l');
+  });
+});
+
 describe('SelectRow (spec 0009, E16)', () => {
   it('the whole row is one checkbox named by title and subtitle; a tap toggles it', () => {
     const toggle = vi.fn();
@@ -446,7 +489,7 @@ describe('SelectRow (spec 0009, E16)', () => {
       />,
     );
     expect(screen.getByText('30 Min · schon enthalten')).toBeTruthy();
-    const row = screen.getByRole('checkbox', { name: 'Curry, 30 Min' });
+    const row = screen.getByRole('checkbox', { name: 'Curry, 30 Min · schon enthalten' });
     fireEvent.click(row);
     fireEvent.keyDown(row, { key: ' ' });
     expect(toggle).not.toHaveBeenCalled();

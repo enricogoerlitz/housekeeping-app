@@ -5,6 +5,7 @@ import {
   ToastHost,
   getTheme,
   installMarginWheel,
+  installSpaceKey,
   useTheme,
   useThemeFonts,
 } from '@housekeeping/ui';
@@ -29,6 +30,8 @@ import { PlaceTracker } from '@/lib/url-state';
 export default function RootLayout() {
   // Spec 0074, AC-006: the wheel beside a page's column scrolls the page (web).
   useEffect(() => (Platform.OS === 'web' ? installMarginWheel() : undefined), []);
+  // Spec 0194, REQ-004 (Y11-04): the space bar ticks, chooses and switches like a real control.
+  useEffect(() => (Platform.OS === 'web' ? installSpaceKey() : undefined), []);
   return (
     <SafeAreaProvider>
       <SettingsProvider>

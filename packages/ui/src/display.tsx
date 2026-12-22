@@ -10,6 +10,7 @@ import {
   Platform,
   Pressable,
   View,
+  type LayoutChangeEvent,
   type StyleProp,
   type ViewStyle,
 } from 'react-native';
@@ -33,6 +34,8 @@ export interface AvatarProps {
   /** The member's colour (from the data, not from the theme). */
   color: string;
   size?: keyof typeof AVATAR_SIZES;
+  /** Beside the written name, e.g. in the profile entry: hidden from screen readers (spec 0194). */
+  decorative?: boolean;
   testID?: string;
 }
 
@@ -43,8 +46,9 @@ export function Avatar(props: AvatarProps) {
   return (
     <View
       testID={props.testID}
-      accessibilityRole="image"
-      accessibilityLabel={props.name}
+      accessibilityRole={props.decorative ? undefined : 'image'}
+      accessibilityLabel={props.decorative ? undefined : props.name}
+      aria-hidden={props.decorative || undefined}
       style={{
         width: size,
         height: size,
@@ -231,7 +235,12 @@ export function Photo(props: PhotoProps) {
   }
   return (
     <View testID={props.testID} style={[box, props.style]}>
-      <ListImage source={props.source} accessibilityLabel={props.alt} accessible={!!props.alt} />
+      {/* Spec 0194, REQ-008 (Y11-09): a photo without a name is decoration (alt=""). */}
+      <ListImage
+        source={props.source}
+        accessibilityLabel={props.alt ?? ''}
+        accessible={!!props.alt}
+      />
     </View>
   );
 }
@@ -484,7 +493,11 @@ export function PhotoCollage(props: PhotoCollageProps) {
             }}
           >
             {sources[tile.index] === undefined ? null : (
-              <ListImage source={sources[tile.index] as ImageSource | number} accessible={false} />
+              <ListImage
+                source={sources[tile.index] as ImageSource | number}
+                accessibilityLabel=""
+                accessible={false}
+              />
             )}
           </View>
         );
@@ -552,11 +565,18 @@ export function MediaCard(props: MediaCardProps) {
   const large = props.size === 'l';
   const cover = (size: Pick<PhotoProps, 'width' | 'height' | 'aspectRatio' | 'radius'>) =>
     props.images ? (
-      <PhotoCollage {...size} sources={props.images} placeholderIcon={props.placeholderIcon} />
+      <PhotoCollage
+        {...size}
+        sources={props.images}
+        alt={props.title}
+        placeholderIcon={props.placeholderIcon}
+      />
     ) : (
       <Photo
         {...size}
         source={props.image}
+        // Spec 0194, REQ-008 (Y11-09): the photo of a card says what it shows, its title.
+        alt={props.title}
         placeholderIcon={props.placeholderIcon}
         generating={props.generating}
       />
@@ -623,7 +643,8 @@ export function MediaCard(props: MediaCardProps) {
         testID={props.testID}
         accessibilityRole="button"
         accessibilityLabel={props.badge ? `${props.title}, ${props.badge.label}` : props.title}
-        aria-selected={props.selected}
+        // Spec 0194, REQ-007 (Y11-07): the entry open beside the list is the current one.
+        aria-current={props.selected ? 'true' : undefined}
         {...(props.href ? linkPress(props.href, props.onPress) : { onPress: props.onPress })}
         style={(state) => [
           { flex: 1, opacity: state.pressed ? 0.75 : 1, borderRadius: theme.shape.radius.card },
@@ -1175,8 +1196,14 @@ export interface KindLineProps {
   title: string;
   /** Small text before the symbol, e.g. the Tageszeit in a day list. */
   prefix?: string;
-  /** Replaces the kind's symbol, e.g. the check box of a chore that is due today. */
+  /** Replaces the kind's symbol inside the line, e.g. a plain icon. */
   leading?: ReactNode;
+  /**
+   * A control in place of the symbol that is no part of the line's button, e.g. the check box of
+   * a chore that is due today: a check box nested in a button is lost to screen readers and the
+   * keyboard (spec 0194, REQ-007).
+   */
+  beside?: ReactNode;
   trailing?: ReactNode;
   /** A second line under the title, e.g. the bell of a reminder (spec 0017). */
   detail?: ReactNode;
@@ -1263,29 +1290,37 @@ export function KindLine(props: KindLineProps) {
       {props.title}
     </Text>
   );
-  const body = (
-    <View
-      onLayout={compact ? undefined : (event) => setWidth(event.nativeEvent.layout.width)}
-      style={{
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: compact || narrow ? 5 : 8,
-        minHeight: compact ? 22 : 36,
-        paddingLeft: compact || narrow ? 5 : 8,
-        paddingRight: 4,
-        borderLeftWidth: 3,
-        borderLeftColor: theme.colors.kinds[props.kind],
-        borderStyle: props.dashed ? 'dashed' : 'solid',
-      }}
-    >
+  const row = {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: compact || narrow ? 5 : 8,
+    // Spec 0194, REQ-005 (Y11-13): at least 24 px to hit with a mouse (WCAG 2.5.8).
+    minHeight: compact ? 24 : 36,
+  } as const;
+  const edge = {
+    paddingLeft: compact || narrow ? 5 : 8,
+    borderLeftWidth: 3,
+    borderLeftColor: theme.colors.kinds[props.kind],
+    borderStyle: props.dashed ? 'dashed' : 'solid',
+  } as const;
+  const measure = compact
+    ? undefined
+    : (event: LayoutChangeEvent) => setWidth(event.nativeEvent.layout.width);
+  const start = (
+    <>
       {props.prefix ? (
         <Text variant="caption" color="muted" style={{ minWidth: 68 }}>
           {props.prefix}
         </Text>
       ) : null}
-      {props.leading ?? (
+      {props.beside ?? props.leading ?? (
         <Icon name={KIND_ICONS[props.kind]} size={compact || narrow ? 13 : 15} color="muted" />
       )}
+    </>
+  );
+  const besideButton = props.beside !== undefined && props.onPress !== undefined;
+  const content = (
+    <>
       {props.detail ? (
         <View style={{ flex: 1, minWidth: 0, paddingVertical: compact ? 1 : 3 }}>
           {title}
@@ -1300,6 +1335,12 @@ export function KindLine(props: KindLineProps) {
         </View>
       ) : null}
       {props.trailing}
+    </>
+  );
+  const body = (
+    <View onLayout={measure} style={[row, edge, { paddingRight: 4 }]}>
+      {start}
+      {content}
     </View>
   );
   const action = props.accessibilityAction;
@@ -1311,7 +1352,7 @@ export function KindLine(props: KindLineProps) {
       </View>
     );
   }
-  return (
+  const button = (
     <Pressable
       {...hoverProps}
       testID={props.testID}
@@ -1333,6 +1374,7 @@ export function KindLine(props: KindLineProps) {
           focused?: boolean;
         };
         return [
+          besideButton ? [row, { flex: 1, minWidth: 0, paddingRight: 4 }] : null,
           {
             borderRadius: 4,
             backgroundColor: hover(hovered) ? theme.colors.surfaceSunken : 'transparent',
@@ -1342,9 +1384,16 @@ export function KindLine(props: KindLineProps) {
         ];
       }}
     >
-      {body}
+      {besideButton ? content : body}
       {tooltip}
     </Pressable>
+  );
+  if (!besideButton) return button;
+  return (
+    <View onLayout={measure} style={[row, edge]}>
+      {start}
+      {button}
+    </View>
   );
 }
 

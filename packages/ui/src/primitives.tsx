@@ -100,6 +100,13 @@ export interface TextProps {
   testID?: string;
   /** Marks the text as a heading for screen readers. */
   heading?: boolean;
+  /**
+   * The heading's level (spec 0194, REQ-013, Y11-11); without it the variant decides: a page title
+   * is 1, a section or window title 2, a row title 3.
+   */
+  level?: 1 | 2 | 3 | 4;
+  /** The element's id, e.g. for a window's `aria-labelledby`. */
+  nativeID?: string;
   selectable?: boolean;
   /**
    * For narrow cards (spec 0057, REQ-004): words are never cut inside; when one is wider than the
@@ -112,6 +119,15 @@ export interface TextProps {
    * before it; only a word wider than that cuts the title.
    */
   hangingHyphens?: boolean;
+}
+
+const PAGE_TITLES = new Set<TextVariant>(['display', 'title']);
+const SECTION_TITLES = new Set<TextVariant>(['heading', 'cardTitle', 'sectionLabel', 'groupLabel']);
+
+/** The level a heading of this variant gets unless it names one (spec 0194, REQ-013). */
+function headingLevel(variant: TextVariant | undefined): 1 | 2 | 3 {
+  const shown = variant ?? 'body';
+  return PAGE_TITLES.has(shown) ? 1 : SECTION_TITLES.has(shown) ? 2 : 3;
 }
 
 export function Text({ ref, ...props }: TextProps) {
@@ -138,6 +154,8 @@ export function Text({ ref, ...props }: TextProps) {
       numberOfLines={fit?.cut ? 1 : props.numberOfLines}
       selectable={props.selectable}
       accessibilityRole={props.heading ? 'header' : undefined}
+      aria-level={props.heading ? (props.level ?? headingLevel(props.variant)) : undefined}
+      nativeID={props.nativeID}
       onLayout={fit?.onLayout}
       style={[
         variant,
@@ -280,6 +298,8 @@ export function Icon(props: IconProps) {
       color={color}
       strokeWidth={theme.shape.stroke}
       fill={props.filled ? color : 'none'}
+      // Spec 0194, REQ-008 (Y11-09): a symbol is decoration; the control around it has the name.
+      aria-hidden
     />
   );
 }

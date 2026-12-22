@@ -91,7 +91,9 @@ function renderRow(props: { onSwipeRight?: () => void; enabled?: boolean } = {})
 }
 
 /** The views laid over the row that screen readers skip: the label behind and the cover. */
-const hidden = (container: HTMLElement) => container.querySelectorAll('[aria-hidden="true"]');
+// The swipe's own hidden layers; symbols are always hidden (spec 0194, REQ-008).
+const hidden = (container: HTMLElement) =>
+  container.querySelectorAll('[aria-hidden="true"]:not(svg)');
 
 beforeEach(() => {
   vi.useFakeTimers();

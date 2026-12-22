@@ -41,7 +41,11 @@ something is missing, extend `packages/ui` first (`40-ui.md`). The general skill
    A failed "Speichern" gives the cursor to the first wrong text field in the same tap
    (recipe page: `editor.fieldRef`, spec 0189), never later.
    A window without a field takes focus itself when it opens (spec 0167, REQ-016), so a window
-   opened from a ⋯ menu stays at its top; no own `focus()` or scroll reset for that.
+   opened from a ⋯ menu stays at its top; no own `focus()` or scroll reset for that. A question
+   whose primary is destructive starts on "Abbrechen" (spec 0194); the scrim is no tab stop and has
+   no role, a click on it still closes. `Sheet` names its dialog by its title itself.
+   A `TextField` with `error` connects it (`aria-describedby`, announced) and, with a mouse or
+   keyboard, takes the focus when it is the first wrong field; never an own `focus()` for that.
 4. **Window to window.** The next window or a page change waits with `afterSheetLeaves(() => …)`.
    If the new window replaces the old one in place, call `handOverWindow()` before the swap. Never
    close one and open another in the same render.

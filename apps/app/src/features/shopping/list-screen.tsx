@@ -58,7 +58,14 @@ import {
 } from '@housekeeping/ui';
 import { useIsFocused, useRouter } from 'expo-router';
 import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
-import { Platform, Pressable, View, type HostInstance, type TextInput } from 'react-native';
+import {
+  Platform,
+  Pressable,
+  View,
+  useWindowDimensions,
+  type HostInstance,
+  type TextInput,
+} from 'react-native';
 
 import { useOpenManageEntry } from '@/features/manage/navigation';
 import { confirmFirst } from '@/features/shell/confirm-dialog';
@@ -210,6 +217,9 @@ type MoreAction = 'from-plan' | 'clear-done' | 'clear-list' | 'recurring';
 const MENU_GONE_MS = 400;
 /** The round buttons of the app (`Fab`) are this wide. */
 const FAB_SIZE = 58;
+/** Below this window height "Was fehlt?" is not fixed (Spec 0194, REQ-015). */
+const SHORT_WINDOW = 500;
+
 /** "Was fehlt?" is this high: the basket beside it takes no more room in its row. */
 const FIELD_SIZE = 48;
 
@@ -226,6 +236,9 @@ export function ListScreen() {
   const router = useRouter();
   const openManageEntry = useOpenManageEntry();
   const { isPhone, isWide } = useBreakpoint();
+  // Spec 0194, REQ-015 (Y11-15): in a short window (200 % zoom of a desktop) the fixed field would
+  // take most of the height; it then scrolls with the list.
+  const short = useWindowDimensions().height < SHORT_WINDOW;
   // A finger moving the list puts the keyboard of "Was fehlt?" away (spec 0107, REQ-002).
   const dragDismiss = useListDragDismiss();
   // A toast ("Milch steht auf der Liste", "3 gekauft …") stands above "Was fehlt?", not on it.
@@ -701,6 +714,26 @@ export function ListScreen() {
     );
   }
 
+  const composerField = (
+    <View ref={composer} pointerEvents="box-none">
+      <SmartComposer
+        draftKey="liste"
+        beside={basket}
+        inputRef={field}
+        onDictate={features.ai && speech.available ? dictate : undefined}
+        dictating={speech.status === 'listening'}
+        dictateDisabled={
+          online.disabled || speech.status === 'starting' || speech.status === 'stopping'
+        }
+        onAssistant={features.ai ? () => assistant.open() : undefined}
+        // Feedback as in "Einkaufen": the row may be off screen or merged into one already there.
+        onAdded={(added) =>
+          toast.show({ message: `${added.articleName} steht auf der Liste`, duration: 2500 })
+        }
+      />
+    </View>
+  );
+
   return (
     <Screen
       tone="liste"
@@ -708,29 +741,12 @@ export function ListScreen() {
       header={header}
       // Floats like the agent's field, so it rides with the iPhone keyboard (spec 0025, AC-066).
       footerFloats
-      footer={
-        <View ref={composer} pointerEvents="box-none">
-          <SmartComposer
-            draftKey="liste"
-            beside={basket}
-            inputRef={field}
-            onDictate={features.ai && speech.available ? dictate : undefined}
-            dictating={speech.status === 'listening'}
-            dictateDisabled={
-              online.disabled || speech.status === 'starting' || speech.status === 'stopping'
-            }
-            onAssistant={features.ai ? () => assistant.open() : undefined}
-            // Feedback as in "Einkaufen": the row may be off screen or merged into one already there.
-            onAdded={(added) =>
-              toast.show({ message: `${added.articleName} steht auf der Liste`, duration: 2500 })
-            }
-          />
-        </View>
-      }
+      footer={short ? undefined : composerField}
     >
       <View {...dragDismiss}>
         {actions}
         <Stack gap={0}>{body}</Stack>
+        {short ? composerField : null}
       </View>
       {editing ? (
         <ItemSheet

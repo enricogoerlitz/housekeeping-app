@@ -42,6 +42,7 @@ import { usePlanEntriesWithSeries } from '@/features/meal-plan/series-entries';
 import { KIND_LABELS } from '@/features/meal-plan/kind-badges';
 import { OFFLINE_EDIT_HINT, useOnlineOnly } from '@/features/shell/offline';
 
+import { dayStripLabel } from './day-strip-label';
 import { plannedTitle } from './planned-title';
 
 type PressState = { pressed: boolean; hovered?: boolean; focused?: boolean };
@@ -119,9 +120,15 @@ function dayName(date: ISODate, today: ISODate): string {
   return `${date === today ? 'Heute, ' : ''}${weekdayLong(date)}, ${dayMonthLongLabel(date)}`;
 }
 
-function dayLabel(date: ISODate, today: ISODate, dots: KindRole[]): string {
+/** The name starts with the visible text (Spec 0194, REQ-009, Y11-10); "gewählt" is aria-pressed. */
+function dayLabel(
+  date: ISODate,
+  today: ISODate,
+  dots: KindRole[],
+  visible: readonly (string | undefined)[],
+): string {
   const kinds = dots.map((role) => KIND_LABELS[role]).join(', ');
-  return `${dayName(date, today)}: ${kinds || 'nichts geplant'}`;
+  return dayStripLabel({ visible, name: dayName(date, today), kinds });
 }
 
 /** Phone: weekday, date in a circle (filled when chosen, ringed for today), the kinds' dots. */
@@ -137,8 +144,11 @@ function DayColumn(props: DayProps) {
     <Pressable
       testID={`today-week-${date}`}
       accessibilityRole="button"
-      accessibilityLabel={`${dayLabel(date, props.today, dots)}${selected ? ', gewählt' : ''}`}
-      aria-selected={selected}
+      accessibilityLabel={dayLabel(date, props.today, dots, [
+        weekdayShort(date),
+        String(parseISODate(date).getDate()),
+      ])}
+      aria-pressed={selected}
       onPress={() => props.onSelect(date)}
       // Hover only with a mouse, the ring only with the keyboard (spec 0019, REQ-002, REQ-003).
       style={(state) => [
@@ -225,8 +235,13 @@ function DayTile(props: DayProps) {
       <Pressable
         testID={`today-week-${date}`}
         accessibilityRole="button"
-        accessibilityLabel={`${dayLabel(date, props.today, dots)}${selected ? ', gewählt' : ''}`}
-        aria-selected={selected}
+        accessibilityLabel={dayLabel(date, props.today, dots, [
+          head,
+          String(parseISODate(date).getDate()),
+          title ?? 'frei',
+          more > 0 && !narrow ? `+${more}` : undefined,
+        ])}
+        aria-pressed={selected}
         onPress={() => props.onSelect(date)}
         style={(state) => [
           {

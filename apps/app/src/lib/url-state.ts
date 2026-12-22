@@ -684,6 +684,12 @@ export function PlaceTracker(): null {
   return null;
 }
 
+/** The `ansicht` of the address shown, e.g. for the tab's title (spec 0194, REQ-013). */
+export function useShownView(): string {
+  const params = useGlobalSearchParams<Raw>();
+  return typeof params.ansicht === 'string' ? params.ansicht : '';
+}
+
 /** The section highlighted in the tab bar and the sidebar (REQ-006). */
 export function useActiveSection(): Origin | undefined {
   return useSyncExternalStore(subscribePlace, placeSnapshot, placeSnapshot)?.section;

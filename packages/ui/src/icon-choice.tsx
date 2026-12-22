@@ -3,6 +3,7 @@ import { Pressable, View } from 'react-native';
 import { keyboardFocusRing } from './controls';
 import type { IconName } from './icons';
 import { Icon } from './primitives';
+import { useRadioKeys } from './radio-keys';
 import { useTheme } from './theme-context';
 
 export interface IconChoiceOption<T extends IconName> {
@@ -32,6 +33,12 @@ const CELL = 44;
  */
 export function IconChoice<T extends IconName>(props: IconChoiceProps<T>) {
   const theme = useTheme();
+  const keys = useRadioKeys(
+    props.options.map((option) => option.name),
+    props.value,
+    props.onChange,
+    props.disabled,
+  );
   return (
     <View
       testID={props.testID}
@@ -39,11 +46,12 @@ export function IconChoice<T extends IconName>(props: IconChoiceProps<T>) {
       accessibilityLabel={props.label}
       style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}
     >
-      {props.options.map((option) => {
+      {props.options.map((option, index) => {
         const selected = option.name === props.value;
         return (
           <Pressable
             key={option.name}
+            {...keys(option.name, index)}
             role="radio"
             accessibilityRole="radio"
             accessibilityLabel={option.label}

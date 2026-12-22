@@ -85,6 +85,8 @@ function DayHead(props: { date: ISODate; today: ISODate; upper?: boolean }) {
       <Text
         variant="smallStrong"
         heading
+        // Under the page title (h1) each day is a section (spec 0194, REQ-013).
+        level={2}
         color={isToday ? 'accent' : props.date < props.today ? 'muted' : 'text'}
       >
         {props.upper ? label.toUpperCase() : label}

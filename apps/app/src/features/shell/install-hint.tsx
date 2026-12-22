@@ -1,5 +1,5 @@
 import { IconButton, Notice } from '@housekeeping/ui';
-import { Platform } from 'react-native';
+import { Platform, View } from 'react-native';
 
 import { useSettings } from '@/lib/settings';
 
@@ -33,20 +33,24 @@ export function InstallHint() {
   const settings = useSettings();
   const visible = useInstallHintVisible();
   if (!visible) return null;
+  // Above the page, outside its `main`: a named region, so no text stands outside a landmark
+  // (spec 0194, REQ-013).
   return (
-    <Notice
-      icon="info"
-      text={INSTALL_HINT}
-      testID="install-hint"
-      action={
-        <IconButton
-          icon="x"
-          label="Tipp schließen"
-          size={32}
-          onPress={() => settings.update({ installHintDismissed: true })}
-          testID="install-hint-close"
-        />
-      }
-    />
+    <View role="region" aria-label="Tipp zum Installieren">
+      <Notice
+        icon="info"
+        text={INSTALL_HINT}
+        testID="install-hint"
+        action={
+          <IconButton
+            icon="x"
+            label="Tipp schließen"
+            size={32}
+            onPress={() => settings.update({ installHintDismissed: true })}
+            testID="install-hint-close"
+          />
+        }
+      />
+    </View>
   );
 }

@@ -47,6 +47,8 @@ import { chipRowStyle } from './chip-layout';
 import { ariaRef, mergeRefs, useSoftDisabled } from './hint';
 import { TabArrivalContext, TabSwipeMotionContext } from './tab-arrival';
 import { arrivingBySwipe } from './tab-swipe-area';
+import { useRadioKeys } from './radio-keys';
+import { useTooltip } from './tooltip';
 import { tabLine, type TabSpot } from './tab-line';
 import type { Theme } from './themes';
 
@@ -192,6 +194,25 @@ const LABEL_FADE = (
   Platform.OS === 'web' ? { transitionProperty: 'color', transitionDuration: '150ms' } : null
 ) as ViewStyle | null;
 
+/** The tab row whose key chose last, waiting for its successor (spec 0194, REQ-004). */
+let focusOnMount: { key: string | undefined; at: number } | undefined;
+const TAB_FOCUS_HANDOVER_MS = 1000;
+
+function handTabFocus(key: string | undefined) {
+  focusOnMount = { key, at: Date.now() };
+}
+
+/** True when the row `key` mounts right after its predecessor chose by key and lost the focus. */
+function tabFocusHandedTo(key: string | undefined): boolean {
+  const pending = focusOnMount;
+  focusOnMount = undefined;
+  if (!pending || pending.key !== key || Date.now() - pending.at > TAB_FOCUS_HANDOVER_MS)
+    return false;
+  if (typeof document === 'undefined') return false;
+  const active = document.activeElement;
+  return !active || active === document.body || !active.isConnected;
+}
+
 /**
  * Switches between the views of one screen: text only, left-aligned, the active tab underlined in
  * the accent (or the area colour in "Frisch"). Scrolls sideways when the tabs do not fit and keeps
@@ -232,9 +253,17 @@ export function ViewTabs<T extends string>(props: ViewTabsProps<T>) {
     const count = props.options.length;
     const option = props.options[((index % count) + count) % count];
     if (!option) return;
+    // Spec 0194, REQ-004 (Y11-05): a page that draws its tabs anew for the view („Erleben“) hands
+    // the focus to the new row's tab as it mounts.
+    handTabFocus(props.testID ?? props.label);
     choose(option.value);
     tabs.current.get(option.value)?.focus();
   };
+  useEffect(() => {
+    if (!tabFocusHandedTo(props.testID ?? props.label)) return;
+    (tabs.current.get(props.value) as { focus?: () => void } | undefined)?.focus?.();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, as the row mounts
+  }, []);
   const current = props.options.findIndex((option) => option.value === props.value);
   const count = props.options.length;
   // Spec 0089, REQ-004: a decided swipe marks its target when the finger lets go; the line follows
@@ -433,6 +462,12 @@ export interface ChoiceChipsProps<T extends string> {
  * hear a radio group. Disabled, the chosen chip still shows the value.
  */
 export function ChoiceChips<T extends string>(props: ChoiceChipsProps<T>) {
+  const keys = useRadioKeys(
+    props.options.map((option) => option.value),
+    props.value,
+    props.onChange,
+    props.disabled,
+  );
   return (
     <View
       testID={props.testID}
@@ -442,9 +477,10 @@ export function ChoiceChips<T extends string>(props: ChoiceChipsProps<T>) {
       aria-disabled={!!props.disabled}
       style={chipRowStyle(!!props.fill)}
     >
-      {props.options.map((option) => (
+      {props.options.map((option, index) => (
         <ChipView
           key={option.value}
+          keys={keys(option.value, index)}
           fill={props.fill}
           role="radio"
           label={option.label}
@@ -561,6 +597,8 @@ export function Menu<T extends string>(props: MenuProps<T>) {
   const hover = useHover();
   const panel = useAnchoredPanel(trigger);
   const hintRef = useSoftDisabled(!!props.disabled, props.disabled ? props.hint : undefined);
+  // Spec 0194, REQ-016 (D11-03): with a mouse the bare „…“ says what it opens, in its name.
+  const tip = useTooltip(iconOnly ? props.accessibilityLabel : undefined, props.testID, true);
   const { anchor, isOpen, open, hide } = panel;
   const close = () => {
     hide();
@@ -634,7 +672,8 @@ export function Menu<T extends string>(props: MenuProps<T>) {
   return (
     <>
       <Pressable
-        ref={mergeRefs(trigger, hintRef)}
+        ref={mergeRefs(trigger, hintRef, tip.onTarget)}
+        {...tip.hoverProps}
         testID={props.testID}
         accessibilityRole="button"
         {...expandableA11y(props.accessibilityLabel, isOpen, Platform.OS)}
@@ -706,6 +745,7 @@ export function Menu<T extends string>(props: MenuProps<T>) {
           </>
         )}
       </Pressable>
+      {isOpen ? null : tip.tooltip}
       <Modal visible={isOpen} transparent animationType="fade" onRequestClose={close}>
         <Pressable
           accessibilityRole="button"

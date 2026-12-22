@@ -338,4 +338,9 @@ describe('Icon', () => {
     expect(full?.getAttribute('fill')).not.toBe('none');
     expect(empty?.getAttribute('fill')).toBe('none');
   });
+
+  it('spec 0194, AC-018 (Y11-09): a symbol is hidden from screen readers; its button names it', () => {
+    const { container } = render(<Icon name="star" />);
+    expect(container.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
+  });
 });

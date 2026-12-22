@@ -200,6 +200,7 @@ Ablauf und Regeln: siehe `AGENTS.md`, Abschnitt „Workflow per feature“.
 | [0191](0191-zwei-geraete/spec.md)                           | Zwei Geräte: keine Geister, kein stilles Überschreiben                      | umgesetzt   |
 | [0192](0192-abgleich-offline-ehrlich/spec.md)               | Abgleich und Offline: ehrlich und sparsam                                   | umgesetzt   |
 | [0193](0193-ki-agent-haushalt-suche-entwuerfe/spec.md)      | KI-Agent: richtiger Haushalt, bessere Suche, klare Entwürfe                 | entwurf     |
+| [0194](0194-barrierefreiheit/spec.md)                       | Barrierefreiheit (Review 11)                                                | umgesetzt   |
 | [0195](0195-tempo-paketgroesse/spec.md)                     | Tempo und Paketgröße                                                        | umgesetzt   |
 | [0196](0196-alltagslogik-und-texte/spec.md)                 | Alltagslogik und Texte (Review 11)                                          | freigegeben |
 | [0197](0197-layout-schmal-und-desktop/spec.md)              | Layout schmal und groß, Desktop-Details (Review 11)                         | freigegeben |

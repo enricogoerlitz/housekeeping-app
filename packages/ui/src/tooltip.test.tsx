@@ -2,6 +2,8 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { pointer } from '../test/setup';
+import { Menu } from './choice';
+import { IconButton } from './controls';
 import { KindLine } from './display';
 import { TOOLTIP_DELAY } from './tooltip';
 
@@ -130,5 +132,39 @@ describe('Tooltip on a calendar line (spec 0035, REQ-005)', () => {
     expect(screen.getByTestId('line-tooltip')).toBeTruthy();
     fireEvent.pointerDown(screen.getByTestId('line'), { pointerType: 'mouse' });
     expect(screen.queryByTestId('line-tooltip')).toBeNull();
+  });
+});
+
+describe('icon buttons on the desktop (spec 0194, REQ-016, D11-03)', () => {
+  it('AC-029: a resting mouse shows the button’s name as a tooltip', () => {
+    pointer.fine = true;
+    render(<IconButton icon="pencil" label="Bearbeiten" onPress={() => undefined} testID="edit" />);
+    hover('edit');
+    act(() => vi.advanceTimersByTime(TOOLTIP_DELAY));
+    expect(screen.getByTestId('edit-tooltip').textContent).toBe('Bearbeiten');
+  });
+
+  it('AC-029: also the „…“ of a menu shows its name', () => {
+    pointer.fine = true;
+    render(
+      <Menu
+        trigger="icon"
+        label="Mehr"
+        accessibilityLabel="Mehr zur Einkaufsliste"
+        options={[{ value: 'clear', label: 'Liste leeren' }]}
+        onChange={() => undefined}
+        testID="list-more"
+      />,
+    );
+    hover('list-more');
+    act(() => vi.advanceTimersByTime(TOOLTIP_DELAY));
+    expect(screen.getByTestId('list-more-tooltip').textContent).toBe('Mehr zur Einkaufsliste');
+  });
+
+  it('AC-029: never with a finger', () => {
+    render(<IconButton icon="pencil" label="Bearbeiten" onPress={() => undefined} testID="edit" />);
+    hover('edit');
+    act(() => vi.advanceTimersByTime(TOOLTIP_DELAY));
+    expect(screen.queryByTestId('edit-tooltip')).toBeNull();
   });
 });

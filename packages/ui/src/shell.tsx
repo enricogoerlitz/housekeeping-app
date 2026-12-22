@@ -52,6 +52,7 @@ import { linkPress } from './link-press';
 import { useHover } from './pointer';
 import { scrollFade, scrollFadeMask } from './scroll-fade';
 import { scrollableNode, useTopScroller } from './scroll-top';
+import { linkEnter } from './space-key';
 import { tabSwipeTouchAction, type TabSwipe } from './tab-swipe';
 import { TabPreviewContext } from './tab-preview';
 import { TabSwipeArea, arrivingChrome } from './tab-swipe-area';
@@ -317,6 +318,12 @@ function scrollNodeTo(node: unknown, top: number): void {
  */
 // A page's root, for what changes the whole page at once (crossfade.ts, spec 0090).
 const SCREEN_PART = { dataSet: { screen: 'true' } } as object;
+/**
+ * Spec 0194, REQ-013 (Y11-11): a page is the main landmark; the skip link („Zum Inhalt“) gives it
+ * the focus by script, without a ring.
+ */
+const MAIN = { role: 'main', tabIndex: -1 } as object;
+const NO_RING = { outlineStyle: 'none' } as unknown as ViewStyle;
 
 export function Screen(props: ScreenProps) {
   // Drawn beside another tab during a swipe: only the content, in that page's frame.
@@ -1109,8 +1116,9 @@ export function Screen(props: ScreenProps) {
         <RowExitGate>
           <View
             {...SCREEN_PART}
+            {...MAIN}
             testID={props.testID}
-            style={[{ flex: 1, paddingTop: insets.top }, fill]}
+            style={[{ flex: 1, paddingTop: insets.top }, fill, NO_RING]}
           >
             {hasChrome ? (
               <View style={{ zIndex: 1, paddingTop: 8 }}>
@@ -1139,12 +1147,12 @@ export function Screen(props: ScreenProps) {
   return (
     <AreaToneContext.Provider value={props.tone}>
       <RowExitGate>
-        <View {...SCREEN_PART} testID={props.testID} style={[{ flex: 1 }, fill]}>
+        <View {...SCREEN_PART} {...MAIN} testID={props.testID} style={[{ flex: 1 }, fill, NO_RING]}>
           <View style={{ flex: 1, overflow: 'hidden' }}>
-            {body}
-            {toolbarSwipes ? null : toolbar}
             {/* Spec 0086: transparent itself, so the content shows where the big part slid away;
-              the bar, the big part and the tabs paint the page ground. */}
+              the bar, the big part and the tabs paint the page ground. Spec 0194, REQ-013
+              (Y11-12): first in the document, so the head comes before the content when read or
+              tabbed through; it lies above it anyway. */}
             <View
               ref={chromeNode}
               testID="screen-chrome"
@@ -1180,6 +1188,8 @@ export function Screen(props: ScreenProps) {
               {header}
               {tabs}
             </View>
+            {body}
+            {toolbarSwipes ? null : toolbar}
             {/* Spec 0187, REQ-003 (B10-02): a panel pulled to full height covers the page head
               instead of sliding its own head, handle and ✕ under it. */}
             {aside ? (
@@ -1682,6 +1692,8 @@ export interface TabBarProps {
   items: NavItem[];
   activeKey: string;
   onSelect: (key: string) => void;
+  /** Name of the navigation, e.g. "Hauptnavigation" (spec 0194, REQ-013). */
+  label?: string;
 }
 
 /** Bottom navigation for phones. */
@@ -1698,8 +1710,10 @@ export function TabBar(props: TabBarProps) {
   // (`data-keyboard-hides`), not 200 ms later with the render.
   if (Platform.OS !== 'web' && keyboard.open && !keyboard.expected) return null;
   return (
+    // Spec 0194, REQ-013 (Y11-11): the bar leads to pages: a navigation of links, not tabs.
     <View
-      accessibilityRole="tablist"
+      role="navigation"
+      aria-label={props.label}
       {...TAB_BAR_MARK}
       style={{
         flexDirection: 'row',
@@ -1736,7 +1750,12 @@ export function TabBar(props: TabBarProps) {
                   keyboardFocusRing(theme, (state as { focused?: boolean }).focused),
                 ]}
               >
-                <Plus size={26} color={c.fabText} strokeWidth={theme.shape.stroke + 0.5} />
+                <Plus
+                  aria-hidden
+                  size={26}
+                  color={c.fabText}
+                  strokeWidth={theme.shape.stroke + 0.5}
+                />
               </Pressable>
             </View>
           );
@@ -1752,12 +1771,11 @@ export function TabBar(props: TabBarProps) {
           <Pressable
             key={item.key}
             testID={`tab-${item.key}`}
-            accessibilityRole="tab"
+            accessibilityRole="link"
             accessibilityLabel={item.label}
-            accessibilityState={{ selected: active }}
-            // react-native-web ignores accessibilityState.
-            aria-selected={active}
+            aria-current={active ? 'page' : undefined}
             onPress={() => props.onSelect(item.key)}
+            {...linkEnter(() => props.onSelect(item.key))}
             style={(state) => [
               {
                 flex: 1,
@@ -1786,6 +1804,7 @@ export function TabBar(props: TabBarProps) {
               }}
             >
               <Glyph
+                aria-hidden
                 size={featured && active ? 27 : 24}
                 color={tint}
                 strokeWidth={featured && active ? theme.shape.stroke + 0.5 : theme.shape.stroke}
@@ -1871,7 +1890,10 @@ export function Sidebar(props: SidebarProps) {
   const groupsMask =
     Platform.OS === 'web' ? scrollFadeMask(scrollFade(groupsScroll), 'to bottom') : undefined;
   return (
+    // Spec 0194, REQ-013 (Y11-11): the whole bar is the navigation.
     <View
+      role="navigation"
+      aria-label={props.label}
       style={{
         width: SIDEBAR_WIDTH,
         paddingTop: insets.top + 24,
@@ -1923,13 +1945,13 @@ export function Sidebar(props: SidebarProps) {
           </Pressable>
           {props.brandAccessory}
         </View>
-        <View accessibilityRole="tablist" style={{ gap: 4 }}>
+        <View style={{ gap: 4 }}>
           {props.items
             .filter((item) => !item.action)
             .map((item) => (
               <SidebarRow
                 key={item.key}
-                tab
+                area
                 entry={{
                   key: item.key,
                   label: item.label,
@@ -2001,8 +2023,8 @@ export function Sidebar(props: SidebarProps) {
   );
 }
 
-/** One row of the sidebar: an area (role tab) or a page in a group (a link). */
-function SidebarRow(props: { entry: SidebarEntry; tab?: boolean }) {
+/** One row of the sidebar, a link: an area or a page in a group. */
+function SidebarRow(props: { entry: SidebarEntry; area?: boolean }) {
   const hover = useHover();
   const theme = useTheme();
   const c = theme.colors;
@@ -2014,13 +2036,14 @@ function SidebarRow(props: { entry: SidebarEntry; tab?: boolean }) {
   return (
     <Pressable
       testID={entry.testID}
-      // A real link on the web (spec 0197, REQ-010); an area stays a tab of the tab list.
-      {...(entry.href ? linkPress(entry.href, entry.onPress) : { onPress: entry.onPress })}
-      accessibilityRole={props.tab ? 'tab' : 'link'}
+      // A real link on the web (spec 0197, REQ-010); without an address Enter follows it too
+      // (spec 0194, REQ-013).
+      {...(entry.href
+        ? linkPress(entry.href, entry.onPress)
+        : { onPress: entry.onPress, ...linkEnter(entry.onPress) })}
+      accessibilityRole="link"
       accessibilityLabel={entry.label}
-      accessibilityState={props.tab ? { selected: active } : undefined}
-      aria-selected={props.tab ? active : undefined}
-      aria-current={!props.tab && active ? 'page' : undefined}
+      aria-current={active ? 'page' : undefined}
       style={(state) => {
         const { hovered, focused } = state as { hovered?: boolean; focused?: boolean };
         return [
@@ -2028,7 +2051,7 @@ function SidebarRow(props: { entry: SidebarEntry; tab?: boolean }) {
             flexDirection: 'row',
             alignItems: 'center',
             gap: 12,
-            minHeight: props.tab ? 46 : 44,
+            minHeight: props.area ? 46 : 44,
             paddingHorizontal: 12,
             borderRadius: theme.shape.radius.control,
             backgroundColor: active
@@ -2042,7 +2065,8 @@ function SidebarRow(props: { entry: SidebarEntry; tab?: boolean }) {
       }}
     >
       <Glyph
-        size={props.tab ? 21 : 19}
+        aria-hidden
+        size={props.area ? 21 : 19}
         color={active ? activeFg : c.textMuted}
         strokeWidth={theme.shape.stroke}
       />
