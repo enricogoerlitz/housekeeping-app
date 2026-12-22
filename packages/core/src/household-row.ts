@@ -115,12 +115,11 @@ function futureDates(
   // Due or overdue and done today: the rhythm goes on from today (OFFEN in spec 0010's plan).
   if (date <= today && isOpenToday(chore, today, away)) advance(today);
   for (let step = 0; step < MAX_STEPS && date !== undefined; step++) {
-    // A future date moves past trips like the Zähltag (spec 0196, REQ-007); an overdue one waits
-    // for the first free day from tomorrow on.
-    const shown =
-      date > today
-        ? scheduledDayAfterTrips(current, date, away)
-        : firstFreeDay(current, addDays(today, 1), away);
+    // A date moves past trips like the Zähltag (spec 0196, REQ-007); one not done by today waits
+    // for the first free day from tomorrow on. A date due today that a trip moves to its next
+    // weekday stands there only, as in list and window (spec 0211, REQ-002, L13-02).
+    const moved = scheduledDayAfterTrips(current, date, away);
+    const shown = moved > today ? moved : firstFreeDay(current, addDays(today, 1), away);
     if (shown > to) break;
     result.push({
       date: shown,

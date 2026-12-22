@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
 import { choreReasons, choresMovedBy, movedChoresText, tripSavedText } from './chore-reasons';
-import { choreDueLabel, choreDueOn, choreTurn, type ChoreAway } from './chore-schedule';
+import {
+  choreDueLabel,
+  choreDueOn,
+  choreNextDate,
+  choreTurn,
+  type ChoreAway,
+} from './chore-schedule';
 import { householdRow } from './household-row';
 import { enrico, nadja, trip, vera } from './test-fixtures';
 import type { Chore, ChorePostponed, ISODate, Trip } from './types';
@@ -234,6 +240,79 @@ describe('the calendar (REQ-003)', () => {
     expect(row(chore, away())['2026-12-12']?.[0]?.reasons).toEqual(text);
     expect(row(chore, away())['2026-12-18']?.[0]?.reasons).toBeUndefined();
     expect(row(chore, away(), '2026-12-12')['2026-12-12']?.[0]?.reasons).toEqual(text);
+  });
+});
+
+describe('spec 0211, REQ-002 (L13-02): one day in the calendar, the same as in the window', () => {
+  const friday = '2026-12-04';
+  const heute = trip('t-heute', [enrico.id], friday, friday);
+  const daysOf = (chore: Chore, where: ChoreAway) =>
+    Object.entries(
+      householdRow({
+        chores: [chore],
+        events: [],
+        members,
+        trips: [...where.trips],
+        from: friday,
+        to: '2026-12-26',
+        today: friday,
+      }),
+    )
+      .filter(([, items]) => items.some((item) => item.choreId === chore.id))
+      .map(([day]) => day)
+      .sort();
+
+  it('AC-007: due today with fixed weekdays, Enrico away today: only Fr 11.12., as in the window', () => {
+    const chore = { ...bad, nextDueOn: friday };
+    expect(daysOf(chore, away(heute))).toEqual(['2026-12-11', '2026-12-18', '2026-12-25']);
+    expect(choreNextDate(chore, friday, away(heute))?.date).toBe('2026-12-11');
+  });
+
+  it('AC-008: overdue since Fr 27.11., Enrico away today: tomorrow, as in the window', () => {
+    const chore = { ...bad, nextDueOn: '2026-11-27' };
+    expect(daysOf(chore, away(heute))).toEqual([
+      '2026-12-05',
+      '2026-12-11',
+      '2026-12-18',
+      '2026-12-25',
+    ]);
+    expect(choreNextDate(chore, friday, away(heute))?.date).toBe('2026-12-05');
+  });
+
+  it('AC-009: monthly on the 4th, away today: tomorrow, as in the window', () => {
+    const chore: Chore = { ...bad, recurrence: { type: 'monthly', day: 4 }, nextDueOn: friday };
+    expect(daysOf(chore, away(heute))).toEqual(['2026-12-05']);
+    expect(choreNextDate(chore, friday, away(heute))?.date).toBe('2026-12-05');
+  });
+});
+
+describe('spec 0211, REQ-003 (L13-09): the reason names the trip that moves it last', () => {
+  const zweite = trip('t-zwei', [enrico.id], '2026-12-17', '2026-12-19');
+  const dienstag = trip('t-di', [enrico.id], '2026-12-15', '2026-12-15');
+  const calendar = (where: ChoreAway) =>
+    householdRow({
+      chores: [bad],
+      events: [],
+      members,
+      trips: [...where.trips],
+      from: today,
+      to: '2026-12-31',
+      today,
+    });
+
+  it('AC-010: two trips skip Fr 11.12. and Fr 18.12.: the second one is named and opened', () => {
+    const where = away(reise, zweite);
+    const text = 'Verschoben von Fr 11.12.: Enrico ist auf Reise bis Sa 19.12.';
+    expect(texts(bad, where)).toEqual([text]);
+    expect(choreReasons(bad, today, where)[0]?.tripId).toBe('t-zwei');
+    expect(calendar(where)['2026-12-25']?.[0]?.reasons).toEqual([text]);
+  });
+
+  it('AC-011, AC-012: one trip, or a trip on no Friday in between: the first trip as before', () => {
+    const text = 'Verschoben von Fr 11.12.: Enrico ist auf Reise bis So 13.12.';
+    expect(texts(bad, away(reise))).toEqual([text]);
+    expect(texts(bad, away(reise, dienstag))).toEqual([text]);
+    expect(choreReasons(bad, today, away(reise, dienstag))[0]?.tripId).toBe('t-reise');
   });
 });
 

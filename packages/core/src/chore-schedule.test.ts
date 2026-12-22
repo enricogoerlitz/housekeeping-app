@@ -190,6 +190,22 @@ describe('REQ-009: one wording for what is due', () => {
     expect(choreNextLabel(friday, '2026-11-19', home)).toBe('Nächstes Mal Fr 20.11.');
   });
 
+  it('spec 0211, AC-013 to AC-015 (D13-05): a paused seasonal chore names no day in its pause', () => {
+    const balkon = chore({
+      id: 'balkon',
+      title: 'Balkon gießen',
+      recurrence: { type: 'flexible', everyDays: 3 },
+      activeMonths: [4, 5, 6, 7, 8, 9],
+      nextDueOn: '2026-11-20',
+    });
+    expect(choreNextLabel(balkon, today, trips)).toBe('Pausiert – wieder ab April');
+    const winter = { ...balkon, activeMonths: [10, 11, 12, 1, 2, 3] };
+    expect(choreNextLabel(winter, '2026-06-10', home)).toBe('Pausiert – wieder ab Oktober');
+    expect(choreNextLabel({ ...balkon, nextDueOn: '2026-05-12' }, '2026-05-10', home)).toBe(
+      'Nächstes Mal etwa Di 12.5.',
+    );
+  });
+
   it('AC-028: Fri 20.11. not done: Sat "fällig seit gestern", Sun "fällig seit 2 Tagen", in the row only today', () => {
     const friday = { ...bath, nextDueOn: '2026-11-20' };
     expect(choreDueLabel(friday, '2026-11-21', home)).toBe('fällig seit gestern');

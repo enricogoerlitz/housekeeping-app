@@ -12,6 +12,7 @@ import {
   flexibleProgress,
   FLEXIBLE_DUE_FROM,
   householdAwayOn,
+  lastSkippedDay,
   storedDueOn,
   type ChoreAway,
 } from './chore-schedule';
@@ -95,8 +96,14 @@ export function tripReason(
 ): ChoreReason | undefined {
   if (from !== undefined && from >= shown) return undefined;
   // The last day of waiting: before the first free day, also when a fixed weekday then waits for
-  // its next day (spec 0196, REQ-007).
-  const last = addDays(from === undefined ? shown : firstFreeDay(chore, from, away), -1);
+  // its next day (spec 0196, REQ-007); of several trips the one on its last skipped weekday
+  // (spec 0211, REQ-003, L13-09).
+  const last = addDays(
+    from === undefined
+      ? shown
+      : firstFreeDay(chore, lastSkippedDay(chore, from, shown, away), away),
+    -1,
+  );
   if (canDoChoreOn(chore, last, away)) return undefined;
   const people = choreWaitsFor(chore, away).filter(
     (id) => tripsAway(id, last, away.trips).length > 0,

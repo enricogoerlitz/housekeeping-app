@@ -1,4 +1,5 @@
 import {
+  ChoreBookedMeanwhileError,
   completeChore,
   deleteChore,
   postponeChore,
@@ -12,12 +13,15 @@ import {
   useToday,
 } from '@housekeeping/api';
 import {
+  bookedMeanwhile,
+  bookedMeanwhileText,
   choreCalendarEvent,
   choreDraftChanged,
   choreDraftErrors,
   choreDraftFrom,
   choreDueOn,
   choreFieldsOf,
+  choreIsPaused,
   choreNextDate,
   choreNextLabel,
   choreNoticeLabel,
@@ -91,6 +95,11 @@ interface ChoreDetailProps {
   proposal?: ChangeProposal & { row: Chore };
 }
 
+/** The ids of a chore's entries, as a window knows them (spec 0211, REQ-001). */
+function entryIdsOf(events: readonly ChoreEvent[], choreId: Id): Id[] {
+  return events.filter((event) => event.choreId === choreId).map((event) => event.id);
+}
+
 /** The entries of one chore, newest day first, the later booking first on the same day. */
 function recentEntries(events: ChoreEvent[], chore: Chore): ChoreEvent[] {
   return events
@@ -160,6 +169,15 @@ function useChoreDetail(props: ChoreDetailProps): {
     shown.noticeDaysBefore ?? 0,
   );
   const recent = useMemo(() => recentEntries(events, chore), [events, chore]);
+  const membersById = useMembersById();
+  // Spec 0211, REQ-001 (Z13-01): the entries known when the window opened. An entry booked by
+  // somebody else since then is said here, and the actions book nothing on it.
+  const [seen, setSeen] = useState(() => ({
+    choreId: chore.id,
+    ids: entryIdsOf(events, chore.id),
+  }));
+  const seenEntryIds = seen.choreId === chore.id ? seen.ids : entryIdsOf(events, chore.id);
+  const meanwhile = bookedMeanwhile(events, chore.id, seenEntryIds);
   const asNeeded = chore.recurrence.type === 'asNeeded';
 
   // Spec 0080, REQ-003: from the reason to the trip; "Zurück" leads here again.
@@ -178,7 +196,15 @@ function useChoreDetail(props: ChoreDetailProps): {
 
   const withUndo = (action: () => void, message: string) => {
     const restore = snapshot();
-    action();
+    try {
+      action();
+    } catch (error) {
+      if (!(error instanceof ChoreBookedMeanwhileError)) throw error;
+      // The window stays with the new state; the next tap is meant for it (AC-002, AC-003).
+      toast.show({ message: error.message });
+      setSeen({ choreId: chore.id, ids: entryIdsOf(events, chore.id) });
+      return;
+    }
     props.onClose();
     toast.show({ message, actionLabel: 'Rückgängig', onAction: undoAction(restore) });
   };
@@ -290,14 +316,19 @@ function useChoreDetail(props: ChoreDetailProps): {
       : 'Noch kein Termin';
   // „Zuletzt erledigt“ from the form has no entry, so no avatar (spec 0026, AC-004).
   const lastEntry = lastDone && lastDone.doneOn === chore.lastDoneOn ? lastDone : undefined;
-  const canSkip = !asNeeded && chore.recurrence.type !== 'once';
+  // Spec 0211, REQ-004 (D13-05): outside its season nothing to move, skip or put in a calendar.
+  const paused = choreIsPaused(chore, today);
+  const canSkip = !asNeeded && !paused && chore.recurrence.type !== 'once';
   const postpone = (day: ISODate) => {
     setPicking(false);
-    withUndo(() => postponeChore(chore.id, day), postponedNotice(chore, day, today, away));
+    withUndo(
+      () => postponeChore(chore.id, day, { seenEntryIds }),
+      postponedNotice(chore, day, today, away),
+    );
   };
   const postponeChoices = postponeOptions(chore, today, away);
   // Spec 0059: the Termin after trips, for "In meinen Kalender"; none for "Flexibel" (only "etwa").
-  const due = chore.recurrence.type === 'flexible' ? undefined : choreDueOn(chore, away);
+  const due = chore.recurrence.type === 'flexible' || paused ? undefined : choreDueOn(chore, away);
   const notice = choreNoticeLabel(chore.noticeDaysBefore);
 
   return {
@@ -363,19 +394,29 @@ function useChoreDetail(props: ChoreDetailProps): {
               />
             ))}
         </Stack>
+        {meanwhile ? (
+          <Notice
+            icon={meanwhile.kind === 'skipped' ? 'arrow-right' : 'check'}
+            text={bookedMeanwhileText(meanwhile, membersById[meanwhile.doneBy]?.name ?? 'Jemand')}
+            testID="chore-meanwhile"
+          />
+        ) : null}
         {online.hint ? <Notice icon="wifi-off" text={online.hint} /> : null}
         <Row wrap gap={8}>
           <Button
             label="Erledigt"
             icon="check"
             // Spec 0196, AC-022: done today already, it is no longer the main action.
-            variant={chore.lastDoneOn === today ? 'secondary' : undefined}
+            // Spec 0211, AC-013: paused, it stays a side action.
+            variant={chore.lastDoneOn === today || paused ? 'secondary' : undefined}
             disabled={online.disabled}
             hint={online.hint}
-            onPress={() => withUndo(() => completeChore(chore.id), `„${chore.title}“ erledigt`)}
+            onPress={() =>
+              withUndo(() => completeChore(chore.id, { seenEntryIds }), `„${chore.title}“ erledigt`)
+            }
             testID="chore-done"
           />
-          {asNeeded ? null : online.disabled ? (
+          {asNeeded || paused ? null : online.disabled ? (
             <Button
               label="Später"
               icon="alarm-clock"
@@ -412,7 +453,7 @@ function useChoreDetail(props: ChoreDetailProps): {
               variant="ghost"
               disabled={online.disabled}
               hint={online.hint ?? 'Wird als übersprungen verbucht, nicht als erledigt'}
-              onPress={() => withUndo(() => skipChore(chore.id), 'Übersprungen')}
+              onPress={() => withUndo(() => skipChore(chore.id, { seenEntryIds }), 'Übersprungen')}
               testID="chore-skip"
             />
           ) : null}

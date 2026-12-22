@@ -5,6 +5,8 @@
 // takes a day; the form sets „Nächstes Mal“, „Zuletzt erledigt“ and „Als Nächstes dran“.
 import {
   assigneeAfterAssignmentChange,
+  bookedMeanwhile,
+  bookedMeanwhileNotice,
   dayChangeOutcome,
   firstDueOn,
   isBackfillDay,
@@ -32,11 +34,37 @@ import { commit, getData, getState, newId, updateData } from './store';
 import { checkTime } from './times';
 import { TransportError, type ChangeOp } from './transport';
 
-export interface CompletionOptions {
+export interface SeenEntries {
+  /**
+   * The chore's entries the window knew when it opened (spec 0211, REQ-001, Z13-01). When somebody
+   * booked it since, the command sends nothing and throws ChoreBookedMeanwhileError: the device
+   * may have synced her entry already, so the server would take this as one more booking.
+   */
+  seenEntryIds?: readonly Id[];
+}
+
+export interface CompletionOptions extends SeenEntries {
   /** Today back to today − 30 (spec 0026, REQ-007); default today. Other days throw before sending. */
   doneOn?: ISODate;
   /** Who did it ("Erledigt von"); default the signed-in member. */
   doneBy?: Id;
+}
+
+/** Somebody booked the chore after its window opened; its message says who and when. */
+export class ChoreBookedMeanwhileError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'ChoreBookedMeanwhileError';
+  }
+}
+
+/** Throws ChoreBookedMeanwhileError, before anything changes, when an entry came in since. */
+function checkNothingBookedMeanwhile(choreId: Id, options: SeenEntries): void {
+  if (options.seenEntryIds === undefined) return;
+  const event = bookedMeanwhile(getData().choreEvents, choreId, options.seenEntryIds);
+  if (!event) return;
+  const name = getState().members.find((member) => member.id === event.doneBy)?.name;
+  throw new ChoreBookedMeanwhileError(bookedMeanwhileNotice(event, name ?? 'Jemand'));
 }
 
 export interface ChoreInput {
@@ -137,6 +165,7 @@ function bookExisting(
   if (!chore) return null;
   const doneOn = options.doneOn ?? state.today;
   checkDay(doneOn, state.today);
+  checkNothingBookedMeanwhile(choreId, options);
   const doneBy = options.doneBy ?? state.currentMemberId;
   return commitBooking(() => bookLocally(chore, { kind, doneOn, doneBy }));
 }
@@ -153,7 +182,10 @@ export function completeChore(choreId: Id, options: CompletionOptions = {}): Id 
 }
 
 /** „Überspringen“: booked as skipped, only the date moves (the turn and the last time stay). */
-export function skipChore(choreId: Id, options: Pick<CompletionOptions, 'doneOn'> = {}): Id | null {
+export function skipChore(
+  choreId: Id,
+  options: Pick<CompletionOptions, 'doneOn' | 'seenEntryIds'> = {},
+): Id | null {
   return bookExisting(choreId, 'skipped', options)?.eventId ?? null;
 }
 
@@ -323,8 +355,9 @@ export function removeChoreEvent(eventId: Id): ChoreEventRemoval | null {
  * no date to move. Who moved it from which day is set by the database and comes with the sync that
  * follows (spec 0080, REQ-003). Throws for a day before today.
  */
-export function postponeChore(choreId: Id, day: ISODate): void {
+export function postponeChore(choreId: Id, day: ISODate, options: SeenEntries = {}): void {
   checkNextDue(day, getState().today);
+  checkNothingBookedMeanwhile(choreId, options);
   commit({ path: 'diff' }, () =>
     updateData((data) => ({
       ...data,

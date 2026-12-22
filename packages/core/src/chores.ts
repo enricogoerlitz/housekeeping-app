@@ -501,10 +501,41 @@ export function dayChangeOutcome(input: {
 export const OFFLINE_CHECK_NOTICE =
   'Offline – nichts wurde abgehakt. Mit Netz noch einmal abhaken.';
 
+/** " (10:02)" in local time; "" when the time cannot be read. */
+function atTime(doneAt: string | undefined): string {
+  const date = doneAt === undefined ? undefined : new Date(doneAt);
+  if (date === undefined || Number.isNaN(date.getTime())) return '';
+  return ` (${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')})`;
+}
+
 /** "Nadja war schneller (10:02)" in local time (AC-031); without the time when it is unreadable. */
 export function fasterNotice(name: string, doneAt: string | undefined): string {
-  const date = doneAt === undefined ? undefined : new Date(doneAt);
-  if (date === undefined || Number.isNaN(date.getTime())) return `${name} war schneller`;
-  const time = `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
-  return `${name} war schneller (${time})`;
+  return `${name} war schneller${atTime(doneAt)}`;
+}
+
+/**
+ * Spec 0211, REQ-001 (Z13-01): the entry somebody booked while a window showed the chore — its
+ * latest booked entry, when the window did not know it (`seenIds`, the chore's entries when it
+ * opened). An entry taken back meanwhile is no new one (AC-005).
+ */
+export function bookedMeanwhile(
+  events: readonly ChoreEvent[],
+  choreId: Id,
+  seenIds: readonly Id[],
+): ChoreEvent | undefined {
+  const latest = latestBookedEvent([...events], choreId);
+  return latest && !seenIds.includes(latest.id) ? latest : undefined;
+}
+
+/** The window's line for it: "Gerade erledigt · von Nadja (10:02)" (AC-001, AC-004). */
+export function bookedMeanwhileText(event: ChoreEvent, name: string): string {
+  const what = event.kind === 'skipped' ? 'übersprungen' : 'erledigt';
+  return `Gerade ${what} · von ${name}${atTime(event.createdAt)}`;
+}
+
+/** The hint instead of a second booking: "Nadja war schneller (10:02)" (AC-002, AC-004). */
+export function bookedMeanwhileNotice(event: ChoreEvent, name: string): string {
+  return event.kind === 'skipped'
+    ? bookedMeanwhileText(event, name)
+    : fasterNotice(name, event.createdAt);
 }
