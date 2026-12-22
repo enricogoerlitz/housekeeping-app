@@ -23,7 +23,7 @@ test('AC-010 (K13-03): „Rückgängig“ keeps the day the dialog saved, and th
   const card = 'ai-agent/agent-draft-card.tsx';
   assert.match(read(card), /\| \{ phase: 'undone'; detail\?: string \}/);
   assert.match(
-    after(card, 'const undoAll = () => {'),
+    after(card, 'const undoAllRows = () => {'),
     /state\.phase === 'done' \? \{ phase: 'undone', detail: state\.detail \} : state/,
   );
   assert.match(

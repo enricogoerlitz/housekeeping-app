@@ -133,22 +133,53 @@ export function cookingKeyStep(key: string, index: number, count: number): numbe
 }
 
 /**
+ * The keys of the cooking mode: the arrows page (AC-044), Escape leaves like ✕ (spec 0209, REQ-004,
+ * Y13-03), asking first while a timer runs.
+ */
+export function cookingKey(
+  key: string,
+  index: number,
+  count: number,
+): { step: number } | { leave: true } | undefined {
+  if (key === 'Escape') return { leave: true };
+  const step = cookingKeyStep(key, index, count);
+  return step === undefined ? undefined : { step };
+}
+
+/**
  * Spec 0196, REQ-002: "Fertig" asks while a timer runs, since the timers end with the cooking
  * mode. Undefined when none runs (paused and finished ones end without asking).
  */
 export function leaveCookingPrompt(
   timers: StepTimers,
   now: number,
-): { title: string; message: string } | undefined {
+):
+  | {
+      title: string;
+      message: string;
+      confirmLabel: string;
+      cancelLabel: string;
+      destructive: true;
+    }
+  | undefined {
   const running = Object.values(timers).filter((timer) => isTimerRunning(timer, now)).length;
   if (running === 0) return undefined;
+  // Spec 0209, REQ-004 (T13-07, Y13-03): ending loses the timers – the question colours and starts
+  // like every other that loses something: on the neutral "Weiterkochen".
+  const answers = {
+    confirmLabel: 'Beenden',
+    cancelLabel: 'Weiterkochen',
+    destructive: true as const,
+  };
   return running === 1
     ? {
         title: 'Timer läuft noch',
         message: 'Kochmodus trotzdem beenden? Der Timer endet mit ihm.',
+        ...answers,
       }
     : {
         title: `${running} Timer laufen noch`,
         message: 'Kochmodus trotzdem beenden? Die Timer enden mit ihm.',
+        ...answers,
       };
 }

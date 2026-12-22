@@ -14,6 +14,7 @@ import {
   collapseSpaces,
   seriesRuleLabel,
   mergeTargets,
+  articleNameExit,
   changedArticleName,
   validateArticleDraft,
   withTypedSynonym,
@@ -289,10 +290,17 @@ export function useArticleEditor(props: ArticleEditorProps): {
     setSynonym('');
     return true;
   };
+  // Spec 0209, REQ-001 (O13-01): a typed name that cannot reach the server is never dropped
+  // silently – "Fertig"/"Erneut versuchen" waits offline, closing asks.
+  const nameExit = articleNameExit({
+    changed: newName !== undefined,
+    offline: online.disabled,
+    notSaved: held.notSaved || error !== undefined || nameProblem !== undefined,
+  });
   // Spec 0178, REQ-002 (E7-06): "Fertig" takes a typed synonym along, like the name.
   const done = async () => {
     // A second tap while the first waits for the server would add the typed synonym twice.
-    if (finishing.current) return;
+    if (finishing.current || nameExit.done === 'wait') return;
     finishing.current = true;
     const saved = online.disabled || ((await saveName()) && held.isOpen() && addSynonym());
     finishing.current = false;
@@ -374,7 +382,8 @@ export function useArticleEditor(props: ArticleEditorProps): {
   const offlineGrey = online.disabled ? { opacity: 0.45 } : undefined;
   const rule: RuleChoice = shown.defaultShoppingRule ?? 'unset';
 
-  const typed = collapseSpaces(synonym) !== '';
+  // A typed synonym, or a typed name that would go unsaved (spec 0209, REQ-001), asks first.
+  const typed = collapseSpaces(synonym) !== '' || (!proposal && nameExit.closeAsks);
   // A step's head says "‹ Zurück" top left, as every window's head does (spec 0090, REQ-008).
   const stepBack: SheetAction = {
     label: 'Zurück',
@@ -487,7 +496,13 @@ export function useArticleEditor(props: ArticleEditorProps): {
           testID="article-needs-review"
         />
       ) : null}
-      {online.hint ? (
+      {/* Spec 0209, REQ-002 (O13-02): what went wrong stands at the top, where one looks, and
+          replaces the offline hint: one sentence, not two. */}
+      {error ? (
+        <Text variant="small" color="warn" testID="article-error">
+          {error}
+        </Text>
+      ) : online.hint ? (
         <Text variant="small" color="warn" testID="article-offline-hint">
           {online.hint}
         </Text>
@@ -689,12 +704,6 @@ export function useArticleEditor(props: ArticleEditorProps): {
         )}
       </View>
 
-      {error ? (
-        <Text variant="small" color="warn" testID="article-error">
-          {error}
-        </Text>
-      ) : null}
-
       {proposal ? null : (
         <View style={{ gap: 8 }}>
           <Row wrap gap={10}>
@@ -744,7 +753,8 @@ export function useArticleEditor(props: ArticleEditorProps): {
       }
     : {
         label: held.notSaved ? 'Erneut versuchen' : 'Fertig',
-        disabled: !online.disabled && nameProblem !== undefined,
+        disabled: nameExit.done === 'wait' || (!online.disabled && nameProblem !== undefined),
+        hint: nameExit.done === 'wait' ? online.hint : undefined,
         onPress: done,
         testID: 'article-done',
       };

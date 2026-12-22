@@ -48,6 +48,9 @@ something is missing, extend `packages/ui` first (`40-ui.md`). The general skill
    no role, a click on it still closes. `Sheet` names its dialog by its title itself.
    A `TextField` with `error` connects it (`aria-describedby`, announced) and, with a mouse or
    keyboard, takes the focus when it is the first wrong field; never an own `focus()` for that.
+   Giving the focus back to a control that went away or was drawn anew goes through
+   `return-focus.ts` (`focusMark`, `findAgain`, `returnFocusWhenShown`, spec 0209): one memory,
+   visible controls only; never an own `focusin` listener or `data-testid` search.
 4. **Window to window.** The next window or a page change waits with `afterSheetLeaves(() => …)`.
    If the new window replaces the old one in place, call `handOverWindow()` before the swap. Never
    close one and open another in the same render.
@@ -106,7 +109,8 @@ something is missing, extend `packages/ui` first (`40-ui.md`). The general skill
    `useBackLayer(editing, cancel)` with the same handler as its "Abbrechen", so typed content asks
    "Änderungen verwerfen?" before it goes. A screen that would lose something only sometimes is
    a layer only then: the cooking mode while a timer runs, with the same handler as its "Fertig"
-   (spec 0203). `ListDetail` beside a list (desktop) is a layer when it has an entry and
+   (spec 0203); its Escape goes the same way, on `keyup` like react-native-web's windows, so the
+   question it opens does not take the same key (spec 0209). `ListDetail` beside a list (desktop) is a layer when it has an entry and
    `onClose`; Escape closes it when no field has the focus (spec 0203, D12-01). The history logic
    is pure and tested in `packages/core/src/history-layers.ts`; `url-state.ts` only wires it to
    the browser and routes Back (button, swipe, mouse) to `back`. Never an own `popstate`

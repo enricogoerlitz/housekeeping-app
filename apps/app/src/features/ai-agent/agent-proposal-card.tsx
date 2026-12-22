@@ -22,6 +22,7 @@ import {
   type AgentProposal,
   type ChangeSeed,
   type ResolvedEntry,
+  undoAll,
 } from '@housekeeping/core';
 import { Button, Icon, SelectRow, Surface, Text, toast, useTheme } from '@housekeeping/ui';
 import { useState } from 'react';
@@ -345,21 +346,21 @@ export function AgentProposalCard(props: {
   const review =
     !props.loaded && proposal.actions.length === 1 && isOwnChange(0) && seedAt(0) !== undefined;
 
-  const undoAll = () => {
-    if (!restore) return;
+  const undoAllRows = () => {
     try {
       // Spec 0204, AC-005 (C12-01): someone changed a row meanwhile – nothing was taken back, the
       // toast says so, the card stays as it is.
-      if (!restore()) return;
-      setStates((current) =>
-        current.map((state, index) =>
-          state.phase !== 'done'
-            ? state
-            : { phase: staysAfterUndo(proposal.actions[index]!) ? 'kept' : 'undone' },
-        ),
-      );
-      setRestore(undefined);
-      setMade([]);
+      undoAll(restore, () => {
+        setStates((current) =>
+          current.map((state, index) =>
+            state.phase !== 'done'
+              ? state
+              : { phase: staysAfterUndo(proposal.actions[index]!) ? 'kept' : 'undone' },
+          ),
+        );
+        setRestore(undefined);
+        setMade([]);
+      });
     } catch (error) {
       toast.show({ message: errorMessage(error) });
     }
@@ -593,7 +594,7 @@ export function AgentProposalCard(props: {
               size="sm"
               disabled={busy || online.disabled}
               hint={online.hint}
-              onPress={undoAll}
+              onPress={undoAllRows}
               testID={`${testID}-undo`}
             />
           ) : busy ? null : (

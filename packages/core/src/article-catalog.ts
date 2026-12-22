@@ -83,6 +83,27 @@ export function changedArticleName(opened: string, typed: string): string | unde
   return name === collapseSpaces(opened) ? undefined : name;
 }
 
+/**
+ * Spec 0209, REQ-001 (O13-01): what "Fertig" and closing do in "Artikel bearbeiten" with the name
+ * field. Every field writes at once and the name as its field is left, so closing keeps the changes
+ * like "Fertig" (spec 0183). A typed name that cannot reach the server – offline, or its save
+ * failed or is invalid – is never dropped silently: "Fertig" waits for the network and closing
+ * asks "Änderungen verwerfen?".
+ */
+export function articleNameExit(state: {
+  /** The typed name differs from the one shown (`changedArticleName`). */
+  changed: boolean;
+  offline: boolean;
+  /** Its last save failed, or the name cannot be saved as it is. */
+  notSaved: boolean;
+}): { done: 'close' | 'save' | 'wait'; closeAsks: boolean } {
+  if (!state.changed) return { done: 'close', closeAsks: false };
+  return {
+    done: state.offline ? 'wait' : 'save',
+    closeAsks: state.offline || state.notSaved,
+  };
+}
+
 function keysOf(article: { name: string; synonyms?: readonly string[] }): string[] {
   return [article.name, ...(article.synonyms ?? [])].map(normalizeText);
 }

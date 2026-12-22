@@ -81,7 +81,7 @@ import {
   SheetSubmitContext,
   focusQuietly,
 } from './sheet-focus';
-import { openerOfWindow, returnFocus, trackOpeners } from './return-focus';
+import { findAgain, focusMark, openerOfWindow, returnFocus, trackOpeners } from './return-focus';
 import {
   keptFree,
   keptToastPlace,
@@ -1745,7 +1745,6 @@ function SheetActionsHeader(props: {
     keepBelow: props.title,
   });
   const [cancelWidth, setCancelWidth] = useState(0);
-  const [primaryWidth, setPrimaryWidth] = useState(0);
   const cancel =
     props.actions.cancel === null
       ? null
@@ -1808,18 +1807,14 @@ function SheetActionsHeader(props: {
               muted={props.actions.primary?.destructive === true}
             />
           ) : (
-            // Without "Abbrechen" as wide as the right button, so the title stays centred
-            // ("Mitteilungen"; iPhone click-through, review 0003).
-            <View testID={id('balance')} style={{ width: Math.max(8, primaryWidth) }} />
+            // Without "Abbrechen" the title is centred by the balance of `useTitleFit` (spec 0183,
+            // REQ-007), as far as it stays whole: the empty side is no second button that would
+            // push "Artikel bearbeiten" below a long "Erneut versuchen" (spec 0209, REQ-002).
+            <View testID={id('balance')} style={{ width: 8 }} />
           )}
         </View>
         {titleBelow ? <View key="spacer" style={{ flex: 1 }} /> : title}
-        <View
-          onLayout={(event) => {
-            onAction(1)(event);
-            setPrimaryWidth(event.nativeEvent.layout.width);
-          }}
-        >
+        <View onLayout={onAction(1)}>
           {props.actions.primary ? (
             <HeaderAction action={props.actions.primary} />
           ) : (
@@ -2339,11 +2334,10 @@ const TWIN_FRAMES = 20;
  * there, else to the page's content: never to the body.
  */
 function focusBack(visited: readonly HTMLElement[]) {
+  // Spec 0209, REQ-008 (C13-03): the shared search for a control drawn anew, shown ones only.
   const twinOf = (node: HTMLElement | undefined) => {
-    const id = node?.getAttribute('data-testid');
-    return id
-      ? document.querySelector<HTMLElement>(`[data-testid="${id.replace(/["\\]/g, '\\$&')}"]`)
-      : null;
+    const mark = focusMark(node);
+    return mark ? findAgain(mark) : null;
   };
   const take = (node: HTMLElement | null | undefined) => {
     if (!node?.isConnected) return false;

@@ -9,7 +9,7 @@ import { useOnlineOnly } from './offline';
  * button is greyed out with the hint, unless `needsNetwork` is false (sign-out, resetting a
  * packing list, ADR-0013). `onConfirm` may return a hint that keeps the window open.
  */
-export function ConfirmDialog(props: {
+type ConfirmDialogProps = {
   title: string;
   message?: string;
   confirmLabel: string;
@@ -24,8 +24,28 @@ export function ConfirmDialog(props: {
   /** Escape or a tap outside, when it means something else than the cancel button (spec 0056). */
   onDismiss?: () => void;
   testID: string;
-}) {
-  const online = useOnlineOnly();
+};
+
+export function ConfirmDialog(props: ConfirmDialogProps) {
+  // Spec 0209, REQ-006 (C13-02): a question that needs no network reads nothing of the cache, so
+  // it can also ask on the start screen whose data did not load.
+  return props.needsNetwork === false ? (
+    <ConfirmSheet {...props} online={ANY_NETWORK} />
+  ) : (
+    <OnlineConfirm {...props} />
+  );
+}
+
+const ANY_NETWORK = { disabled: false, hint: undefined };
+
+function OnlineConfirm(props: ConfirmDialogProps) {
+  return <ConfirmSheet {...props} online={useOnlineOnly()} />;
+}
+
+function ConfirmSheet(
+  props: ConfirmDialogProps & { online: { disabled: boolean; hint: string | undefined } },
+) {
+  const { online } = props;
   const [error, setError] = useState<string | undefined>();
   const blocked = props.needsNetwork !== false && online.disabled;
   const hint = error ?? (blocked ? online.hint : undefined);

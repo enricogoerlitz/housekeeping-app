@@ -6,6 +6,7 @@ import {
   applyArticleMerge,
   articlesInArea,
   articleUsage,
+  articleNameExit,
   changedArticleName,
   classifyIngredientLines,
   cleanSynonyms,
@@ -1139,5 +1140,38 @@ describe('withTypedSynonym (spec 0178, REQ-002)', () => {
 
   it('AC-004: nothing typed leaves the synonyms as they are', () => {
     expect(withTypedSynonym(['Limo'], '   ')).toEqual(['Limo']);
+  });
+});
+
+describe('articleNameExit (spec 0209, REQ-001, O13-01): a typed name is never dropped silently', () => {
+  it('AC-001: offline with a typed name „Fertig“ waits and closing asks', () => {
+    expect(articleNameExit({ changed: true, offline: true, notSaved: false })).toEqual({
+      done: 'wait',
+      closeAsks: true,
+    });
+  });
+
+  it('AC-001: a save that failed („Erneut versuchen“) saves again online; closing asks', () => {
+    expect(articleNameExit({ changed: true, offline: false, notSaved: true })).toEqual({
+      done: 'save',
+      closeAsks: true,
+    });
+    // The network gone again after the failure: „Erneut versuchen“ waits.
+    expect(articleNameExit({ changed: true, offline: true, notSaved: true }).done).toBe('wait');
+  });
+
+  it('AC-001: online a typed name saves; closing saves it as the field is left (spec 0183)', () => {
+    expect(articleNameExit({ changed: true, offline: false, notSaved: false })).toEqual({
+      done: 'save',
+      closeAsks: false,
+    });
+  });
+
+  it('AC-001: without a typed name „Fertig“ closes, also offline, and nothing asks', () => {
+    for (const offline of [true, false])
+      expect(articleNameExit({ changed: false, offline, notSaved: false })).toEqual({
+        done: 'close',
+        closeAsks: false,
+      });
   });
 });
