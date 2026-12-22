@@ -183,6 +183,7 @@ Ablauf und Regeln: siehe `AGENTS.md`, Abschnitt „Workflow per feature“.
 | [0174](0174-verwerfen-und-ruhiges-schliessen/spec.md)       | Getipptes geht nicht still verloren, Fenster gehen ruhig               | umgesetzt   |
 | [0175](0175-agent-chat-und-seiten-tastatur/spec.md)         | Agent-Chat und Seiten mit Tastatur                                     | umgesetzt   |
 | [0176](0176-werte-knoepfe-halten-feld/spec.md)              | Werte-Knöpfe halten Feld und Tastatur                                  | umgesetzt   |
+| [0177](0177-tastatur-geht-ohne-leere-flaeche/spec.md)       | Tastatur geht ohne leere Fläche, Fenster bleiben stehen                | umgesetzt   |
 
 ## Welle 2 (0019–0028): Bau-Reihenfolge und Regeln
 

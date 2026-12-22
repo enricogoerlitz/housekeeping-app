@@ -896,14 +896,54 @@ function afterTap(run: () => void) {
   afterClick = run;
 }
 
-function onTouchStart() {
+/**
+ * Spec 0177, AC-001 (F7-04, E7-03, S7-04): a finger that moved this far drags; iOS sends no click
+ * for it. A list dragged with the keyboard open sends the keyboard away while the finger is down,
+ * and the page waited for the lift and 300 ms more, short over an empty area as the keyboard went.
+ */
+const DRAG_SLOP = 10;
+
+let touchedAt: { x: number; y: number } | undefined;
+
+function pointOf(event: Event): { x: number; y: number } | undefined {
+  const point = (event as TouchEvent).touches?.[0];
+  return point ? { x: point.clientX, y: point.clientY } : undefined;
+}
+
+function onTouchStart(event: Event) {
   touching = true;
   clearTimeout(lifted);
   lifted = undefined;
+  touchedAt = pointOf(event);
+  // Spec 0177, AC-002 (S7-03): a control rendered anew under the finger gets the lift on its old
+  // node only, which no longer reaches the document: the tap stayed open, and the keyboard's ✓
+  // then waited for a click that never came while the keyboard went.
+  const target = event.target;
+  if (!(target instanceof Element)) return;
+  const lift = (end: Event) => {
+    target.removeEventListener('touchend', lift);
+    target.removeEventListener('touchcancel', lift);
+    if (!target.isConnected) onTouchEnd(end);
+  };
+  target.addEventListener('touchend', lift, { passive: true });
+  target.addEventListener('touchcancel', lift, { passive: true });
+}
+
+function onTouchMove(event: Event) {
+  const start = touchedAt;
+  const now = pointOf(event);
+  if (!touching || !start || !now) return;
+  if (Math.hypot(now.x - start.x, now.y - start.y) <= DRAG_SLOP) return;
+  touchedAt = undefined;
+  touching = false;
+  tapDone();
 }
 
 function onTouchEnd(event: Event) {
+  // A drag: done as the finger moved.
+  if (!touching) return;
   touching = false;
+  touchedAt = undefined;
   clearTimeout(lifted);
   // Spec 0175, AC-003 (S6-03): on no control (the empty chat) iOS sends no click, and nothing can
   // move away under it: waiting held the agent's field up for 300 ms as the keyboard sank.
@@ -965,6 +1005,7 @@ function listen(on: boolean) {
     document.addEventListener('focusin', onFocusIn, true);
     document.addEventListener('blur', onBlur, true);
     document.addEventListener('touchstart', onTouchStart, { capture: true, passive: true });
+    document.addEventListener('touchmove', onTouchMove, { capture: true, passive: true });
     document.addEventListener('touchend', onTouchEnd, { capture: true, passive: true });
     document.addEventListener('touchcancel', onTouchEnd, { capture: true, passive: true });
     document.addEventListener('click', onClick, true);
@@ -977,6 +1018,7 @@ function listen(on: boolean) {
     document.removeEventListener('focusin', onFocusIn, true);
     document.removeEventListener('blur', onBlur, true);
     document.removeEventListener('touchstart', onTouchStart, true);
+    document.removeEventListener('touchmove', onTouchMove, true);
     document.removeEventListener('touchend', onTouchEnd, true);
     document.removeEventListener('touchcancel', onTouchEnd, true);
     document.removeEventListener('click', onClick, true);
@@ -1011,6 +1053,7 @@ function subscribe(listener: () => void): () => void {
       endLeaving();
       clearTimeout(leavingCheck);
       touching = false;
+      touchedAt = undefined;
       afterClick = undefined;
       clearTimeout(lifted);
       lifted = undefined;

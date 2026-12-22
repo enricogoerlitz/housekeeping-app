@@ -320,6 +320,54 @@ describe('the keyboard going (REQ-005, REQ-006)', () => {
   });
 });
 
+/** A window with a window on top of it whose field takes the keyboard (spec 0177, E7-04). */
+function Stacked(props: { inner: boolean }) {
+  return (
+    <>
+      <Sheet visible onClose={() => undefined} title="Urlaub" size="l" testID="outer">
+        <Text>Packliste</Text>
+      </Sheet>
+      <Sheet
+        visible={props.inner}
+        onClose={() => undefined}
+        title="Packstück bearbeiten"
+        size="m"
+        testID="inner"
+      >
+        <TextField label="Name" testID="name" />
+      </Sheet>
+    </>
+  );
+}
+
+describe('a window under a window with the keyboard (spec 0177, REQ-002)', () => {
+  it('spec 0177, AC-003 (E7-04): the keyboard coming and going in the window on top leaves the window below its size', () => {
+    asIPhone();
+    setWindow(390, 844);
+    const view = render(<Stacked inner={false} />);
+    act(() => vi.advanceTimersByTime(400));
+    const resting = screen.getByTestId('outer').style.maxHeight;
+    act(() => view.rerender(<Stacked inner />));
+    act(() => vi.advanceTimersByTime(400));
+    act(() => screen.getByTestId('name').focus());
+    report(464);
+    // React Native Web takes what the keyboard leaves as the window (its listener on the visual
+    // viewport is registered before the test's stand-in exists).
+    act(() => {
+      window.dispatchEvent(new Event('resize'));
+    });
+    act(() => vi.advanceTimersByTime(300));
+    expect(screen.getByTestId('outer').style.maxHeight).toBe(resting);
+    // A tap beside the field: the keyboard goes before Safari reports it (B-03).
+    const button = document.createElement('button');
+    document.body.append(button);
+    act(() => button.focus());
+    act(() => vi.advanceTimersByTime(1));
+    expect(screen.getByTestId('outer').style.maxHeight).toBe(resting);
+    button.remove();
+  });
+});
+
 describe('the window riding on the keyboard by frames (REQ-004, REQ-007)', () => {
   it('AC-012: the reported keyboard moves the window by frames from where it was seen, without a CSS glide', () => {
     asIPhone();

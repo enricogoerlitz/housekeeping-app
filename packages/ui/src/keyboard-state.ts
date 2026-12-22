@@ -91,3 +91,20 @@ export function sheetWindowHeight(windowHeight: number, keyboard: KeyboardState)
   }
   return Math.max(windowHeight, keyboard.visibleHeight + keyboard.inset);
 }
+
+/**
+ * Spec 0177, AC-004 (E7-07, F7-05): a phone window kept on its keyboard under a question
+ * ("Änderungen verwerfen?") while the keyboard went. It keeps its top (spec 0116, REQ-007) and
+ * grows down by what it showed less than at rest, at most into the keyboard's room: its content
+ * stood cut off at the keyboard's old edge, the window's colour empty below it. Returns how much
+ * it grows; a window not measured at rest stays.
+ */
+export function sheetUnderQuestion(input: {
+  resting: number | undefined;
+  room: number;
+  inset: number;
+}): number {
+  const { resting, room, inset } = input;
+  if (resting === undefined) return 0;
+  return Math.max(0, Math.min(resting, room + inset) - Math.min(resting, room));
+}
