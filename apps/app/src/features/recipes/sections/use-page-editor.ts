@@ -10,6 +10,7 @@ import {
   addIngredientRows,
   contentsDraft,
   contentsRowsGone,
+  fieldToFocus,
   fillPageDraft,
   pageDraft,
   pageDraftChanged,
@@ -138,6 +139,11 @@ export interface PageEditor {
   unsaved: boolean;
   /** The message for a field after a failed "Speichern" ("Titel fehlt"). */
   problem: (field: OpenDraftProblem['field'], key?: string) => string | undefined;
+  /**
+   * Spec 0189, REQ-002 (F10-09): the ref of the text field showing `field`'s problem; a failed
+   * "Speichern" gives the first such field the cursor within the tap, as "Titel fehlt" elsewhere.
+   */
+  fieldRef: (field: OpenDraftProblem['field']) => (input: Focusable | null) => void;
   /** The page as stored, every section: what the read view's windows start from (spec 0056). */
   stored: () => PageDraft;
   /**
@@ -158,6 +164,11 @@ export interface PageEditor {
   proposal: ChangeProposal | undefined;
   /** A kept draft of this recipe from before (spec 0056, REQ-006), offered while reading. */
   backup: { notice: string; resume: () => void; discard: () => void } | undefined;
+}
+
+/** A text field's input as its ref sees it. */
+interface Focusable {
+  focus: () => void;
 }
 
 let idSeq = 0;
@@ -303,11 +314,36 @@ export function usePageEditor(
     }
   };
 
+  // Spec 0189, REQ-002: the text fields that show a problem, for the cursor after "Speichern".
+  const [fields] = useState(() => {
+    const inputs = new Map<OpenDraftProblem['field'], Focusable>();
+    const refs = new Map<OpenDraftProblem['field'], (input: Focusable | null) => void>();
+    return {
+      ref: (field: OpenDraftProblem['field']) => {
+        let ref = refs.get(field);
+        if (!ref) {
+          ref = (input) => {
+            if (input) inputs.set(field, input);
+            else inputs.delete(field);
+          };
+          refs.set(field, ref);
+        }
+        return ref;
+      },
+      focus: (problems: readonly OpenDraftProblem[]) => {
+        const field = fieldToFocus(problems, new Set(inputs.keys()));
+        if (field) inputs.get(field)?.focus();
+      },
+    };
+  });
+
   const save = () => {
     const draft = state.draft;
     if (!draft || state.saving) return;
-    if (validatePageDraft(draft).length > 0) {
+    const invalid = validatePageDraft(draft);
+    if (invalid.length > 0) {
       dispatch({ type: 'invalid' });
+      fields.focus(invalid);
       return;
     }
     // A contained recipe taken out on another device meanwhile: its changes would go nowhere.
@@ -609,6 +645,7 @@ export function usePageEditor(
     unsaved,
     problem: (field, key) =>
       problems.find((problem) => problem.field === field && problem.key === key)?.message,
+    fieldRef: fields.ref,
     stored: () => pageDraft(recipe, contents),
     saveNow,
     proposal: state.draft ? proposal : undefined,
