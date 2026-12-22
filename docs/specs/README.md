@@ -199,6 +199,7 @@ Ablauf und Regeln: siehe `AGENTS.md`, Abschnitt „Workflow per feature“.
 | [0190](0190-zurueck-schliesst-fenster/spec.md)              | Zurück schließt erst das Fenster und fragt vor dem Verwerfen                | umgesetzt   |
 | [0192](0192-abgleich-offline-ehrlich/spec.md)               | Abgleich und Offline: ehrlich und sparsam                                   | umgesetzt   |
 | [0193](0193-ki-agent-haushalt-suche-entwuerfe/spec.md)      | KI-Agent: richtiger Haushalt, bessere Suche, klare Entwürfe                 | entwurf     |
+| [0195](0195-tempo-paketgroesse/spec.md)                     | Tempo und Paketgröße                                                        | umgesetzt   |
 | [0196](0196-alltagslogik-und-texte/spec.md)                 | Alltagslogik und Texte (Review 11)                                          | freigegeben |
 
 ## Welle 2 (0019–0028): Bau-Reihenfolge und Regeln

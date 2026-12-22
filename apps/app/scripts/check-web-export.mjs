@@ -18,6 +18,9 @@
 // - version.json exists with a valid version and is not in the precache of sw.js (AC-023);
 //   neither is staticwebapp.config.json (Static Web Apps reads it at deploy time; if it is not
 //   served, the whole precache would fail);
+// - spec 0195 (P11-03, P11-04): the entry bundle stays under its budget; the Housekeeping bundle
+//   has no Sport route, a build without the test accounts no showroom, and no bundle zod's
+//   language packs;
 // - the bundle contains no Supabase secret key, no service_role JWT, not the names of the
 //   server secrets, and not the values of the server secrets set in this process (AC-046,
 //   AC-061). Problems name the file and the variable, never the value.
@@ -155,6 +158,8 @@ export function staticWebAppConfigProblems(config) {
     // Without no-cache here, a deep link could get a stale index.html whose bundles are gone.
     ['/rezept/beispiel', NO_CACHE, { fallback: true }],
     ['/_expo/static/js/web/entry-0123456789abcdef.js', IMMUTABLE, {}],
+    // Spec 0195: every file Expo puts under /assets/ has its content hash in the name.
+    ['/assets/x/Font.0123456789abcdef0123456789abcdef.ttf', IMMUTABLE, {}],
   ];
   for (const [requestPath, value, options] of cacheRules) {
     if (effectiveHeaders(config, requestPath, options).get('cache-control') !== value) {
@@ -368,6 +373,36 @@ export function checkExport({
   return problems;
 }
 
+// ---------- Bundle content (spec 0195) ----------
+
+/**
+ * The most the entry bundle may weigh (minified, uncompressed). 9.2 MB before spec 0195, when it
+ * carried all of Lucide's ~2 000 icons; a whole icon set coming back would exceed it.
+ */
+const ENTRY_BUDGET_MB = 7.5;
+
+/**
+ * Problems of the entry bundle `entry` (its text) of a `variant` build. Expo Router lists every
+ * route file it bundles by its path (`"./sport/_layout.tsx"`); a text of zod's Dutch language pack
+ * stands for all of them (zod/v4/locales).
+ */
+export function bundleProblems({ variant, devLogin, entry }) {
+  const problems = [];
+  if (Buffer.byteLength(entry) > ENTRY_BUDGET_MB * 1024 * 1024) {
+    problems.push(`the entry bundle is over its budget of ${ENTRY_BUDGET_MB} MB`);
+  }
+  if (variant !== 'sport' && entry.includes('"./sport/')) {
+    problems.push('the Housekeeping bundle contains the Sport routes (./sport/…)');
+  }
+  if (devLogin !== '1' && entry.includes('"./showroom.tsx"')) {
+    problems.push('the bundle contains the showroom route without EXPO_PUBLIC_DEV_LOGIN=1');
+  }
+  if (entry.includes('Ongeldige invoer')) {
+    problems.push("the bundle contains zod's language packs (zod/v4/locales)");
+  }
+  return problems;
+}
+
 /** Every file below `dir`, as {path, content}. */
 function readTree(dir, prefix = '') {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
@@ -439,6 +474,16 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
         manifest: readIfExists(path.join(dist, 'manifest.webmanifest')),
       }),
     );
+    const jsDir = path.join(dist, '_expo/static/js/web');
+    const entryName = readdirSync(jsDir).find((name) => /^entry-.*\.js$/.test(name));
+    if (!entryName) report(['the export has no entry bundle']);
+    report(
+      bundleProblems({
+        variant,
+        devLogin: process.env.EXPO_PUBLIC_DEV_LOGIN?.trim(),
+        entry: readFileSync(path.join(jsDir, entryName), 'utf8'),
+      }),
+    );
     report(
       checkExport({
         html,
@@ -451,7 +496,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       }),
     );
     console.log(
-      `check-web-export: ${variant}: head and manifest, CSP, service worker, Static Web Apps configuration and version.json are in place; secret scan: patterns.`,
+      `check-web-export: ${variant}: head and manifest, bundle content and budget, CSP, service worker, Static Web Apps configuration and version.json are in place; secret scan: patterns.`,
     );
   }
 }

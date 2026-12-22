@@ -76,3 +76,15 @@ test('AC-011 (0110): the Sport theme-boot.js has the backgrounds of Volt and ign
   assert.equal(match[2].toUpperCase(), themeBg('volt', 'dark'));
   assert.doesNotMatch(sport, /themeId/);
 });
+
+test('spec 0195 AC-014: the manifest names the dark start colours of Markthalle beside the light ones', () => {
+  const manifest = JSON.parse(
+    readFileSync(path.join(appDir, 'public/manifest.webmanifest'), 'utf8'),
+  );
+  assert.equal(manifest.background_color, themeBg('markthalle', 'light'));
+  assert.equal(manifest.theme_color, themeBg('markthalle', 'light'));
+  assert.deepEqual(manifest.color_scheme_dark, {
+    background_color: themeBg('markthalle', 'dark'),
+    theme_color: themeBg('markthalle', 'dark'),
+  });
+});
