@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useEffectEvent, useRef, useState, type RefObject } from 'react';
 import type { HostInstance } from 'react-native';
 
+import { followKeyboard } from './chat-keyboard-follow';
 import { scrollParent } from './scroll-reveal';
 
 /** This close to the end counts as "at the end" (a line of text). */
@@ -162,6 +163,9 @@ export function useChatScroll(
     };
     measure();
     element.addEventListener('scroll', onScroll, { passive: true });
+    // Spec 0182, REQ-001: what stood right above the field stays there as the keyboard moves; a
+    // pinned question keeps its place at the top instead.
+    const unfollow = followKeyboard(element, () => pinned.current?.isConnected === true);
     // A streaming answer grows the content without a scroll event.
     const observer =
       typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(measure);
@@ -172,6 +176,7 @@ export function useChatScroll(
       for (const type of own) element.removeEventListener(type, release);
       movement.finger = false;
       element.removeEventListener('scroll', onScroll);
+      unfollow();
       observer?.disconnect();
     };
   }, [anchor, toTop]);

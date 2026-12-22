@@ -551,6 +551,35 @@ describe('Coming in on the compositor (U-27)', () => {
     }
   });
 
+  it('spec 0182, AC-014 (S9-13): opened while the keyboard stays up for a field, the slide goes by drawn frames, so WebKit building the window does not let it run out unseen', () => {
+    setWindow(390, 844);
+    act(() => keyboard.open(464));
+    const field = document.createElement('input');
+    document.body.append(field);
+    act(() => field.focus());
+    let paused = false;
+    Object.defineProperty(HTMLElement.prototype, 'animate', {
+      configurable: true,
+      value() {
+        return {
+          playState: 'running',
+          pause: () => {
+            paused = true;
+          },
+          play: () => undefined,
+          finish: () => undefined,
+          cancel: () => undefined,
+        } as unknown as Animation;
+      },
+    });
+    try {
+      render(<Sheet visible onClose={() => undefined} title="Zutat" size="m" testID="sheet" />);
+      expect(paused).toBe(true);
+    } finally {
+      field.remove();
+    }
+  });
+
   it('AC-025: closed while it slides in, the slide hands over to the closing glide', () => {
     setWindow(390, 844);
     const { rerender } = render(

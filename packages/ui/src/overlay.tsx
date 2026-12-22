@@ -420,11 +420,17 @@ export function Sheet(given: SheetProps) {
   // ("Abbrechen" took it) takes the keyboard as going; it does not first ride up onto it.
   // Spec 0173 (E6-11): it slides in by drawn frames then, see `byFrames`.
   const keyboardGoingAtOpen = useRef(false);
+  // Spec 0182, REQ-005 (S9-13): with the keyboard staying up, WebKit draws nothing while it
+  // builds the window (45-66 ms); a slide by the clock from the screen bottom ran its visible
+  // part out unseen and stood there in one frame. By drawn frames too, see `byFrames`.
+  const keyboardUpAtOpen = useRef(false);
   useLayoutEffect(() => {
     keyboardGoingAtOpen.current = false;
+    keyboardUpAtOpen.current = false;
     if (!props.visible || !isPhone || typeof document === 'undefined') return;
     if (keyboardNow.leaving) keyboardGoingAtOpen.current = true;
     if (!keyboardNow.open || keyboardNow.expected) return;
+    keyboardUpAtOpen.current = true;
     if (isTextInput(document.activeElement)) return;
     keyboardGoingAtOpen.current = true;
     keyboardLeaving(true);
@@ -568,7 +574,8 @@ export function Sheet(given: SheetProps) {
         }
         // Spec 0173, AC-012 (E6-11): Safari stands still as the keyboard goes too; a slide by the
         // clock opened by a list row with the keyboard up stood there in one frame.
-        const byFrames = awaitsKeyboard.current || keyboardGoingAtOpen.current;
+        const byFrames =
+          awaitsKeyboard.current || keyboardGoingAtOpen.current || keyboardUpAtOpen.current;
         // By frames the curve is drawn here (spec 0167, REQ-004): the animation only maps time
         // to place, evenly.
         const slideIn = node.animate(

@@ -53,6 +53,16 @@ export function keyboardStep(
   return 'settle';
 }
 
+/**
+ * Spec 0182, REQ-003 (S9-07): the keyboard is open, coming, or still going (taken as gone while
+ * Safari reports it until it has gone). A button that stands where the floating field rests (the
+ * "Auswahl" above the agent's field) waits for this to end: shown as the keyboard went, it stood
+ * over "Senden" while the field still sank, and faded as it touched the field.
+ */
+export function keyboardAround(keyboard: KeyboardState): boolean {
+  return keyboard.open || keyboard.leaving === true;
+}
+
 /** The keyboard's share of the window before one was ever measured (spec 0044, decision 4). */
 const EXPECTED_SHARE = 0.45;
 

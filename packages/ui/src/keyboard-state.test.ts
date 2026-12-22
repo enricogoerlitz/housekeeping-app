@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   expectedKeyboard,
+  keyboardAround,
   keyboardSheetFrame,
   keyboardState,
   keyboardStep,
@@ -139,5 +140,17 @@ describe('sheetUnderQuestion (spec 0177, REQ-003)', () => {
   it('spec 0177, AC-004: a window that showed all of it, or one not measured yet, stays as it is', () => {
     expect(sheetUnderQuestion({ resting: 300, room: 330, inset: 354 })).toBe(0);
     expect(sheetUnderQuestion({ resting: undefined, room: 330, inset: 354 })).toBe(0);
+  });
+});
+
+describe('keyboardAround (spec 0182, REQ-003)', () => {
+  it('AC-010: open, coming or still going the keyboard is around; gone it is not', () => {
+    expect(keyboardAround({ open: true, inset: 330, visibleHeight: 514 })).toBe(true);
+    expect(keyboardAround({ open: true, inset: 330, visibleHeight: 514, expected: true })).toBe(
+      true,
+    );
+    expect(keyboardAround({ open: false, inset: 0, visibleHeight: 844, leaving: true })).toBe(true);
+    expect(keyboardAround(NO_KEYBOARD)).toBe(false);
+    expect(keyboardAround({ open: false, inset: 0, visibleHeight: 844 })).toBe(false);
   });
 });
