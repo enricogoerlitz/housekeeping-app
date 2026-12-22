@@ -8,10 +8,10 @@ const ROUNDING_SLACK = 2;
 /**
  * Whether the title goes on its own line: its natural width is more than the row leaves beside
  * the actions. Widths in px; `padding` is both sides together, `gap` the space between parts.
- * Until the row and the title are measured, it stays in the row. A `centred` title sits in the
- * middle of the row, so it needs as much room on both sides as the widest action takes on one
- * (a phone window's head, spec 0167 TF-14): "Abbrechen · Titel · Einplanen" with a long right
- * action pushed the title off centre or cut it.
+ * Until the row and the title are measured, it stays in the row. Spec 0183, REQ-007 (F9-14): a
+ * title meant for the middle (a phone window's head) that fits only off centre stays in the row
+ * too, "Abbrechen · Reise eintragen · Eintragen · 1 Packstück": the head keeps one line and the
+ * content does not move under the finger (before, spec 0167 TF-14, it went below).
  */
 export function titleOnOwnLine(input: {
   row: number;
@@ -19,16 +19,44 @@ export function titleOnOwnLine(input: {
   gap: number;
   actions: readonly number[];
   title: number;
-  centred?: boolean;
 }): boolean {
   if (input.row <= 0 || input.title <= 0) return false;
-  const actions = input.centred
-    ? input.actions.length * Math.max(0, ...input.actions)
-    : input.actions.reduce((sum, width) => sum + width, 0);
-  const room = input.row - input.padding - actions - input.gap * input.actions.length;
+  return input.title > roomBeside(input) - ROUNDING_SLACK;
+}
+
+/** What the row leaves for the title beside its actions. */
+function roomBeside(input: {
+  row: number;
+  padding: number;
+  gap: number;
+  actions: readonly number[];
+}): number {
+  const actions = input.actions.reduce((sum, width) => sum + width, 0);
   // The parts are laid out in whole pixels (offsetWidth), so the room may seem up to a pixel or
   // two wider than it is: a title that fits only that closely is cut (I-04, review 0004).
-  return input.title > room - ROUNDING_SLACK;
+  return input.row - input.padding - actions - input.gap * input.actions.length;
+}
+
+/**
+ * Spec 0183, REQ-007: the padding on the narrower action's side that moves a title in a row of
+ * two actions to the middle of the row (spec 0167, TF-14), but only as far as the title stays
+ * whole. Until measured, the whole difference.
+ */
+export function titleBalance(input: {
+  row: number;
+  padding: number;
+  gap: number;
+  actions: readonly number[];
+  title: number;
+}): { left: number; right: number } {
+  const [left = 0, right = 0] = input.actions;
+  const apart = Math.abs(left - right);
+  const spare =
+    input.row > 0 && input.title > 0
+      ? Math.max(0, roomBeside(input) - input.title - ROUNDING_SLACK)
+      : apart;
+  const pad = Math.min(apart, spare);
+  return left < right ? { left: pad, right: 0 } : { left: 0, right: pad };
 }
 
 /** A title that must keep one line: its size, shrunk to the room, never below two thirds. */

@@ -5,6 +5,8 @@ import {
   keyboardToastBottom,
   keyboardToastEdge,
   toastBottom,
+  toastCovers,
+  keptToastPlace,
   toastEdge,
 } from './toast-place';
 
@@ -82,7 +84,7 @@ describe('toastEdge (spec 0033, REQ-009, decision 12)', () => {
   });
 
   // Replaces "the top is taken as well: it stays at the bottom" (spec 0033, decision 12).
-  it('spec 0180, AC-015: the top is taken as well: the top edge, off the rows one works in (E8-12, S8-15)', () => {
+  it('spec 0183, AC-006: the top is taken as well: right below the buttons of the head, on neither (F9-13; replaces spec 0180, AC-015 "the top edge")', () => {
     expect(
       toastEdge({
         ...spot,
@@ -90,10 +92,51 @@ describe('toastEdge (spec 0033, REQ-009, decision 12)', () => {
         top: 8,
         pressable: [
           { top: 710, bottom: 750, left: 0, right: 390 },
-          { top: 10, bottom: 50, left: 0, right: 390 },
+          // "‹ Verwalten" and "+" of the head.
+          { top: 10, bottom: 50, left: 0, right: 140 },
+          { top: 10, bottom: 50, left: 330, right: 390 },
         ],
       }),
-    ).toEqual({ top: 8 });
+    ).toEqual({ top: 58 });
+  });
+
+  it('spec 0183, AC-006: below the head the next free place, never below the middle; else the top edge as before', () => {
+    const head = { top: 10, bottom: 50, left: 0, right: 390 };
+    const bottomRow = { top: 710, bottom: 750, left: 0, right: 390 };
+    // A search field right under the head: below that one.
+    expect(
+      toastEdge({
+        ...spot,
+        bottom: 95,
+        top: 8,
+        pressable: [bottomRow, head, { top: 60, bottom: 100, left: 20, right: 370 }],
+      }),
+    ).toEqual({ top: 108 });
+    // Rows one after another down past the middle: nothing free, the top edge (spec 0180).
+    const rows = Array.from({ length: 16 }, (_, index) => ({
+      top: 50 + index * 50,
+      bottom: 100 + index * 50,
+      left: 0,
+      right: 390,
+    }));
+    expect(toastEdge({ ...spot, bottom: 95, top: 8, pressable: [head, ...rows] })).toEqual({
+      top: 8,
+    });
+  });
+
+  it('spec 0183, AC-006: never in a gap between rows further down, they scroll away under it (E9-04)', () => {
+    const head = { top: 10, bottom: 50, left: 0, right: 390 };
+    const chips = { top: 60, bottom: 100, left: 0, right: 390 };
+    // Rows from 110 on, a section heading free between 250 and 320, then rows again.
+    const rows = [110, 160, 210, 320, 370, 420, 470, 520, 570, 620, 670, 720].map((top) => ({
+      top,
+      bottom: top + 40,
+      left: 0,
+      right: 390,
+    }));
+    expect(toastEdge({ ...spot, bottom: 95, top: 8, pressable: [head, chips, ...rows] })).toEqual({
+      top: 8,
+    });
   });
 });
 
@@ -189,9 +232,62 @@ describe('keyboardToastEdge: never on the next control with the keyboard open (s
     ).toEqual({ bottom: 714 - 316 });
   });
 
+  it('spec 0183, AC-006: the buttons of the head at the top: right below them, above the keyboard', () => {
+    expect(
+      keyboardToastEdge({
+        ...open,
+        pressable: [
+          { top: 55, bottom: 95, left: 0, right: 390 },
+          { top: 330, bottom: 370, left: 20, right: 120 },
+        ],
+      }),
+    ).toEqual({ top: 103 });
+  });
+
   it('controls up to the top too (a list of rows): the top edge, far from where one types', () => {
     expect(
       keyboardToastEdge({ ...open, pressable: [{ top: 0, bottom: 714, left: 0, right: 390 }] }),
     ).toEqual({ top: 55 });
+  });
+});
+
+describe('keptToastPlace: a toast stays where it appeared (spec 0183, REQ-005, E9-04)', () => {
+  it('AC-005: shown at the top with the keyboard open, it stays there when the keyboard goes', () => {
+    const atTop = { id: 3, keyboard: true, place: { top: 55 } };
+    expect(keptToastPlace(atTop, { id: 3, keyboard: false, place: { bottom: 95 } })).toEqual({
+      top: 55,
+    });
+    expect(keptToastPlace(atTop, { id: 3, keyboard: true, place: { top: 103 } })).toEqual({
+      top: 103,
+    });
+  });
+
+  it('AC-005: a place that covers something once the keyboard and the window are gone is placed anew (F9-13)', () => {
+    const atTop = { id: 3, keyboard: true, place: { top: 55 } };
+    // "Bereich anlegen" closed: the head's "‹ Verwalten" and "+" are under the place now.
+    const head = { windowWidth: 390, toastWidth: 300, toastHeight: 48 };
+    const pressable = [{ top: 80, bottom: 110, left: 0, right: 60 }];
+    expect(toastCovers({ ...head, pressable }, 55)).toBe(true);
+    expect(toastCovers({ ...head, pressable }, 120)).toBe(false);
+    const covered = (top: number) => toastCovers({ ...head, pressable }, top);
+    expect(
+      keptToastPlace(atTop, { id: 3, keyboard: false, place: { bottom: 95 } }, covered),
+    ).toEqual({ bottom: 95 });
+  });
+
+  it('a new toast, the same keyboard or a toast at the bottom take their own place', () => {
+    const atTop = { id: 3, keyboard: true, place: { top: 55 } };
+    expect(keptToastPlace(atTop, { id: 4, keyboard: false, place: { bottom: 95 } })).toEqual({
+      bottom: 95,
+    });
+    expect(keptToastPlace(undefined, { id: 4, keyboard: false, place: { bottom: 95 } })).toEqual({
+      bottom: 95,
+    });
+    expect(
+      keptToastPlace(
+        { id: 3, keyboard: true, place: { bottom: 342 } },
+        { id: 3, keyboard: false, place: { bottom: 95 } },
+      ),
+    ).toEqual({ bottom: 95 });
   });
 });

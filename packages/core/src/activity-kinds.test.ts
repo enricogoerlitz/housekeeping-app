@@ -123,15 +123,29 @@ describe('Merken: leaving the list and the empty list (filter check 0067 D)', ()
   });
 
   it('a search without hits names the word and offers "Alle zeigen" only while a filter narrows', () => {
-    expect(activityEmptyState('  xyzzy ', 'remembered', false)).toEqual({
-      title: 'Keine Aktivitäten für „xyzzy“',
-      text: 'Probiere ein anderes Wort.',
-      showAll: true,
-    });
     expect(activityEmptyState('xyzzy', 'all', false)).toEqual({
       title: 'Keine Aktivitäten für „xyzzy“',
       text: 'Probiere ein anderes Wort.',
       showAll: false,
+    });
+  });
+
+  it('spec 0183, AC-009: a search under „Gemerkt“ names the filter, like „Keine Favoriten für …“ (replaces the plain search text there)', () => {
+    expect(activityEmptyState('  ei ', 'remembered', false)).toEqual({
+      title: 'Keine Aktivitäten unter „Gemerkt“ für „ei“',
+      showAll: true,
+    });
+    expect(activityEmptyState('ei', 'forgotten', false)).toEqual({
+      title: 'Keine Aktivitäten unter „Nicht gemerkt“ für „ei“',
+      showAll: true,
+    });
+    expect(activityEmptyState('ei', 'remembered', true)).toEqual({
+      title: 'Keine Aktivitäten für „ei“ mit diesen Filtern',
+      showAll: true,
+    });
+    expect(activityEmptyState('ei', 'all', true)).toEqual({
+      title: 'Keine Aktivitäten für „ei“ mit diesen Filtern',
+      showAll: true,
     });
   });
 

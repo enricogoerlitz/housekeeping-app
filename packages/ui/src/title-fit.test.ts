@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   cutStillNeeded,
   fittedFontSize,
+  titleBalance,
   hyphenHang,
   naturalTitleWidth,
   titleOnOwnLine,
@@ -48,13 +49,25 @@ describe('titleOnOwnLine (review 0003: "Einplan…" and "Q…" beside long actio
     );
   });
 
-  it('spec 0167, AC-022 (TF-14): a centred title needs as much room on both sides as the wider action', () => {
-    // "Abbrechen" 70 and "Am Mo 21.12. Vormittag einplanen" 150 leave 126 beside them, but centred
-    // over the window "Einplanen" (120) has only 46: it stood squeezed off-centre.
+  it('spec 0183, AC-007 (F9-14): a centred title that fits only beside the buttons stays in the row, off centre (replaces spec 0167, AC-022: "then below")', () => {
+    // "Abbrechen" 70 and "Eintragen · 1 Packstück" 150 leave 126 beside them; centred over the
+    // window "Reise eintragen" (120) would have only 46. The head keeps one line.
     const bar = { row: 402, padding: 32, gap: 12, actions: [70, 150], title: 120 };
     expect(titleOnOwnLine(bar)).toBe(false);
-    expect(titleOnOwnLine({ ...bar, centred: true })).toBe(true);
-    expect(titleOnOwnLine({ ...bar, actions: [70, 80], title: 100, centred: true })).toBe(false);
+    expect(titleOnOwnLine({ ...bar, actions: [70, 80], title: 100 })).toBe(false);
+    // Not even beside them: below.
+    expect(titleOnOwnLine({ ...bar, title: 125 })).toBe(true);
+  });
+
+  it('spec 0183, AC-007: the title is moved towards the middle only as far as its room allows', () => {
+    const bar = { row: 402, padding: 32, gap: 12, actions: [70, 150] as const, title: 120 };
+    // 80 apart, but only 4 to spare beside the title (and its rounding pixels).
+    expect(titleBalance(bar)).toEqual({ left: 4, right: 0 });
+    expect(titleBalance({ ...bar, title: 40 })).toEqual({ left: 80, right: 0 });
+    expect(titleBalance({ ...bar, actions: [150, 70], title: 40 })).toEqual({ left: 0, right: 80 });
+    expect(titleBalance({ ...bar, title: 200 })).toEqual({ left: 0, right: 0 });
+    // Before anything is measured: as far apart as the buttons.
+    expect(titleBalance({ ...bar, row: 0, title: 0 })).toEqual({ left: 80, right: 0 });
   });
 
   it('nothing is decided before the row and the title are measured', () => {

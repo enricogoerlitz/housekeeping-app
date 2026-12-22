@@ -166,7 +166,8 @@ export interface ActivityEmptyState {
 /**
  * The empty list of "Aktivitäten" with activities in the household, worded like recipes and
  * articles: "Keine Aktivitäten für „xyzzy““ for a search, else the filter that hides them —
- * "Keine Aktivitäten unter „Gemerkt““, or "… für diese Filter" with "Favoriten".
+ * "Keine Aktivitäten unter „Gemerkt““, or "… für diese Filter" with "Favoriten"; a search under a
+ * filter names both ("… unter „Gemerkt“ für „ei““, spec 0183).
  */
 export function activityEmptyState(
   query: string,
@@ -176,7 +177,13 @@ export function activityEmptyState(
 ): ActivityEmptyState {
   const showAll = filtered || remember !== 'all';
   const shown = query.trim();
+  const label = REMEMBER_FILTERS.find((entry) => entry.value === remember)?.label ?? '';
   if (shown !== '') {
+    // Spec 0183, REQ-009 (S9-17): a filter that hides hits is named, as for restaurants.
+    if (filtered) return { title: `Keine Aktivitäten für „${shown}“ mit diesen Filtern`, showAll };
+    if (remember !== 'all') {
+      return { title: `Keine Aktivitäten unter „${label}“ für „${shown}“`, showAll };
+    }
     return {
       title: `Keine Aktivitäten für „${shown}“`,
       text: 'Probiere ein anderes Wort.',
@@ -186,6 +193,5 @@ export function activityEmptyState(
   if (filtered || remember === 'all') {
     return { title: 'Keine Aktivitäten für diese Filter', showAll };
   }
-  const label = REMEMBER_FILTERS.find((entry) => entry.value === remember)?.label ?? '';
   return { title: `Keine Aktivitäten unter „${label}“`, showAll };
 }

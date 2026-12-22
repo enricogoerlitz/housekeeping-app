@@ -292,6 +292,17 @@ test.describe('Artikel and Märkte at phone width', () => {
     });
     expect(await response.json()).toEqual([{ name: renamed }]);
   });
+
+  test('spec 0183, AC-001: "Artikel bearbeiten" has no "Abbrechen", since closing keeps the name', async ({
+    page,
+  }) => {
+    await openArticles(page);
+    await tid(page, 'articles-search').fill('Feigen');
+    await tid(page, `article-${article('feigen')}`).click();
+    await expect(tid(page, 'article-done')).toBeVisible();
+    await expect(tid(page, 'article-sheet-close')).toHaveCount(0);
+    await expect(tid(page, 'article-sheet-balance')).toBeAttached();
+  });
 });
 
 test.describe('Artikel at desktop width', () => {

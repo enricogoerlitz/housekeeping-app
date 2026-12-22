@@ -79,7 +79,15 @@ import {
   focusQuietly,
 } from './sheet-focus';
 import { openerOfWindow, returnFocus, trackOpeners } from './return-focus';
-import { keptFree, keyboardToastEdge, toastBottom, toastEdge, type Box } from './toast-place';
+import {
+  keptFree,
+  keptToastPlace,
+  toastCovers,
+  keyboardToastEdge,
+  toastBottom,
+  toastEdge,
+  type Box,
+} from './toast-place';
 import { isUnfolding } from './unfold';
 import { useTitleFit } from './use-title-fit';
 import { avoidedBands } from './avoided-bands';
@@ -1660,6 +1668,7 @@ function SheetActionsHeader(props: {
   const id = (suffix: string) => (props.testID ? `${props.testID}-${suffix}` : undefined);
   const {
     ownLine: titleBelow,
+    balance,
     onRow,
     titleRef,
     onTitle,
@@ -1668,9 +1677,10 @@ function SheetActionsHeader(props: {
     padding: 2 * HEADER_PADDING,
     gap: HEADER_GAP,
     actions: 2,
-    // The title sits in the middle of the head, or on its own line when it does not fit there;
-    // once below, it stays below while the window is open (spec 0167, TF-14 and BL-16: a chip
-    // that makes "Einplanen" longer or a changing count must not move the head back and forth).
+    // The title sits in the middle of the head, off centre where only that leaves it whole
+    // (spec 0183, F9-14), else on its own line; once below, it stays below while the window is
+    // open (spec 0167, TF-14 and BL-16: a chip that makes "Einplanen" longer or a changing count
+    // must not move the head back and forth).
     centred: true,
     keepBelow: props.title,
   });
@@ -1686,19 +1696,15 @@ function SheetActionsHeader(props: {
         });
   const title = (
     // Keyed by the text: a new title is measured anew, even where its box keeps its size.
-    // In the row, the narrower side is padded to the wider one, so the title is centred on the
-    // head, not between buttons of different widths (spec 0167, TF-14).
+    // In the row, the narrower side is padded towards the wider one, so the title is centred on
+    // the head, not between buttons of different widths (spec 0167, TF-14), as far as it stays
+    // whole (spec 0183, REQ-007).
     <View
       key={`title-${props.title}`}
       style={
         titleBelow
           ? { flex: 1, minWidth: 0 }
-          : {
-              flex: 1,
-              minWidth: 0,
-              paddingLeft: Math.max(0, primaryWidth - cancelWidth),
-              paddingRight: Math.max(0, cancelWidth - primaryWidth),
-            }
+          : { flex: 1, minWidth: 0, paddingLeft: balance.left, paddingRight: balance.right }
       }
       onLayout={onTitle}
     >
@@ -2078,6 +2084,8 @@ export function ToastHost() {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- a toast coming or going starts it
   }, [shownId, leavingId]);
 
+  // Spec 0183, REQ-005 (E9-04): where the shown toast stood, with the keyboard's state then.
+  const [pinned, setPinned] = useState<Parameters<typeof keptToastPlace>[0]>();
   const shown = state ?? leaving;
   if (!shown) return null;
   const c = theme.colors;
@@ -2099,7 +2107,7 @@ export function ToastHost() {
     pressable: measured.pressable,
   };
   // Spec 0178, REQ-006 (F7-08, E7-11): with the keyboard too, never on the next control.
-  const place = keyboard.open
+  const placed = keyboard.open
     ? keyboardToastEdge({
         ...toastBox,
         windowWidth: width,
@@ -2113,6 +2121,18 @@ export function ToastHost() {
     : shown.place === 'bottom'
       ? { bottom }
       : toastEdge({ ...toastBox, windowWidth: width, windowHeight: height, bottom });
+  const now = { id: shown.id, keyboard: keyboard.open, place: placed };
+  const place = keptToastPlace(pinned, now, (top) =>
+    toastCovers({ ...toastBox, windowWidth: width }, top),
+  );
+  if (
+    place === placed &&
+    (pinned?.id !== now.id ||
+      pinned.keyboard !== now.keyboard ||
+      JSON.stringify(pinned.place) !== JSON.stringify(placed))
+  ) {
+    setPinned(now);
+  }
   return (
     <TopLayer>
       <View

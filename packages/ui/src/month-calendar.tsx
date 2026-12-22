@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Pressable, View, type HostInstance } from 'react-native';
 
-import { keyboardFocusRing, IconButton } from './controls';
+import { KEEPS_FIELD, keyboardFocusRing, IconButton } from './controls';
 import {
   monthCalendarFocusDay,
   monthCalendarKey,
@@ -120,6 +120,8 @@ export function MonthCalendar(props: MonthCalendarProps) {
           label={props.previousLabel}
           size={CELL}
           onPress={() => props.onMonthChange(shiftMonth(shown, -1))}
+          // Spec 0183, REQ-008 (F9-18): a value control (`KEEPS_FIELD`), like a chip.
+          keepsField
           testID={id('prev')}
         />
         <Text variant="bodyStrong" testID={id('title')}>
@@ -130,6 +132,7 @@ export function MonthCalendar(props: MonthCalendarProps) {
           label={props.nextLabel}
           size={CELL}
           onPress={() => props.onMonthChange(shiftMonth(shown, 1))}
+          keepsField
           testID={id('next')}
         />
       </View>
@@ -164,6 +167,9 @@ export function MonthCalendar(props: MonthCalendarProps) {
                     else days.current.delete(date);
                   }}
                   testID={id(`day-${date}`)}
+                  // Spec 0183, REQ-008 (F9-18): picking a day keeps the keyboard, so the window
+                  // does not sink while the calendar folds away under the finger.
+                  {...KEEPS_FIELD}
                   accessibilityRole="button"
                   accessibilityLabel={props.dayLabel(date)}
                   accessibilityState={{ selected: marked, disabled }}

@@ -729,7 +729,10 @@ export function useArticleEditor(props: ArticleEditorProps): {
         <Button {...doneAction} />
       </Row>
     ),
-    actions: { primary: doneAction },
+    // Spec 0183, REQ-001 (F9-05): every field writes at once and the name when its field is
+    // left, so closing keeps the changes like "Fertig": no "Abbrechen" that seems to drop them
+    // (as in "Eintrag bearbeiten"). A proposal saves only with "Speichern" and keeps it.
+    actions: proposal ? { primary: doneAction } : { cancel: null, primary: doneAction },
     typed,
   };
 }

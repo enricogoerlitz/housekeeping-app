@@ -32,6 +32,7 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 
+import { caretAtPoint } from './caret-at-point';
 import { disguiseContactWords, fieldAutofill, isAppleTouchBrowser } from './field-autofill';
 import { mergeRefs, useHint } from './hint';
 import { HitArea } from './hit-area';
@@ -1164,6 +1165,7 @@ function useTapFocusInPlace(
   active: boolean,
   holdStill: boolean,
   writable: boolean,
+  toTap: boolean,
 ) {
   useEffect(() => {
     const node = field.current;
@@ -1203,16 +1205,20 @@ function useTapFocusInPlace(
       // The long press selected: the selection stays, without a keyboard.
       if (resting && Date.now() - from.at > LONG_PRESS_MS) return;
       event.preventDefault();
+      // Spec 0183, REQ-002 (F9-04): in a window the cursor goes where the finger was, read before
+      // the field moves; the composer keeps it at the end, as a chat app does.
+      const end = node.value.length;
+      const at = toTap ? (caretAtPoint(node, touch.clientX, touch.clientY) ?? end) : end;
       settle();
       // iOS gave the read-only field its focus with the selection: only a new one brings the
       // keyboard.
       if (document.activeElement === node) node.blur();
       node.focus({ preventScroll: true });
-      const end = node.value.length;
       // Some kinds of input (e-mail, number) have no selection to set and throw.
-      if (node.selectionStart !== null) node.setSelectionRange(end, end);
-      // With `preventScroll` the field does not scroll to its cursor by itself.
-      node.scrollTop = node.scrollHeight;
+      if (node.selectionStart !== null) node.setSelectionRange(at, at);
+      // With `preventScroll` the field does not scroll to its cursor by itself; a tapped place is
+      // in sight already.
+      if (at === end) node.scrollTop = node.scrollHeight;
     };
     // A chip or menu row puts the cursor in the field with a focus of its own: it must find the
     // field writable, or iOS gives it the cursor without the keyboard.
@@ -1230,7 +1236,7 @@ function useTapFocusInPlace(
       document.removeEventListener('touchstart', onTouchElsewhere, { capture: true });
       settle();
     };
-  }, [field, active, holdStill, writable]);
+  }, [field, active, holdStill, writable, toTap]);
 }
 
 /** How long after its tap a field's focus still counts as the tap's (spec 0171, REQ-006). */
@@ -1241,6 +1247,10 @@ const TAP_FOCUS_MS = 600;
  * the keyboard's shield (keyboard.web.ts) moves the field as it takes the focus, and iOS then puts
  * the caret before the first character ("XR5 Notiz"). Left there by a tap, it goes to the end, as
  * in the installed app; a caret iOS placed inside the text stays.
+ *
+ * Spec 0183, REQ-002 (F9-04): where the place of the finger can be read (before the field moves),
+ * a single caret goes there instead, wherever iOS or the step to the end left it: a tap into the
+ * middle of a long prompt wrote at its end. A selection iOS made stays.
  */
 function useCaretNotAtStart(field: { current: unknown }, active: boolean) {
   useEffect(() => {
@@ -1250,6 +1260,7 @@ function useCaretNotAtStart(field: { current: unknown }, active: boolean) {
     const target: HTMLElement = node;
     let start: { x: number; y: number } | undefined;
     let tappedAt = 0;
+    let tapped: number | undefined;
     let frame: number | undefined;
     const onStart = (event: TouchEvent) => {
       const touch = event.touches[0];
@@ -1265,16 +1276,24 @@ function useCaretNotAtStart(field: { current: unknown }, active: boolean) {
       if (!from || !touch) return;
       if (Math.hypot(touch.clientX - from.x, touch.clientY - from.y) > TAP_SLOP) return;
       tappedAt = Date.now();
+      tapped = caretAtPoint(node, touch.clientX, touch.clientY);
     };
     const onFocus = () => {
       if (Date.now() - tappedAt > TAP_FOCUS_MS) return;
       tappedAt = 0;
+      const place = tapped;
+      tapped = undefined;
       frame = requestAnimationFrame(() => {
         frame = requestAnimationFrame(() => {
           frame = undefined;
           if (document.activeElement !== node || node.selectionStart === null) return;
           const end = node.value.length;
-          if (end === 0 || node.selectionStart !== 0 || node.selectionEnd !== 0) return;
+          if (end === 0 || node.selectionStart !== node.selectionEnd) return;
+          if (place !== undefined) {
+            if (node.selectionStart !== place) node.setSelectionRange(place, place);
+            return;
+          }
+          if (node.selectionStart !== 0) return;
           node.setSelectionRange(end, end);
         });
       });
@@ -1369,6 +1388,7 @@ export function TextField(props: TextFieldProps) {
     composer === true || (inWindow && installedOnAppleTouch()),
     composer === true,
     input.editable !== false,
+    composer !== true,
   );
   useCaretNotAtStart(own, inWindow && !composer && onAppleTouch() && !installedOnAppleTouch());
   useLayoutEffect(() => {
