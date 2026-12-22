@@ -188,6 +188,7 @@ Ablauf und Regeln: siehe `AGENTS.md`, Abschnitt „Workflow per feature“.
 | [0179](0179-mit-der-tastatur-gleiten/spec.md)               | Mit der Tastatur gleiten statt auf WebKit warten                            | umgesetzt   |
 | [0180](0180-rueckfragen-schreibweise-kleinkram/spec.md)     | Rückfragen, Schreibweise, Hilfsleiste, Kleinkram                            | umgesetzt   |
 | [0181](0181-rueckschritte-fokus-ohne-tastatur/spec.md)      | Rückschritte: Fokus ohne Tastatur, Tastatur fällt beim Feldwechsel          | umgesetzt   |
+| [0182](0182-chat-und-seiten-gleiten/spec.md)                | Agent-Chat und Seiten: Tastatur-Bewegung (Reste nach 0179)                  | umgesetzt   |
 | [0183](0183-echte-fehler-review-9/spec.md)                  | Echte Fehler: Abbrechen speichert, Cursor ans Ende, Verlauf leer, Kleinkram | umgesetzt   |
 
 ## Welle 2 (0019–0028): Bau-Reihenfolge und Regeln

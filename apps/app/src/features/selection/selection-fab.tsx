@@ -1,6 +1,6 @@
 import { useSelectionItems } from '@housekeeping/api';
 import { noticeBadge } from '@housekeeping/core';
-import { Fab, useBreakpoint, useKeyboard, useTabPreview } from '@housekeeping/ui';
+import { Fab, keyboardAround, useBreakpoint, useKeyboard, useTabPreview } from '@housekeeping/ui';
 import { useIsFocused } from 'expo-router';
 
 import { useAssistant } from '@/lib/assistant';
@@ -43,9 +43,15 @@ export function SelectionFab(props: {
   // On phones it stands above the assistant's button when that one shows (tabs layout).
   const assistantShown = isPhone && features.ai && !assistant.buttonHidden;
   const badge = items.length === 0 ? undefined : noticeBadge(items.length).count;
+  // Spec 0182, REQ-003 (S9-07): back only once the keyboard has gone, not while the field above
+  // which it stands still sinks.
   return (
     <>
-      {badge === undefined || open || preview || editing || (isPhone && keyboard.open) ? null : (
+      {badge === undefined ||
+      open ||
+      preview ||
+      editing ||
+      (isPhone && keyboardAround(keyboard)) ? null : (
         <Fab
           icon="clipboard-list"
           label={`Auswahl, ${items.length} ${items.length === 1 ? 'Eintrag' : 'Einträge'}`}

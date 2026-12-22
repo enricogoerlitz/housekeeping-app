@@ -671,6 +671,8 @@ function reveal(
     maxScrollTop: area.scrollHeight - (area.clientHeight + bottomShift - lift - pageShrink),
     next: next ? { top: next.top + lift, bottom: next.bottom + lift } : undefined,
     previous: previous ? { top: previous.top + lift, bottom: previous.bottom + lift } : undefined,
+    // Spec 0182, REQ-004: a field of a page, not of a window.
+    page: !area.closest('[data-sheet-part="panel"]'),
   });
   if (top === null) return;
   hideCaret(field);

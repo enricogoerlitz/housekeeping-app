@@ -134,6 +134,20 @@ describe('keyboardRevealScrollTop (spec 0044, REQ-004)', () => {
   });
 });
 
+describe('keyboardRevealScrollTop on a page (spec 0182, REQ-004)', () => {
+  it('AC-012: a field showing whole above the keyboard stays, also in the margin (F9-06)', () => {
+    expect(keyboardRevealScrollTop({ ...base, page: true, field: field(420) })).toBeNull();
+    // In a window the margin still counts.
+    expect(keyboardRevealScrollTop({ ...base, field: field(420) })).toBe(500 + 420 - 212);
+  });
+
+  it('AC-012: a field under the keyboard still comes into the upper third', () => {
+    expect(keyboardRevealScrollTop({ ...base, page: true, field: field(430) })).toBe(
+      500 + 430 - 212,
+    );
+  });
+});
+
 describe('sheetOnKeyboard (spec 0073, AC-032)', () => {
   it('AC-032: a window 600 high at the bottom of an 896 screen goes to the top gap on a 560 visible area', () => {
     // The window stands 296–896; the keyboard leaves 0–560 visible; the top gap is 60.
