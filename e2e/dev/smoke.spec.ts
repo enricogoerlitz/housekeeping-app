@@ -108,7 +108,10 @@ test('dev smoke: every screen renders without a React warning or error', async (
   const count = await tid(page, `${mango}-count`).innerText();
   await tid(page, `${mango}-plus`).click();
   await expect(tid(page, `${mango}-count`)).not.toHaveText(count);
+  // A changed amount is a real change: closing asks first (spec 0180, AC-002; spec 0183, AC-004).
   await tid(page, 'pantry-check-sheet-close').click();
+  await tid(page, 'confirm-discard-confirm').click();
+  await expect(tid(page, 'pantry-check-sheet')).toBeHidden();
   await tid(page, 'start-cooking').click();
   await expect(tid(page, 'cooking-screen')).toBeVisible();
   await tid(page, 'cook-close').click();

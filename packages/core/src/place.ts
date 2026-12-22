@@ -205,13 +205,16 @@ export interface KeptOpener {
  * The opener of a page, kept while it shows the same address (spec 0186, REQ-002, N10-02): the
  * stack shows a page again for another entry when one of its kind is open already (a recipe in
  * "Erleben", then one from the calendar), and that page then names the opener at that time.
+ * While another page lies over it (`focused` false), the router's address is that page's, so the
+ * opener stays as it was (spec 0187, AC-006: "‹ Liste" of "Verwalten" after "Märkte").
  */
 export function keptOpener(
   kept: KeptOpener | undefined,
   state: PlaceState,
   pathname: string,
+  focused = true,
 ): KeptOpener {
-  if (kept?.pathname === pathname) return kept;
+  if (kept !== undefined && (kept.pathname === pathname || !focused)) return kept;
   return { pathname, opener: openerOf(state, pathname) };
 }
 

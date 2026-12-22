@@ -59,7 +59,8 @@ async function recordTops(page: Page, selector: string, text = '') {
       const top = (beside: boolean) => {
         const node = [...document.querySelectorAll(sel)].find(
           (element) =>
-            !element.closest('[inert]') &&
+            // Spec 0169, AC-017: the picture beside the swipe is inert, but drawn.
+            (beside || !element.closest('[inert]')) &&
             (element.textContent ?? '').includes(words) &&
             !!element.closest('[data-testid^="tab-swipe-preview"]') === beside,
         );
