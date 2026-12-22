@@ -89,6 +89,14 @@ something is missing, extend `packages/ui` first (`40-ui.md`). The general skill
    keyboard as gone only after the tap's click, and slides a window opened while the keyboard
    goes by frames; never add own spacing, delays or `preventDefault` for any of this.
 
+9. **Browser Back closes the top layer first** (spec 0190). Every layer that ✕ or Escape closes
+   registers with `useBackLayer(active, back)` (`@housekeeping/ui`): `Sheet`, `Menu`, `Popover`
+   (desktop) and `PhotoViewer` do it themselves; a page edit mode calls
+   `useBackLayer(editing, cancel)` with the same handler as its "Abbrechen", so typed content asks
+   "Änderungen verwerfen?" before it goes. `url-state.ts` gives each layer its history entry and
+   routes Back (button, swipe, mouse) to `back`. Never an own `popstate` listener, `pushState` or
+   `history.back()` in a feature; the in-app "‹" goes through `useOriginBack`.
+
 ## Before you call it done
 
 - `rg -n "autoFocus" <changed files>`: for each, name the handler that opens the window and confirm

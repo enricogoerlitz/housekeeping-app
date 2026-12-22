@@ -95,6 +95,7 @@ import { useTitleFit } from './use-title-fit';
 import { avoidedBands } from './avoided-bands';
 import { createToastStore, type ToastState } from './toast-state';
 import { TopLayer } from './top-layer';
+import { useBackLayer } from './back-layer';
 
 export interface SheetProps {
   visible: boolean;
@@ -799,6 +800,8 @@ export function Sheet(given: SheetProps) {
     );
   };
   const closeNow = () => leaveNow(props.onClose);
+  // Spec 0190, REQ-001/002: the browser's Back closes the window the way Escape does.
+  useBackLayer(props.visible, closeNow);
   // While fading out the window takes no taps, and a tap on the scrim closes nothing twice.
   const close = props.visible ? closeNow : undefined;
   // Dragged away it does what "Abbrechen" does (AC-004).

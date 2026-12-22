@@ -462,7 +462,8 @@ export function EntrySheet(props: {
       return;
     }
     if (saving) return;
-    if (gone && (how === 'dismiss' || refused)) {
+    // Spec 0190, REQ-004: removed elsewhere, nothing is left to save; the window said so.
+    if (gone) {
       props.onClose();
       return;
     }
@@ -745,6 +746,13 @@ export function EntrySheet(props: {
       }
     >
       <Stack gap={20}>
+        {gone ? (
+          // Spec 0190, REQ-004 (Z11-04): removed on another device while open; what was typed
+          // stays to copy until the window closes.
+          <Text variant="small" color="warn" testID="entry-gone">
+            {`„${title}“ wurde gelöscht. Dein Text bleibt hier, bis du das Fenster schließt.`}
+          </Text>
+        ) : null}
         {proposal ? (
           <View style={{ gap: 10 }}>
             <Text variant="cardTitle" numberOfLines={2} testID="entry-proposal-title">

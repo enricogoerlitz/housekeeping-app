@@ -29,7 +29,7 @@ import {
   type PageDraftInput,
   type Recipe,
 } from '@housekeeping/core';
-import { toast } from '@housekeeping/ui';
+import { toast, useBackLayer } from '@housekeeping/ui';
 import {
   useCallback,
   useEffect,
@@ -535,6 +535,9 @@ export function usePageEditor(
     return () => back.remove();
   }, []);
   const editing = state.draft !== undefined;
+  // Spec 0190, AC-008 (A11-02, D11-01): the browser's Back ends the edit mode first, the way
+  // "Abbrechen" does, asking where something changed; a window open over the page closes before.
+  useBackLayer(editing, cancel);
   useHideSelectionFab(editing);
   // Reloading or closing the tab with changes asks the browser's own question.
   const onUnload = useEffectEvent((event: BeforeUnloadEvent) => {

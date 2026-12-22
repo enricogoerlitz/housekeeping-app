@@ -18,6 +18,7 @@ import {
   quickViewOrigin,
   replacingPlace,
   sectionHref,
+  manageEntryHref,
   tabPressAction,
   windowClosedByBack,
   type WindowEntry,
@@ -142,6 +143,20 @@ describe('sectionHref', () => {
   it('opens a section never visited at its start', () => {
     expect(sectionHref(EMPTY_PLACE, 'haushalt')).toBe('/haushalt');
     expect(sectionHref(EMPTY_PLACE, 'uebersicht')).toBe('/');
+  });
+});
+
+describe('manageEntryHref (spec 0190, REQ-005, K11-10)', () => {
+  const chat = placeAfter(EMPTY_PLACE, '/ki-agent', { chat: 'c1', fenster: 'verlauf' });
+  const left = placeAfter(chat, '/liste', {});
+
+  it('AC-014: "KI-Agent" under "Verwalten" opens the chat last left', () => {
+    expect(manageEntryHref(left, '/ki-agent')).toBe('/ki-agent?chat=c1');
+  });
+
+  it('a section without a page left yet, and every other page, open as named', () => {
+    expect(manageEntryHref(EMPTY_PLACE, '/ki-agent')).toBe('/ki-agent');
+    expect(manageEntryHref(left, '/maerkte')).toBe('/maerkte');
   });
 });
 
