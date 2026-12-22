@@ -8,10 +8,10 @@ import {
   type WorkoutListItem,
 } from '@housekeeping/api';
 import {
-  addDays,
   choreDayLabel,
   hasLink,
   linkedEntry,
+  sportQuickDays,
   type ISODate,
   type MealPlanEntry,
 } from '@housekeeping/core';
@@ -65,11 +65,13 @@ export function WorkoutCalendar(props: { workout: WorkoutListItem; readOnly: boo
           testID="workout-calendar"
         />
       ) : null}
-      {props.readOnly ? null : (
+      {/* Spec 0200, REQ-015 (SA11-13): with a Termin the day chip in the head is the one way to
+          change it; „Termin wählen“ stays for a training without one. */}
+      {props.readOnly || linked ? null : (
         <Row>
           <Button
-            label={linked ? 'Termin ändern' : 'Termin wählen'}
-            icon={linked ? 'calendar-days' : 'calendar-plus'}
+            label="Termin wählen"
+            icon="calendar-plus"
             variant="secondary"
             size="sm"
             onPress={() => setAsking(true)}
@@ -164,11 +166,8 @@ export function TerminSheet(props: {
             today={today}
             value={date}
             onChange={setDate}
-            quick={[
-              { date: today, label: 'Heute' },
-              { date: addDays(today, 1), label: 'Morgen' },
-              { date: addDays(today, -1), label: 'Gestern' },
-            ]}
+            // Spec 0200, REQ-014 (SA11-17): the chips of every Sport sheet, the training's day its own.
+            quick={sportQuickDays(today, { past: true, suggested: props.date })}
             past
             testIDPrefix="workout-calendar-day"
           />

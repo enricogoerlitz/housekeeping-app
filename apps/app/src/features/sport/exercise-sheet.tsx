@@ -44,7 +44,10 @@ export function ExerciseSheet(props: { editing: CatalogEditing; onClose: () => v
   const [name, setName] = useState(
     existing?.name ?? ('newName' in props.editing ? props.editing.newName : ''),
   );
-  const [logType, setLogType] = useState<ExerciseLogType | ''>(existing?.logType ?? '');
+  const [logType, setLogType] = useState<ExerciseLogType | ''>(
+    // Spec 0200, REQ-017 (SA11-15): as in „Übung hinzufügen“, the most common kind is chosen.
+    existing?.logType ?? 'weight_reps',
+  );
   const [bodyParts, setBodyParts] = useState<BodyPart[]>(existing?.bodyParts ?? []);
   const [equipmentId, setEquipmentId] = useState<Id | undefined>(existing?.equipmentId);
   const [aliases, setAliases] = useState((existing?.aliases ?? []).join(', '));

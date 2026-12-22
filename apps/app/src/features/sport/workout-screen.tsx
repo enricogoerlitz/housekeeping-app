@@ -48,8 +48,8 @@ import {
   useWakeLock,
   type MenuOption,
 } from '@housekeeping/ui';
-import { useIsFocused, useRouter, type Href } from 'expo-router';
-import { Fragment, useEffect, useRef, useState } from 'react';
+import { useFocusEffect, useIsFocused, useRouter, type Href } from 'expo-router';
+import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import { ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -353,6 +353,17 @@ function TrainingActions(props: {
   const termin = useTerminLeftAlone(workout);
   const nextTime = useNextTime(workout);
   const title = workoutTitle(workout, sportTypes);
+  // Spec 0200, REQ-009 (SA11-18): „Vorlage … gespeichert · Öffnen“ ends when the page is left; on
+  // another page its button leads nowhere new. „Rückgängig“ after a delete survives the change.
+  const opensTemplate = useRef(false);
+  useFocusEffect(
+    useCallback(
+      () => () => {
+        if (opensTemplate.current) toast.hide();
+      },
+      [],
+    ),
+  );
   // Spec 0151, REQ-001: „Nadja dazunehmen“ at mine, „Mitmachen“ at hers.
   const joins: MenuOption<TrainingAction>[] = readOnly
     ? []
@@ -437,7 +448,7 @@ function TrainingActions(props: {
     if (action === 'delete') remove();
     else if (action === 'next') nextTime.open();
     // Spec 0170, AC-002 (SP-02, F-01): the keyboard comes with the tap on the menu option.
-    else if (action === 'template') naming.open(undefined, true);
+    else if (action === 'template') naming.open(undefined, 'text');
     else if (action === 'timer') {
       if (timer.run) router.push(TIMER_PATH);
       else circuit.open(undefined);
@@ -485,9 +496,17 @@ function TrainingActions(props: {
             naming.close();
             toast.show({
               message: `Vorlage „${name}“ gespeichert`,
+              place: 'bottom',
               actionLabel: 'Öffnen',
-              onAction: () => router.push(templateHref(id)),
+              onAction: () => {
+                opensTemplate.current = false;
+                router.push(templateHref(id));
+              },
+              onExpire: () => {
+                opensTemplate.current = false;
+              },
             });
+            opensTemplate.current = true;
           }}
           onClose={naming.close}
           testID="workout-template-name"
@@ -617,19 +636,6 @@ function TrainingBook(props: { workout: WorkoutListItem; group: TrainingGroup; s
           testID="workout-page-note"
         />
       ) : null}
-      {studio ? null : (
-        <>
-          {/* Spec 0136, REQ-008: the Termin it hangs at, or „Im Kalender eintragen“. */}
-          <WorkoutCalendar workout={workout} readOnly={readOnly} />
-          {movingDay ? (
-            <TerminSheet
-              workout={workout}
-              date={workout.date}
-              onClose={() => setMovingDay(false)}
-            />
-          ) : null}
-        </>
-      )}
       {/* Spec 0161, REQ-005: a Strecken-Sportart shows and changes its values right here. */}
       {usesTrack(workout, sportTypes) ? (
         <Section title="Strecke">
@@ -673,6 +679,20 @@ function TrainingBook(props: { workout: WorkoutListItem; group: TrainingGroup; s
           <WorkoutRoutes workout={workout} mode="live" readOnly={readOnly} onChange={change} />
         </Section>
       ) : null}
+      {studio ? null : (
+        <>
+          {/* Spec 0136, REQ-008: the Termin it hangs at, or „Im Kalender eintragen“; spec 0200,
+              REQ-015 (SA11-13): below the exercises, so the first one stands higher. */}
+          <WorkoutCalendar workout={workout} readOnly={readOnly} />
+          {movingDay ? (
+            <TerminSheet
+              workout={workout}
+              date={workout.date}
+              onClose={() => setMovingDay(false)}
+            />
+          ) : null}
+        </>
+      )}
       {/* Spec 0149, REQ-008: the pictures the Mitschrift read. */}
       <CapturePhotos workout={workout} testID="workout-page-capture" />
       {/* Spec 0150, REQ-008: at the end of the page as well as in ⋯. */}

@@ -8,11 +8,10 @@ import {
   type WorkoutListItem,
 } from '@housekeeping/api';
 import {
-  addDays,
-  choreDayLabel,
   nextSeriesEntry,
   nextTimeDay,
   nextTimeExercises,
+  sportQuickDays,
   workoutTitle,
   type ISODate,
 } from '@housekeeping/core';
@@ -104,12 +103,8 @@ function NextTimeSheet(props: { visible: boolean; workout: WorkoutListItem; onCl
   });
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
-  const quick = [
-    { date: addDays(today, 1), label: 'Morgen' },
-    ...(initial !== addDays(today, 1)
-      ? [{ date: initial, label: choreDayLabel(initial, today) }]
-      : []),
-  ];
+  // Spec 0200, REQ-014 (SA11-17): the chips of every Sport sheet, the suggested day its own.
+  const quick = sportQuickDays(today, { past: false, suggested: initial });
 
   const plan = async () => {
     if (workout.memberId === null) return;

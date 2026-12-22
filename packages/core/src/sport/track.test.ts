@@ -225,7 +225,7 @@ describe('Einheiten der Strecke (Entscheidung 5, 6)', () => {
     expect(parseTrackTime('0:30')).toBeUndefined();
     expect(parseTrackTime('25:61')).toBeUndefined();
     expect(trackTimeError('0:30')).toBe('Mindestens 1:00');
-    expect(trackTimeError('25:61')).toBe('Zeit wie 28:30 oder 1:28:30');
+    expect(trackTimeError('25:61')).toBe('Zeit wie 28,30 oder 1,28,30');
     expect(trackTimeError('24:00:01')).toBe('Höchstens 24 Stunden');
   });
 });

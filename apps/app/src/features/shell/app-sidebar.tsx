@@ -30,6 +30,7 @@ import { useOpenManageEntry } from '@/features/manage/navigation';
 import { NoticeBell } from '@/features/notices/notice-bell';
 import { discardFirst } from '@/features/shell/confirm-dialog';
 import { NAVIGATION_LABEL } from '@/features/shell/experience-tabs';
+import { useAvatarColor } from '@/features/shell/profile-button';
 import { authConfig } from '@/lib/auth-config';
 import { useAssistant } from '@/lib/assistant';
 import { features } from '@/lib/features';
@@ -176,6 +177,7 @@ export function AppSidebar(props: AppSidebarProps) {
 export function ProfileEntry(props: { active: boolean; href?: '/sport/einstellungen' }) {
   const theme = useTheme();
   const member = useCurrentMember();
+  const color = useAvatarColor(props.href !== undefined);
   const router = useRouter();
   const hover = useHover();
   return (
@@ -201,7 +203,7 @@ export function ProfileEntry(props: { active: boolean; href?: '/sport/einstellun
         ];
       }}
     >
-      <Avatar name={member.name} color={member.color} size="m" decorative />
+      <Avatar name={member.name} color={color} size="m" decorative />
       <View style={{ flex: 1, minWidth: 0 }}>
         <Text variant="smallStrong" numberOfLines={1}>
           {member.name}

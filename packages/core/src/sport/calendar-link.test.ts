@@ -452,13 +452,15 @@ describe('one calendar (spec 0158)', () => {
       expect(entryChoiceDefault({ ...base, candidates: [mcfit] })).toBe(ENTRY);
     });
 
+    // Spec 0200, REQ-012: none of several fitting the Sportart: online „Neuer Termin“.
     it('AC-015: the only one with the Sportart, else none of several', () => {
       expect(entryChoiceDefault({ ...base, candidates: [mcfit, run], sportKey: 'strength' })).toBe(
         ENTRY,
       );
-      expect(
-        entryChoiceDefault({ ...base, candidates: [mcfit, run], sportKey: 'swimming' }),
-      ).toBeUndefined();
+      expect(entryChoiceDefault({ ...base, candidates: [mcfit, run], sportKey: 'swimming' })).toBe(
+        NEW_ENTRY,
+      );
+      expect(entryChoiceDefault({ ...base, candidates: [mcfit, run] })).toBeUndefined();
       expect(entryChoiceProblem(undefined, 2, true)).toBe('Wähl einen Termin');
     });
 

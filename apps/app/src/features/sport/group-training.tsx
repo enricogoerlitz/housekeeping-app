@@ -30,6 +30,7 @@ import {
   ExerciseName,
   ExerciseTools,
   Tag,
+  ToastFree,
   WorkoutExercises,
 } from './workout-exercises';
 
@@ -59,6 +60,8 @@ export function GroupExercises(props: { group: TrainingGroup; large?: boolean })
         ticks={ticksOnEntry(workout, today)}
         readOnly={false}
         large={large}
+        // Spec 0200, REQ-009 (SH11-09): her toasts and labels name her in the filter too.
+        person={group.shown.name}
         onChange={(change) => changeOrTell(workout.id, change)}
       />
     );
@@ -169,20 +172,22 @@ export function GroupExercises(props: { group: TrainingGroup; large?: boolean })
           Noch keine Übung. Jeder fügt seine eigenen hinzu, die anderen machen mit.
         </Text>
       ) : null}
-      <Button
-        label="Übung hinzufügen"
-        icon="plus"
-        variant="secondary"
-        full
-        disabled={full}
-        hint={full ? `Höchstens ${WORKOUT_EXERCISES_MAX} Übungen` : `Für ${me?.name ?? 'dich'}`}
-        onPress={() => {
-          // Spec 0170, AC-003 (SP-19, F-01): the search has the cursor, so the keyboard comes now.
-          openKeyboardNow();
-          setPicking(true);
-        }}
-        testID="training-add-exercise"
-      />
+      <ToastFree>
+        <Button
+          label="Übung hinzufügen"
+          icon="plus"
+          variant="secondary"
+          full
+          disabled={full}
+          hint={full ? `Höchstens ${WORKOUT_EXERCISES_MAX} Übungen` : `Für ${me?.name ?? 'dich'}`}
+          onPress={() => {
+            // Spec 0170, AC-003 (SP-19, F-01): the search has the cursor, so the keyboard comes now.
+            openKeyboardNow();
+            setPicking(true);
+          }}
+          testID="training-add-exercise"
+        />
+      </ToastFree>
       <ExercisePicker
         visible={picking}
         memberId={target.memberId}

@@ -209,6 +209,12 @@ export function EntryChoice(props: { choice: EntryChoiceState; testIDPrefix: str
           options={choice.options}
           testID={`${testIDPrefix}-entry`}
         />
+        {/* Spec 0200, REQ-012 (SA11-05): why „Starten“ is grey, where the choice is. */}
+        {choice.chosen === undefined && !choice.offline ? (
+          <Text variant="small" color="warn" testID={`${testIDPrefix}-entry-missing`}>
+            Wähl einen Termin
+          </Text>
+        ) : null}
         {choice.offline && (creating || choice.options.length === 1) ? (
           <Text variant="small" color="muted" testID={`${testIDPrefix}-entry-offline`}>
             {OFFLINE_NEW_ENTRY}

@@ -11,15 +11,16 @@ import {
   useWorkouts,
 } from '@housekeeping/api';
 import {
-  addDays,
   compactSportKeys,
   dayPlans,
+  lastSportKey,
   recentSportKeys,
   SPORT_TYPES,
   sportTypeOf,
   sportUsesExercises,
   isStartDay,
   startActionLabel,
+  sportQuickDays,
   startSportKeys,
   WORKOUT_NAME_MAX,
   workoutGroupKey,
@@ -41,6 +42,8 @@ import {
 import { useRouter } from 'expo-router';
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react';
 
+import { discardFirst } from '@/features/shell/confirm-dialog';
+
 import { useSheetOpening } from './sheet-opening';
 
 import { DayChoice } from './day-choice';
@@ -48,8 +51,8 @@ import { EntryChoice, useEntryChoice } from './plan-choice';
 import { firstName, sportIcon, useMemberNames } from './sport-labels';
 import { workoutHref } from './sport-links';
 import { useSportPeople } from './sport-person-filter';
-import { StartSourceList, useStartSources } from './template-choice';
-import { WorkoutRow } from './workout-row';
+import { StartSourceList, useHeldDefault, useStartSources } from './template-choice';
+import { useTogetherRows, WorkoutRow } from './workout-row';
 
 // „Training starten“ (spec 0150, REQ-001 to REQ-005): one sheet for every new training. ⊕, the
 // buttons on Heute and Trainings, a day in the calendar and a Termin open it; its button starts
@@ -165,20 +168,24 @@ function StartSheet(props: {
 
   const [forWhom, setForWhom] = useState<ForWhom>({ kind: 'me' });
   const memberId = forWhom.kind === 'member' ? forWhom.id : me;
-  const [date, setDate] = useState<ISODate>(() => {
-    const asked = atEntry?.date ?? options?.date;
-    return asked !== undefined && isStartDay(asked, today) ? asked : today;
-  });
+  const asked = atEntry?.date ?? options?.date;
+  const [date, setDate] = useState<ISODate>(() =>
+    asked !== undefined && isStartDay(asked, today) ? asked : today,
+  );
   const recent = useMemo(() => recentSportKeys(workouts, SPORT_TYPES.length), [workouts]);
   const sportKeys = startSportKeys(atEntry?.sportKeys ?? [], recent);
   // AC-004: the asked Sportart, at a Termin that of its activity, else that of the day's plan (so
-  // it stands preselected, AC-005), else the one used last (none without any training).
-  const lastUsed = workouts.find((workout) => workout.status === 'done')?.sportKey;
+  // it stands preselected, AC-005), else the one the chosen person used last (spec 0200, REQ-010,
+  // SH11-02: not the household's last), none without any training. Spec 0200, REQ-011 (SH11-11):
+  // held while person and day stay, so a plan from another device does not switch it.
   const [pickedSport, setSportKey] = useState<string | undefined>(
     props.request.sportKey ?? atEntry?.sportKeys[0],
   );
-  const sportKey =
-    pickedSport ?? dayPlans(workouts, memberId, date, today)[0]?.sportKey ?? lastUsed;
+  const defaultSport = useHeldDefault(
+    `${memberId}|${date}`,
+    dayPlans(workouts, memberId, date, today)[0]?.sportKey ?? lastSportKey(workouts, memberId),
+  );
+  const sportKey = pickedSport ?? defaultSport;
   const [allSports, setAllSports] = useState(false);
   const sources = useStartSources({
     memberId,
@@ -215,12 +222,15 @@ function StartSheet(props: {
   // REQ-005: what the day already has, apart from the plans offered under „Womit“ and (spec 0155,
   // REQ-004) the others' half of a shared one offered there.
   const offeredGroups = new Set(sources.plans.map(workoutGroupKey));
-  const onDay = workouts.filter(
-    (workout) =>
-      workout.date === date &&
-      workout.memberId !== null &&
-      people.shown.includes(workout.memberId) &&
-      !offeredGroups.has(workoutGroupKey(workout)),
+  const onDay = useTogetherRows(
+    workouts.filter(
+      (workout) =>
+        workout.date === date &&
+        workout.memberId !== null &&
+        people.shown.includes(workout.memberId) &&
+        !offeredGroups.has(workoutGroupKey(workout)),
+    ),
+    people.shown,
   );
 
   const run = async () => {
@@ -260,16 +270,21 @@ function StartSheet(props: {
   // Spec 0158, REQ-005: without a Sportart or a usable Termin the button is off and says why.
   const blocked = plan ? undefined : sportKey === undefined ? 'Wähl eine Sportart' : termin.problem;
 
-  const quickDays = [
-    { date: today, label: 'Heute' },
-    { date: addDays(today, 1), label: 'Morgen' },
-    { date: addDays(today, -1), label: 'Gestern' },
-  ];
+  // Spec 0200, REQ-014 (SA11-17): „Gestern“ only where a training is entered, not where the sheet
+  // opened to plan a later day (a Vorlage's „Einplanen“, a Termin ahead), which is a chip of its own.
+  const planning = asked !== undefined && asked > today && isStartDay(asked, today);
+  const quickDays = sportQuickDays(today, {
+    past: !planning,
+    suggested: planning ? asked : undefined,
+  });
 
   return (
     <Sheet
       visible={props.visible}
-      onClose={props.onClose}
+      // Spec 0200, REQ-003 (SC11-03): a typed name is not lost without asking.
+      onClose={() =>
+        discardFirst((typedName ?? '') !== '', props.onClose, 'training-start-discard')
+      }
       title={SHEET_TITLE[label]}
       size="l"
       testID="training-start-sheet"
@@ -327,21 +342,6 @@ function StartSheet(props: {
             testIDPrefix="training-start-day"
           />
         </Stack>
-        {onDay.length > 0 ? (
-          <Stack gap={8}>
-            <GroupLabel>An diesem Tag</GroupLabel>
-            <List testID="training-start-on-day">
-              {onDay.map((workout) => (
-                <WorkoutRow
-                  key={workout.id}
-                  workout={workout}
-                  names={names}
-                  onPress={() => props.onOpen(workout.id)}
-                />
-              ))}
-            </List>
-          </Stack>
-        ) : null}
         <Stack gap={8}>
           <GroupLabel>Sportart</GroupLabel>
           <Row wrap gap={8}>
@@ -367,6 +367,12 @@ function StartSheet(props: {
               />
             ) : null}
           </Row>
+          {/* Spec 0200, REQ-012 (SA11-05): why „Starten“ is grey, where the choice is. */}
+          {sportKey === undefined ? (
+            <Text variant="small" color="warn" testID="training-start-sport-missing">
+              Wähl eine Sportart
+            </Text>
+          ) : null}
         </Stack>
         <StartSourceList sources={sources} date={date} testIDPrefix="training-start" />
         {plan ? null : (
@@ -394,6 +400,24 @@ function StartSheet(props: {
           <Text variant="small" color="warn" testID="training-start-error">
             {error}
           </Text>
+        ) : null}
+        {/* Spec 0200, REQ-012 (SA11-05): last, so Termin and Name stand in view on a phone. */}
+        {onDay.length > 0 ? (
+          <Stack gap={8}>
+            <GroupLabel>An diesem Tag</GroupLabel>
+            <List testID="training-start-on-day">
+              {/* Spec 0200, REQ-013 (SA11-07): a training of several as one row. */}
+              {onDay.map((row) => (
+                <WorkoutRow
+                  key={row.lead.id}
+                  workout={row.lead}
+                  together={row}
+                  names={names}
+                  onPress={() => props.onOpen(row.lead.id)}
+                />
+              ))}
+            </List>
+          </Stack>
         ) : null}
       </Stack>
     </Sheet>

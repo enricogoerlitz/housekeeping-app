@@ -407,7 +407,10 @@ export function entryChoiceDefault(input: {
   if (fitting.length === 1) return fitting[0]?.id;
   const only = candidates.length === 1 ? candidates[0] : undefined;
   if (only && sportKey === undefined) return only.id;
-  if (candidates.length <= 1 && input.online) return NEW_ENTRY;
+  // Spec 0200, REQ-012 (SA11-05): with a Sportart and no fitting Termin, also among several of other
+  // sports, a new one (replaces spec 0170, Entscheidung 15); several fitting ones stay a choice.
+  if (input.online && (candidates.length <= 1 || (sportKey !== undefined && fitting.length === 0)))
+    return NEW_ENTRY;
   return undefined;
 }
 

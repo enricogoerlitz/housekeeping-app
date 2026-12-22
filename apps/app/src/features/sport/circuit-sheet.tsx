@@ -29,7 +29,7 @@ import {
 import { useEffect, useRef, useState } from 'react';
 import { ScrollView, View, type HostInstance } from 'react-native';
 
-import { confirmFirst } from '@/features/shell/confirm-dialog';
+import { confirmFirst, discardFirst } from '@/features/shell/confirm-dialog';
 
 import { useSportTimer } from './timer-context';
 import { canSoundWhenMuted } from './timer-sound';
@@ -57,7 +57,7 @@ export function CircuitSheet(props: { visible: boolean; onClose: () => void }) {
   return (
     <Sheet
       visible={props.visible}
-      onClose={props.onClose}
+      onClose={() => discardFirst(setup.typed, props.onClose, 'circuit-discard')}
       title="Zirkel-Timer"
       size="l"
       testID="circuit-sheet"
@@ -117,6 +117,9 @@ function useCircuitSetup() {
   // Spec 0156, REQ-003 (R-22): the template whose values the form shows; a change leaves it.
   const [chosen, setChosen] = useState<string | undefined>(first?.id);
   const valid = CircuitConfigSchema.safeParse(config).success;
+  // Spec 0200, REQ-003 (SC11-03): a typed name or station name asks before it is discarded.
+  // A template picked is no typing; only the text fields count.
+  const [typed, setTyped] = useState(false);
   const set = (patch: Partial<CircuitConfig>) => {
     setChosen(undefined);
     setConfig((current) => ({ ...current, ...patch }));
@@ -225,6 +228,7 @@ function useCircuitSetup() {
         placeholder="z. B. Bauch"
         value={name}
         onChangeText={(text) => {
+          setTyped(true);
           setChosen(undefined);
           setName(text);
         }}
@@ -259,6 +263,7 @@ function useCircuitSetup() {
               placeholder={`Station ${at + 1}`}
               value={config.stationNames[at] ?? ''}
               onChangeText={(text) => {
+                setTyped(true);
                 const names = Array.from(
                   { length: Math.max(config.stationNames.length, at + 1) },
                   (_, index) => config.stationNames[index] ?? '',
@@ -290,7 +295,7 @@ function useCircuitSetup() {
       </Stack>
     </Stack>
   );
-  return { valid, start, form };
+  return { valid, typed, start, form };
 }
 
 function StepperRow(props: {

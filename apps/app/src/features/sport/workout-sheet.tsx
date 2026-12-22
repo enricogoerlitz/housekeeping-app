@@ -33,6 +33,8 @@ import {
 } from '@housekeeping/ui';
 import { createContext, useContext, useMemo, useState, type ReactNode } from 'react';
 
+import { discardFirst } from '@/features/shell/confirm-dialog';
+
 import { sportIcon } from './sport-labels';
 
 /**
@@ -167,10 +169,18 @@ function EditSheet(props: {
     }
   };
 
+  // Spec 0200, REQ-003 (SC11-03): typed changes are not lost by a swipe or a tap beside it.
+  const dirty =
+    sportKey !== existing.sportKey ||
+    name !== (existing.name ?? '') ||
+    minutes !== (existing.durationS ? String(Math.round(existing.durationS / 60)) : '') ||
+    memberId !== existing.memberId ||
+    note !== (existing.note ?? '');
+
   return (
     <Sheet
       visible={props.visible}
-      onClose={props.onClose}
+      onClose={() => discardFirst(dirty, props.onClose, 'workout-sheet-discard')}
       title={readOnly ? workoutTitle(existing, sportTypes) : 'Training bearbeiten'}
       size="l"
       testID="workout-sheet"

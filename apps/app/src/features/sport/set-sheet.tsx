@@ -7,7 +7,16 @@ import {
   type SetSheetReference,
   type SetValues,
 } from '@housekeeping/core';
-import { Button, Row, Sheet, Stack, Text, TextField, useTheme } from '@housekeeping/ui';
+import {
+  Button,
+  KEEPS_FIELD,
+  Row,
+  Sheet,
+  Stack,
+  Text,
+  TextField,
+  useTheme,
+} from '@housekeeping/ui';
 import { useState } from 'react';
 import { Pressable, View, type TextInputProps } from 'react-native';
 
@@ -92,6 +101,8 @@ export function SetSheet(props: {
       <Stack gap={16}>
         {reference ? (
           <Pressable
+            // Spec 0200, REQ-006 (SH11-07): a value button (spec 0176): field and keyboard stay.
+            {...KEEPS_FIELD}
             accessibilityRole="button"
             accessibilityLabel={`${reference.label}: ${reference.text} übernehmen`}
             onPress={fill}

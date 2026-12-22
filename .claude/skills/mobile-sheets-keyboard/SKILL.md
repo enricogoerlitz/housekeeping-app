@@ -32,6 +32,8 @@ something is missing, extend `packages/ui` first (`40-ui.md`). The general skill
    Never move the cursor after the tap (a timer, a "settled" callback, a hop through a hidden field
    to make iOS re-read shift key or ˄ ˅): iOS then keeps the focus ring but drops the keyboard, or
    lets it sink and rise (spec 0181, the removed hop of spec 0180).
+   A long press fires from a timer, not a tap: a window with a field opened by a long press opens
+   on release (`onLongPress` marks it, `onPressOut` opens), so the keyboard comes (spec 0200).
 3. **`autoFocus` works only when the window opens.** A field that appears later inside an open
    window (second step, "Ändern", a tapped amount, "Zur Suche") gets the cursor only via
    `focusAfterChange(() => setState(...), () => ref.current)` (`TextField inputRef`); for a swipe
@@ -87,6 +89,7 @@ something is missing, extend `packages/ui` first (`40-ui.md`). The general skill
    (and a chip's own ✕), `ChoiceChips`, `ViewTabs`, `Checkbox`, `SwitchRow`, `ListRow` with
    `checked`, `Stars`, both buttons of a `Stepper` and the days and arrows of a `MonthCalendar`
    (spec 0183) are marked (`KEEPS_FIELD`) in `packages/ui`.
+   A feature `Pressable` that only fills values ("übernehmen") spreads `{...KEEPS_FIELD}` (spec 0200).
    Every counter "− value +" is a `Stepper`, never two own `IconButton`s. Another single button
    that only changes a value gets `IconButton keepsField`; one that opens a step with its own
    field (⇆ in the pantry check) gets it too and opens the step with

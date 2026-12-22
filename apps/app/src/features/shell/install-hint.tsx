@@ -1,5 +1,6 @@
 import { isAppleTouchDevice } from '@housekeeping/core';
 import { IconButton, Notice } from '@housekeeping/ui';
+import { useSyncExternalStore } from 'react';
 import { Platform, View } from 'react-native';
 
 import { installedWebApp } from '@/lib/installed-web-app';
@@ -17,9 +18,35 @@ function isIosBrowserTab(): boolean {
   return isAppleTouchDevice(navigator) && !installedWebApp();
 }
 
+// Spec 0200, REQ-008 (SH11-15): a dark full view (Sport's „Im Studio“, Zirkel-Timer) shows no
+// light tip above it; it comes back with the page behind.
+let immersive = 0;
+const immersiveListeners = new Set<() => void>();
+const emitImmersive = () => immersiveListeners.forEach((listener) => listener());
+
+/** Hides the tip while a dark full view is in front; call the returned function on leaving. */
+export function holdImmersive(): () => void {
+  immersive += 1;
+  emitImmersive();
+  return () => {
+    immersive -= 1;
+    emitImmersive();
+  };
+}
+
+function subscribeImmersive(listener: () => void): () => void {
+  immersiveListeners.add(listener);
+  return () => immersiveListeners.delete(listener);
+}
+
 export function useInstallHintVisible(): boolean {
   const settings = useSettings();
-  return !settings.installHintDismissed && isIosBrowserTab();
+  const dark = useSyncExternalStore(
+    subscribeImmersive,
+    () => immersive > 0,
+    () => false,
+  );
+  return !settings.installHintDismissed && isIosBrowserTab() && !dark;
 }
 
 /** The one-time tip to add the app to the home screen; closing it is remembered on the device. */
