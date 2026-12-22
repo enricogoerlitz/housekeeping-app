@@ -13,6 +13,7 @@ import {
   deleteEquipment,
   deleteExercise,
   setSportColor,
+  updateEquipment,
   updateExercise,
 } from './commands-sport-catalog';
 import { sportColorsOfHousehold } from './households';
@@ -243,6 +244,36 @@ describe('Geräte (REQ-004)', () => {
     expect(
       fx.nadjaData(nadja).exercises.find((exercise) => exercise.id === 'e-bench')?.equipmentId,
     ).toBe(undefined);
+  });
+
+  it('spec 0201, AC-035: „Übung verknüpfen“ gives the exercise this device, Nadja sees it', async () => {
+    seedCatalog();
+    await fx.startEnrico();
+    const nadja = await fx.startNadja();
+    updateEquipment('q-mat', { aliases: ['yoga'] }, ['e-superman']);
+    expect(getData().exercises.find((exercise) => exercise.id === 'e-superman')?.equipmentId).toBe(
+      'q-mat',
+    );
+    await fx.settle(nadja);
+    // One change: the device and its new exercise together.
+    expect(opsOf(0)).toEqual([
+      { kind: 'patch', table: 'equipment', id: 'q-mat', changes: { aliases: ['yoga'] } },
+      { kind: 'patch', table: 'exercises', id: 'e-superman', changes: { equipment_id: 'q-mat' } },
+    ]);
+    expect(fx.server.row(H, 'exercises', 'e-superman')).toMatchObject({ equipment_id: 'q-mat' });
+    expect(
+      fx.nadjaData(nadja).exercises.find((exercise) => exercise.id === 'e-superman')?.equipmentId,
+    ).toBe('q-mat');
+  });
+
+  it('spec 0201, AC-035: offline nothing is linked', async () => {
+    seedCatalog();
+    await fx.startEnrico();
+    fx.environment.setOnline(false);
+    expect(() => updateEquipment('q-mat', {}, ['e-superman'])).toThrow();
+    expect(getData().exercises.find((exercise) => exercise.id === 'e-superman')?.equipmentId).toBe(
+      undefined,
+    );
   });
 
   it('AC-018: a second "Matte" is refused', async () => {

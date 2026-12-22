@@ -128,16 +128,31 @@ function addEquipment(draft: EquipmentDraft): () => Id {
   };
 }
 
-export function updateEquipment(id: Id, patch: Partial<EquipmentDraft>): void {
+/**
+ * Changes the fields given; `linkExerciseIds` („Übung verknüpfen“, spec 0201, REQ-017) puts those
+ * exercises on this device in the same change.
+ */
+export function updateEquipment(
+  id: Id,
+  patch: Partial<EquipmentDraft>,
+  linkExerciseIds: readonly Id[] = [],
+): void {
   const clean: Partial<Equipment> = { ...patch };
   if (patch.name !== undefined) clean.name = checkName(patch.name, getData().equipment, id);
   if (patch.aliases !== undefined) clean.aliases = checkAliases(patch.aliases);
+  const linked = new Set(linkExerciseIds);
   commit({ path: 'diff' }, () =>
     updateData((data) => ({
       ...data,
       equipment: data.equipment.map((device) =>
         device.id === id ? { ...device, ...clean } : device,
       ),
+      exercises:
+        linked.size === 0
+          ? data.exercises
+          : data.exercises.map((exercise) =>
+              linked.has(exercise.id) ? { ...exercise, equipmentId: id } : exercise,
+            ),
     })),
   );
 }

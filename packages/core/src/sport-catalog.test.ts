@@ -5,6 +5,7 @@ import {
   catalogNameProblem,
   CATALOG_NAME_MAX,
   equipmentGroups,
+  equipmentLinkHits,
   exerciseGroups,
   exerciseSubtitle,
   findDuplicateCatalogEntry,
@@ -183,5 +184,29 @@ describe('Sportarten from the table (REQ-001, Entscheidung 13)', () => {
 
   it('orders the keys by sort', () => {
     expect(sportTypeKeys(table)).toEqual(['strength', 'running']);
+  });
+});
+
+describe('Übung verknüpfen (spec 0201, REQ-017)', () => {
+  const press = exercise({ id: 'e10', name: 'Beinpresse', bodyParts: ['legs'] });
+  const pressOther = exercise({
+    id: 'e11',
+    name: 'Beinpresse einbeinig',
+    bodyParts: ['legs'],
+    equipmentId: 'q9',
+  });
+  const pressHere = exercise({ id: 'e12', name: 'Beinpresse eng', equipmentId: 'q5' });
+
+  it('AC-035: hits are the exercises not on this device, those without a device first', () => {
+    const hits = equipmentLinkHits('beinpr', [pressOther, pressHere, press], 'q5');
+    expect(hits.map((hit) => hit.id)).toEqual(['e10', 'e11']);
+  });
+
+  it('AC-035: no query, no hits; at most six', () => {
+    expect(equipmentLinkHits('  ', [press], 'q5')).toEqual([]);
+    const many = Array.from({ length: 9 }, (_, index) =>
+      exercise({ id: `m${index}`, name: `Rudern ${index}` }),
+    );
+    expect(equipmentLinkHits('rudern', many, 'q5')).toHaveLength(6);
   });
 });

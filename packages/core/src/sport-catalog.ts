@@ -171,6 +171,26 @@ export function searchCatalog<T extends { id: Id; name: string; aliases: string[
   };
 }
 
+/** How many exercises „Übung verknüpfen“ offers at once. */
+export const EQUIPMENT_LINK_HITS = 6;
+
+/**
+ * „Übung verknüpfen …“ in „Gerät bearbeiten“ (spec 0201, REQ-017): the exercises matching the
+ * search that are not on this device yet, those without any device first (the Startkatalog has many
+ * of them, e.g. „Beinpresse“), at most six. No search, no hits.
+ */
+export function equipmentLinkHits(
+  query: string,
+  exercises: readonly Exercise[],
+  equipmentId: Id,
+): Exercise[] {
+  if (query.trim() === '') return [];
+  const candidates = exercises.filter((exercise) => exercise.equipmentId !== equipmentId);
+  const found = searchCatalog(query, candidates).matches.map((match) => match.item);
+  const free = (exercise: Exercise) => (exercise.equipmentId === undefined ? 0 : 1);
+  return [...found].sort((a, b) => free(a) - free(b)).slice(0, EQUIPMENT_LINK_HITS);
+}
+
 export interface CatalogGroup<T> {
   key: string;
   label: string;
