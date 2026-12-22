@@ -17,6 +17,7 @@ import {
   recurringSource,
   replacePlannedOnList,
   summarizeItem,
+  kitchenAmount,
   swapPlannedArticle,
   weekdayShort,
   type Article,
@@ -493,14 +494,12 @@ function rowAmount(row: Pick<PantryCheckRow, 'articleId' | 'contributions'>): {
     ),
   );
   const count = itemCount(item);
-  // The recipes' amounts, added up like on the list: "250 ml" + "250 ml" → "500 ml".
-  const needed = row.contributions.flatMap((contribution, index) =>
-    contribution.recipeAmount
-      ? [{ id: `need-${index}`, source: { kind: 'manual' as const }, ...contribution.recipeAmount }]
-      : [],
+  // The recipes' amounts, added up like on the list: "250 ml" + "250 ml" → "500 ml"; pieces in
+  // kitchen amounts as in the recipe, "½ Bund" (spec 0202, REQ-006).
+  const needed = row.contributions.flatMap((contribution) =>
+    contribution.recipeAmount ? [contribution.recipeAmount] : [],
   );
-  const recipeAmount =
-    count !== undefined && needed.length > 0 ? summarizeItem(preview(needed)).amount : '';
+  const recipeAmount = count !== undefined && needed.length > 0 ? kitchenAmount(needed) : '';
   return {
     amount: summarizeItem(item).amount,
     ...(count === undefined ? {} : { count }),

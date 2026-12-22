@@ -38,3 +38,18 @@ export function layoutKeyboard(
   const up = reading.coarse && reading.typing && next.height - reading.height >= KEYBOARD_MIN;
   return { up, rest: next };
 }
+
+/**
+ * Spec 0202, REQ-001 (A12-01, T12-01): the height a page is laid out by, without a keyboard.
+ * While a field has the cursor the highest at this width counts (a keyboard only makes it lower);
+ * otherwise the reading itself, so a desktop window made lower or zoomed counts at once.
+ */
+export function restingHeight(
+  rest: LayoutRest | undefined,
+  reading: { width: number; height: number; typing: boolean },
+): LayoutRest {
+  if (rest === undefined || rest.width !== reading.width || !reading.typing) {
+    return { width: reading.width, height: reading.height };
+  }
+  return { width: rest.width, height: Math.max(rest.height, reading.height) };
+}

@@ -478,6 +478,15 @@ function formatScaledQty(qty: number, unit: string | undefined): string {
   return fraction === '' ? String(whole) : `${whole > 0 ? whole : ''}${fraction}`;
 }
 
+/**
+ * "¼ Stück", "1½ Bund", "2½ Dosen": an amount as the recipe shows it (spec 0202, REQ-006); what
+ * is no quarter of a piece or spoon stays as `formatAmount` writes it.
+ */
+export function formatKitchenAmount(qty: number, unit?: string): string {
+  if (unit === undefined || unit === '') return formatScaledQty(qty, unit);
+  return `${formatScaledQty(qty, unit)} ${shownUnit(qty, unit)}`;
+}
+
 /** Rounds up to a multiple of `step`; the small tolerance keeps float noise from adding a step. */
 function ceilTo(qty: number, step: number): number {
   const steps = Math.ceil(qty / step - 1e-6);

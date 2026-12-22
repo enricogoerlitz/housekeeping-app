@@ -18,6 +18,8 @@ import {
   resolveShoppingStore,
   SHOPPER_ACTIVE_MINUTES,
   pantrySourceLine,
+  withOriginDates,
+  runBannerText,
 } from './shopping-list';
 import { originLabel } from './shopping';
 import { enrico, makeRecipe, nadja, originSummary, vera } from './test-fixtures';
@@ -572,5 +574,49 @@ describe('spec 0196, REQ-003: the pantry-check row says where "n×" comes from',
         perDish: false,
       }),
     ).toBe('Rezepte: 500 ml · Mango-Curry (Mi), Dal (Do)');
+  });
+});
+
+describe('withOriginDates (spec 0202, REQ-003)', () => {
+  const dates: Record<string, string | null> = {
+    'plan-lasagne': '2026-12-22',
+    'plan-chili': '2026-12-29',
+    'plan-suppe': null,
+  };
+  const dateOf = (entryId: string) => dates[entryId];
+
+  it('AC-007: a day outside the running week gets its date, one inside keeps the weekday', () => {
+    const garlic = item([fromPlan('l', 'Lasagne', 'Di'), fromPlan('c', 'Chili', 'Di')]);
+    expect(originLine(withOriginDates(garlic, dateOf, '2026-12-22'))).toBe(
+      'Lasagne (Di) · Chili (Di 29.12.)',
+    );
+  });
+
+  it('AC-007: no entry, a gone entry or "vorgemerkt" stay as stored; nothing changed is the same item', () => {
+    const soup = item([fromPlan('s', 'Suppe', 'vorgemerkt'), fromPlan('x', 'Brot', 'Mo')]);
+    const direct = item([
+      { id: 'd', source: { kind: 'recipe', recipeId: 'r', label: 'Curry' }, count: 1 },
+    ]);
+    expect(originLine(withOriginDates(soup, dateOf, '2026-12-22'))).toBe(
+      'Suppe (vorgemerkt) · Brot (Mo)',
+    );
+    expect(withOriginDates(direct, dateOf, '2026-12-22')).toBe(direct);
+  });
+});
+
+describe('the Einkaufsgang on the list (spec 0202, REQ-004)', () => {
+  it('AC-008: the banner says "im Wagen" and what is still open in the gang', () => {
+    expect(runBannerText({ done: 2, total: 43 })).toBe('Einkauf läuft · 2 im Wagen, 41 offen');
+    expect(runBannerText({ done: 0, total: 0 })).toBe('Einkauf läuft · 0 im Wagen, 0 offen');
+  });
+
+  it('AC-008: while it runs the head names only the dishes, without a count', () => {
+    const recipesById: Record<Id, Recipe> = {
+      'rec-lasagne': makeRecipe({ id: 'rec-lasagne', title: 'Lasagne' }),
+    };
+    const items = [item([fromPlan('l', 'Lasagne', 'Mo')]), item([manual('h', 1)], { id: 'h' })];
+    expect(listHeadline(items, recipesById, { count: false }).label).toBe('aus 1 Gericht');
+    expect(listHeadline([item([manual('h', 1)])], {}, { count: false }).label).toBe('');
+    expect(listHeadline(items, recipesById).label).toBe('2 offen · aus 1 Gericht');
   });
 });

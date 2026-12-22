@@ -51,6 +51,7 @@ import { undoAction, useOnlineOnly } from '@/features/shell/offline';
 import { AreaPicker } from '@/features/stores/area-picker';
 
 import { CountStepper, removeAfterAsking } from './item-controls';
+import { useDatedOrigins } from './origin-line';
 import { errorMessage } from '@/features/shell/error-message';
 
 const NOTE_TOO_LONG = `Höchstens ${ITEM_NOTE_MAX_LENGTH} Zeichen`;
@@ -171,6 +172,7 @@ function ItemEditor(props: {
   const online = useOnlineOnly();
   const members = useMembers();
   const me = useCurrentMemberId();
+  const dated = useDatedOrigins();
   const initialNote = summarizeItem(item).notes.join(', ');
   const initialManual = manualAmountText(item);
   const [note, setNote] = useState(initialNote);
@@ -350,7 +352,10 @@ function ItemEditor(props: {
     );
   }
 
-  const origins = originRows(item);
+  const origins = originRows(dated(item));
+  // Spec 0202, REQ-007 (O12-04): a failed save ("Nicht gespeichert – keine Verbindung.") says it; the
+  // fields do not repeat the offline sentence under it.
+  const fieldOffline = error ? undefined : online.hint;
   const footer = (
     <Row gap={10} style={{ justifyContent: 'space-between' }} wrap>
       <Button
@@ -445,7 +450,7 @@ function ItemEditor(props: {
               setNotSaved(false);
             }}
             placeholder="z. B. 500 g oder 2"
-            hint={online.hint ?? 'Kommt zu den Mengen aus Rezepten dazu. Leer: keine eigene Menge'}
+            hint={fieldOffline ?? 'Kommt zu den Mengen aus Rezepten dazu. Leer: keine eigene Menge'}
             editable={!online.disabled}
             error={manualError}
             returnKeyType="done"
@@ -463,7 +468,7 @@ function ItemEditor(props: {
             setNotSaved(false);
           }}
           placeholder="z. B. laktosefrei"
-          hint={online.hint ?? 'Erscheint in Klammern hinter dem Artikel'}
+          hint={fieldOffline ?? 'Erscheint in Klammern hinter dem Artikel'}
           editable={!online.disabled}
           error={tooLong ? NOTE_TOO_LONG : undefined}
           returnKeyType="done"

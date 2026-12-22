@@ -1,5 +1,5 @@
 import { Children, createContext, isValidElement, useContext, useRef, type ReactNode } from 'react';
-import { Platform, Pressable, View, type ViewStyle } from 'react-native';
+import { Platform, Pressable, View, type TextStyle, type ViewStyle } from 'react-native';
 
 import { Checkbox, CheckboxMark, IconButton, KEEPS_FIELD, keyboardFocusRing } from './controls';
 import { useHover } from './pointer';
@@ -173,6 +173,30 @@ export const NAME_MIN_WIDTH: ViewStyle =
   Platform.OS === 'web'
     ? ({ minWidth: 'auto', maxWidth: '100%' } as unknown as ViewStyle)
     : { minWidth: 0 };
+
+/**
+ * Spec 0202, REQ-002 (A12-02, L12-02): a one-line text cut with "…" would otherwise be the
+ * column's minimum (`NAME_MIN_WIDTH` is its widest unbreakable part), and amount and buttons went
+ * to a second line for a long origin. Width 0 leaves it out of that minimum; min-width fills the
+ * column.
+ */
+const ONE_LINE_FILL: TextStyle =
+  Platform.OS === 'web' ? ({ width: 0, minWidth: '100%' } as TextStyle) : {};
+
+/** One muted line under a row's name ("für Lasagne (Di) · …"), cut with "…" at the column. */
+export function RowLine(props: { children: string; testID?: string }) {
+  return (
+    <Text
+      variant="small"
+      color="muted"
+      numberOfLines={1}
+      style={ONE_LINE_FILL}
+      testID={props.testID}
+    >
+      {props.children}
+    </Text>
+  );
+}
 
 /** Buttons beside a name that wrap to a second line stand at its right end. */
 const WRAPPED_CONTROLS: ViewStyle = { marginLeft: 'auto' };

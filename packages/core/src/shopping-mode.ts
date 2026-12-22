@@ -208,3 +208,85 @@ export function endRunPrompt(
 export function finishEndsRun(items: readonly ShoppingItem[]): boolean {
   return items.every((item) => item.checked);
 }
+
+export interface StoreModeHead {
+  /** "Beenden" beside the way out (spec 0196, AC-017). */
+  endButton: boolean;
+  closeLabel: 'Fertig' | 'Zur Liste';
+  closeHint: string;
+  /** The way out ends the Einkaufsgang too ("Fertig" with nothing left, spec 0119, REQ-009). */
+  closeEnds: boolean;
+}
+
+/**
+ * The buttons in the head of "Einkaufen". Ended by someone else (spec 0191, REQ-001) there is no
+ * gang to end or to keep going: no "Beenden", and "Zur Liste" only leaves (spec 0202, REQ-008).
+ */
+export function storeModeHead(input: { endsRun: boolean; endedElsewhere: boolean }): StoreModeHead {
+  if (input.endedElsewhere) {
+    return {
+      endButton: false,
+      closeLabel: 'Zur Liste',
+      closeHint: 'Einkaufen verlassen',
+      closeEnds: false,
+    };
+  }
+  return input.endsRun
+    ? {
+        endButton: false,
+        closeLabel: 'Fertig',
+        closeHint: 'Einkauf beenden und Einkaufen verlassen',
+        closeEnds: true,
+      }
+    : {
+        endButton: true,
+        closeLabel: 'Zur Liste',
+        closeHint: 'Einkaufen verlassen, der Einkauf läuft weiter',
+        closeEnds: false,
+      };
+}
+
+// ---------- A tick right after rows moved from elsewhere (spec 0202, REQ-012, L12-09) ----------
+
+/** An own action and the list change it causes lie this close together. */
+const OWN_CHANGE_MS = 1000;
+/** A tick this soon after rows moved from elsewhere may have hit the wrong row. */
+export const MISTAP_MS = 1500;
+
+export interface RowShift {
+  /** The open rows and where they stand ("nicht da", "ein andermal"). */
+  key: string;
+  ownAt?: number;
+  shiftedAt?: number;
+}
+
+function openRowsKey(items: readonly ShoppingItem[]): string {
+  return items
+    .filter((item) => !item.checked)
+    .map((item) => `${item.id}:${item.notAvailable ? 1 : 0}:${item.laterRunId ?? ''}`)
+    .sort()
+    .join(',');
+}
+
+/** The rows as they are now; a change no own action explains counts as moved from elsewhere. */
+export function noteRows(
+  state: RowShift | undefined,
+  items: readonly ShoppingItem[],
+  now: number,
+): RowShift {
+  const key = openRowsKey(items);
+  if (state === undefined) return { key };
+  if (key === state.key) return state;
+  const own = state.ownAt !== undefined && now - state.ownAt <= OWN_CHANGE_MS;
+  return { ...state, key, ...(own ? {} : { shiftedAt: now }) };
+}
+
+/** An own tick, "nicht da", "ein andermal" or added row: the change that follows is ours. */
+export function noteOwnChange(state: RowShift, now: number): RowShift {
+  return { ...state, ownAt: now };
+}
+
+/** Whether a tick now came right after rows moved from elsewhere. */
+export function tickMayMiss(state: RowShift, now: number): boolean {
+  return state.shiftedAt !== undefined && now - state.shiftedAt <= MISTAP_MS;
+}

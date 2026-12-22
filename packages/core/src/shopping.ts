@@ -1,6 +1,6 @@
-import { buyableQty, formatAmount, scaleAmount } from './amounts';
+import { buyableQty, formatAmount, formatKitchenAmount, scaleAmount } from './amounts';
 import { createdTime } from './dates';
-import { listAmount } from './list-amount';
+import { listAmount, type ListAmountPart } from './list-amount';
 import { defaultVariantId } from './recipe-variants';
 import type {
   Area,
@@ -154,6 +154,11 @@ export function originLabel(source: ContributionSource): string {
 
 function distinct(values: string[]): string[] {
   return [...new Set(values)];
+}
+
+/** What recipes need, summed like the list, in kitchen amounts: "½ Bund" (spec 0202, REQ-006). */
+export function kitchenAmount(parts: readonly ListAmountPart[]): string {
+  return listAmount(parts, formatKitchenAmount);
 }
 
 export interface ItemSummary {

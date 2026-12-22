@@ -1,6 +1,6 @@
 // The one shopping list (spec 0006): Herkunft, + and −, "kauft gerade ein" and the store that
 // "Einkaufen" starts with.
-import { weekdayShort } from './dates';
+import { addDays, formatShortDate, startOfWeek, weekdayShort } from './dates';
 import { listProgress, originLabel, summarizeItem } from './shopping';
 import { runProgress } from './shopping-mode';
 import type {
@@ -51,6 +51,35 @@ function entryDayLabel(date: ISODate | null): string {
  */
 export function relabelForDay(label: string, date: ISODate | null): string {
   return label.replace(/ \([^()]*\)$/, ` (${entryDayLabel(date)})`);
+}
+
+/**
+ * Spec 0202, REQ-003 (L12-07): the stored label says only the weekday, "Chili (Di)"; for a plan
+ * entry outside the week of `today` the shown label gets its date, "Chili (Di 29.12.)". Labels of
+ * entries gone, without a day or without an entry stay; an item with nothing to change is returned
+ * as it is.
+ */
+export function withOriginDates(
+  item: ShoppingItem,
+  dateOf: (entryId: Id) => ISODate | null | undefined,
+  today: ISODate,
+): ShoppingItem {
+  const from = startOfWeek(today);
+  const to = addDays(from, 6);
+  let changed = false;
+  const contributions = item.contributions.map((contribution) => {
+    const { source } = contribution;
+    if (source.kind !== 'recipe' || source.entryId === undefined) return contribution;
+    const date = dateOf(source.entryId);
+    if (!date || (date >= from && date <= to)) return contribution;
+    changed = true;
+    const label = source.label.replace(
+      / \([^()]*\)$/,
+      ` (${weekdayShort(date)} ${formatShortDate(date)})`,
+    );
+    return { ...contribution, source: { ...source, label } };
+  });
+  return changed ? { ...item, contributions } : item;
 }
 
 /**
@@ -148,6 +177,8 @@ function dishTitleFromLabel(label: string): string {
 export function listHeadline(
   items: readonly ShoppingItem[],
   recipesById: Readonly<Record<Id, Recipe>>,
+  /** `count: false` while the Einkaufsgang's banner counts (spec 0202, REQ-004): dishes only. */
+  options: { count?: boolean } = {},
 ): ListHeadline {
   const openItems = items
     .filter((item) => !item.checked)
@@ -167,12 +198,20 @@ export function listHeadline(
     }
   }
   const list = [...dishes.values()];
-  const count = `${openItems.length} offen`;
-  const label =
-    list.length === 0
-      ? count
-      : `${count} · aus ${list.length} ${list.length === 1 ? 'Gericht' : 'Gerichten'}`;
+  const parts = [
+    options.count === false ? '' : `${openItems.length} offen`,
+    list.length === 0 ? '' : `aus ${list.length} ${list.length === 1 ? 'Gericht' : 'Gerichten'}`,
+  ];
+  const label = parts.filter(Boolean).join(' · ');
   return { open: openItems.length, dishes: list, label };
+}
+
+/**
+ * The banner of the running Einkaufsgang on the list (spec 0202, REQ-004, L12-08): the glossary's
+ * "Im Wagen" and what the gang still has open, so both numbers add up.
+ */
+export function runBannerText(progress: { done: number; total: number }): string {
+  return `Einkauf läuft · ${progress.done} im Wagen, ${progress.total - progress.done} offen`;
 }
 
 /**

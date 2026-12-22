@@ -4,14 +4,22 @@ import {
   setItemNotAvailable,
   useAreas,
   useArticlesById,
+  useCurrentMemberId,
+  useMembers,
   useOffline,
   useShoppingItems,
   useShoppingStore,
 } from '@housekeeping/api';
 import {
+  doneByLabel,
   endRunPrompt,
   finishEndsRun,
+  noteOwnChange,
+  noteRows,
   runProgress,
+  storeModeHead,
+  tickMayMiss,
+  type RowShift,
   shoppingModeGroups,
   splitLater,
   summarizeItem,
@@ -46,9 +54,10 @@ import {
   useWakeLock,
   Unfold,
   NAME_MIN_WIDTH,
+  RowLine,
 } from '@housekeeping/ui';
 import { useIsFocused, useRouter } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Platform, Pressable, View } from 'react-native';
 
 import { useOpenManageEntry } from '@/features/manage/navigation';
@@ -67,6 +76,8 @@ const SHOPPING_MAX_WIDTH = 760;
 const LEAVE_CLEAR_MS = 400;
 /** Space between the rows of an area. */
 const ROW_GAP = 8;
+/** The time of a tap or a change from elsewhere (spec 0202, REQ-012); only read in handlers. */
+const nowMs = () => Date.now();
 
 /** Web: the keyboard's focus is on a control of this row (Spec 0194, REQ-001, Y11-01). */
 function focusIsInRow(id: string): boolean {
@@ -113,12 +124,15 @@ function SmRow(props: {
   onLater?: () => void;
   /** "Doch heute einkaufen" on a row "ein andermal" (spec 0102, REQ-004). */
   onToday?: () => void;
+  /** "von Nadja" under a row someone else checked (spec 0202, REQ-005). */
+  checkedBy?: string;
 }) {
   const theme = useTheme();
   const { item, checked } = props;
   const name = props.article?.name ?? 'Unbekannter Artikel';
   const summary = summarizeItem(item);
   const note = summary.notes.join(', ');
+  const label = `${name}${note ? ` (${note})` : ''}`;
   return (
     <View
       testID={`sm-item-${item.id}`}
@@ -139,17 +153,20 @@ function SmRow(props: {
         borderColor: theme.colors.border,
       }}
     >
+      {/* The one control to tick for keyboard and screen readers, with name and Zusatz (spec 0202,
+          REQ-011). */}
       <Checkbox
         checked={checked}
-        label={name}
+        label={label}
         onChange={props.onToggle}
         testID={`sm-item-${item.id}-check`}
       />
       <View style={[{ flex: 1 }, NAME_MIN_WIDTH]}>
+        {/* The large target for a finger or the mouse; for the keyboard and screen readers it would
+            be a second "abhaken" beside the checkbox (spec 0202, REQ-011, Y12-09). */}
         <Pressable
-          accessibilityRole="button"
-          // The name holds the visible text, name and note (Spec 0194, REQ-009, Y11-10).
-          accessibilityLabel={`${name}${note ? ` (${note})` : ''}, ${checked ? 'wieder offen' : 'abhaken'}`}
+          aria-hidden
+          focusable={false}
           onPress={props.onToggle}
           style={{ minHeight: 44, justifyContent: 'center' }}
         >
@@ -164,6 +181,9 @@ function SmRow(props: {
           </Text>
           {/* Which dishes it is for, as "Posten" lists them under "Herkunft" (spec 0107, REQ-001). */}
           <OriginLine item={item} testID={`sm-origins-${item.id}`} />
+          {props.checkedBy ? (
+            <RowLine testID={`sm-checked-by-${item.id}`}>{props.checkedBy}</RowLine>
+          ) : null}
         </Pressable>
         {props.onAssignArea ? (
           <Button
@@ -260,6 +280,18 @@ export function ShoppingModeScreen() {
   // A finger moving the list puts the keyboard of "+ Posten hinzufügen" away (spec 0107, REQ-002).
   const dragDismiss = useListDragDismiss();
 
+  // Spec 0202, REQ-012 (L12-09): rows that moved from elsewhere just before a tick.
+  const shift = useRef<RowShift | undefined>(undefined);
+  useEffect(() => {
+    shift.current = noteRows(shift.current, items, nowMs());
+  }, [items]);
+  const own = () => {
+    if (shift.current) shift.current = noteOwnChange(shift.current, nowMs());
+  };
+  const latestCheck = useRef<{ set: (item: ShoppingItem, checked: boolean) => void }>(undefined);
+  const members = useMembers();
+  const me = useCurrentMemberId();
+
   const check = useCheckWindow<ShoppingItem>({
     items,
     getId: (item) => item.id,
@@ -267,7 +299,19 @@ export function ShoppingModeScreen() {
     // The check is written at once, not when the window closes (AC-044).
     onToggle: (item, checked) => {
       if (checked) haptic('check');
+      own();
+      // Spec 0202, REQ-009 (Z12-02): whoever ticks after "Der Einkauf wurde beendet." shops; the
+      // tick starts a gang as "Neu starten" does, so it counts and stands "Im Wagen".
+      if (checked && endedElsewhere) restart();
       setItemChecked(item.id, checked);
+      if (checked && shift.current && tickMayMiss(shift.current, nowMs())) {
+        // Spec 0202, REQ-012 (L12-09): rows moved from elsewhere just before; this may be a miss.
+        toast.show({
+          message: `„${articlesById[item.articleId]?.name ?? 'Posten'}“ abgehakt`,
+          actionLabel: 'Rückgängig',
+          onAction: () => latestCheck.current?.set(item, false),
+        });
+      }
     },
     announce: (item, checked) =>
       `${articlesById[item.articleId]?.name ?? 'Posten'} ${checked ? 'abgehakt' : 'wieder offen'}`,
@@ -283,6 +327,9 @@ export function ShoppingModeScreen() {
     endedElsewhere,
     restart,
   } = useJoinedShoppingRun(focused);
+  useEffect(() => {
+    latestCheck.current = check;
+  });
   const progress = runProgress(run, items);
   const shownIds = new Set(check.rows.map((item) => item.id));
   // "Ein andermal" leaves this trip's areas and waits quietly at the end (spec 0102).
@@ -309,6 +356,7 @@ export function ShoppingModeScreen() {
     return next;
   };
   const postponeRow = (item: ShoppingItem) => {
+    own();
     postpone(item.id);
     setArriving((current) => mark(current, item.id, false));
     setLeaving((current) => mark(current, item.id, true));
@@ -323,15 +371,20 @@ export function ShoppingModeScreen() {
   // through the offline queue, offline too; the row returns to its place in its area.
   const notHere = (item: ShoppingItem, siblings: readonly ShoppingItem[]) => {
     const keyboard = focusIsInRow(item.id);
+    own();
     setItemNotAvailable(item.id, true);
     if (keyboard) focusAfterRemoval(item.id, siblings);
     toast.show({
       message: `„${articlesById[item.articleId]?.name ?? 'Posten'}“ unter „Woanders kaufen“`,
       actionLabel: 'Rückgängig',
-      onAction: () => setItemNotAvailable(item.id, false),
+      onAction: () => {
+        own();
+        setItemNotAvailable(item.id, false);
+      },
     });
   };
   const comeBack = (id: string) => {
+    own();
     setLeaving((current) => mark(current, id, false));
     setArriving((current) => mark(current, id, true));
     setTimeout(() => setArriving((current) => mark(current, id, false)), LEAVE_CLEAR_MS);
@@ -347,8 +400,9 @@ export function ShoppingModeScreen() {
   // follows (spec 0119, REQ-009). With nothing left to do it ends the gang too, as "Einkauf
   // beenden" would, without asking; the clearing stays online (spec 0108, Entscheidung 5).
   const endsRun = finishEndsRun(items);
+  const head = storeModeHead({ endsRun, endedElsewhere });
   const finish = () => {
-    if (endsRun) {
+    if (head.closeEnds) {
       endRun();
       if (endRunPrompt(run, items, offline).clears) clearCheckedItems();
     }
@@ -369,28 +423,26 @@ export function ShoppingModeScreen() {
           Einkaufen
         </Text>
         {/* Ending is a choice of its own, beside the way out (spec 0119, REQ-010); a button, not a
-            menu of one entry (spec 0196, AC-017), and none when "Fertig" ends it anyway. */}
-        {endsRun ? null : (
+            menu of one entry (spec 0196, AC-017), and none when "Fertig" ends it anyway or it has
+            ended already (spec 0202, REQ-008). "Beenden" keeps "Einkaufen" whole (REQ-010). */}
+        {head.endButton ? (
           <Button
-            label="Einkauf beenden"
+            label="Beenden"
+            accessibilityLabel="Einkauf beenden"
             variant="link"
             size="sm"
             hint="Beendet den Einkauf für alle"
             onPress={askToEnd}
             testID="shopping-end-run"
           />
-        )}
+        ) : null}
         {/* Full screen on phones, so this is the way out (spec 0005, D5): "Zur Liste" while the
             Einkaufsgang goes on, "Fertig" when it ends it (spec 0171, REQ-008). */}
         <Button
-          label={endsRun ? 'Fertig' : 'Zur Liste'}
+          label={head.closeLabel}
           variant="secondary"
           size="sm"
-          hint={
-            endsRun
-              ? 'Einkauf beenden und Einkaufen verlassen'
-              : 'Einkaufen verlassen, der Einkauf läuft weiter'
-          }
+          hint={head.closeHint}
           testID="shopping-close"
           onPress={finish}
         />
@@ -424,7 +476,10 @@ export function ShoppingModeScreen() {
               variant="link"
               accessibilityLabel="Einkauf neu starten"
               testID="shopping-run-restart"
-              onPress={restart}
+              onPress={() => {
+                own();
+                restart();
+              }}
             />
           }
         />
@@ -471,9 +526,10 @@ export function ShoppingModeScreen() {
           label="Posten hinzufügen"
           inputTestID="shopping-add-input"
           submitTestID="shopping-add-submit"
-          onAdded={(added) =>
-            toast.show({ message: `${added.articleName} steht auf der Liste`, duration: 2500 })
-          }
+          onAdded={(added) => {
+            own();
+            toast.show({ message: `${added.articleName} steht auf der Liste`, duration: 2500 });
+          }}
         />
       </View>
     </View>
@@ -505,11 +561,18 @@ export function ShoppingModeScreen() {
             : undefined
         }
         onBackHere={
-          item.notAvailable && !checked ? () => setItemNotAvailable(item.id, false) : undefined
+          item.notAvailable && !checked
+            ? () => {
+                own();
+                setItemNotAvailable(item.id, false);
+              }
+            : undefined
         }
         onAssignArea={groupKey === 'none' && !checked ? () => setAreaFor(item) : undefined}
         onElsewhere={groupKey !== undefined && !checked ? () => setAreaFor(item) : undefined}
         onLater={groupKey !== undefined && !checked ? () => postponeRow(item) : undefined}
+        // Spec 0202, REQ-005 (Z12-08): who else put it in the cart, as on the list.
+        checkedBy={checked ? doneByLabel(item.checkedBy, me, members) : undefined}
       />
     );
     if (groupKey === undefined) return <RowTransition key={item.id}>{row}</RowTransition>;

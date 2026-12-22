@@ -12,6 +12,11 @@ import {
   runProgress,
   shoppingModeGroups,
   splitLater,
+  storeModeHead,
+  noteOwnChange,
+  noteRows,
+  tickMayMiss,
+  type RowShift,
 } from './shopping-mode';
 import { articlesById } from './test-fixtures';
 import type { Area, Article, Id, ShoppingItem, ShoppingRun, Store } from './types';
@@ -375,5 +380,60 @@ describe('runJoinStep (spec 0191, REQ-001)', () => {
       state = step.state;
     }
     expect(starts).toBe(MAX_RUN_STARTS);
+  });
+});
+
+describe('the head of "Einkaufen" (spec 0202, REQ-008)', () => {
+  it('AC-013: ended elsewhere there is no "Beenden" and the way out ends nothing', () => {
+    expect(storeModeHead({ endsRun: false, endedElsewhere: true })).toEqual({
+      endButton: false,
+      closeLabel: 'Zur Liste',
+      closeHint: 'Einkaufen verlassen',
+      closeEnds: false,
+    });
+    expect(storeModeHead({ endsRun: true, endedElsewhere: true }).closeEnds).toBe(false);
+  });
+
+  it('a running gang keeps "Beenden" beside "Zur Liste"; with nothing left "Fertig" ends it', () => {
+    expect(storeModeHead({ endsRun: false, endedElsewhere: false })).toEqual({
+      endButton: true,
+      closeLabel: 'Zur Liste',
+      closeHint: 'Einkaufen verlassen, der Einkauf läuft weiter',
+      closeEnds: false,
+    });
+    expect(storeModeHead({ endsRun: true, endedElsewhere: false })).toEqual({
+      endButton: false,
+      closeLabel: 'Fertig',
+      closeHint: 'Einkauf beenden und Einkaufen verlassen',
+      closeEnds: true,
+    });
+  });
+});
+
+describe('a tick right after rows moved from elsewhere (spec 0202, REQ-012)', () => {
+  const open = (id: string, extra: Partial<ShoppingItem> = {}) =>
+    item({ id, articleId: `a-${id}`, ...extra });
+  const start = (items: ShoppingItem[]): RowShift => noteRows(undefined, items, 0);
+
+  it('AC-017: another device adding a row makes a tick within 1.5 s a possible miss', () => {
+    let state = start([open('a'), open('b')]);
+    state = noteRows(state, [open('a'), open('n'), open('b')], 10_000);
+    expect(tickMayMiss(state, 10_400)).toBe(true);
+    expect(tickMayMiss(state, 11_600)).toBe(false);
+  });
+
+  it('AC-017: a row going ("nicht da" or checked elsewhere) counts too', () => {
+    let state = start([open('a'), open('b')]);
+    state = noteRows(state, [open('a'), open('b', { notAvailable: true })], 5_000);
+    expect(tickMayMiss(state, 5_100)).toBe(true);
+  });
+
+  it('AC-018: own changes and changes that move nothing are no miss', () => {
+    let state = start([open('a'), open('b')]);
+    state = noteOwnChange(state, 3_000);
+    state = noteRows(state, [open('a'), open('b', { checked: true })], 3_200);
+    expect(tickMayMiss(state, 3_300)).toBe(false);
+    state = noteRows(state, [open('a'), open('b', { checked: true, checkedBy: 'x' })], 9_000);
+    expect(tickMayMiss(state, 9_100)).toBe(false);
   });
 });

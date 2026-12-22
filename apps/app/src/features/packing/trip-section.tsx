@@ -160,8 +160,8 @@ export function TripSection(props: { section: PackingSection }) {
         >
           <CheckRow
             title={label}
-            // Spec 0191, AC-024: who else packed it.
-            note={item.packed ? doneByLabel(item.packedBy, me, members) : undefined}
+            // Spec 0191, AC-024: who else packed it, as a line of its own (spec 0202, REQ-005).
+            subtitle={item.packed ? doneByLabel(item.packedBy, me, members) : undefined}
             checked={check.isChecked(item)}
             onToggle={() => check.toggle(item)}
             onPress={() => setEditingId(item.id)}
