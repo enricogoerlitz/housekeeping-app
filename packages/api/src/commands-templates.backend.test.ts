@@ -4,14 +4,14 @@
 import { describe, expect, it } from 'vitest';
 
 import type { Engine } from './backend';
-import { withBackend } from './backend-test-helpers';
+import { withBackend, startToday } from './backend-test-helpers';
 import {
   changeWorkoutTemplate,
   deleteWorkoutTemplate,
   renameWorkoutTemplate,
   saveWorkoutAsTemplate,
 } from './commands-templates';
-import { changeTraining, planTraining, startTraining } from './commands-training';
+import { changeTraining, planTraining } from './commands-training';
 import { saveWorkout } from './commands-workouts';
 import { getData, getState, OfflineError } from './store';
 
@@ -90,7 +90,7 @@ describe('Als Vorlage speichern (REQ-001)', () => {
 
   it('AC-003, AC-004: a training without exercises or a bad name is refused before anything is sent', async () => {
     await start();
-    const empty = startTraining({ sportKey: 'strength', name: 'Leer' });
+    const empty = startToday({ sportKey: 'strength', name: 'Leer' });
     await fx.settle();
     const calls = fx.calls.length;
     expect(() => saveWorkoutAsTemplate(empty.id, 'A')).toThrow(
@@ -191,7 +191,7 @@ describe('Starten und Planen mit Übungen (REQ-004, REQ-005)', () => {
 
   it('AC-017: starts with the sets of the template as open sets, new ids, through the queue', async () => {
     await start();
-    const started = startTraining({ sportKey: 'strength', name: 'Oberkörper A', exercises });
+    const started = startToday({ sportKey: 'strength', name: 'Oberkörper A', exercises });
     expect(started).toMatchObject({ status: 'planned', name: 'Oberkörper A', memberId: ENRICO });
     const [first] = started.exercises;
     expect(first!.id).not.toBe(uuid(1001));

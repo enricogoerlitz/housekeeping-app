@@ -224,7 +224,8 @@ describe('controls (REQ-004)', () => {
     const run = startCircuit(circuit, T0, 'c1');
     const state = timerState(endTimer(run, T0 + s(100)), T0 + s(500));
     expect(state.finished).toBe(true);
-    expect(state.totalTimeMs).toBe(s(100));
+    // Without the 10 s Vorlauf (spec 0201, REQ-015).
+    expect(state.totalTimeMs).toBe(s(90));
   });
 
   it('controls do nothing once finished', () => {
@@ -265,19 +266,32 @@ describe('state from the clock (REQ-006, REQ-007)', () => {
     expect(parseTimerRun({ ...run, config: { ...tabata, rounds: 0 } })).toBeUndefined();
   });
 
-  it('AC-025: Tabata 8 × 20/10 with countdown 10 takes 4:00', () => {
+  // Spec 0201, REQ-015 (SH11-06) replaces AC-025 of spec 0131 („4:00“ counted the Vorlauf).
+  it('AC-033 (spec 0201): Tabata 8 × 20/10 with countdown 10 takes 3:50 without its countdown', () => {
     const run = startCircuit(tabata, T0, 'c1');
     const state = timerState(run, T0 + s(300));
     expect(state.finished).toBe(true);
-    expect(timerClock(state.totalTimeMs)).toBe('4:00');
+    expect(timerClock(state.totalTimeMs)).toBe('3:50');
   });
 
-  it('total time leaves out paused time, skips shorten it', () => {
+  it('AC-033: 1 round × 5 s with 10 s countdown says „Gesamtzeit 0:05“; during the countdown 0:00', () => {
+    const one = config({ workS: 5, restS: 0, roundRestS: 0, countdownS: 10 });
+    const run = startCircuit(one, T0, 'c1');
+    expect(timerState(run, T0 + s(4)).totalTimeMs).toBe(0);
+    const state = timerState(run, T0 + s(60));
+    expect(state.finished).toBe(true);
+    expect(timerClock(state.totalTimeMs)).toBe('0:05');
+  });
+
+  it('total time leaves out paused time and the countdown, skips in the work shorten it', () => {
     let run = startCircuit(tabata, T0, 'c1');
     run = pauseTimer(run, T0 + s(5));
     run = resumeTimer(run, T0 + s(65));
-    run = skipPhase(run, T0 + s(66)); // skips the 4 s of countdown left
-    expect(timerState(run, T0 + s(1000)).totalTimeMs).toBe(s(236));
+    run = skipPhase(run, T0 + s(66)); // skips the 4 s of countdown left: not counted either way
+    expect(timerState(run, T0 + s(1000)).totalTimeMs).toBe(s(230));
+    let skipped = startCircuit(tabata, T0, 'c2');
+    skipped = skipPhase(skipped, T0 + s(15)); // 15 s of the first work left
+    expect(timerState(skipped, T0 + s(1000)).totalTimeMs).toBe(s(215));
   });
 
   it('AC-024: the rest names the next station; round and station of the rest', () => {

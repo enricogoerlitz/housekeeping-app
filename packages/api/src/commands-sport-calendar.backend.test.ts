@@ -4,8 +4,9 @@
 import { afterEach, describe, expect, it } from 'vitest';
 
 import type { Engine } from './backend';
-import { withBackend } from './backend-test-helpers';
-import { linkTraining, startTraining } from './commands-training';
+import { withBackend, startToday } from './backend-test-helpers';
+
+import { moveTraining } from './commands-training';
 import { saveWorkout } from './commands-workouts';
 import { removePlanEntry } from './commands-plan';
 import { getData, getState } from './store';
@@ -58,7 +59,7 @@ const offline = () => fx.environment.setOnline(false);
 describe('starting and entering at a Termin (REQ-007)', () => {
   it('AC-021: a training started at the Termin carries series and day, also on the server', async () => {
     await start();
-    const started = startTraining({
+    const started = startToday({
       sportKey: 'strength',
       name: null,
       link: { planEntryId: null, seriesId: SERIES, occurrenceDate: '2026-12-08' },
@@ -105,10 +106,14 @@ describe('starting and entering at a Termin (REQ-007)', () => {
 describe('„Im Kalender eintragen?“ (REQ-008)', () => {
   it('AC-026: linking to a Termin of the day works offline and reaches the server later', async () => {
     await start();
-    const started = startTraining({ sportKey: 'strength', name: null });
+    const started = startToday({ sportKey: 'strength', name: null });
     await fx.settle();
     offline();
-    linkTraining(started.id, { planEntryId: null, seriesId: SERIES, occurrenceDate: '2026-12-08' });
+    moveTraining(started.id, started.date, {
+      planEntryId: null,
+      seriesId: SERIES,
+      occurrenceDate: '2026-12-08',
+    });
     expect(visible(started.id)?.seriesId).toBe(SERIES);
     fx.environment.setOnline(true);
     await fx.settle();
@@ -136,7 +141,7 @@ describe('deleting leaves the training (REQ-002)', () => {
       ],
     });
     await fx.settle();
-    const started = startTraining({
+    const started = startToday({
       sportKey: 'strength',
       name: null,
       link: { planEntryId: ENTRY, seriesId: null, occurrenceDate: null },

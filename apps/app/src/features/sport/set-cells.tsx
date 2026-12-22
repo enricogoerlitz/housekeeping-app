@@ -1,4 +1,4 @@
-import { useWorkouts } from '@housekeeping/api';
+import { useCurrentMemberId, useMembers, useWorkouts } from '@housekeeping/api';
 import {
   bestSetId,
   completeSet,
@@ -13,6 +13,7 @@ import {
   setCellView,
   setCountdownView,
   setFieldText,
+  setSheetLastReference,
   setSheetReference,
   setSheetTexts,
   setValuesOf,
@@ -45,7 +46,8 @@ import { Platform, Pressable, ScrollView, View, type ViewStyle } from 'react-nat
 
 import { SetGlow, useUnsureField } from './capture-glow';
 import { setPlanEditing, usePlanEditing } from './plan-editing';
-import { SetSheet, type SetSheetRequest } from './set-sheet';
+import { SetSheet, type SetSheetLive, type SetSheetRequest } from './set-sheet';
+import { firstName } from './sport-labels';
 import { useSportTimer, useTimerNow } from './timer-context';
 
 /** A change of the training, saved as a whole document (spec 0132, REQ-013). */
@@ -102,6 +104,22 @@ export function SetCells(props: {
     opening: number;
   }>();
   const [sheetVisible, setSheetVisible] = useState(false);
+  const me = useCurrentMemberId();
+  const members = useMembers();
+  // Spec 0201, REQ-005 (SA11-12): the open set as it is now, so the sheet shows what someone
+  // else saved meanwhile.
+  const liveSet = sheet?.isNew ? undefined : exercise.sets.find((set) => set.id === sheet?.setId);
+  const editor = workout.updatedBy;
+  const live: SetSheetLive | undefined = liveSet
+    ? {
+        texts: setSheetTexts(exercise, liveSet, mode),
+        valuesText: setValuesText(setValuesOf(liveSet), logType),
+        by:
+          editor && editor !== me
+            ? firstName(members.find((member) => member.id === editor)?.name ?? '')
+            : undefined,
+      }
+    : undefined;
 
   // Spec 0144, REQ-011: an open set „Zeit“ counts down and is done at its end.
   const timer = useSportTimer();
@@ -122,6 +140,9 @@ export function SetCells(props: {
     // REQ-005: in a plan the fields hold the plan already; above them only „Zuletzt“.
     const shown =
       mode === 'plan' ? setSheetReference({ sets: [] }, { id: '' }, logType, before) : reference;
+    // Spec 0201, REQ-011 (SA11-03): „Zuletzt … übernehmen“ beside the plan.
+    const lastReference =
+      mode === 'plan' ? undefined : setSheetLastReference(exercise, set, logType, before);
     const fields = tableFields(exercise);
     // Spec 0170, AC-001 (SP-01): the number pad at once, not the letters first.
     openKeyboardNow({ inputMode: fields[0]?.keyboard === 'number' ? 'numeric' : 'decimal' });
@@ -134,6 +155,7 @@ export function SetCells(props: {
         fields,
         texts: setSheetTexts(exercise, set, mode, reference?.values),
         reference: shown,
+        lastReference,
         note: set?.note ?? '',
         existing: set !== undefined,
         reopens: mode === 'training' && set?.doneAt !== undefined,
@@ -224,6 +246,7 @@ export function SetCells(props: {
         name={nameOf(index)}
         value={countdown ? timerClock(countdown.remainingMs) : view.value}
         caption={countdown ? (countdown.phase === 'countdown' ? 'gleich' : 'läuft') : view.caption}
+        lastTime={countdown ? undefined : view.hint}
         spoken={
           countdown
             ? `${countdown.phase === 'countdown' ? 'beginnt in' : 'noch'} ${timerClock(countdown.remainingMs)}`
@@ -297,6 +320,7 @@ export function SetCells(props: {
           key={`set-sheet-${sheet.opening}`}
           visible={sheetVisible}
           request={sheet.request}
+          live={live}
           onClose={() => setSheetVisible(false)}
           onDelete={() => {
             setSheetVisible(false);
@@ -327,6 +351,8 @@ function SetCell(props: {
   name: string;
   value: string;
   caption: string;
+  /** Spec 0201, REQ-011: „Zuletzt 8 × 65“ under a plan that differs. */
+  lastTime?: string;
   spoken: string;
   done: boolean;
   /** Its Satz-Countdown runs. */
@@ -448,6 +474,17 @@ function SetCell(props: {
           </View>
         ) : null}
       </Row>
+      {props.lastTime ? (
+        <Text
+          variant="small"
+          color="muted"
+          style={{ fontVariant: ['tabular-nums'] }}
+          numberOfLines={1}
+          testID={`set-last-${set.id}`}
+        >
+          {props.lastTime}
+        </Text>
+      ) : null}
     </Pressable>
   );
 }

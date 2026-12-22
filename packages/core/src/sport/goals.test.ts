@@ -471,8 +471,44 @@ describe('Leistung (REQ-009)', () => {
     ]);
     const g = benchGoal();
     const progress = goalProgress(g, workouts, TODAY);
-    expect(goalProgressText(g, progress, TODAY)).toBe('80 kg · bis 31.3.');
+    expect(goalProgressText(g, progress, TODAY)).toBe('80 kg');
     expect(trendText(g, progress)).toBe('Trend reicht: ≈ 100 kg am 31.3. (geschätzt)');
+  });
+
+  it('AC-032 (spec 0201): the bar runs from the best before the start, „bis“ only in the title', () => {
+    const g = benchGoal({ target: 70, endsOn: '2027-02-16' });
+    const workouts = series([
+      ['2026-11-25', 60],
+      ['2026-12-09', 65],
+    ]);
+    const progress = goalProgress(g, workouts, TODAY);
+    expect(progress.kind === 'performance' && progress.fraction).toBe(0.5);
+    expect(goalTitle(g)).toBe('Bankdrücken 70 kg bis 16.2.');
+    expect(goalProgressText(g, progress, TODAY)).toBe('65 kg');
+  });
+
+  it('AC-032: without a value before the start the bar starts at 0; at or past the target it is full', () => {
+    const g = benchGoal({ target: 70 });
+    const only = goalProgress(g, series([['2026-12-09', 35]]), TODAY);
+    expect(only.kind === 'performance' && only.fraction).toBe(0.5);
+    const above = goalProgress(
+      g,
+      series([
+        ['2026-11-25', 75],
+        ['2026-12-09', 72.5],
+      ]),
+      TODAY,
+    );
+    expect(above.kind === 'performance' && above.fraction).toBe(1);
+    const below = goalProgress(
+      g,
+      series([
+        ['2026-11-25', 60],
+        ['2026-12-09', 55],
+      ]),
+      TODAY,
+    );
+    expect(below.kind === 'performance' && below.fraction).toBe(0);
   });
 
   it('AC-028: a flat trend does not reach it', () => {
@@ -545,9 +581,9 @@ describe('Leistung (REQ-009)', () => {
       }),
     ];
     const g = benchGoal({ metric: 'time', exerciseId: PLANK, exerciseName: 'Plank', target: 120 });
-    expect(goalProgressText(g, goalProgress(g, workouts, TODAY), TODAY)).toBe('1:40 · bis 31.3.');
+    expect(goalProgressText(g, goalProgress(g, workouts, TODAY), TODAY)).toBe('1:40');
     const none = goalProgress(benchGoal(), [], TODAY);
-    expect(goalProgressText(benchGoal(), none, TODAY)).toBe('noch kein Wert · bis 31.3.');
+    expect(goalProgressText(benchGoal(), none, TODAY)).toBe('noch kein Wert');
   });
 
   it('linearTrend: least squares; undefined for too few points', () => {

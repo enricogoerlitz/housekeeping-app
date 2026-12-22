@@ -11,6 +11,7 @@ import {
   remapQueue,
   requeue,
   workoutIdOf,
+  workoutNotSavedMessage,
   type PackEntry,
   type Row,
   type OfflineQueueEntry,
@@ -154,7 +155,17 @@ export async function sendEntry(
       await transport.setItemLater(entry.itemId, entry.runId, entry.later);
     } else if (entry.kind === 'saveWorkout') {
       // saved, stale and deleted all complete the entry; the pull brings the valid state.
-      await transport.saveWorkout(entry.householdId, entry.workout, entry.restore === true);
+      const result = await transport.saveWorkout(
+        entry.householdId,
+        entry.workout,
+        entry.restore === true,
+      );
+      if (entry.restore === true && result !== 'deleted') await restorePhotos(ctx, entry);
+      // Spec 0201, REQ-001 (SA11-02): a change that was not taken is said, so nothing claims
+      // „gesendet“; a „Rückgängig“ the server already has is the wanted state (AC-006).
+      if (result !== 'saved' && entry.restore !== true) {
+        ctx.options.onWriteRejected?.(workoutNotSavedMessage(entry.workout, result));
+      }
     } else if (entry.kind === 'deleteWorkout') {
       await transport.deleteWorkout(entry.householdId, entry.id, entry.editedAt);
     } else if (entry.kind === 'pack') {
@@ -201,7 +212,8 @@ export async function sendEntry(
     return true;
   } catch (error) {
     ctx.inFlight = [];
-    if (isTransient(error)) {
+    // Spec 0201, REQ-002 (SC11-04): a token not renewed yet is no refusal of a training.
+    if (isTransient(error) || (isWorkoutEntry(entry) && isAuthFailure(error))) {
       noteFailure(ctx, error);
       // Back in front, merged with entries queued meanwhile, so counter entries cancel.
       ctx.queue = requeue(sent, ctx.queue);
@@ -216,13 +228,51 @@ export async function sendEntry(
       // blocking the queue. A household the user does not belong to keeps nothing.
       ctx.queue = markRejected(ctx.queue, entry);
       console.warn(`Training not saved: ${code}`);
+      ctx.options.onWriteRejected?.(
+        entry.kind === 'saveWorkout'
+          ? workoutNotSavedMessage(entry.workout, 'rejected')
+          : DROPPED_MESSAGE,
+      );
     } else {
       // Permanent: dropped and logged, never blocking the queue (sync.md). No row data in logs.
       console.warn(`Store action dropped: ${code}`);
+      // Spec 0201, REQ-001 (AC-004): no „Alle Änderungen gesendet“ after a dropped one. Nothing
+      // of a household the user does not belong to is named.
+      ctx.options.onWriteRejected?.(DROPPED_MESSAGE);
     }
     void persistQueue(ctx);
     ctx.rebuild();
     return true;
+  }
+}
+
+/** Spec 0201, REQ-001 (AC-004): a queue entry that was dropped for good. */
+const DROPPED_MESSAGE = 'Eine Änderung ohne Netz wurde nicht übernommen.';
+
+/** HTTP 401, `not_authenticated` and PostgREST's JWT errors: the token was not renewed yet. */
+const AUTH_CODES = new Set(['not_authenticated', 'PGRST301', 'PGRST303']);
+function isAuthFailure(error: unknown): boolean {
+  return error instanceof TransportError && (error.status === 401 || AUTH_CODES.has(error.code));
+}
+
+/**
+ * Spec 0201, REQ-003 (SC11-05): the pictures of the Mitschrift are no part of the document, so a
+ * training created again by „Rückgängig“ gets them back here (idempotent). A refusal keeps the
+ * training saved: only the pictures are lost (AC-010); a transient failure sends the entry again.
+ */
+async function restorePhotos(
+  ctx: EngineContext,
+  entry: Extract<OfflineQueueEntry, { kind: 'saveWorkout' }>,
+): Promise<void> {
+  const photos = entry.workout.capturePhotos ?? [];
+  if (photos.length === 0) return;
+  try {
+    await ctx.transport.addWorkoutCapturePhotos(entry.householdId, entry.workout.id, photos);
+  } catch (error) {
+    // An expired token is retried with the training (REQ-002), as a network failure.
+    if (isTransient(error) || isAuthFailure(error)) throw error;
+    const code = error instanceof TransportError ? error.code : 'unknown';
+    console.warn(`Pictures of a restored training not kept: ${code}`);
   }
 }
 

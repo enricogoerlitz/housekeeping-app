@@ -1,4 +1,5 @@
 import {
+  followSetSheet,
   readSetSheet,
   setFieldText,
   WORKOUT_ITEM_NOTE_MAX,
@@ -37,12 +38,33 @@ export interface SetSheetRequest {
   /** In a training empty for an open or new set; in a plan the plan. */
   texts: SetFormTexts;
   reference: SetSheetReference | undefined;
+  /** Spec 0201, REQ-011 (SA11-03): „Zuletzt …“ beside the plan when last time was different. */
+  lastReference?: SetSheetReference;
   note: string;
   /** A set that exists: „Satz löschen“. */
   existing: boolean;
   /** A done set in a training: emptied, it is open again („Wieder offen“). */
   reopens: boolean;
   exercise: Pick<Parameters<typeof readSetSheet>[1], 'logType' | 'addedWeight' | 'sets'>;
+}
+
+/** Spec 0201, REQ-005: the open set as it is now on the device, and who changed it last. */
+export interface SetSheetLive {
+  texts: SetFormTexts;
+  /** „10 × 25 kg“. */
+  valuesText: string;
+  /** The first name of someone else; undefined for me or unknown. */
+  by: string | undefined;
+}
+
+/**
+ * Spec 0201, REQ-005 (SA11-12): what the sheet says when the set was saved elsewhere while I had
+ * typed into it.
+ */
+function savedMeanwhileText(live: Pick<SetSheetLive, 'valuesText' | 'by'>): string {
+  const who = live.by ? `${live.by} hat den Satz` : 'Der Satz wurde';
+  const did = live.by ? 'gerade gespeichert' : 'gerade anderswo gespeichert';
+  return `${who} ${did} (${live.valuesText}) – speicherst du, gilt deins.`;
 }
 
 /**
@@ -53,6 +75,7 @@ export interface SetSheetRequest {
 export function SetSheet(props: {
   visible: boolean;
   request: SetSheetRequest;
+  live?: SetSheetLive;
   onSave: (values: SetValues, note: string | null) => void;
   onDelete: () => void;
   onClose: () => void;
@@ -61,19 +84,37 @@ export function SetSheet(props: {
   const theme = useTheme();
   const [texts, setTexts] = useState<SetFormTexts>(request.texts);
   const [note, setNote] = useState(request.note);
+  // Spec 0201, REQ-005: what the fields were last set to — at the opening, or by a save elsewhere.
+  const [base, setBase] = useState<SetFormTexts>(request.texts);
+  const [meanwhile, setMeanwhile] = useState<string>();
+  // Adjusted while rendering (React's „storing information from previous renders“), not in an
+  // effect: only when the set itself changed on the device.
+  const live = props.live;
+  const incomingKey = JSON.stringify(live?.texts ?? null);
+  const [seenKey, setSeenKey] = useState(incomingKey);
+  if (incomingKey !== seenKey) {
+    setSeenKey(incomingKey);
+    if (live) {
+      const followed = followSetSheet({ base, typed: texts, incoming: live.texts });
+      setTexts(followed.texts);
+      if (followed.clash) setMeanwhile(savedMeanwhileText(live));
+      setBase(live.texts);
+    }
+  }
   // Spec 0170, AC-006, AC-007 (SP-03): typed values are not lost by a tap beside the sheet.
   const dirty =
     note !== request.note ||
-    request.fields.some((field) => (texts[field.key] ?? '') !== (request.texts[field.key] ?? ''));
+    request.fields.some((field) => (texts[field.key] ?? '') !== (base[field.key] ?? ''));
   const read = readSetSheet(texts, request.exercise);
   const reopening = request.reopens && read.empty;
   const save = () => {
     if (read.values && (!read.empty || reopening))
       props.onSave(read.values, note.trim() === '' ? null : note);
   };
-  const reference = request.reference;
-  const fill = () => {
-    if (!reference) return;
+  const references = [request.reference, request.lastReference].flatMap((item) =>
+    item ? [item] : [],
+  );
+  const fill = (reference: SetSheetReference) => {
     const filled: SetFormTexts = {};
     for (const field of request.fields) {
       const value = reference.values[field.key];
@@ -99,15 +140,16 @@ export function SetSheet(props: {
       }}
     >
       <Stack gap={16}>
-        {reference ? (
+        {references.map((reference, index) => (
           <Pressable
+            key={reference.label}
             // Spec 0200, REQ-006 (SH11-07): a value button (spec 0176): field and keyboard stay.
             {...KEEPS_FIELD}
             accessibilityRole="button"
             accessibilityLabel={`${reference.label}: ${reference.text} übernehmen`}
-            onPress={fill}
+            onPress={() => fill(reference)}
             hitSlop={6}
-            testID="set-sheet-take"
+            testID={index === 0 ? 'set-sheet-take' : 'set-sheet-take-last'}
             style={({ pressed }) => ({
               minHeight: 44,
               justifyContent: 'center',
@@ -126,6 +168,11 @@ export function SetSheet(props: {
               </Text>
             </Row>
           </Pressable>
+        ))}
+        {meanwhile ? (
+          <Text variant="small" color="warn" testID="set-sheet-meanwhile">
+            {meanwhile}
+          </Text>
         ) : null}
         <Row gap={12} align="flex-start">
           {request.fields.map((field, index) => (

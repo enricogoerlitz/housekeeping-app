@@ -3,9 +3,8 @@
 // gesendet"), merges changes per training and keeps a refused one as "Nicht gespeichert" until it
 // is changed again or discarded.
 import {
-  isSportKey,
+  laterEditedAt,
   NO_LINK,
-  planDateProblem,
   sortWorkouts,
   settleStatus,
   WorkoutSchema,
@@ -15,6 +14,7 @@ import {
 } from '@housekeeping/core';
 import { useMemo } from 'react';
 
+import { assertWritableTraining } from './commands-training';
 import {
   discardRejectedWorkout,
   getData,
@@ -74,20 +74,7 @@ export function saveWorkout(input: WorkoutInput): Workout {
   const data = getData();
   const existing =
     input.id === undefined ? undefined : data.workouts.find((workout) => workout.id === input.id);
-  // REQ-009, AC-038: a former member's training can only be deleted.
-  if (existing && existing.memberId === null) {
-    throw new Error('Ehemaliges Mitglied: Das Training kann nur gelöscht werden.');
-  }
-  // AC-011: only a key this version knows, or the one the training already has.
-  if (!isSportKey(input.sportKey) && existing?.sportKey !== input.sportKey) {
-    throw new Error('Unbekannte Sportart.');
-  }
-  if (!data.household.memberIds.includes(input.memberId)) {
-    throw new Error('Diese Person gehört nicht zum Haushalt.');
-  }
-  // Spec 0148, Entscheidung 2: a day up to a year ahead at every status.
-  const problem = planDateProblem(input.date, getState().today);
-  if (problem) throw new Error(problem);
+  assertWritableTraining(input, existing);
   const workout = WorkoutSchema.parse(
     settleStatus({
       id: input.id ?? newId(),
@@ -102,7 +89,8 @@ export function saveWorkout(input: WorkoutInput): Workout {
       note: input.note,
       capture: existing?.capture ?? null,
       exercises: existing?.exercises ?? [],
-      editedAt: nowISO(),
+      // Spec 0201, REQ-004: never before the state it builds on.
+      editedAt: laterEditedAt(nowISO(), existing?.editedAt),
       // As the device shows it until the server's answer sets it (spec 0132, Entscheidung 19).
       updatedBy: existing?.updatedBy ?? null,
       ...(input.link ??
@@ -140,13 +128,24 @@ export function deleteWorkout(id: string): Workout | undefined {
   const householdId = getState().activeHouseholdId;
   const workout = getData().workouts.find((candidate) => candidate.id === id);
   if (!workout) return undefined;
-  queueStoreAction({ kind: 'deleteWorkout', householdId, id, editedAt: nowISO() });
+  queueStoreAction({
+    kind: 'deleteWorkout',
+    householdId,
+    id,
+    editedAt: laterEditedAt(nowISO(), workout.editedAt),
+  });
   return workout;
 }
 
-/** „Rückgängig“: saveWorkout with restore = true and a fresh editedAt. */
+/**
+ * „Rückgängig“: saveWorkout with restore = true and a fresh editedAt; the pictures of the
+ * Mitschrift go along when it is sent (spec 0201, REQ-003).
+ */
 export function restoreWorkout(workout: Workout): void {
-  const restored = WorkoutSchema.parse({ ...workout, editedAt: nowISO() });
+  const restored = WorkoutSchema.parse({
+    ...workout,
+    editedAt: laterEditedAt(nowISO(), workout.editedAt),
+  });
   queueStoreAction({
     kind: 'saveWorkout',
     householdId: restored.householdId,

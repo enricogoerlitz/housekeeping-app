@@ -4,6 +4,7 @@ import {
   durationMinutesError,
   workoutExerciseNames,
   workoutMonthGroups,
+  workoutNotSavedMessage,
   workoutPerson,
   workoutSubtitle,
   workoutTitle,
@@ -163,5 +164,24 @@ describe('workout labels (spec 0111)', () => {
       editedAt: '2026-12-06T12:00:00.000Z',
     });
     expect(workoutSubtitle(missed, 'Enrico', TODAY)).toBe('Enrico · Mo 7.12. · nicht gemacht');
+  });
+});
+
+describe('workoutNotSavedMessage (spec 0201, REQ-001, SA11-02)', () => {
+  const named = { name: 'F0201 Boulder', sportKey: 'bouldering' } as Workout;
+  it('AC-001: deleted meanwhile', () => {
+    expect(workoutNotSavedMessage(named, 'deleted')).toBe(
+      '„F0201 Boulder“ wurde inzwischen gelöscht – deine Änderung ist nicht gespeichert.',
+    );
+  });
+  it('AC-002: changed newer meanwhile', () => {
+    expect(workoutNotSavedMessage(named, 'stale')).toBe(
+      '„F0201 Boulder“ wurde inzwischen anders geändert – deine Änderung ist nicht gespeichert.',
+    );
+  });
+  it('AC-003: refused, a training without a name by its Sportart', () => {
+    expect(workoutNotSavedMessage({ name: null, sportKey: 'running' } as Workout, 'rejected')).toBe(
+      '„Laufen“ wurde nicht gespeichert.',
+    );
   });
 });

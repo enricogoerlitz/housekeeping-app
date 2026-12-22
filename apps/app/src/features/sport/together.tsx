@@ -1,7 +1,10 @@
 import {
-  addTrainingPartner,
+  addTrainingPartnerWithUndo,
   copyTraining,
   trainTogether,
+  trainTogetherWithUndo,
+  undoJoin,
+  type JoinUndo,
   useCurrentMemberId,
   useHousehold,
   useSportColors,
@@ -98,11 +101,23 @@ export function TogetherProvider(props: { children: ReactNode }) {
     setShown((before) => ({ ...next, opening: (before?.opening ?? 0) + 1 }));
     setVisible(true);
   };
+  // Spec 0201, REQ-010 (SH11-16), Entscheidung 9: „Rückgängig“ undoes exactly what the join did.
+  const takeOut = (undo: JoinUndo) => {
+    try {
+      undoJoin(undo);
+    } catch (caught) {
+      tellRefusal(caught, 'Das ließ sich nicht zurücknehmen.');
+    }
+  };
   const addPartner = (workout: Workout, memberId: string) => {
     try {
-      addTrainingPartner(workout.id, memberId);
+      const { undo } = addTrainingPartnerWithUndo(workout.id, memberId);
       const name = firstName(names[memberId] ?? '');
-      toast.show({ message: `${name} trainiert mit` });
+      toast.show({
+        message: `${name} trainiert mit`,
+        actionLabel: 'Rückgängig',
+        onAction: () => takeOut(undo),
+      });
     } catch (caught) {
       tellRefusal(caught, 'Das ließ sich nicht verbinden.');
     }
@@ -115,8 +130,12 @@ export function TogetherProvider(props: { children: ReactNode }) {
         return;
       }
       try {
-        trainTogether(workout.id);
-        toast.show({ message: 'Du trainierst mit' });
+        const { undo } = trainTogetherWithUndo(workout.id);
+        toast.show({
+          message: 'Du trainierst mit',
+          actionLabel: 'Rückgängig',
+          onAction: () => takeOut(undo),
+        });
       } catch (caught) {
         tellRefusal(caught, 'Das ließ sich nicht verbinden.');
       }

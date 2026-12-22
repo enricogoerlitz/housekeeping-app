@@ -237,6 +237,28 @@ describe('replacingPlace (spec 0169, REQ-005)', () => {
 describe('originBackPlan', () => {
   const overview = placeAfter(EMPTY_PLACE, '/', {});
 
+  it('AC-024 (spec 0201): with `listOnly`, from another page of its section it opens the list', () => {
+    // „Nächstes Mal planen“ opens the new plan from the training's page.
+    const list = placeAfter(EMPTY_PLACE, '/sport/trainings', {});
+    const training = placeAfter(list, '/sport/trainings/w1', {});
+    const fromTraining = { von: 'trainings', own: 'trainings', opener: training.current } as const;
+    expect(originBackPlan({ ...fromTraining, place: training, listOnly: true })).toEqual({
+      section: 'trainings',
+      label: 'Trainings',
+      historyBack: false,
+      href: '/sport/trainings',
+    });
+    expect(originBackPlan({ ...fromTraining, place: training }).historyBack).toBe(true);
+    const fromList = originBackPlan({
+      von: 'trainings',
+      own: 'trainings',
+      opener: list.current,
+      place: list,
+      listOnly: true,
+    });
+    expect(fromList.historyBack).toBe(true);
+  });
+
   it('AC-018: goes back one entry when that is the origin', () => {
     const plan = originBackPlan({
       von: 'uebersicht',

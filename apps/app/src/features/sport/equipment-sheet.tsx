@@ -16,6 +16,7 @@ import {
   catalogNameProblem,
   CATALOG_NAME_MAX,
   EQUIPMENT_KINDS,
+  equipmentLinkHits,
   parseAliases,
   type BodyPart,
   type Equipment,
@@ -29,6 +30,7 @@ import {
   Photo,
   pickImageFile,
   Row,
+  SearchOrCreate,
   Sheet,
   Stack,
   Text,
@@ -91,6 +93,9 @@ export function EquipmentSheet(props: {
   );
   const [aliases, setAliases] = useState((existing?.aliases ?? []).join(', '));
   const [error, setError] = useState<string | undefined>();
+  // Spec 0201, REQ-017 (SA11-16): exercises put on this device with „Speichern“.
+  const [linked, setLinked] = useState<readonly Id[]>([]);
+  const [linkQuery, setLinkQuery] = useState('');
   const [dirty, setDirty] = useState(false);
   const touch = () => {
     setDirty(true);
@@ -99,9 +104,18 @@ export function EquipmentSheet(props: {
 
   const onIt = existing
     ? exercises
-        .filter((exercise) => exercise.equipmentId === existing.id)
+        .filter((exercise) => exercise.equipmentId === existing.id || linked.includes(exercise.id))
         .sort((a, b) => a.name.localeCompare(b.name, 'de-DE'))
     : [];
+  const linkHits = existing
+    ? equipmentLinkHits(
+        linkQuery,
+        exercises.filter((exercise) => !linked.includes(exercise.id)),
+        existing.id,
+      )
+    : [];
+  const deviceName = (id: Id | undefined) =>
+    equipment.find((device) => device.id === id)?.name ?? '';
   const kindLabel = EQUIPMENT_KINDS.find((entry) => entry.key === kind)?.label ?? 'Ohne Art';
   const canSave = !online.disabled && !catalogNameProblem(name);
 
@@ -109,7 +123,7 @@ export function EquipmentSheet(props: {
     const draft = { name, kind, bodyParts, aliases: parseAliases(aliases) };
     const photo = props.photo;
     try {
-      if (existing) updateEquipment(existing.id, draft);
+      if (existing) updateEquipment(existing.id, draft, linked);
       else if (photo) {
         const saved = createEquipmentConfirmed(draft);
         inBackground(async () => {
@@ -215,6 +229,40 @@ export function EquipmentSheet(props: {
             />
           </Row>
         ) : null}
+        {/* Spec 0201, REQ-017: high in the window, so the hits of the search show below it. */}
+        {existing ? (
+          <Stack gap={6}>
+            <Text variant="smallStrong">Übungen an diesem Gerät</Text>
+            <Text variant="small" color="muted" testID="equipment-exercises">
+              {onIt.length === 0 ? 'Noch keine' : onIt.map((exercise) => exercise.name).join(', ')}
+            </Text>
+            {online.disabled ? null : (
+              <SearchOrCreate
+                query={linkQuery}
+                onQueryChange={setLinkQuery}
+                label="Übung verknüpfen"
+                placeholder="Übung verknüpfen …"
+                clearLabel="Suche leeren"
+                hits={linkHits.map((exercise) => ({
+                  key: exercise.id,
+                  title: exercise.name,
+                  // It moves from its device to this one.
+                  detail: exercise.equipmentId
+                    ? `jetzt an „${deviceName(exercise.equipmentId)}“`
+                    : undefined,
+                }))}
+                onSelect={(id) => {
+                  setLinked((current) => [...current, id]);
+                  setLinkQuery('');
+                  touch();
+                }}
+                createOptions={[]}
+                onCreate={() => undefined}
+                testID="equipment-link"
+              />
+            )}
+          </Stack>
+        ) : null}
         <Stack gap={8}>
           <Text variant="smallStrong">Art</Text>
           <Menu
@@ -249,14 +297,6 @@ export function EquipmentSheet(props: {
           }}
           testID="equipment-aliases"
         />
-        {existing ? (
-          <Stack gap={6}>
-            <Text variant="smallStrong">Übungen an diesem Gerät</Text>
-            <Text variant="small" color="muted" testID="equipment-exercises">
-              {onIt.length === 0 ? 'Noch keine' : onIt.map((exercise) => exercise.name).join(', ')}
-            </Text>
-          </Stack>
-        ) : null}
         {existing ? (
           <Button
             label="Gerät löschen"

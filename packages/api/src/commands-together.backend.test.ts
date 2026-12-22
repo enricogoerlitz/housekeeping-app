@@ -4,7 +4,7 @@ import { addDays, addExercise, addSet, groupPartners, toggleSet } from '@houseke
 import { describe, expect, it } from 'vitest';
 
 import type { Engine } from './backend';
-import { withBackend } from './backend-test-helpers';
+import { withBackend, startToday } from './backend-test-helpers';
 import {
   addEveryoneToTraining,
   addTrainingPartner,
@@ -12,7 +12,7 @@ import {
   startGroupTraining,
   trainTogether,
 } from './commands-together';
-import { changeTraining, planTraining, startTraining } from './commands-training';
+import { changeTraining, planTraining } from './commands-training';
 import { getData, getState } from './store';
 
 const fx = withBackend();
@@ -100,7 +100,7 @@ describe('Für mich kopieren (REQ-003)', () => {
 
   it('AC-012: my own training is not copied for me', async () => {
     await start();
-    const mine = startTraining({ sportKey: 'strength', name: null });
+    const mine = startToday({ sportKey: 'strength', name: null });
     expect(() => copyTraining(mine.id, { date: getState().today, start: false })).toThrow(
       'Das ist schon dein Training.',
     );
@@ -281,7 +281,7 @@ describe('Gemeinsam trainieren (REQ-006, REQ-007, REQ-009)', () => {
         new Date().toISOString(),
       ),
     );
-    const mine = startTraining({ sportKey: 'strength', name: 'Oberkörper' });
+    const mine = startToday({ sportKey: 'strength', name: 'Oberkörper' });
     changeTraining(mine.id, (workout) =>
       addSet(
         addExercise(workout, { name: 'Bankdrücken', logType: 'weight_reps' }, uuid(5003)),
@@ -308,7 +308,7 @@ describe('Gemeinsam trainieren (REQ-006, REQ-007, REQ-009)', () => {
 
   it('AC-022: both have a training that day: linked, nothing new', async () => {
     await start();
-    const mine = startTraining({ sportKey: 'strength', name: 'Oberkörper' });
+    const mine = startToday({ sportKey: 'strength', name: 'Oberkörper' });
     const hers = nadjasPlan(getState().today);
     await fx.settle();
     const herState = visible(hers.id);
@@ -338,7 +338,7 @@ describe('Gemeinsam trainieren (REQ-006, REQ-007, REQ-009)', () => {
 
   it('AC-026: offline a set for Nadja and one for me, both documents reach the server', async () => {
     await start();
-    const mine = startTraining({ sportKey: 'strength', name: null });
+    const mine = startToday({ sportKey: 'strength', name: null });
     changeTraining(mine.id, (workout) =>
       addExercise(workout, { name: 'Bankdrücken', logType: 'weight_reps' }, uuid(4001)),
     );
@@ -377,7 +377,7 @@ describe('Gemeinsam trainieren (REQ-006, REQ-007, REQ-009)', () => {
 describe('dazunehmen (spec 0151, REQ-001)', () => {
   it('AC-003: her Kraft training of the day is linked; her run of the day is not', async () => {
     await start();
-    const mine = startTraining({ sportKey: 'strength', name: null });
+    const mine = startToday({ sportKey: 'strength', name: null });
     const run = planTraining({
       sportKey: 'running',
       name: null,
@@ -392,10 +392,10 @@ describe('dazunehmen (spec 0151, REQ-001)', () => {
 
   it('her training of the day already with another of mine is not linked a second time: she gets a new one', async () => {
     await start();
-    const earlier = startTraining({ sportKey: 'strength', name: 'Morgen' });
+    const earlier = startToday({ sportKey: 'strength', name: 'Morgen' });
     const herEarlier = addTrainingPartner(earlier.id, NADJA);
     await fx.settle();
-    const later = startTraining({ sportKey: 'strength', name: 'Abend' });
+    const later = startToday({ sportKey: 'strength', name: 'Abend' });
     const hers = addTrainingPartner(later.id, NADJA);
     expect(hers.id).not.toBe(herEarlier.id);
     expect(hers.groupId).toBe(later.id);
@@ -404,7 +404,7 @@ describe('dazunehmen (spec 0151, REQ-001)', () => {
 
   it('AC-005: a person outside the household or a former member’s training: refused, nothing queued', async () => {
     await start();
-    const mine = startTraining({ sportKey: 'strength', name: null });
+    const mine = startToday({ sportKey: 'strength', name: null });
     await fx.settle();
     const count = getData().workouts.length;
     expect(() => addTrainingPartner(mine.id, uuid(99))).toThrow(

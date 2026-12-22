@@ -288,7 +288,10 @@ describe('deleting a training (REQ-006)', () => {
     expect(fx.server.row(SPORT, 'workouts', uuid(100))).toBeUndefined();
     expect(visible(uuid(100))).toBeUndefined();
     expect(getData().workoutSync).toEqual({});
-    expect(rejected).toEqual([]);
+    // Spec 0201, REQ-001: no error state, but the device says the change was not taken.
+    expect(rejected).toEqual([
+      '„Oberkörper“ wurde inzwischen gelöscht – deine Änderung ist nicht gespeichert.',
+    ]);
   });
 
   it('AC-023: saved offline and deleted before sending: nothing goes to the server', async () => {

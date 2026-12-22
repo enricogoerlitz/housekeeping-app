@@ -71,6 +71,20 @@ export function niceMax(value: number): number {
   return step * power;
 }
 
+/**
+ * The labels of a bar axis from the top: max, middle, 0 (spec 0201, REQ-012). A middle that reads
+ * like the top or the bottom (0,5 rounded to „1“) stays empty, so no number stands twice.
+ */
+export function axisLabels(
+  max: number,
+  format: (value: number) => string,
+): [top: string, middle: string, bottom: string] {
+  if (max <= 0) return ['', '', '0'];
+  const top = format(max);
+  const middle = format(max / 2);
+  return [top, middle === top || middle === format(0) ? '' : middle, '0'];
+}
+
 /** The week labels a narrow axis keeps: at most about `most`, always the first and the last. */
 export function tickedLabels(labels: readonly string[], most = 8): string[] {
   const every = Math.max(1, Math.ceil(labels.length / most));

@@ -1,7 +1,9 @@
 import {
-  deleteWorkout,
+  deleteTrainingWithTermin,
   discardWorkout,
-  restoreWorkout,
+  removeTrainingPartner,
+  restoreTrainingPartner,
+  restoreTrainingWithTermin,
   saveWorkoutAsTemplate,
   useCurrentMemberId,
   useMembers,
@@ -13,6 +15,7 @@ import {
 import {
   canSaveAsTemplate,
   FORMER_MEMBER,
+  genitive,
   setDuration,
   setWorkoutNote,
   sportTypeOf,
@@ -22,6 +25,7 @@ import {
   usesTrack,
   workoutDeleteMessage,
   workoutDayLabel,
+  joinNames,
   workoutPerson,
   workoutPhase,
   workoutTitle,
@@ -71,7 +75,7 @@ import { TIMER_PATH, useSportTimer } from './timer-context';
 import { useDarkBrowserChrome } from './timer-screen';
 import { useTogether } from './together';
 import { TrackView } from './track-view';
-import { useTrainingChange } from './training-change';
+import { tellRefusal, useTrainingChange } from './training-change';
 import { useTrainingGroup, type TrainingGroup } from './training-group';
 import { studioHref, workoutHref } from './sport-links';
 import { TerminSheet, useTerminLeftAlone, WorkoutCalendar } from './workout-calendar';
@@ -93,7 +97,8 @@ export function WorkoutScreen() {
   const { params } = usePageParams('trainingseinheit');
   const workout = useWorkout(params.id);
   const group = useTrainingGroup(workout);
-  const origin = useOpenerBack('trainings');
+  // Spec 0201, REQ-009 (SH11-14): „‹ Trainings“ leads to the list, also from another training.
+  const origin = useOpenerBack('trainings', { listOnly: true });
   const router = useRouter();
   const sportTypes = useSportTypes();
   const names = useMemberNames();
@@ -279,13 +284,6 @@ function GroupCaptureButton(props: { group: TrainingGroup; iconSize: number }) {
   return <CaptureButton workout={target} forPerson={forOther?.name} iconSize={props.iconSize} />;
 }
 
-/** „Nadja“, „Nadja und Klaus“. */
-function joinNames(names: readonly string[]): string {
-  return names.length <= 1
-    ? (names[0] ?? '')
-    : `${names.slice(0, -1).join(', ')} und ${names[names.length - 1]}`;
-}
-
 /**
  * AC-009: `/sport/training?id=<id>`, the former Trainingsmodus, leads to the training's page. Spec
  * 0154, AC-014 (R-38): it is forgotten as a place first, so the page never leads back to it (after
@@ -325,7 +323,7 @@ function NotFound(props: { onBack: () => void }) {
 }
 
 type TrainingAction =
-  'next' | 'template' | 'timer' | 'delete' | `copy:${string}` | `join:${string}`;
+  'next' | 'template' | 'timer' | 'delete' | `copy:${string}` | `join:${string}` | `out:${string}`;
 
 /**
  * ⛶ and ⋯ of the page (REQ-004): „Im Studio“; „Als Vorlage speichern“ (online, spec 0142),
@@ -350,7 +348,7 @@ function TrainingActions(props: {
   // Spec 0142, REQ-001: „Als Vorlage speichern“ asks for the name in a sheet.
   const naming = useSheetOpening();
   const circuit = useSheetOpening();
-  const termin = useTerminLeftAlone(workout);
+  const termin = useTerminLeftAlone(workout, !online.offline);
   const nextTime = useNextTime(workout);
   const title = workoutTitle(workout, sportTypes);
   // Spec 0200, REQ-009 (SA11-18): „Vorlage … gespeichert · Öffnen“ ends when the page is left; on
@@ -375,6 +373,13 @@ function TrainingActions(props: {
             : `${firstName(members.find((member) => member.id === id)?.name ?? '')} dazunehmen`,
       }));
   const others = props.group.people.filter((person) => person.workout.id !== workout.id);
+  // Spec 0201, REQ-010 (SH11-16): who trains along can be taken out again.
+  const outs: MenuOption<TrainingAction>[] = readOnly
+    ? []
+    : others.map((person) => ({
+        value: `out:${person.memberId}` as const,
+        label: person.memberId === me ? 'Mich herausnehmen' : `${person.name} herausnehmen`,
+      }));
   // Spec 0170, AC-015 (SP-28): who trains along already gets no copy.
   const along = new Set(props.group.people.map((person) => person.memberId));
 
@@ -406,6 +411,7 @@ function TrainingActions(props: {
         ]
       : []),
     ...joins,
+    ...outs,
     ...copies,
     // Spec 0170, AC-015 (SP-15): the Zirkel-Timer counts sets, so only with exercises.
     ...(readOnly || !usesExercises(workout, sportTypes)
@@ -427,25 +433,69 @@ function TrainingActions(props: {
               ? 'track'
               : 'note',
         others: others.map((person) => person.name),
-        termin,
+        termin: termin?.name,
+        terminGoes: termin?.goes,
       }),
       confirmLabel: 'Löschen',
       needsNetwork: false,
       onConfirm: () => {
-        const removed = deleteWorkout(workout.id);
+        // Spec 0201, REQ-006: online the Termin made for it goes too; „Rückgängig“ brings both.
+        const { workout: removed, termin: gone } = deleteTrainingWithTermin(workout.id);
         props.onDeleted();
         if (!removed) return;
         toast.show({
           message: `„${workoutTitle(removed, sportTypes)}“ gelöscht`,
           actionLabel: 'Rückgängig',
-          onAction: () => restoreWorkout(removed),
+          onAction: () => void restoreTrainingWithTermin(removed, gone),
         });
       },
       testID: 'workout-delete',
     });
 
+  const takeOut = (memberId: string) => {
+    const person = others.find((other) => other.memberId === memberId);
+    if (!person) return;
+    const run = () => {
+      try {
+        const taken = removeTrainingPartner(workout.id, memberId);
+        toast.show({
+          message:
+            memberId === me
+              ? 'Du trainierst nicht mehr mit'
+              : `${person.name} trainiert nicht mehr mit`,
+          actionLabel: 'Rückgängig',
+          onAction: () => restoreTrainingPartner(taken),
+        });
+      } catch (caught) {
+        tellRefusal(caught, 'Das ließ sich nicht herausnehmen.');
+      }
+    };
+    // Her part goes when it joined the group; with sets entered already it asks first.
+    const joined = !!person.workout.groupId && person.workout.groupId !== person.workout.id;
+    const entered = joined
+      ? person.workout.exercises.reduce(
+          (sum, exercise) => sum + exercise.sets.filter((set) => set.doneAt !== undefined).length,
+          0,
+        )
+      : 0;
+    if (entered === 0) {
+      run();
+      return;
+    }
+    const whose = memberId === me ? 'Dein' : `${genitive(person.name)}`;
+    confirmFirst({
+      title: memberId === me ? 'Mich herausnehmen?' : `${person.name} herausnehmen?`,
+      message: `${whose} Teil mit ${entered === 1 ? '1 eingetragenen Satz' : `${entered} eingetragenen Sätzen`} wird gelöscht.`,
+      confirmLabel: 'Herausnehmen',
+      needsNetwork: false,
+      onConfirm: run,
+      testID: 'workout-take-out',
+    });
+  };
+
   const act = (action: TrainingAction) => {
     if (action === 'delete') remove();
+    else if (action.startsWith('out:')) takeOut(action.slice('out:'.length));
     else if (action === 'next') nextTime.open();
     // Spec 0170, AC-002 (SP-02, F-01): the keyboard comes with the tap on the menu option.
     else if (action === 'template') naming.open(undefined, 'text');

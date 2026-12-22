@@ -67,12 +67,13 @@ export function GoalCard(props: {
       : [
           {
             key: goal.memberId ?? 'former',
-            value: progress.current ?? 0,
+            // Spec 0201, REQ-014: from the value before the start, as a share of the way.
+            value: progress.fraction,
             color: goal.memberId ? colors[goal.memberId] : undefined,
             muted: goal.memberId === null,
           },
         ];
-  const max = progress.kind === 'period' ? progress.target : goal.target;
+  const max = progress.kind === 'period' ? progress.target : 1;
   return (
     <Pressable
       accessibilityRole="button"

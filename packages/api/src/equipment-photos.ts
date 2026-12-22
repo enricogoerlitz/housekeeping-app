@@ -50,11 +50,6 @@ function subscribePending(listener: () => void): () => void {
   return () => listeners.delete(listener);
 }
 
-/** Whether this device is making the device's Gerätebild right now. */
-export function isEquipmentImagePending(equipmentId: Id): boolean {
-  return pending.has(equipmentId);
-}
-
 /** "Bild entsteht …" on the tile and in "Gerät bearbeiten". */
 export function useEquipmentImagePending(equipmentId: Id | undefined): boolean {
   const read = () => (equipmentId ? pending.has(equipmentId) : false);

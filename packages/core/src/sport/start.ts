@@ -3,6 +3,7 @@
 import type { Activity, ActivityKind, Id, ISODate, MealPlanEntry } from '../types';
 import { activityIconOf } from '../activity-kinds';
 import { choreDayLabel } from '../chore-schedule';
+import { joinNames } from '../calendar';
 import { addDays, weekdayShort } from '../dates';
 import { normalizeText } from '../text';
 import { PLAN_DAYS_AHEAD, type Workout, type WorkoutExercise } from '../workouts';
@@ -236,6 +237,30 @@ export function nextTimeExercises(workout: Pick<Workout, 'exercises'>): WorkoutE
     const ticked = exercise.sets.filter((set) => set.doneAt !== undefined);
     return ticked.length > 0 ? { ...exercise, sets: ticked } : exercise;
   });
+}
+
+const exerciseCount = (n: number) => (n === 1 ? '1 Übung' : `${n} Übungen`);
+
+/**
+ * Spec 0201, REQ-007 (SH11-04): what „Nächstes Mal planen“ says it brings: alone the exercises
+ * (unchanged), together the people, each with her own values.
+ */
+export function nextTimeSummary(parts: readonly { name: string; exercises: number }[]): string {
+  const [only] = parts;
+  if (parts.length === 1 && only) {
+    return only.exercises > 0
+      ? `${exerciseCount(only.exercises)} · dieselben Werte, offen zum Abhaken`
+      : 'Ohne Übungen';
+  }
+  const counts = new Set(parts.map((part) => part.exercises));
+  const [same] = counts;
+  if (counts.size === 1 && same !== undefined) {
+    const people = joinNames(parts.map((part) => part.name));
+    return same === 0
+      ? `Für ${people} · ohne Übungen`
+      : `Für ${people} · je ${exerciseCount(same)}, eigene Werte`;
+  }
+  return `Für ${joinNames(parts.map((part) => `${part.name} (${exerciseCount(part.exercises)})`))} · eigene Werte`;
 }
 
 // --- Kalender (REQ-006) ---------------------------------------------------------------------------
