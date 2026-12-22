@@ -795,6 +795,8 @@ export function useOriginBack(
    * its own section, e.g. a collection (spec 0088, REQ-008).
    */
   titleOf?: (openerPath: string) => string | undefined,
+  /** Spec 0201, REQ-009: back only to the section's start page (`originBackPlan`). */
+  listOnly?: boolean,
 ): OriginBack {
   const router = useRouter();
   const pathname = usePathname();
@@ -802,7 +804,7 @@ export function useOriginBack(
   // address (spec 0186, REQ-002: the stack may show the page again for another entry).
   const opener = useKeptOpener(pathname);
   const openerTitle = opener ? titleOf?.(opener.href.split('?')[0] ?? opener.href) : undefined;
-  const plan = originBackPlan({ von, own, opener, place, home, openerTitle });
+  const plan = originBackPlan({ von, own, opener, place, home, openerTitle, listOnly });
   const { historyBack: backInHistory, href } = plan;
   const toHub = backLeadsToHub(plan);
   const { isWide } = useBreakpoint();
@@ -836,9 +838,9 @@ export function useOriginBack(
  * page ("‹ Übersicht"); "‹ Verwalten" when it was loaded directly (the settings, review 03.12.,
  * finding 44).
  */
-export function useOpenerBack(fallback: Origin): OriginBack {
+export function useOpenerBack(fallback: Origin, options?: { listOnly?: boolean }): OriginBack {
   const opener = useKeptOpener(usePathname());
-  return useOriginBack(opener?.section, fallback);
+  return useOriginBack(opener?.section, fallback, undefined, undefined, options?.listOnly);
 }
 
 /**

@@ -16,6 +16,7 @@ import { normalizeText } from '../text';
 import { sortWorkouts, type Workout } from '../workouts';
 import { workoutPhase, workoutPhaseLabel } from './phase';
 import type { SportPersonFilter } from './progress';
+import { togetherPeopleLabel, type TogetherRow } from './together';
 
 // Spec 0136 "Sport: Kalender und Aktivitäten": a training at a calendar entry, sport in the
 // calendar, „Alle · Nur ich“ and the week. Pure; the app reads the cache and calls these.
@@ -143,12 +144,35 @@ export function trainingAtEntryLabel(
   /** Spec 0143, AC-033: gone through together with another training („· gemeinsam“). */
   together = false,
 ): string {
+  const label = `${workoutPerson(workout, namesById)} · ${atEntryState(workout, sportTypes, today)}`;
+  return together ? `${label} · gemeinsam` : label;
+}
+
+/** „Push · heute“: the title and state of a training at its entry. */
+function atEntryState(workout: Workout, sportTypes: readonly SportType[], today: ISODate): string {
   const phase = workoutPhase(workout, today);
   // Spec 0170, REQ-013 (SP-22): ticked today it may still go on, so „heute“.
   const state =
     phase === 'done' ? (workout.date === today ? 'heute' : 'fertig') : workoutPhaseLabel(phase);
-  const label = `${workoutPerson(workout, namesById)} · ${workoutTitle(workout, sportTypes)} · ${state}`;
-  return together ? `${label} · gemeinsam` : label;
+  return `${workoutTitle(workout, sportTypes)} · ${state}`;
+}
+
+/**
+ * Spec 0201, REQ-008 (SH11-05, SA11-08): a group at its Termin is one row, „Enrico + Nadja · Push ·
+ * heute“ (the lead's name and state); a training alone keeps its line (`together`: its partner
+ * trains elsewhere, „· gemeinsam“).
+ */
+export function togetherAtEntryLabel(
+  row: TogetherRow<Workout>,
+  namesById: Record<string, string>,
+  sportTypes: readonly SportType[],
+  today: ISODate,
+  together: boolean,
+): string {
+  if (row.members.length < 2) {
+    return trainingAtEntryLabel(row.lead, namesById, sportTypes, today, together);
+  }
+  return `${togetherPeopleLabel(row, namesById)} · ${atEntryState(row.lead, sportTypes, today)}`;
 }
 
 /** REQ-009: the trainings at entries and Termine of an activity, newest first. */
@@ -513,6 +537,32 @@ export function entryChoiceProblem(
   if (chosen === NEW_ENTRY) return online ? undefined : OFFLINE_NEW_ENTRY;
   if (chosen !== undefined) return undefined;
   return candidateCount === 0 && !online ? OFFLINE_NEW_ENTRY : 'Wähl einen Termin';
+}
+
+/**
+ * Spec 0201, REQ-006 (SA11-04, SH11-13): the Termin was there for this training only, so moving or
+ * deleting the training takes it along: a single activity entry (no series) at which no other
+ * training hangs, with at most the training's person „dabei“, no guests and nothing of its own (no
+ * Notiz, Zusatz, Erinnerung, Sterne or Kommentare). A Termin someone made by hand with more on it
+ * always stays (Entscheidung 4).
+ */
+export function terminOnlyFor(
+  entry: MealPlanEntry,
+  workout: Pick<Workout, 'id' | 'memberId'>,
+  atEntry: readonly Pick<Workout, 'id'>[],
+): boolean {
+  if (entry.kind !== 'activity' || entry.series !== undefined) return false;
+  if (atEntry.some((other) => other.id !== workout.id)) return false;
+  if (entry.eaterIds.some((id) => id !== workout.memberId) || entry.guests > 0) return false;
+  const own = (record: Readonly<Record<string, unknown>> | undefined) =>
+    Object.keys(record ?? {}).length > 0;
+  return (
+    !entry.notes?.trim() &&
+    !entry.note?.trim() &&
+    entry.reminder === undefined &&
+    !own(entry.ratings) &&
+    !own(entry.comments)
+  );
 }
 
 /** REQ-009 „Termin ändern“: the training on another day at another entry or Termin. */

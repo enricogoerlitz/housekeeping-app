@@ -288,13 +288,20 @@ export function originBackPlan(input: {
    * leads there, so "‹ Grillabend" names it (spec 0088, REQ-008).
    */
   openerTitle?: string;
+  /**
+   * Spec 0201, REQ-009 (SH11-14): back only to the section's start page, never to another page of
+   * the section (a training opened from a training: „‹ Trainings“ leads to the list it names).
+   */
+  listOnly?: boolean;
 }): OriginBackPlan {
   const { von, own, opener, place, home, openerTitle } = input;
   const section = von ?? own;
   const ownList = von === undefined ? home : undefined;
   const historyBack =
     opener !== undefined &&
-    (opener.section === section || (ownList !== undefined && pathOf(opener) === ownList.href));
+    ((opener.section === section &&
+      (input.listOnly !== true || pathOf(opener) === SECTION_START[section])) ||
+      (ownList !== undefined && pathOf(opener) === ownList.href));
   const fromEntry = von === undefined && historyBack && openerTitle !== undefined;
   return {
     section,

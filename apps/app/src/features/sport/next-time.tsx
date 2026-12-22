@@ -1,6 +1,6 @@
 import {
   checkTrainingPlan,
-  planTraining,
+  planNextTimeTogether,
   useActivitySeries,
   useActivitySeriesExceptions,
   useSportTypes,
@@ -10,8 +10,8 @@ import {
 import {
   nextSeriesEntry,
   nextTimeDay,
-  nextTimeExercises,
   sportQuickDays,
+  nextTimeSummary,
   workoutTitle,
   type ISODate,
 } from '@housekeeping/core';
@@ -24,6 +24,7 @@ import { DayChoice } from './day-choice';
 import { useSheetOpening } from './sheet-opening';
 import { EntryChoice, useEntryChoice } from './plan-choice';
 import { workoutHref } from './sport-links';
+import { useTrainingGroup } from './training-group';
 
 /**
  * „Nächstes Mal planen“ (spec 0150, REQ-008): opened from ⋯ and the end of a training's page.
@@ -76,8 +77,6 @@ export function NextTimeButton(props: { workout: WorkoutListItem; onPress: () =>
   );
 }
 
-const count = (n: number) => (n === 1 ? '1 Übung' : `${n} Übungen`);
-
 /**
  * AC-019: the day (the series' next Termin, else a week on) and the Termin of that day; „Planen“
  * copies the training with the same exercises and values as open sets, no raise, and opens it.
@@ -93,13 +92,24 @@ function NextTimeSheet(props: { visible: boolean; workout: WorkoutListItem; onCl
     ? (nextSeriesEntry(workout.seriesId, series, exceptions, today)?.date ?? undefined)
     : undefined;
   const initial = nextTimeDay(workout, today, seriesDay);
+  // Spec 0201, REQ-007 (SH11-04): a training gone through together plans for every person of it,
+  // each with her own values; the page's training first.
+  const group = useTrainingGroup(workout);
+  const parts = group
+    ? [
+        ...group.people.filter((person) => person.workout.id === workout.id),
+        ...group.people.filter((person) => person.workout.id !== workout.id),
+      ].map((person) => ({ name: person.name, workout: person.workout }))
+    : [{ name: '', workout }];
   const [date, setDate] = useState<ISODate>(initial);
   // Spec 0158, REQ-008: the plan hangs at a Termin of its new day, a new one if need be.
   const termin = useEntryChoice({
     date,
     seriesId: workout.seriesId,
     sportKey: workout.sportKey,
-    people: workout.memberId === null ? [] : [workout.memberId],
+    people: parts.flatMap((part) =>
+      part.workout.memberId === null ? [] : [part.workout.memberId],
+    ),
   });
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
@@ -109,20 +119,20 @@ function NextTimeSheet(props: { visible: boolean; workout: WorkoutListItem; onCl
   const plan = async () => {
     if (workout.memberId === null) return;
     try {
-      const input = {
-        sportKey: workout.sportKey,
-        name: workout.name,
-        date,
-        memberId: workout.memberId,
-        // Spec 0155, AC-021: only what was done; an exercise without a tick with all its sets.
-        exercises: nextTimeExercises(workout),
-      };
-      checkTrainingPlan(input);
+      // Spec 0158: checked before a new Termin is entered, so none stays for a refused plan.
+      for (const part of parts) {
+        if (part.workout.memberId === null) continue;
+        checkTrainingPlan({ sportKey: workout.sportKey, date, memberId: part.workout.memberId });
+      }
       setBusy(true);
       const link = await termin.resolve();
-      const copy = planTraining({ ...input, link });
+      // Spec 0155, AC-021: only what was done; an exercise without a tick with all its sets.
+      const [copy] = planNextTimeTogether(
+        parts.map((part) => part.workout.id),
+        { date, link },
+      );
       props.onClose();
-      router.push(workoutHref(copy.id));
+      if (copy) router.push(workoutHref(copy.id));
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Das Planen ging nicht.');
     } finally {
@@ -152,9 +162,12 @@ function NextTimeSheet(props: { visible: boolean; workout: WorkoutListItem; onCl
         <Stack gap={4}>
           <Text variant="bodyStrong">{workoutTitle(workout, sportTypes)}</Text>
           <Text color="muted" testID="next-time-summary">
-            {workout.exercises.length > 0
-              ? `${count(workout.exercises.length)} · dieselben Werte, offen zum Abhaken`
-              : 'Ohne Übungen'}
+            {nextTimeSummary(
+              parts.map((part) => ({
+                name: part.name,
+                exercises: part.workout.exercises.length,
+              })),
+            )}
           </Text>
         </Stack>
         <Stack gap={8}>

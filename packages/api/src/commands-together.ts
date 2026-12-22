@@ -7,7 +7,10 @@ import {
   workoutGroupKey,
   groupPartners,
   joinGroup,
+  newWorkout,
+  nextTimeExercises,
   planDateProblem,
+  planExercises,
   startPlannedWorkout,
   togetherWorkoutFor,
   WorkoutSchema,
@@ -16,7 +19,8 @@ import {
   type WorkoutLinkFields,
 } from '@housekeeping/core';
 
-import { changeTraining } from './commands-training';
+import { changeTraining, checkTrainingPlan } from './commands-training';
+import { deleteWorkout, restoreWorkout } from './commands-workouts';
 import { getData, getState, newId, nowISO, queueStoreAction } from './store';
 
 const queue = (workout: Workout) =>
@@ -212,4 +216,92 @@ export function startGroupTraining(id: string): Workout | undefined {
   }
   if (plan.status !== 'planned') return plan;
   return changeTraining(id, (workout) => startPlannedWorkout(workout, state.today)) ?? plan;
+}
+
+/**
+ * Spec 0201, REQ-007 (SH11-04): „Nächstes Mal planen“ in a training gone through together: one plan
+ * per person of `sourceIds` (the page's training first), each with what she did
+ * (`nextTimeExercises` of her own part, her own values), on `date` at `link`, the others in the
+ * group of the first, so they train together again. A former member's part is left out. Every plan
+ * is checked before one is queued. Works offline. Returns the plans, the first one's first.
+ */
+export function planNextTimeTogether(
+  sourceIds: readonly string[],
+  options: { date: ISODate; link?: WorkoutLinkFields },
+): Workout[] {
+  const state = getState();
+  const sources = sourceIds.flatMap((id) => {
+    const source = getData().workouts.find((candidate) => candidate.id === id);
+    return source && source.memberId !== null ? [{ ...source, memberId: source.memberId }] : [];
+  });
+  if (sources.length === 0) throw new Error('Dieses Training gibt es nicht mehr.');
+  for (const source of sources) {
+    checkTrainingPlan({ sportKey: source.sportKey, date: options.date, memberId: source.memberId });
+  }
+  const leadId = newId();
+  const plans = sources.map((source, index) =>
+    WorkoutSchema.parse({
+      ...newWorkout({
+        id: index === 0 ? leadId : newId(),
+        householdId: state.activeHouseholdId,
+        memberId: source.memberId,
+        sportKey: source.sportKey,
+        name: source.name,
+        date: options.date,
+        now: nowISO(),
+        link: options.link,
+      }),
+      exercises: planExercises(nextTimeExercises(source), newId),
+      ...(index === 0 ? {} : { groupId: leadId }),
+      // As the device shows it until the server's answer sets it (spec 0132, Entscheidung 19).
+      updatedBy: null,
+    }),
+  );
+  for (const plan of plans) queue(plan);
+  return plans;
+}
+
+/** What `removeTrainingPartner` took out, for „Rückgängig“. */
+export interface TakenPartner {
+  /** Her training that had joined the group, deleted. */
+  deleted?: Workout;
+  /** The trainings that left her group (her own training was the group's key), as they were. */
+  unlinked: Workout[];
+}
+
+/**
+ * Spec 0201, REQ-010 (SH11-16) „Nadja herausnehmen“ and „Rückgängig“ of „Nadja trainiert mit“: her
+ * part leaves the group of `workoutId`. Her training that joined the group is deleted (offline too,
+ * returned for „Rückgängig“); when her own training is the group's key (it was only linked), it
+ * stays and the others leave her group instead, the first of them keeping the rest together.
+ */
+export function removeTrainingPartner(workoutId: string, memberId: string): TakenPartner {
+  const workouts = getData().workouts;
+  const training = find(workoutId);
+  const group = [training, ...groupPartners(training, workouts)];
+  const hers = group.find((workout) => workout.memberId === memberId);
+  if (!hers || hers.id === training.id) throw new Error('Diese Person trainiert hier nicht mit.');
+  if (hers.groupId) {
+    const deleted = deleteWorkout(hers.id);
+    return deleted ? { deleted, unlinked: [] } : { unlinked: [] };
+  }
+  const others = group.filter((workout) => workout.groupId === hers.id);
+  const [anchor] = others;
+  for (const other of others) {
+    changeTraining(other.id, (workout) => {
+      const { groupId: _her, ...rest } = workout;
+      return other === anchor ? rest : { ...rest, groupId: anchor?.id };
+    });
+  }
+  return { unlinked: others };
+}
+
+/** „Rückgängig“ of `removeTrainingPartner`: her training comes back, or the group as it was. */
+export function restoreTrainingPartner(taken: TakenPartner): void {
+  if (taken.deleted) restoreWorkout(taken.deleted);
+  for (const before of taken.unlinked) {
+    changeTraining(before.id, (workout) =>
+      workout.groupId === before.groupId ? workout : { ...workout, groupId: before.groupId },
+    );
+  }
 }

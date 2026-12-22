@@ -1,6 +1,7 @@
 import {
   addTrainingPartner,
   copyTraining,
+  removeTrainingPartner,
   trainTogether,
   useCurrentMemberId,
   useHousehold,
@@ -98,11 +99,23 @@ export function TogetherProvider(props: { children: ReactNode }) {
     setShown((before) => ({ ...next, opening: (before?.opening ?? 0) + 1 }));
     setVisible(true);
   };
+  // Spec 0201, REQ-010 (SH11-16): „Rückgängig“ takes the person out again.
+  const takeOut = (workoutId: string, memberId: string) => {
+    try {
+      removeTrainingPartner(workoutId, memberId);
+    } catch (caught) {
+      tellRefusal(caught, 'Das ließ sich nicht zurücknehmen.');
+    }
+  };
   const addPartner = (workout: Workout, memberId: string) => {
     try {
       addTrainingPartner(workout.id, memberId);
       const name = firstName(names[memberId] ?? '');
-      toast.show({ message: `${name} trainiert mit` });
+      toast.show({
+        message: `${name} trainiert mit`,
+        actionLabel: 'Rückgängig',
+        onAction: () => takeOut(workout.id, memberId),
+      });
     } catch (caught) {
       tellRefusal(caught, 'Das ließ sich nicht verbinden.');
     }
@@ -116,7 +129,11 @@ export function TogetherProvider(props: { children: ReactNode }) {
       }
       try {
         trainTogether(workout.id);
-        toast.show({ message: 'Du trainierst mit' });
+        toast.show({
+          message: 'Du trainierst mit',
+          actionLabel: 'Rückgängig',
+          onAction: () => takeOut(workout.id, memberId),
+        });
       } catch (caught) {
         tellRefusal(caught, 'Das ließ sich nicht verbinden.');
       }
