@@ -1,4 +1,5 @@
 import { NO_KEYBOARD, type KeyboardState } from './keyboard-state';
+import type { KeyboardMotion } from './keyboard-motion';
 
 /** The software keyboard (spec 0032). The app ships as a PWA; natively it reports none. */
 export function useKeyboard(): KeyboardState {
@@ -23,4 +24,14 @@ export function onKeyboardLayout(_listener: (next: KeyboardState) => void): () =
 /** Where a field stands (web only: see `keyboard.web.ts`). */
 export function fieldBox(field: HTMLElement): DOMRect {
   return field.getBoundingClientRect();
+}
+
+/** The keyboard's movement (web only, spec 0179); natively there is none to follow. */
+export function keyboardMotion(): KeyboardMotion | undefined {
+  return undefined;
+}
+
+/** The layout a keyboard will give (web only, spec 0179); natively the layout as it is. */
+export function measureWithKeyboard<T>(_next: KeyboardState, measure: () => T): T {
+  return measure();
 }

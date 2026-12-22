@@ -4,7 +4,13 @@ import { act, render } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { glides } from '../test/mocks/glide';
-import { expectKeyboard, fieldBox, useKeyboard } from './keyboard';
+import {
+  expectKeyboard,
+  fieldBox,
+  keyboardMotion,
+  measureWithKeyboard,
+  useKeyboard,
+} from './keyboard';
 
 /** The keyboard going and the field gliding along (simulator, 10.12.). */
 const KEYBOARD_GOING_MS = 200;
@@ -982,5 +988,170 @@ describe('spec 0173: a tap with the keyboard open lands', () => {
     act(() => field.blur());
     act(() => vi.advanceTimersByTime(0));
     expect(appHeight()).toBe('');
+  });
+});
+
+describe('spec 0179: moving with the keyboard instead of waiting for WebKit', () => {
+  const appHeight = () => document.documentElement.style.getPropertyValue('--app-height');
+  let clock = 0;
+  beforeEach(() => {
+    clock = 1000;
+    vi.spyOn(performance, 'now').mockImplementation(() => clock);
+  });
+
+  /** One keyboard as iOS brings it: tapped at `clock`, reported `delay` ms later. */
+  function tapAndReport(field: HTMLInputElement, delay: number, visible = 464) {
+    act(() => field.focus());
+    clock += delay;
+    keyboardTo(visible);
+  }
+
+  function closeKeyboard(field: HTMLInputElement) {
+    const button = document.createElement('button');
+    document.body.append(button);
+    act(() => button.focus());
+    act(() => vi.advanceTimersByTime(0));
+    keyboardTo(undefined);
+    act(() => vi.advanceTimersByTime(1000));
+    button.remove();
+    field.blur();
+  }
+
+  it('AC-003: the first keyboard comes as before: no prediction, taken at its report', () => {
+    asIPhone();
+    render(<Listener />);
+    const field = document.createElement('input');
+    document.body.append(field);
+    act(() => field.focus());
+    expect(keyboardMotion()).toBeUndefined();
+    clock += 110;
+    keyboardTo(464);
+    expect(appHeight()).toBe('464px');
+  });
+
+  it('AC-003: the first keyboard after the page loaded is neither predicted nor learnt (it came 90–170 ms later)', () => {
+    asIPhone();
+    render(<Listener />);
+    const field = document.createElement('input');
+    document.body.append(field);
+    tapAndReport(field, 184);
+    closeKeyboard(field);
+    clock = 5000;
+    act(() => field.focus());
+    expect(keyboardMotion()).toBeUndefined();
+  });
+
+  it('AC-004: with the height and the delay of the last keyboards, a tap predicts when it rises and how high', () => {
+    asIPhone();
+    function Inset() {
+      const keyboard = useKeyboard();
+      return <span data-testid="kb">{`${keyboard.inset}/${String(keyboard.expected)}`}</span>;
+    }
+    const view = render(<Inset />);
+    const field = document.createElement('input');
+    document.body.append(field);
+    tapAndReport(field, 184);
+    closeKeyboard(field);
+    tapAndReport(field, 110);
+    closeKeyboard(field);
+    clock = 5000;
+    act(() => field.focus());
+    // The keyboard starts about 20 ms after its report.
+    expect(keyboardMotion()).toMatchObject({ rising: true, start: 5000 + 110 + 20, duration: 350 });
+    expect(view.getByTestId('kb').textContent).toBe('380/true');
+  });
+
+  it('AC-005: reported while the predicted rise still runs, the page keeps its height until the keyboard has arrived, then takes it', () => {
+    asIPhone();
+    render(<Listener />);
+    const field = document.createElement('input');
+    document.body.append(field);
+    tapAndReport(field, 184);
+    closeKeyboard(field);
+    tapAndReport(field, 110);
+    closeKeyboard(field);
+    clock = 5000;
+    act(() => field.focus());
+    clock = 5110;
+    keyboardTo(464);
+    // WebKit drew the page cut at the keyboard's top before the keyboard was there (S8-08, F8-02),
+    // and a node gliding up from below the cut stood clipped for 6 frames (lab 22.12.).
+    expect(appHeight()).toBe('');
+    act(() => vi.advanceTimersByTime(369));
+    expect(appHeight()).toBe('');
+    act(() => vi.advanceTimersByTime(1));
+    expect(appHeight()).toBe('464px');
+  });
+
+  it('AC-012: reported lower than remembered (a field without suggestions), the windows take its height at once, the page still waits', () => {
+    asIPhone();
+    function Inset() {
+      const keyboard = useKeyboard();
+      return <span data-testid="kb">{`${keyboard.inset}/${String(keyboard.expected)}`}</span>;
+    }
+    const view = render(<Inset />);
+    const field = document.createElement('input');
+    document.body.append(field);
+    tapAndReport(field, 184);
+    closeKeyboard(field);
+    tapAndReport(field, 110);
+    closeKeyboard(field);
+    clock = 5000;
+    act(() => field.focus());
+    expect(view.getByTestId('kb').textContent).toBe('380/true');
+    clock = 5110;
+    // A window rode up 27 pt too high and sank back once the keyboard had arrived (22.12.).
+    keyboardTo(491);
+    expect(view.getByTestId('kb').textContent).toBe('353/true');
+    expect(appHeight()).toBe('');
+  });
+
+  it('AC-005: the cursor leaving before the keyboard arrived takes the reported keyboard at once', () => {
+    asIPhone();
+    render(<Listener />);
+    const field = document.createElement('input');
+    document.body.append(field);
+    tapAndReport(field, 184);
+    closeKeyboard(field);
+    tapAndReport(field, 110);
+    closeKeyboard(field);
+    clock = 5000;
+    act(() => field.focus());
+    clock = 5110;
+    keyboardTo(464);
+    const button = document.createElement('button');
+    document.body.append(button);
+    act(() => button.focus());
+    act(() => vi.advanceTimersByTime(0));
+    // Gone at once (B-03), not first standing on the keyboard.
+    expect(appHeight()).toBe('');
+    expect(keyboardMotion()).toMatchObject({ rising: false, start: 5110 + 36, duration: 120 });
+  });
+
+  it('AC-006: the cursor leaving the last field: the keyboard sinks 36 ms later (44 ms in the installed app)', () => {
+    asIPhone();
+    render(<Listener />);
+    const field = document.createElement('input');
+    document.body.append(field);
+    tapAndReport(field, 110);
+    act(() => vi.advanceTimersByTime(400));
+    clock = 9000;
+    const button = document.createElement('button');
+    document.body.append(button);
+    act(() => button.focus());
+    act(() => vi.advanceTimersByTime(0));
+    expect(keyboardMotion()).toMatchObject({ rising: false, start: 9036, duration: 120 });
+  });
+
+  it('AC-007: the layout the keyboard will give is measured ahead and put back', () => {
+    const root = document.documentElement;
+    const seen = measureWithKeyboard(
+      { open: true, inset: 380, visibleHeight: 464 },
+      () =>
+        `${root.style.getPropertyValue('--app-height')}/${String(root.hasAttribute('data-keyboard-up'))}`,
+    );
+    expect(seen).toBe('464px/true');
+    expect(appHeight()).toBe('');
+    expect(root.hasAttribute('data-keyboard-up')).toBe(false);
   });
 });

@@ -35,10 +35,18 @@ something is missing, extend `packages/ui` first (`40-ui.md`). The general skill
 4. **Window to window.** The next window or a page change waits with `afterSheetLeaves(() => …)`.
    If the new window replaces the old one in place, call `handOverWindow()` before the swap. Never
    close one and open another in the same render.
-5. **No own keyboard logic.** No `visualViewport` listener, no `--app-height`, no timers that guess
-   when the keyboard is up or gone, no `scrollIntoView` next to a focused field. The engine
-   (`keyboard.web.ts`) reveals the field with the cursor, moves by frames (at most `MAX_FRAME_MOVE`
-   per frame, `glide.ts`) and hides the caret while the field moves. Buttons that belong to a field
+5. **No own keyboard logic in features.** No `visualViewport` listener, no `--app-height`, no
+   timers that guess when the keyboard is up or gone, no `scrollIntoView` next to a focused field.
+   Only the engine predicts the keyboard (spec 0179): `keyboard.web.ts` remembers the last measured
+   height per window size and the delay from tap to report per mode (Safari / installed, portrait /
+   landscape), and `keyboardMotion()` says when the keyboard rises or sinks and how
+   (`keyboard-motion.ts`, the iOS curves). Whatever moves with the keyboard (`useKeyboardGlide`,
+   `Sheet`) runs as a Web Animation made at the tap or the blur, held by a keyframe until the
+   keyboard starts, never by a start time in the future and never driven by frames: WebKit draws
+   nothing for 40–300 ms around the keyboard, a compositor animation goes on. The page height
+   (`--app-height`) follows only once a predicted keyboard has arrived. The first keyboard after
+   loading is not predicted and comes as before. The engine reveals the field with the cursor and
+   hides the caret while the field moves. Buttons that belong to a field
    ("Abbrechen", "Speichern" under a comment) go into one `View` with `dataSet={{ fieldActions:
    'true' }}` so they are revealed with it. To show something else inside a scroll area use
    `revealInScrollParent` / `useRevealOnShow`. Read the state only through `useKeyboard()`.
@@ -97,4 +105,8 @@ light and dark. For each new or changed window:
 8. With the keyboard open, scroll a little and tap a chip, a tick and a counter "+" right above
    the keyboard: each works on the first tap, the cursor stays, nothing moves.
 9. Record a video (`simctl io booted recordVideo`) and step through the frames for anything that
-   feels like a jolt; no frame should move a window or field more than about 80 pt.
+   feels like a jolt. A window or field moving with the keyboard stays on its edge in every frame:
+   neither the keyboard over it nor an empty area under it (the keyboard itself moves up to ~150 pt
+   a frame, so no 80 pt limit there). Anything else (content growing, a glide after a drag) moves
+   no more than about 80 pt a frame (`MAX_FRAME_MOVE`). Test Safari and the installed app, which
+   times the keyboard differently, and after a build cold-start the app twice.

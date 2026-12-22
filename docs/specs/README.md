@@ -185,6 +185,7 @@ Ablauf und Regeln: siehe `AGENTS.md`, Abschnitt „Workflow per feature“.
 | [0176](0176-werte-knoepfe-halten-feld/spec.md)              | Werte-Knöpfe halten Feld und Tastatur                                  | umgesetzt   |
 | [0177](0177-tastatur-geht-ohne-leere-flaeche/spec.md)       | Tastatur geht ohne leere Fläche, Fenster bleiben stehen                | umgesetzt   |
 | [0178](0178-getipptes-bleibt-hinweise-am-platz/spec.md)     | Getipptes geht nicht verloren, Hinweise und Fenster am Platz           | umgesetzt   |
+| [0179](0179-mit-der-tastatur-gleiten/spec.md)               | Mit der Tastatur gleiten statt auf WebKit warten                       | umgesetzt   |
 
 ## Welle 2 (0019–0028): Bau-Reihenfolge und Regeln
 

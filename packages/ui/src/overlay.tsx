@@ -43,7 +43,14 @@ import {
   useBottomInset,
 } from './shell';
 import { ToneContext, useBreakpoint, useTheme } from './theme-context';
-import { fieldBox, keyboardLeaving, onKeyboardLayout, useKeyboard } from './keyboard';
+import {
+  fieldBox,
+  keyboardLeaving,
+  keyboardMotion,
+  onKeyboardLayout,
+  useKeyboard,
+} from './keyboard';
+import { motionAnimation, motionEnd } from './keyboard-motion';
 import { keyboardSheetFrame, sheetUnderQuestion, sheetWindowHeight } from './keyboard-state';
 import {
   focusAfterChange,
@@ -537,6 +544,20 @@ export function Sheet(given: SheetProps) {
         travel.set(height);
         progress.set(1);
         const duration = takeOver ? STEP_MS : OPEN_MS;
+        // Spec 0179, AC-011 (F8-01): with the keyboard's motion foreseen from the tap, it comes in
+        // with the keyboard on the compositor, which goes on while WebKit draws nothing; by
+        // frames it stood while the keyboard came, and then moved on.
+        const engine = awaitsKeyboard.current && !takeOver ? keyboardMotion() : undefined;
+        const now = performance.now();
+        if (engine?.rising && motionEnd(engine) > now) {
+          const ride = motionAnimation(from, 0, engine, now);
+          const rideIn = node.animate(ride.keyframes, { ...ride.options, fill: 'none' });
+          entrance.current = rideIn;
+          rideIn.onfinish = () => {
+            if (entrance.current === rideIn) entrance.current = null;
+          };
+          return endEntrance;
+        }
         // Spec 0173, AC-012 (E6-11): Safari stands still as the keyboard goes too; a slide by the
         // clock opened by a list row with the keyboard up stood there in one frame.
         const byFrames = awaitsKeyboard.current || keyboardGoingAtOpen.current;
@@ -890,6 +911,11 @@ export function Sheet(given: SheetProps) {
   // moves it more than MAX_FRAME_MOVE.
   const lastTop = useRef<number | null>(null);
   const stopResize = useRef<(() => void) | null>(null);
+  const ride = useRef<Animation | null>(null);
+  const seenShift = (node: HTMLElement) =>
+    typeof DOMMatrixReadOnly === 'undefined'
+      ? resize.get()
+      : new DOMMatrixReadOnly(getComputedStyle(node).transform).m42;
   const placeOf = (node: HTMLElement) =>
     (node.offsetParent?.getBoundingClientRect().top ?? 0) + node.offsetTop;
   const followPlace = () => {
@@ -902,22 +928,57 @@ export function Sheet(given: SheetProps) {
     if (before === null || progress.get() === 0 || drag.get() !== 0 || isUnfolding()) return;
     const moved = before - top;
     if (Math.abs(moved) < 1) return;
-    const from = resize.get() + moved;
+    const entering = (1 - progress.get()) * travel.get();
+    // Riding with the keyboard on the compositor, it is where that ride has it now.
+    const riding = ride.current ? seenShift(node) - entering : resize.get();
+    const from = riding + moved;
+    stopResize.current?.();
     resize.set(from);
     // Before this frame is painted: the animated style follows only with the next one.
-    const entering = (1 - progress.get()) * travel.get();
     node.style.transform = `translateY(${entering + from}px)`;
-    stopResize.current?.();
     let stopped = false;
     let stop: (() => void) | undefined;
     stopResize.current = () => {
       stopped = true;
       stop?.();
     };
+    // A keyboard rising is foreseen only from the tap; one first heard of in its report keeps
+    // the glide by frames (spec 0179, D-02).
+    const foreseen = keyboard.expected === true;
     // Nothing moves under a pressed finger or mouse: a click on "Anlegen" that took the cursor
     // from a field (the keyboard goes) lands where it was aimed.
     afterPress(() => {
       if (stopped) return;
+      // Spec 0179, AC-009/AC-010 (F8-02, F8-03): the keyboard coming or going moves it with the
+      // keyboard on the compositor, held until the keyboard starts. By frames it stood while
+      // WebKit drew nothing, the keyboard over it or an empty area below it, and then caught up.
+      const engine = keyboardMotion();
+      const now = performance.now();
+      // Coming in, its entrance already moves with the keyboard and ends at the new place; a ride
+      // made on top of it would take over and show the whole window at once.
+      if (
+        engine &&
+        !entrance.current &&
+        (foreseen || !engine.rising) &&
+        motionEnd(engine) > now &&
+        typeof node.animate === 'function'
+      ) {
+        const motion = motionAnimation(entering + from, entering, engine, now);
+        resize.set(0);
+        node.style.transform = `translateY(${entering}px)`;
+        const animation = node.animate(motion.keyframes, { ...motion.options, fill: 'none' });
+        ride.current = animation;
+        const done = () => {
+          if (ride.current === animation) ride.current = null;
+        };
+        animation.onfinish = done;
+        stop = () => {
+          done();
+          // It stays where it was seen; the next place glides on from there.
+          animation.cancel();
+        };
+        return;
+      }
       stop = glide({
         duration: RESIZE_MS,
         easing: RESIZE_CURVE,

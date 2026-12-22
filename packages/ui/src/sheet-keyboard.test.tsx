@@ -13,6 +13,14 @@ import { openKeyboardNow } from './keyboard-proxy';
 import { HANDOVER_MS } from './sheet-timing';
 import { focusFieldBelow, Sheet, ToastHost, toast } from './overlay';
 import { Text } from './primitives';
+import { KEYBOARD_RISE, KEYBOARD_SINK, type KeyboardMotion } from './keyboard-motion';
+
+// Spec 0179: the keyboard's motion as the app foresees it; none unless a test sets one.
+const engine = vi.hoisted(() => ({ motion: undefined as KeyboardMotion | undefined }));
+vi.mock('./keyboard', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./keyboard')>()),
+  keyboardMotion: () => engine.motion,
+}));
 
 const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 26_1 like Mac OS X) AppleWebKit/605.1.15';
 const userAgent = Object.getOwnPropertyDescriptor(window.navigator, 'userAgent');
@@ -45,6 +53,7 @@ beforeEach(() => {
   warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
 });
 afterEach(() => {
+  engine.motion = undefined;
   report(undefined);
   act(() => vi.runOnlyPendingTimers());
   act(() => vi.advanceTimersByTime(HANDOVER_MS + 50));
@@ -387,6 +396,108 @@ describe('the window riding on the keyboard by frames (REQ-004, REQ-007)', () =>
     expect(layerNode.style.transitionProperty).toBe('');
     expect(panel.style.transitionProperty).toBe('');
     expect(glides).toContainEqual({ duration: 250, distance: 380 });
+  });
+});
+
+describe('the window moving with the keyboard it foresees (spec 0179)', () => {
+  /** Web Animations made on `node`, standing in for the compositor's. */
+  function animations(node: HTMLElement) {
+    const made: { keyframes: Keyframe[]; options: KeyframeAnimationOptions; paused: boolean }[] =
+      [];
+    node.animate = ((keyframes: Keyframe[], options: KeyframeAnimationOptions) => {
+      const entry = { keyframes, options, paused: false };
+      made.push(entry);
+      return {
+        pause: () => {
+          entry.paused = true;
+        },
+        cancel: () => undefined,
+        finish: () => undefined,
+        onfinish: null,
+        currentTime: 0,
+      } as unknown as Animation;
+    }) as HTMLElement['animate'];
+    return made;
+  }
+  const moves = (made: { keyframes: Keyframe[] }[]) =>
+    made.map((one) => one.keyframes.map((frame) => frame.transform));
+
+  function opened() {
+    asIPhone();
+    setWindow(390, 844);
+    const view = render(<Draft asking={false} />);
+    const panel = screen.getByTestId('sheet');
+    const layerNode = screen.getByTestId('sheet-layer');
+    Object.defineProperty(panel, 'offsetTop', {
+      configurable: true,
+      get: () => 844 - (parseFloat(layerNode.style.paddingBottom) || 0) - 600,
+    });
+    act(() => vi.advanceTimersByTime(400));
+    view.rerender(<Draft asking={false} />);
+    glides.length = 0;
+    return panel;
+  }
+
+  it('AC-009: onto the keyboard it rides with the keyboard on the compositor, held until the keyboard starts', () => {
+    const panel = opened();
+    const made = animations(panel);
+    engine.motion = { rising: true, start: performance.now() + 100, ...KEYBOARD_RISE };
+    act(() => screen.getByTestId('title').focus());
+    report(464);
+    expect(moves(made)).toEqual([['translateY(380px)', 'translateY(380px)', 'translateY(0px)']]);
+    expect(glides).toEqual([]);
+  });
+
+  it('AC-010: with the keyboard going it sinks with it, from its place on the keyboard', () => {
+    const panel = opened();
+    act(() => screen.getByTestId('title').focus());
+    report(464);
+    glides.length = 0;
+    const made = animations(panel);
+    engine.motion = { rising: false, start: performance.now() + 36, ...KEYBOARD_SINK };
+    const button = document.createElement('button');
+    document.body.append(button);
+    act(() => button.focus());
+    act(() => vi.advanceTimersByTime(1));
+    expect(moves(made)).toEqual([['translateY(-380px)', 'translateY(-380px)', 'translateY(0px)']]);
+    expect(glides).toEqual([]);
+    button.remove();
+  });
+
+  it('AC-011: opened in the tap that asks for the keyboard it comes in with the keyboard by the clock, not by frames', () => {
+    asIPhone();
+    setWindow(390, 844);
+    const made: { keyframes: Keyframe[]; options: KeyframeAnimationOptions; paused: boolean }[] =
+      [];
+    HTMLElement.prototype.animate = function (this: HTMLElement, keyframes, options) {
+      const entry = {
+        keyframes: keyframes as Keyframe[],
+        options: options as KeyframeAnimationOptions,
+        paused: false,
+      };
+      if (this.getAttribute('data-testid') === 'sheet') made.push(entry);
+      return {
+        pause: () => {
+          entry.paused = true;
+        },
+        cancel: () => undefined,
+        finish: () => undefined,
+        onfinish: null,
+        currentTime: 0,
+      } as unknown as Animation;
+    };
+    act(() => openKeyboardNow());
+    engine.motion = { rising: true, start: performance.now() + 110, ...KEYBOARD_RISE };
+    render(
+      <Sheet visible onClose={() => undefined} title="Artikel anlegen" size="m" testID="sheet">
+        <TextField label="Name" autoFocus testID="name" />
+      </Sheet>,
+    );
+    expect(made).toHaveLength(1);
+    expect(made[0]?.keyframes).toHaveLength(3);
+    expect(made[0]?.keyframes.at(-1)?.transform).toBe('translateY(0px)');
+    expect(made[0]?.paused).toBe(false);
+    Reflect.deleteProperty(HTMLElement.prototype, 'animate');
   });
 });
 
