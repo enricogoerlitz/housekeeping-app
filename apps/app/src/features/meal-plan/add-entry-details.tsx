@@ -174,6 +174,8 @@ export function AddEntryDetails(props: {
   today: ISODate;
   /** "Einplanen" on an activity or a duplicate: no way back, but the day can be picked. */
   preset: boolean;
+  /** Spec 0193, REQ-009: the day can be picked, "Zurück" stays (an agent's draft). */
+  pickDay?: boolean;
   reminder: ReminderForm;
   remindable: boolean;
   online: { disabled: boolean; hint: string | undefined };
@@ -234,7 +236,7 @@ export function AddEntryDetails(props: {
           {chosenTitle(state)}
         </Text>
       </View>
-      {props.preset && !later ? (
+      {(props.preset || props.pickDay) && !later ? (
         <DayPicker
           value={day}
           today={props.today}

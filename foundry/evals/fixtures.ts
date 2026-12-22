@@ -212,6 +212,8 @@ export async function seedIds(local: Local): Promise<Record<SeedKey, string>> {
     lasagne: await recipeId(local, 'Lasagne'),
     bouldern: await activityId(local, 'Bouldern'),
     spieleabend: await activityId(local, 'Spieleabend'),
+    linsenDal: await recipeId(local, 'Linsen-Dal'),
+    chiliSinCarne: await recipeId(local, 'Chili sin Carne'),
   };
   const missing = Object.entries(found).filter(([, id]) => !id);
   if (missing.length > 0)

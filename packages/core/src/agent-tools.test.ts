@@ -683,6 +683,15 @@ describe('calendar', () => {
     expect(dates).toEqual(['2026-12-04']);
   });
 
+  it('spec 0193, AC-008: an entry comes with its portions without asking for the field', () => {
+    const household = calendarHousehold();
+    household.rows.meal_plan_entries![0]!.portions = 2;
+    const result = run('calendar', { from: '2026-11-28', to: '2026-11-28' }, household);
+    expect(result.json.items).toContainEqual(
+      expect.objectContaining({ title: 'Mango-Curry', portions: 2 }),
+    );
+  });
+
   it('the weekend: plan entries with slot, people, series Termine, chores due and trips', () => {
     const result = run('calendar', { from: '2026-11-28', to: '2026-11-29' }, calendarHousehold());
     expect(result.json.total).toBe(4);
@@ -914,9 +923,32 @@ describe('shopping_list, Dauerposten, chores, trips, articles', () => {
     const result = run('shopping_list', {}, shoppingHousehold());
     expect(result.json.items).toEqual([
       { article: 'Zimt', area: 'Gewürze', amount: null, not_available: true },
-      { article: 'Milch', area: 'Kühlregal', amount: '2 + 500 g (bio)', not_available: false },
+      { article: 'Milch', area: 'Kühlregal', amount: '2× · 500 g (bio)', not_available: false },
     ]);
     expect(stepLine(result.step)).toBe('Liest die Einkaufsliste · offen · 2 von 3');
+  });
+
+  it('spec 0193, AC-006, AC-007: the amounts are summed as the list shows them', () => {
+    const data = shoppingHousehold();
+    data.rows.shopping_contributions = [
+      { item_id: id('s', 1), count: 1, qty: null, unit: null, note: null },
+      { item_id: id('s', 1), count: 1, qty: null, unit: null, note: null },
+      { item_id: id('s', 3), count: 1, qty: null, unit: null, note: null },
+      { item_id: id('s', 3), count: null, qty: 500, unit: 'g', note: null },
+      { item_id: id('s', 2), count: null, qty: 1, unit: 'kg', note: null },
+      { item_id: id('s', 2), count: null, qty: 500, unit: 'g', note: null },
+    ];
+    const result = run('shopping_list', { include_checked: true }, data);
+    expect(
+      (result.json.items as { article: string; amount: string }[]).map((item) => [
+        item.article,
+        item.amount,
+      ]),
+    ).toEqual([
+      ['Zimt', '1× · 500 g'],
+      ['Eier', '1,5 kg'],
+      ['Milch', '2×'],
+    ]);
   });
 
   it('Dauerposten with their rhythm', () => {
@@ -928,7 +960,8 @@ describe('shopping_list, Dauerposten, chores, trips, articles', () => {
     expect(result.json.items).toEqual([
       {
         article: 'Milch',
-        amount: '1',
+        // Spec 0193, REQ-003: as the app shows it.
+        amount: '1×',
         rule: 'wöchentlich Mo',
         last_added_on: '2026-11-23',
       },
@@ -1095,6 +1128,32 @@ function spinachHousehold(): ToolData {
   });
 }
 
+function lentilHousehold(): ToolData {
+  const recipe = (n: number, title: string, articleId: string): ToolRow => ({
+    id: id('r', n),
+    kind: 'recipe',
+    title,
+    tags: [],
+    ingredients: [{ id: `i${n}`, articleId, amount: { text: '250 g', qty: 250, unit: 'g' } }],
+    variants: [],
+    steps: [],
+    created_at: '2026-01-01T10:00:00Z',
+  });
+  return base({
+    recipes: [
+      recipe(1, 'Linsen-Dal', id('a', 2)),
+      recipe(2, 'Lasagne', id('a', 2)),
+      recipe(3, 'Reispfanne', RICE),
+    ],
+    articles: [
+      { id: id('a', 1), name: 'Linsen', synonyms: ['Tellerlinsen'], diet: 'vegan' },
+      { id: id('a', 2), name: 'Rote Linsen', synonyms: [], diet: 'vegan' },
+      { id: id('a', 3), name: 'Belugalinsen', synonyms: [], diet: 'vegan' },
+      { id: RICE, name: 'Reis', synonyms: [], diet: 'vegan' },
+    ],
+  });
+}
+
 describe('spec 0069 REQ-021: the tools give everything, in pages', () => {
   it('AC-028: the recipes of one article, by the article itself and not by the text', () => {
     const all = run('list_recipes', { article: 'spinat', limit: 100 }, spinachHousehold());
@@ -1116,6 +1175,30 @@ describe('spec 0069 REQ-021: the tools give everything, in pages', () => {
     expect(open.json).toMatchObject({ total: 40, recipes_with_article: 60 });
     expect(open.output).not.toContain('200 g');
     expect(open.step.detail).toContain('Zutat „Spinat“ · Menge nicht in g');
+  });
+
+  it('spec 0193, AC-003: „Linsen“ names the other lentils with their recipes', () => {
+    const result = run('list_recipes', { article: 'Linsen' }, lentilHousehold());
+    expect(result.json).toMatchObject({ total: 0, article: 'Linsen', recipes_with_article: 0 });
+    expect(result.json.related_articles).toEqual([
+      {
+        article: 'Rote Linsen',
+        recipes: [
+          { id: id('r', 2), title: 'Lasagne' },
+          { id: id('r', 1), title: 'Linsen-Dal' },
+        ],
+      },
+    ]);
+  });
+
+  it('spec 0193, AC-004: an article nobody has names the related ones with their recipes', () => {
+    const result = run('list_recipes', { article: 'Linse' }, lentilHousehold());
+    expect(result.json).toMatchObject({ total: 0, article: null });
+    expect(result.json.related_articles).toEqual([
+      expect.objectContaining({ article: 'Rote Linsen' }),
+    ]);
+    // Only articles in a recipe: Linsen and Belugalinsen are in none.
+    expect(JSON.stringify(result.json.related_articles)).not.toContain('Beluga');
   });
 
   it('an unknown article finds nothing and names similar ones', () => {

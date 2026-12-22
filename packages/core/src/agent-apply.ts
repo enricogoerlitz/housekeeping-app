@@ -5,6 +5,7 @@ import { parseSmartInput } from './amounts';
 import { findArticleByName } from './articles';
 import { formatShortDate, weekdayShort, weekdayLong } from './dates';
 import { matchMealSlot } from './meal-slot-match';
+import { summarizeItem } from './shopping';
 import { normalizeText } from './text';
 import { isUnfinishedRecipe } from './unfinished-recipes';
 import type {
@@ -256,6 +257,17 @@ function openItemOf(action: AgentAction, data: ProposalData): ShoppingItem | und
     : undefined;
 }
 
+/**
+ * Spec 0193, REQ-007: an article open on the list already says so, with what it has
+ * ("Auf die Liste · steht schon drauf (2×)"); the new amount is added to it.
+ */
+function listDetail(action: AgentAction, data: ProposalData): string {
+  const open = openItemOf(action, data);
+  if (!open) return 'Auf die Liste';
+  const { amount } = summarizeItem(open);
+  return `Auf die Liste · steht schon drauf${amount ? ` (${amount})` : ''}`;
+}
+
 /** "jeden Samstag", "alle 2 Wochen samstags". */
 function ruleText(rule: RecurringRule): string {
   if (rule.type !== 'weekly') return 'monatlich';
@@ -277,7 +289,7 @@ export function resolveAction(action: AgentAction, data: ProposalData): Resolved
       if (!parseSmartInput(action.name)) return failed(action.name, 'Auf die Liste', 'Leer');
       return {
         title: action.name,
-        detail: 'Auf die Liste',
+        detail: listDetail(action, data),
         destructive: false,
         command: { type: 'addToList', text: action.name },
         seen: '',

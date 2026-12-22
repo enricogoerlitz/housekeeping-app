@@ -1,3 +1,4 @@
+import { listQty } from './list-amount';
 import type { Amount } from './types';
 
 // Lower-case spelling → the singular spelling stored as the unit; matched without regard to case
@@ -431,8 +432,7 @@ export function parseIngredientBlock(text: string): ParsedIngredient[] {
 }
 /** German number formatting: 1.5 → "1,5", 600 → "600", 0.333 → "0,33". */
 export function formatQty(qty: number): string {
-  // The epsilon keeps values like 1.005, stored as 1.00499…, from rounding down.
-  return String(Math.round((qty + Number.EPSILON) * 100) / 100).replace('.', ',');
+  return listQty(qty);
 }
 /** "600 ml", "1,5 kg", "3" (no unit), "2 Dosen" (unit "Dose"). */
 export function formatAmount(qty: number, unit?: string): string {

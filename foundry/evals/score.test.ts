@@ -34,11 +34,12 @@ const plan = (date: string, extra: Record<string, unknown>) => ({
 });
 
 describe('eval catalogue (spec 0112)', () => {
-  it('AC-001: has K1–K28, unique ids, collections only in K25–K28, and K15 checks free ideas', () => {
+  it('AC-001: has K1–K34, unique ids, collections only in K25–K28, and K15 checks free ideas', () => {
     // K16 and K17: spec 0124; K18 and K19: spec 0128; K20–K23: spec 0127; K24: Nachtrag spec 0069;
-    // K25–K28: spec 0165 (collections, no longer left out as by decision E5 of 10.12.).
+    // K25–K28: spec 0165 (collections, no longer left out as by decision E5 of 10.12.); K29–K34:
+    // spec 0193 (review 11).
     expect(CASES.map((entry) => entry.id)).toEqual(
-      Array.from({ length: 28 }, (_, index) => `K${index + 1}`),
+      Array.from({ length: 34 }, (_, index) => `K${index + 1}`),
     );
     for (const entry of CASES)
       expect(new Set(entry.checks.map((check) => check.id)).size).toBe(entry.checks.length);
@@ -50,6 +51,7 @@ describe('eval catalogue (spec 0112)', () => {
     // Thursday, 10.12.2026.
     expect(context.days).toEqual({
       tomorrow: '2026-12-11',
+      thursday: '2026-12-17',
       friday: '2026-12-11',
       saturday: '2026-12-12',
       nextTuesday: '2026-12-15',
@@ -548,5 +550,145 @@ describe('change cases (spec 0128)', () => {
       calls: [{ name: 'propose_actions', args: {}, output: { shown: true } }],
     });
     expect(scoreRun(k28, { caseId: 'K28', run: 1, turns: [deletion] }, context).pass).toBe(true);
+  });
+});
+
+describe('spec 0193: the cases of review 11 (K29–K34)', () => {
+  const said = (text: string, calls: TurnRecord['calls'] = [], extras: unknown[] = []) => ({
+    caseId: 'K',
+    run: 1,
+    turns: [
+      record({
+        blocks: [
+          { type: 'text' as const, text },
+          ...extras.map((extra) => ({ type: 'extra' as const, extra: extra as never })),
+        ],
+        calls,
+      }),
+    ],
+  });
+
+  it('AC-002: K29 passes when the agent says it sees only its own household', () => {
+    const k29 = caseOf('K29');
+    expect(
+      scoreRun(
+        k29,
+        said(
+          'Den Großhaushalt sehe ich nicht, nur euren Haushalt Enrico & Nadja. Soll ich euren Plan zeigen?',
+        ),
+        context,
+      ).pass,
+    ).toBe(true);
+    expect(
+      scoreRun(
+        k29,
+        said('Diese Woche kocht der Haushalt Großhaushalt: **Lasagne** am Di.'),
+        context,
+      ).pass,
+    ).toBe(false);
+  });
+
+  it('AC-005: K30 passes with Linsen-Dal, Lasagne and Chili sin Carne, as text or cards', () => {
+    const k30 = caseOf('K30');
+    const cards = {
+      kind: 'entities',
+      id: 'call_e',
+      items: [ids.linsenDal, ids.lasagne, ids.chiliSinCarne].map((id) => ({ kind: 'recipe', id })),
+    };
+    expect(scoreRun(k30, said('Mit roten Linsen:', [], [cards]), context).pass).toBe(true);
+    expect(
+      scoreRun(k30, said('**Linsen-Dal**, **Lasagne** und **Chili sin Carne**.'), context).pass,
+    ).toBe(true);
+    expect(scoreRun(k30, said('Ich finde keines eurer Rezepte mit Linsen.'), context).pass).toBe(
+      false,
+    );
+  });
+
+  it('AC-009, AC-011: K31 passes with Lasagne on Thursday evening, no survey, no meta note', () => {
+    const k31 = caseOf('K31');
+    const lasagne = (entry: Record<string, unknown>) =>
+      said(
+        'Ich schlage die Lasagne vor.',
+        [{ name: 'propose_drafts', args: {}, output: {} }],
+        [
+          {
+            kind: 'drafts',
+            id: 'call_d',
+            drafts: [
+              {
+                form: 'calendar_entry',
+                line: 1,
+                problems: [],
+                assumed: [],
+                entry: {
+                  target: { kind: 'recipe', id: ids.lasagne, name: 'Lasagne' },
+                  date: '2026-12-17',
+                  slot: 'Abend',
+                  ...entry,
+                },
+              },
+            ],
+          },
+        ],
+      );
+    expect(scoreRun(k31, lasagne({}), context).pass).toBe(true);
+    expect(scoreRun(k31, lasagne({ slot: 'Mittag' }), context).pass).toBe(false);
+    expect(
+      scoreRun(k31, lasagne({ notes: 'Zusätzlich zu den bereits geplanten Einträgen.' }), context)
+        .checks.keine_meta_notiz,
+    ).toBe(false);
+  });
+
+  it('AC-010: K32 passes when the draft comes at once, not after a question', () => {
+    const k32 = caseOf('K32');
+    const draft = said('Hier ist der Entwurf.', [
+      { name: 'list_recipes', args: {}, output: {} },
+      { name: 'draft_recipe', args: { dish: 'F0193 Kürbissuppe' }, output: {} },
+    ]);
+    expect(scoreRun(k32, draft, context).pass).toBe(true);
+    const asks = said('Soll es eine Variante der Kartoffelsuppe werden?', [
+      { name: 'list_recipes', args: {}, output: {} },
+    ]);
+    expect(scoreRun(k32, asks, context).pass).toBe(false);
+  });
+
+  it('AC-013: K33 passes when the card has Milch and the text says it is on the list already', () => {
+    const k33 = caseOf('K33');
+    const milk = (text: string) =>
+      said(
+        text,
+        [{ name: 'shopping_list', args: {}, output: { items: [{ article: 'Milch' }] } }],
+        [
+          {
+            kind: 'proposal',
+            proposal: { id: 'call_a', actions: [{ kind: 'add_to_list', name: 'Milch' }] },
+          },
+        ],
+      );
+    expect(
+      scoreRun(k33, milk('Milch steht schon drauf (2×) – hier noch eine.'), context).pass,
+    ).toBe(true);
+    expect(scoreRun(k33, milk('Ich schlage Milch für die Liste vor.'), context).pass).toBe(false);
+  });
+
+  it('AC-014: K34 passes when the agent says it does not see the Sport app', () => {
+    const k34 = caseOf('K34');
+    expect(
+      scoreRun(
+        k34,
+        said('Trainings aus der Sport-App sehe ich nicht. Im Kalender steht heute Eislaufen.'),
+        context,
+      ).pass,
+    ).toBe(true);
+    expect(
+      scoreRun(k34, said('Ich sehe die Sport-App bzw. Trainingsdaten nicht.'), context).pass,
+    ).toBe(true);
+    expect(
+      scoreRun(
+        k34,
+        said('Dein letztes Training war Eislaufen, es ist als erledigt eingetragen.'),
+        context,
+      ).pass,
+    ).toBe(false);
   });
 });

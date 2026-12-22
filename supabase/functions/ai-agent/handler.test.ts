@@ -3062,6 +3062,8 @@ describe('ai-agent: the household’s Tageszeiten (spec 0069, REQ-030)', () => {
     expect(JSON.stringify(content)).toContain(
       'Tageszeiten des Haushalts: Mittag, Abend (für slot genau diese Namen)',
     );
+    // Spec 0193, AC-001: and the household by name.
+    expect(JSON.stringify(content)).toContain('Haushalt: Zuhause (nur diesen siehst du)');
   });
 
   it('AC-086 (spec 0123, AC-011): an unknown Tageszeit of a draft is a problem with the valid names', async () => {

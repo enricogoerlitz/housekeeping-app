@@ -99,7 +99,8 @@ describe('agent proposals in the household’s data (spec 0067, REQ-009)', () =>
       }),
     ].map((entry) => resolveAction(entry, data()));
     expect(entries.map((entry) => [entry.title, entry.detail, entry.problem])).toEqual([
-      ['Milch', 'Auf die Liste', undefined],
+      // Spec 0193, AC-012: Milch is open on the list already.
+      ['Milch', 'Auf die Liste · steht schon drauf', undefined],
       ['6 Eier', 'Auf die Liste', undefined],
       ['Bad putzen', 'Erledigt · heute', undefined],
       [mangoCurry.title, 'Mi 2.12. · Abendessen', undefined],
@@ -112,6 +113,24 @@ describe('agent proposals in the household’s data (spec 0067, REQ-009)', () =>
       target: { kind: 'recipe', recipeId: mangoCurry.id },
     });
     expect(applyLabel(3)).toBe('3 übernehmen');
+  });
+
+  it('spec 0193, AC-012: an article open on the list says so with its amount', () => {
+    const listed: ShoppingItem = {
+      ...milkItem,
+      contributions: [
+        { id: 'c1', source: { kind: 'manual' }, count: 1 },
+        { id: 'c2', source: { kind: 'manual' }, count: 1 },
+      ],
+    };
+    expect(
+      resolveAction(act({ kind: 'add_to_list', name: '1 Milch' }), data({ items: [listed] })),
+    ).toMatchObject({ detail: 'Auf die Liste · steht schon drauf (2×)' });
+    // Bought already: a new need, no hint.
+    const bought = { ...listed, checked: true };
+    expect(
+      resolveAction(act({ kind: 'add_to_list', name: 'Milch' }), data({ items: [bought] })).detail,
+    ).toBe('Auf die Liste');
   });
 
   it('the line comes from the data, not from the model: the id names the row', () => {

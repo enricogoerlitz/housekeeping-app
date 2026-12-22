@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import { rhythmText } from './agent-rhythm';
+import { listAmount } from './list-amount';
 
 // Spec 0067 "Housekeeping-Agent", REQ-007/REQ-008: the read tools of the household agent. The
 // edge function `ai-agent` reads the household's rows as the person (her JWT, RLS; the household
@@ -803,6 +804,40 @@ function articleNamed(data: ToolData, name: unknown): ToolRow | undefined {
 
 const unitOf = (entry: ToolRow) => fold(str(record(entry.amount).unit) ?? '');
 
+/** The recipes whose ingredients have this article. */
+const recipesWith = (data: ToolData, articleId: unknown) =>
+  (data.rows.recipes ?? []).filter((row) =>
+    list(row.ingredients).some((entry) => record(entry).articleId === articleId),
+  );
+
+const RELATED = { articles: 10, recipes: 20 };
+const RELATED_NOTE =
+  'related_articles: andere Artikel mit diesem Wort im Namen und ihre Rezepte. Meint die Person die Zutat allgemein (Linsen, auch Rote Linsen), gehören sie zur Antwort; nenn dann, welcher Artikel es ist.';
+
+/**
+ * Spec 0193, REQ-002: "Linsen" finds no recipe when they all have "Rote Linsen". The other articles
+ * whose name or synonym holds the word, each with its recipes (only those in a recipe).
+ */
+function relatedArticles(data: ToolData, wanted: string, exact: ToolRow | undefined) {
+  const related = (data.rows.articles ?? [])
+    .filter(
+      (row) =>
+        row.id !== exact?.id &&
+        contains([String(row.name ?? ''), ...strings(row.synonyms)], wanted.trim()),
+    )
+    .map((row) => ({
+      article: String(row.name ?? ''),
+      recipes: recipesWith(data, row.id)
+        .map((recipe) => ({ id: String(recipe.id), title: String(recipe.title ?? '') }))
+        .sort((a, b) => a.title.localeCompare(b.title, 'de'))
+        .slice(0, RELATED.recipes),
+    }))
+    .filter((entry) => entry.recipes.length > 0)
+    .sort((a, b) => a.article.localeCompare(b.article, 'de'))
+    .slice(0, RELATED.articles);
+  return related.length > 0 ? { related_articles: related, related_note: RELATED_NOTE } : {};
+}
+
 const RECIPE_EMPTYABLE = [
   'course',
   'cuisine',
@@ -1001,12 +1036,14 @@ const listRecipes: ListTool = {
   extra: (data, args) => {
     if (typeof args.article !== 'string') return {};
     const article = articleNamed(data, args.article);
+    const related = relatedArticles(data, args.article, article);
     if (article) {
       // With `amount_not_in` the total counts only those: the whole number stands beside it.
-      const having = (data.rows.recipes ?? []).filter((row) =>
-        list(row.ingredients).some((entry) => record(entry).articleId === article.id),
-      );
-      return { article: String(article.name), recipes_with_article: having.length };
+      return {
+        article: String(article.name),
+        recipes_with_article: recipesWith(data, article.id).length,
+        ...related,
+      };
     }
     const near = (data.rows.articles ?? [])
       .filter((row) =>
@@ -1014,7 +1051,7 @@ const listRecipes: ListTool = {
       )
       .map((row) => String(row.name))
       .sort((a, b) => a.localeCompare(b, 'de'));
-    return { article: null, similar_articles: near.slice(0, 20) };
+    return { article: null, similar_articles: near.slice(0, 20), ...related };
   },
   labels: (args) => [
     ...textLabel(args.article, 'Zutat').map((label) => ({ ...label, short: label.long })),
@@ -1401,6 +1438,8 @@ const calendar: ListTool = {
     'note',
     'guests',
     'people',
+    // Spec 0193, REQ-004: a planned dish is cooked for its own portions, not the recipe's.
+    'portions',
     'series',
   ],
   sorts: CALENDAR_SORTS,
@@ -1590,26 +1629,20 @@ const calendar: ListTool = {
 
 // ---------- List, Dauerposten, chores, trips, articles ----------
 
+/** Spec 0193, REQ-003: summed as the list shows it, "2× · 500 g (bio)". */
 const amountOf = (rows: readonly ToolRow[]): string | null => {
-  const parts = rows.flatMap((row) => {
-    const count = num(row.count);
-    const qty = num(row.qty);
-    const unit = str(row.unit);
-    const note = str(row.note);
-    const amount = [
-      count !== undefined && qty !== undefined
-        ? `${count} ×`
-        : count !== undefined
-          ? String(count)
-          : '',
-      qty !== undefined ? `${String(qty).replace('.', ',')}${unit ? ` ${unit}` : ''}` : '',
-    ]
-      .filter(Boolean)
-      .join(' ');
-    const text = [amount, note ? `(${note})` : ''].filter(Boolean).join(' ');
-    return text ? [text] : [];
-  });
-  return parts.length > 0 ? parts.join(' + ') : null;
+  const amount = listAmount(
+    rows.map((row) => ({
+      ...(num(row.count) !== undefined ? { count: num(row.count) } : {}),
+      ...(num(row.qty) !== undefined ? { qty: num(row.qty) } : {}),
+      ...(str(row.unit) ? { unit: str(row.unit) } : {}),
+    })),
+  );
+  const notes = [...new Set(rows.flatMap((row) => str(row.note) ?? []))];
+  const text = [amount, ...(notes.length > 0 ? [`(${notes.join(', ')})`] : [])]
+    .filter(Boolean)
+    .join(' ');
+  return text || null;
 };
 
 const SHOPPING_FIELDS = {

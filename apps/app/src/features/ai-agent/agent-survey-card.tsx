@@ -1,13 +1,24 @@
 import {
+  inlineSpans,
+  markdownPlainText,
   surveyAnswersOf,
   surveyAnswerText,
   SURVEY_LIMITS,
   type AgentSurvey,
   type SurveyAnswer,
 } from '@housekeeping/core';
-import { Button, Icon, OptionList, Surface, Text, TextField } from '@housekeeping/ui';
+import {
+  Button,
+  Icon,
+  OptionList,
+  Surface,
+  Text,
+  TextField,
+  useTheme,
+  type TextVariant,
+} from '@housekeeping/ui';
 import { useEffect, useEffectEvent, useState } from 'react';
-import { View } from 'react-native';
+import { Text as NativeText, View, type TextStyle } from 'react-native';
 
 import { useOnlineOnly } from '@/features/shell/offline';
 
@@ -30,12 +41,32 @@ const given = (answer: SurveyAnswer) => [
   ...(answer.text.trim() ? [answer.text.trim()] : []),
 ];
 
+/**
+ * Spec 0193, REQ-011 (K11-04): the question's Markdown as the answer shows it – "**Mango-Curry**"
+ * bold, never its marks. Inside a Text of the question's variant.
+ */
+function Marked(props: { text: string; strong: TextVariant }) {
+  const theme = useTheme();
+  return inlineSpans(props.text).map((span, at) => {
+    const style: TextStyle[] = [];
+    if (span.bold) style.push(theme.type[props.strong]);
+    if (span.italic) style.push({ fontStyle: 'italic' });
+    return style.length > 0 ? (
+      <NativeText key={at} style={style}>
+        {span.text}
+      </NativeText>
+    ) : (
+      span.text
+    );
+  });
+}
+
 function Heading(props: { survey: AgentSurvey }) {
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
       <Icon name="list-checks" size={18} color="accent" />
       <Text variant="bodyStrong" style={{ flex: 1 }}>
-        {props.survey.title ?? 'Kurze Rückfrage'}
+        {props.survey.title ? markdownPlainText(props.survey.title) : 'Kurze Rückfrage'}
       </Text>
     </View>
   );
@@ -53,7 +84,7 @@ function Answered(props: { survey: AgentSurvey; message: string; testID: string 
         return (
           <View key={question.text} style={{ gap: 2 }}>
             <Text variant="small" color="muted">
-              {question.text}
+              <Marked text={question.text} strong="smallStrong" />
             </Text>
             {answers ? (
               <Text variant="bodyStrong" testID={`${testID}-answer-${at}`}>
@@ -93,7 +124,7 @@ function Form(props: { survey: AgentSurvey; reply: SurveyReply; testID: string }
       {survey.questions.map((question, at) => (
         <View key={question.text} style={{ gap: 4 }}>
           <Text variant="rowTitle">
-            {question.text}
+            <Marked text={question.text} strong="bodyStrong" />
             {question.multiple && question.options.length > 1 ? (
               <Text variant="small" color="muted">
                 {'  Mehrere möglich'}
@@ -102,7 +133,7 @@ function Form(props: { survey: AgentSurvey; reply: SurveyReply; testID: string }
           </Text>
           {question.options.length > 0 ? (
             <OptionList
-              label={question.text}
+              label={markdownPlainText(question.text)}
               options={question.options}
               multiple={question.multiple}
               value={answers[at]?.selected ?? []}
@@ -114,7 +145,7 @@ function Form(props: { survey: AgentSurvey; reply: SurveyReply; testID: string }
             <TextField
               value={answers[at]?.text ?? ''}
               onChangeText={(text) => change(at, { text })}
-              accessibilityLabel={`Eigene Angabe: ${question.text}`}
+              accessibilityLabel={`Eigene Angabe: ${markdownPlainText(question.text)}`}
               placeholder={question.options.length > 0 ? 'Eigene Angabe' : 'Deine Antwort'}
               maxLength={SURVEY_LIMITS.freeText}
               onFocus={() => onTyping(true)}

@@ -82,7 +82,8 @@ import { AgentFormWindow } from './agent-form-window';
 
 type RowState =
   | { phase: 'open'; selected: boolean }
-  | { phase: 'done' }
+  /** `detail`: the day the dialog saved, when it differs from the draft's (spec 0193, AC-016). */
+  | { phase: 'done'; detail?: string }
   | { phase: 'failed'; reason: string }
   | { phase: 'undone' };
 
@@ -449,7 +450,7 @@ export function AgentDraftCard(props: { extra: DraftsExtra; loaded: boolean; tes
               <View style={{ flex: 1 }}>
                 <Text variant="rowTitle">{line.title}</Text>
                 <Text variant="small" color="muted" testID={`${rowId}-status`}>
-                  {`${line.detail} · ${status}`}
+                  {`${state.phase === 'done' && state.detail ? state.detail : line.detail} · ${status}`}
                 </Text>
                 {line.saves ? (
                   <Text variant="small" color="muted" testID={`${rowId}-saves`}>
@@ -567,7 +568,11 @@ export function AgentDraftCard(props: { extra: DraftsExtra; loaded: boolean; tes
         <AddEntrySheet
           target={editing.seed.state.target}
           seed={editing.seed}
-          onSaved={() => setState(editing.index, { phase: 'done' })}
+          onSaved={(undo, detail) => {
+            setState(editing.index, { phase: 'done', detail });
+            // Spec 0193, REQ-010: "Rückgängig" as after "n übernehmen".
+            setRestore((current) => current ?? undo);
+          }}
           onClose={() => setEditing(undefined)}
         />
       ) : null}

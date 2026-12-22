@@ -77,7 +77,8 @@ describe('askAssistantAsync (backend)', () => {
     await fx.startEnrico();
     fx.server.setAi({});
     await expect(askAssistantAsync('Hallo', {})).rejects.toThrow(AI_UNAVAILABLE_MESSAGE);
-    expect(AI_UNAVAILABLE_MESSAGE).toBe('Der Assistent ist gerade nicht erreichbar');
+    // Spec 0193, AC-021: never „Assistent“ (glossary).
+    expect(AI_UNAVAILABLE_MESSAGE).toBe('Der KI-Dienst ist gerade nicht erreichbar');
     fx.server.setAi({ assistant: () => reply });
     fx.server.failNext('ai-assistant', new TransportError('transient', 'network', 0));
     await expect(askAssistantAsync('Hallo', {})).rejects.toThrow(AI_UNAVAILABLE_MESSAGE);

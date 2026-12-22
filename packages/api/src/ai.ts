@@ -12,7 +12,9 @@ import { TransportError, type Transport } from './transport';
 /** Spec 0075, AC-043: Azure has too many requests at the moment. */
 export const AI_OVERLOADED_MESSAGE =
   'Der KI-Dienst ist gerade ausgelastet – versuch es gleich noch einmal';
-export const AI_UNAVAILABLE_MESSAGE = 'Der Assistent ist gerade nicht erreichbar';
+// Spec 0193, REQ-013: never „Assistent“ (glossary); the agent names itself (AGENT_UNAVAILABLE_MESSAGE).
+export const AI_UNAVAILABLE_MESSAGE = 'Der KI-Dienst ist gerade nicht erreichbar';
+export const AGENT_UNAVAILABLE_MESSAGE = 'Der KI-Agent ist gerade nicht erreichbar';
 export const AI_SIGN_IN_MESSAGE = 'Bitte melde dich neu an';
 export const AI_FAILED_MESSAGE = 'Das hat gerade nicht geklappt – bitte noch einmal versuchen';
 /** Spec 0066, AC-035: the chat is at its end (spec 0067: 95 model runs). */

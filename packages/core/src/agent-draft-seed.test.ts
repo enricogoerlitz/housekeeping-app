@@ -5,6 +5,7 @@ import {
   CALENDAR_FORM_FIELDS,
   SERIES_FORM_FIELDS,
   calendarDraftSeed,
+  draftDayDetail,
   draftEntryWrite,
   draftPlaceChoice,
   draftProblemLine,
@@ -298,5 +299,15 @@ describe('a row names people, guests and cook (spec 0127, Risiken)', () => {
       cook: 'Nadja',
     });
     expect(draftRow(one(curry)).saves).toBe('Wer kocht: Nadja');
+  });
+});
+
+describe('the row after the dialog saved it (spec 0193, REQ-009)', () => {
+  it('AC-016: the day it was saved on, as the card names a day', () => {
+    expect(draftDayDetail({ date: '2026-12-25', slotName: 'Abend' })).toBe('Fr 25.12. · Abend');
+    expect(draftDayDetail({ date: '2026-12-25', startsAt: '18:00', endsAt: '20:00' })).toBe(
+      'Fr 25.12. · 18:00–20:00',
+    );
+    expect(draftDayDetail({ date: null, slotName: 'Abend' })).toBe('vorgemerkt · Abend');
   });
 });

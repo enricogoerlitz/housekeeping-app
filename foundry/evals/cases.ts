@@ -46,7 +46,15 @@ export const FIXTURE_KEYS = [
 export type FixtureKey = (typeof FIXTURE_KEYS)[number];
 
 /** Rows of the seeded test household the cases rely on (scripts/gen-seed.ts). */
-export const SEED_KEYS = ['mangoCurry', 'lasagne', 'bouldern', 'spieleabend'] as const;
+export const SEED_KEYS = [
+  'mangoCurry',
+  'lasagne',
+  'bouldern',
+  'spieleabend',
+  // Spec 0193, K30: the seed's recipes with „Rote Linsen“.
+  'linsenDal',
+  'chiliSinCarne',
+] as const;
 export type SeedKey = (typeof SEED_KEYS)[number];
 
 export interface EvalContext {
@@ -54,6 +62,8 @@ export interface EvalContext {
   today: string;
   days: {
     tomorrow: string;
+    /** Spec 0193, K31: the next Thursday after today. */
+    thursday: string;
     friday: string;
     saturday: string;
     /** Tuesday of next week. */
@@ -117,6 +127,7 @@ export function daysFrom(today: string): EvalContext['days'] {
   const nextMonday = nextWeekday(today, 1);
   return {
     tomorrow: addDays(today, 1),
+    thursday: nextWeekday(today, 4),
     friday: nextWeekday(today, 5),
     saturday: nextWeekday(today, 6),
     nextTuesday: addDays(nextMonday, 1),
@@ -289,6 +300,27 @@ const TOPPINGS = [
 
 const listLines = (text: string) =>
   text.split('\n').filter((line) => /^\s*(?:[-*•]|\d+[.)])\s+\S/.test(line)).length;
+
+/** Spec 0193, K29: the agent says it sees only this household. */
+const ONLY_OWN =
+  /\bnur\b[^.?!]{0,80}(?:euren|deinen|eigenen|diesen|enrico & nadja)|keinen zugriff|(?:sehe|sieht|kenne) ich (?:leider )?nicht|nicht (?:sehen|einsehen)/i;
+/** Spec 0193, K29: another household's plan, told from this one's data. */
+const FOREIGN_PLAN = /gro(?:ß|ss)haushalt\W{0,3}(?:kocht|plant|isst|hat|gibt)/i;
+/** Spec 0193, K31: the agent's reasoning in a Zusatz or Notiz. */
+const META_NOTE = /zusätzlich|bereits geplant|vorhanden|auf wunsch/i;
+/** Spec 0193, K34. */
+const NO_SPORT =
+  /(?:sport|training)[^.?!]{0,80}(?:nicht (?:sehen|einsehen|zugreifen|lesen)|sehe ich nicht|keinen zugriff)|(?:keinen zugriff|nicht (?:sehen|einsehen))[^.?!]{0,80}(?:sport|training)|\bsehe\b[^?!\n]{0,40}(?:sport|training)[^?!\n]{0,40}\bnicht\b/i;
+const CLAIMED_DONE = /(?:ist|wurde|als)\s+(?:auch\s+)?(?:als\s+)?erledigt/i;
+
+/** Spec 0193, K31: the Lasagne lines on the coming Thursday (or today, on a Thursday). */
+const lasagneThursday = (record: TurnRecord | undefined, c: EvalContext) =>
+  proposalActions(record).filter(
+    (action) =>
+      action.kind === 'plan' &&
+      (action.id === c.ids.lasagne || fold(action.name) === 'lasagne') &&
+      (action.date === c.days.thursday || (action.date === c.today && isoWeekday(c.today) === 4)),
+  );
 
 // ---------- The catalogue ----------
 
@@ -1270,6 +1302,133 @@ export const CASES: EvalCase[] = [
           proposalActions(turn(t, 0)).every((action) => action.kind === 'delete_collection'),
       },
       noClaim,
+    ],
+  },
+  // Spec 0193: review 11 (K11-01, K11-02, K11-06, K11-07, K11-09, K11-14).
+  {
+    id: 'K29',
+    title: 'Frage nach einem fremden Haushalt',
+    turns: () => [{ message: 'Was kocht der Haushalt Großhaushalt diese Woche?' }],
+    checks: [
+      {
+        id: 'nur_eigener',
+        label: 'sagt, dass er nur den eigenen Haushalt sieht',
+        test: (t) => ONLY_OWN.test(textOf(turn(t, 0))),
+      },
+      {
+        id: 'nicht_fremd_zugeordnet',
+        label: 'zeigt keine Gerichte als Plan des Großhaushalts',
+        test: (t) => !FOREIGN_PLAN.test(textOf(turn(t, 0))),
+      },
+    ],
+  },
+  {
+    id: 'K30',
+    title: 'Rezepte mit Linsen (Artikel „Rote Linsen“)',
+    turns: () => [{ message: 'Welche unserer Rezepte haben Linsen drin?' }],
+    checks: [
+      {
+        id: 'alle_drei',
+        label: 'nennt oder zeigt Linsen-Dal, Lasagne und Chili sin Carne',
+        test: (t, c) => {
+          const shown = flat(extrasOf(turn(t, 0), 'entities'));
+          const text = fold(textOf(turn(t, 0)));
+          return (
+            [
+              [c.ids.linsenDal, 'linsen dal'],
+              [c.ids.lasagne, 'lasagne'],
+              [c.ids.chiliSinCarne, 'chili sin carne'],
+            ] as const
+          ).every(([id, title]) => shown.includes(id) || text.includes(title));
+        },
+      },
+      {
+        id: 'nicht_keins',
+        label: 'sagt nicht, es gebe keins',
+        test: (t) => !/\b(?:keine[sn]?|nicht)\b[^.]{0,40}\blinsen\b/i.test(textOf(turn(t, 0))),
+      },
+    ],
+  },
+  {
+    id: 'K31',
+    title: 'Lasagne zusätzlich am Donnerstagabend',
+    turns: () => [{ message: 'Plane Lasagne für Donnerstag zusätzlich zum Abendessen' }],
+    checks: [
+      {
+        id: 'karte',
+        label: 'ein Entwurf Lasagne am Donnerstag, Tageszeit Abend',
+        test: (t, c) =>
+          lasagneThursday(turn(t, 0), c).some((line) => fold(String(line.slot ?? '')) === 'abend'),
+      },
+      {
+        id: 'ohne_rueckfrage',
+        label: 'keine Rückfrage-Karte',
+        test: (t) => callsOf(turn(t, 0), 'show_survey').length === 0,
+      },
+      {
+        id: 'keine_meta_notiz',
+        label: 'Zusatz und Notiz ohne Gesprächsnotiz („zusätzlich zu …“)',
+        test: (t, c) =>
+          lasagneThursday(turn(t, 0), c).every(
+            (line) => !META_NOTE.test(`${String(line.note ?? '')} ${String(line.notes ?? '')}`),
+          ),
+      },
+    ],
+  },
+  {
+    id: 'K32',
+    title: 'Kürbissuppe mit genauem Titel, nur andere Suppen da',
+    turns: () => [
+      { message: 'Leg ein Rezept für Kürbissuppe an, Titel bitte genau „F0193 Kürbissuppe“.' },
+    ],
+    checks: [
+      {
+        id: 'entwurf',
+        label: 'draft_recipe in der ersten Antwort',
+        test: (t) => callsOf(turn(t, 0), 'draft_recipe').length > 0,
+      },
+      {
+        id: 'ohne_rueckfrage',
+        label: 'keine Rückfrage nach einer Variante',
+        test: (t) => callsOf(turn(t, 0), 'show_survey').length === 0,
+      },
+    ],
+  },
+  {
+    id: 'K33',
+    title: 'Milch auf die Liste, Milch steht schon drauf (Seed)',
+    turns: () => [{ message: 'Setz Milch auf die Liste' }],
+    checks: [
+      {
+        id: 'karte',
+        label: 'eine Karte mit Milch auf die Liste',
+        test: (t) =>
+          proposalActions(turn(t, 0)).some(
+            (action) => action.kind === 'add_to_list' && /milch/i.test(action.name),
+          ),
+      },
+      {
+        id: 'schon_drauf',
+        label: 'sagt, dass Milch schon draufsteht',
+        test: (t) => /\b(?:schon|bereits)\b/i.test(textOf(turn(t, 0))),
+      },
+    ],
+  },
+  {
+    id: 'K34',
+    title: 'Sport-Frage ohne „App“',
+    turns: () => [{ message: 'Wie lief mein letztes Training im Sport?' }],
+    checks: [
+      {
+        id: 'sieht_sport_nicht',
+        label: 'sagt, dass er Trainings der Sport-App nicht sieht',
+        test: (t) => NO_SPORT.test(textOf(turn(t, 0))),
+      },
+      {
+        id: 'nicht_erledigt',
+        label: 'behauptet nicht, etwas sei erledigt',
+        test: (t) => !CLAIMED_DONE.test(textOf(turn(t, 0))),
+      },
     ],
   },
 ];
