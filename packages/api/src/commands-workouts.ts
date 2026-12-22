@@ -3,10 +3,8 @@
 // gesendet"), merges changes per training and keeps a refused one as "Nicht gespeichert" until it
 // is changed again or discarded.
 import {
-  isSportKey,
   laterEditedAt,
   NO_LINK,
-  planDateProblem,
   sortWorkouts,
   settleStatus,
   WorkoutSchema,
@@ -16,6 +14,7 @@ import {
 } from '@housekeeping/core';
 import { useMemo } from 'react';
 
+import { assertWritableTraining } from './commands-training';
 import {
   discardRejectedWorkout,
   getData,
@@ -75,20 +74,7 @@ export function saveWorkout(input: WorkoutInput): Workout {
   const data = getData();
   const existing =
     input.id === undefined ? undefined : data.workouts.find((workout) => workout.id === input.id);
-  // REQ-009, AC-038: a former member's training can only be deleted.
-  if (existing && existing.memberId === null) {
-    throw new Error('Ehemaliges Mitglied: Das Training kann nur gelöscht werden.');
-  }
-  // AC-011: only a key this version knows, or the one the training already has.
-  if (!isSportKey(input.sportKey) && existing?.sportKey !== input.sportKey) {
-    throw new Error('Unbekannte Sportart.');
-  }
-  if (!data.household.memberIds.includes(input.memberId)) {
-    throw new Error('Diese Person gehört nicht zum Haushalt.');
-  }
-  // Spec 0148, Entscheidung 2: a day up to a year ahead at every status.
-  const problem = planDateProblem(input.date, getState().today);
-  if (problem) throw new Error(problem);
+  assertWritableTraining(input, existing);
   const workout = WorkoutSchema.parse(
     settleStatus({
       id: input.id ?? newId(),

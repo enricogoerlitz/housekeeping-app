@@ -7,7 +7,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { onWriteRejected, unsentStoreChangeCount, type Engine } from './backend';
 import { withBackend } from './backend-test-helpers';
 import { deleteWorkout, restoreWorkout, saveWorkout, type WorkoutInput } from './commands-workouts';
-import { changeTraining } from './commands-training';
+import { changeTraining, planTraining } from './commands-training';
 import { getData, queueStoreAction } from './store';
 import { TransportError } from './transport';
 
@@ -287,5 +287,22 @@ describe('REQ-004: editedAt never before the state shown (SC11-06)', () => {
     vi.setSystemTime(new Date('2026-11-20T10:00:09Z'));
     const changed = changeTraining(W, (workout) => ({ ...workout, note: 'Neu' }));
     expect(compareTimestamps(String(changed?.editedAt), '2026-11-20T10:00:09Z')).toBe(0);
+  });
+});
+
+describe('REQ-018: the checks of a training stand once (SC11-09)', () => {
+  it('AC-036: planTraining and saveWorkout refuse a person outside the household alike', async () => {
+    await start([{}]);
+    const stranger = uuid(77);
+    expect(() =>
+      planTraining({ sportKey: 'strength', name: null, date: '2026-11-20', memberId: stranger }),
+    ).toThrow('Diese Person gehört nicht zum Haushalt.');
+    expect(() => saveWorkout(input({ memberId: stranger }))).toThrow(
+      'Diese Person gehört nicht zum Haushalt.',
+    );
+    expect(() => changeTraining(W, (workout) => ({ ...workout, memberId: stranger }))).toThrow(
+      'Diese Person gehört nicht zum Haushalt.',
+    );
+    expect(unsentStoreChangeCount()).toBe(0);
   });
 });

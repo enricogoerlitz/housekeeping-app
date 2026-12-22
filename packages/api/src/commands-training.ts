@@ -42,40 +42,6 @@ import {
   useDataSelector,
 } from './store';
 
-/**
- * Spec 0148, REQ-011: „Training starten“: a new training of mine for today, returned; nothing runs.
- * Spec 0142, REQ-005: with the exercises of a Vorlage or of „Wie letztes Mal“ as open sets.
- * Works offline.
- */
-export function startTraining(input: {
-  sportKey: string;
-  name: string | null;
-  /** Spec 0136, REQ-007: the calendar entry it starts at. */
-  link?: WorkoutLinkFields;
-  /** Spec 0142: the exercises with their values; they get new ids. */
-  exercises?: readonly WorkoutExercise[];
-}): Workout {
-  const state = getState();
-  if (!isSportKey(input.sportKey)) throw new Error('Unbekannte Sportart.');
-  const workout = WorkoutSchema.parse({
-    ...newWorkout({
-      id: newId(),
-      householdId: state.activeHouseholdId,
-      memberId: state.currentMemberId,
-      sportKey: input.sportKey,
-      name: input.name,
-      date: state.today,
-      now: nowISO(),
-      link: input.link,
-    }),
-    ...(input.exercises ? { exercises: planExercises(input.exercises, newId) } : {}),
-    // As the device shows it until the server's answer sets it (Entscheidung 19).
-    updatedBy: null,
-  });
-  queueStoreAction({ kind: 'saveWorkout', householdId: workout.householdId, workout });
-  return workout;
-}
-
 const queueWorkout = (workout: Workout) =>
   queueStoreAction({ kind: 'saveWorkout', householdId: workout.householdId, workout });
 
@@ -90,11 +56,11 @@ export function changeTraining(
 ): Workout | undefined {
   const current = getData().workouts.find((workout) => workout.id === id);
   if (!current) return undefined;
-  if (current.memberId === null) {
-    throw new Error('Ehemaliges Mitglied: Das Training kann nur gelöscht werden.');
-  }
+  // REQ-009 of spec 0111 first: a former member's training is not even changed on the device.
+  assertWritableTraining(current, current);
   const changed = change(current);
   if (changed === current) return undefined;
+  assertWritableTraining(changed, current);
   // Spec 0148, REQ-001: the status follows the content.
   // Spec 0201, REQ-004 (SC11-06): never before the state it builds on.
   const workout = WorkoutSchema.parse({
@@ -126,16 +92,34 @@ export function changeTraining(
 }
 
 /**
- * The checks of `planTraining`, before anything is written: spec 0158 runs them before a new
- * Termin is entered, so no entry stays behind for a training that is refused.
+ * Spec 0201, REQ-018 (SC11-09): the checks of every write of a training, in one place — a former
+ * member's training can only be deleted (spec 0111, REQ-009), only a Sportart this version knows
+ * or the one it has (AC-011), a person of the household, a day at most a year ahead (spec 0148,
+ * Entscheidung 2). Throws before anything is queued.
  */
-export function checkTrainingPlan(input: { sportKey: string; date: ISODate; memberId: string }) {
-  if (!isSportKey(input.sportKey)) throw new Error('Unbekannte Sportart.');
+export function assertWritableTraining(
+  input: { sportKey: string; date: ISODate; memberId: string | null },
+  existing?: Workout,
+): void {
+  if (existing?.memberId === null || input.memberId === null) {
+    throw new Error('Ehemaliges Mitglied: Das Training kann nur gelöscht werden.');
+  }
+  if (!isSportKey(input.sportKey) && existing?.sportKey !== input.sportKey) {
+    throw new Error('Unbekannte Sportart.');
+  }
   if (!getData().household.memberIds.includes(input.memberId)) {
     throw new Error('Diese Person gehört nicht zum Haushalt.');
   }
   const problem = planDateProblem(input.date, getState().today);
   if (problem) throw new Error(problem);
+}
+
+/**
+ * The checks of `planTraining`, before anything is written: spec 0158 runs them before a new
+ * Termin is entered, so no entry stays behind for a training that is refused.
+ */
+export function checkTrainingPlan(input: { sportKey: string; date: ISODate; memberId: string }) {
+  assertWritableTraining(input);
 }
 
 /**
@@ -186,17 +170,6 @@ export function startPlannedTraining(id: string): Workout | undefined {
   return changeTraining(id, (workout) => startPlannedWorkout(workout, state.today)) ?? plan;
 }
 
-/**
- * Spec 0150, REQ-009 „Auf heute verschieben“: a plan whose day passed moves to today without its
- * Termin; any member's (every member may change every training, spec 0111). undefined for an
- * unknown id or a training that is not planned. Works offline.
- */
-export function moveTrainingToToday(id: string): Workout | undefined {
-  const plan = getData().workouts.find((workout) => workout.id === id);
-  if (!plan || plan.status !== 'planned') return undefined;
-  return changeTraining(id, (workout) => startPlannedWorkout(workout, getState().today));
-}
-
 /** One training of the current household with its queue mark (REQ-012). */
 export function useWorkout(id: string | undefined): WorkoutListItem | undefined {
   const workout = useDataSelector((data) => data.workouts.find((item) => item.id === id));
@@ -204,20 +177,6 @@ export function useWorkout(id: string | undefined): WorkoutListItem | undefined 
   return useMemo(
     () => (workout ? { ...workout, sync: mark ?? 'saved' } : undefined),
     [workout, mark],
-  );
-}
-
-/**
- * Spec 0136, REQ-008: hangs the training at an entry or Termin (or takes it off with all null).
- * A change of the document like any other: offline too, through the queue.
- */
-export function linkTraining(id: string, link: WorkoutLinkFields): Workout | undefined {
-  return changeTraining(id, (workout) =>
-    workout.planEntryId === link.planEntryId &&
-    workout.seriesId === link.seriesId &&
-    workout.occurrenceDate === link.occurrenceDate
-      ? workout
-      : { ...workout, ...link },
   );
 }
 

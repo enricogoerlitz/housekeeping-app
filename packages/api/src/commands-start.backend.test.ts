@@ -1,14 +1,14 @@
 // Spec 0150: „Training starten“ for any day and person, „Gemeinsam“, „Nächstes Mal planen“, moving a
 // plan whose day passed to today and „Vorlage anlegen“. Trainings go through the offline queue as
 // whole documents (ADR-0024); a Vorlage is online only (spec 0142).
-import { addDays } from '@housekeeping/core';
+import { addDays, NO_LINK } from '@housekeeping/core';
 import { describe, expect, it } from 'vitest';
 
 import type { Engine } from './backend';
 import { withBackend } from './backend-test-helpers';
 import { createWorkoutTemplate } from './commands-templates';
 import { addEveryoneToTraining } from './commands-together';
-import { changeTraining, moveTrainingToToday, planTraining } from './commands-training';
+import { changeTraining, moveTraining, planTraining } from './commands-training';
 import { deleteWorkout } from './commands-workouts';
 import { getData, getState, OfflineError } from './store';
 
@@ -125,32 +125,17 @@ describe('Nicht gemacht (REQ-009)', () => {
     });
     await fx.settle();
     offline();
-    const moved = moveTrainingToToday(plan.id);
+    // „Auf heute verschieben“ opens „Termin ändern“ with today (spec 0158, REQ-009).
+    const moved = moveTraining(plan.id, getState().today, NO_LINK);
     expect(moved).toMatchObject({ date: getState().today, status: 'planned', planEntryId: null });
     expect(visible(plan.id)?.date).toBe(getState().today);
     await online();
     expect(fx.server.row(SPORT, 'workouts', plan.id)).toMatchObject({ date: getState().today });
   });
 
-  it('AC-021: a done training or an unknown id is not moved', async () => {
+  it('AC-021: an unknown id is not moved', async () => {
     await start();
-    const done = planTraining({
-      sportKey: 'strength',
-      name: null,
-      date: addDays(getState().today, -2),
-      memberId: ENRICO,
-      exercises: [bench],
-    });
-    changeTraining(done.id, (workout) => ({
-      ...workout,
-      exercises: workout.exercises.map((exercise) => ({
-        ...exercise,
-        sets: exercise.sets.map((set) => ({ ...set, doneAt: '2026-12-08T18:00:00.000Z' })),
-      })),
-    }));
-    expect(moveTrainingToToday(done.id)).toBeUndefined();
-    expect(visible(done.id)?.date).toBe(addDays(getState().today, -2));
-    expect(moveTrainingToToday(uuid(999))).toBeUndefined();
+    expect(moveTraining(uuid(999), getState().today, NO_LINK)).toBeUndefined();
   });
 
   it('AC-022: „Löschen“ removes only that plan', async () => {

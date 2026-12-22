@@ -25,6 +25,7 @@ import {
   usesTrack,
   workoutDeleteMessage,
   workoutDayLabel,
+  joinNames,
   workoutPerson,
   workoutPhase,
   workoutTitle,
@@ -281,13 +282,6 @@ function GroupCaptureButton(props: { group: TrainingGroup; iconSize: number }) {
   const forOther =
     target.memberId !== me ? group.people.find((p) => p.workout.id === target.id) : undefined;
   return <CaptureButton workout={target} forPerson={forOther?.name} iconSize={props.iconSize} />;
-}
-
-/** „Nadja“, „Nadja und Klaus“. */
-function joinNames(names: readonly string[]): string {
-  return names.length <= 1
-    ? (names[0] ?? '')
-    : `${names.slice(0, -1).join(', ')} und ${names[names.length - 1]}`;
 }
 
 /**

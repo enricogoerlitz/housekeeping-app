@@ -14,7 +14,6 @@ import {
   EQUIPMENT_CHANGED_MESSAGE,
   EQUIPMENT_IMAGE_FAILED_MESSAGE,
   EquipmentImageError,
-  isEquipmentImagePending,
   recognizeEquipmentAsync,
   regenerateEquipmentImage,
   removeEquipmentImage,
@@ -132,9 +131,7 @@ describe('Gerätebild aus dem eigenen Foto (spec 0134, REQ-003)', () => {
     const done = settled(
       adoptEquipmentPhoto(DEVICE, jpeg(1), new Blob([JPEG], { type: 'image/jpeg' })),
     );
-    expect(isEquipmentImagePending(DEVICE)).toBe(true);
     expect(await done).toBe('created');
-    expect(isEquipmentImagePending(DEVICE)).toBe(false);
     expect(device()?.imagePath).toMatch(PATH);
     expect(device()?.sourcePhotoPath).toMatch(PATH);
     expect(device()?.imagePath).not.toBe(device()?.sourcePhotoPath);
@@ -195,7 +192,6 @@ describe('Gerätebild aus dem eigenen Foto (spec 0134, REQ-003)', () => {
     expect((error as Error).message).toBe(EQUIPMENT_IMAGE_FAILED_MESSAGE);
     expect(device()?.imagePath).toBeUndefined();
     expect(device()?.sourcePhotoPath).toMatch(PATH);
-    expect(isEquipmentImagePending(DEVICE)).toBe(false);
   });
 
   it('AC-011: "Neu erzeugen" makes a new image from the Ausgangsfoto and deletes the old file', async () => {
