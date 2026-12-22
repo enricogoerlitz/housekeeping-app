@@ -782,11 +782,20 @@ export function progressHeadline(
   series: readonly MetricPoint[],
   metric: ProgressMetric,
 ): { value: string; change?: string } | undefined {
-  const last = series[series.length - 1];
-  const first = series[0];
-  if (!last || !first) return undefined;
-  const value = formatMetric(last.value, metric);
-  const change = last.value - first.value;
-  if (series.length < 2 || Math.abs(change) < 1e-9) return { value };
-  return { value, change: `${changeText(change, metric)} seit ${formatShortDate(first.date)}` };
+  const lastPoint = series[series.length - 1];
+  const firstPoint = series[0];
+  if (!lastPoint || !firstPoint) return undefined;
+  // Spec 0201, REQ-013 (SA11-10): a day with several trainings counts with its best one, not with
+  // whichever was edited last.
+  const bestOn = (date: ISODate) =>
+    Math.max(...series.filter((point) => point.date === date).map((point) => point.value));
+  const last = bestOn(lastPoint.date);
+  const value = formatMetric(last, metric);
+  if (firstPoint.date === lastPoint.date) return { value };
+  const change = last - bestOn(firstPoint.date);
+  if (Math.abs(change) < 1e-9) return { value };
+  return {
+    value,
+    change: `${changeText(change, metric)} seit ${formatShortDate(firstPoint.date)}`,
+  };
 }

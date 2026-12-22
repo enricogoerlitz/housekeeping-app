@@ -246,7 +246,7 @@ describe('„Läuft bald ab“ (REQ-005)', () => {
         key: `goalending:${bench.id}:2027-03-31`,
         kind: 'goalEnding',
         title: 'Bankdrücken 90 kg bis 31.3.',
-        detail: 'Läuft bald ab · 80 kg · bis 31.3.',
+        detail: 'Läuft bald ab · 80 kg',
         target: { screen: 'goals' },
         since: '2027-03-25 00:00',
       },

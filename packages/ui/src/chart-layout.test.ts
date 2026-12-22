@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  axisLabels,
   chartDomain,
   goalBarSegments,
   goalLineY,
@@ -86,6 +87,22 @@ describe('niceMax and tickedLabels', () => {
     expect(shown.filter(Boolean).length).toBeLessThanOrEqual(9);
     expect(shown[25]).toBe('25');
     expect(shown[0]).toBe('0');
+  });
+});
+
+describe('axisLabels (spec 0201, REQ-012)', () => {
+  const count = (value: number) => String(Math.round(value));
+  it('AC-030: at most one training a week labels „1“ and „0“, no second „1“', () => {
+    expect(axisLabels(1, count)).toEqual(['1', '', '0']);
+  });
+
+  it('a middle that differs stays', () => {
+    expect(axisLabels(4, count)).toEqual(['4', '2', '0']);
+    expect(axisLabels(1, (value) => String(value).replace('.', ','))).toEqual(['1', '0,5', '0']);
+  });
+
+  it('no values: no labels but the zero', () => {
+    expect(axisLabels(0, count)).toEqual(['', '', '0']);
   });
 });
 
