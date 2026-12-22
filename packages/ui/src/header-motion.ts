@@ -45,6 +45,19 @@ export function toolbarOffset(
 }
 
 /**
+ * Where the big part or the toolbar stands (`current`, its shift up) while a finger swipes the
+ * content `offset` px of `width` towards a neighbour that starts with it at `target` (spec 0186,
+ * REQ-005, N10-05): on its way there as far as the content is, so it stands there when the
+ * neighbour does and does not fall in after the landing.
+ */
+export function swipeBlend(current: number, target: number, offset: number, width: number): number {
+  'worklet';
+  if (width <= 0) return current;
+  const share = Math.min(1, Math.abs(offset) / width);
+  return current + (target - current) * share;
+}
+
+/**
  * How the header settles once the scrolling rests and no finger is on the page (spec 0092, REQ-005,
  * REQ-008; spec 0104; spec 0118), like Safari's bars and iOS's big titles, the way the page last
  * went (`up`):

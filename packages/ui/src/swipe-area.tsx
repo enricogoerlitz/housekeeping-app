@@ -113,17 +113,19 @@ export function SwipeArea(props: SwipeAreaProps) {
   // Spec 0169, REQ-008 (WN-08): with its neighbours beside it, the area's height goes from its own
   // to the neighbour's as far as the finger moved it there, so what stands below moves along
   // instead of lying under a longer step and jumping once the step is there. Measured when a swipe
-  // takes the finger; the neighbours once they are drawn.
+  // takes the finger; the neighbours on every frame: on the iPhone a neighbour measured once, as it
+  // was first drawn, lacked its timer chip, and the chip came in only after the landing (spec 0186,
+  // REQ-008, N10-09).
   const sized = useRef<{ own: number; beside: Map<1 | -1, number> } | null>(null);
   const [besideNodes] = useState(() => new Map<1 | -1, HTMLElement>());
   const besideHeight = (step: 1 | -1, own: number): number => {
     const size = sized.current;
-    const known = size?.beside.get(step);
-    if (known !== undefined) return known;
     const measured = besideNodes.get(step)?.offsetHeight ?? 0;
-    if (measured <= 0) return own;
-    size?.beside.set(step, measured);
-    return measured;
+    if (measured > 0) {
+      size?.beside.set(step, measured);
+      return measured;
+    }
+    return size?.beside.get(step) ?? own;
   };
   const resize = (element: HTMLElement, x: number) => {
     const size = sized.current;

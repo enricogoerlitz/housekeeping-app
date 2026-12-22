@@ -166,6 +166,11 @@ export function TabSwipeArea(props: {
    * where the target's list starts when its neighbour drawn beside the content said so.
    */
   onCommit?: (step: number, start?: number) => void;
+  /**
+   * Spec 0186, REQ-005: a neighbour drawn beside the content starts at its remembered place `y`
+   * (`step` tabs away), so the page's header can move towards it with the finger.
+   */
+  onNeighbourStart?: (step: number, y: number) => void;
   /** Spec 0089: the page's values for the content's place, so its view tabs can follow it. */
   motion?: Pick<TabSwipeMotion, 'offset' | 'width' | 'index'>;
   /**
@@ -728,7 +733,10 @@ export function TabSwipeArea(props: {
           value={{
             ...frame,
             ...(frame.toolbar ? { onToolbar: (height) => panesApi.measured(step, height) } : null),
-            onStart: (y) => panesApi.started(step, y),
+            onStart: (y) => {
+              panesApi.started(step, y);
+              props.onNeighbourStart?.(step, y);
+            },
           }}
         >
           <RowExitGate>{node}</RowExitGate>
@@ -803,7 +811,9 @@ export function TabSwipeContent(props: {
       // tab swipes too (the window's content grows to its height).
       style={[{ flexGrow: 1 }, tabSwipeTouchAction(true, Platform.OS)]}
     >
-      <TabSwipeArea swipe={props.swipe} motion={props.motion} keepsKeyboard>
+      {/* Spec 0186, N10-07: nothing of the window stands below its tabs' content, so a taller
+          neighbour ("KI-Rezept" with its switches) shows whole instead of cut at the shown one. */}
+      <TabSwipeArea swipe={props.swipe} motion={props.motion} keepsKeyboard tall>
         {props.children}
       </TabSwipeArea>
     </View>

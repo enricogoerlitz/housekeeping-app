@@ -3,9 +3,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { SharedValue } from 'react-native-reanimated';
 
-import { makeShared } from '../test/mocks/reanimated';
+import { makeShared, sharedLog } from '../test/mocks/reanimated';
 import { ChoiceChips, Menu, ViewTabs, type MenuOption } from './choice';
 import { TabSwipeMotionContext } from './tab-arrival';
+import { arriveFromSide } from './tab-swipe-area';
 import { ThemeProvider } from './theme-context';
 
 const TABS = [
@@ -226,6 +227,46 @@ describe('ViewTabs (spec 0005, D1)', () => {
       // Half way from "Alle" (0–60) to "Favoriten" (100–170): left a quarter, right three quarters.
       expect(line.style.transform).toBe('translateX(25px)');
       expect(line.style.width).toBe(`${60 + 110 * 0.75 - 25}px`);
+    });
+
+    describe('spec 0186, REQ-006 (N10-07): a window whose tabs follow its swiped content', () => {
+      const shared = (value: number) => makeShared(value) as unknown as SharedValue<number>;
+      const motion = () => ({ offset: shared(0), width: shared(390), index: shared(0), count: 3 });
+      const view = (moving: ReturnType<typeof motion>, value: TabValue) => (
+        <TabSwipeMotionContext.Provider value={moving}>
+          {tabs(value)}
+        </TabSwipeMotionContext.Provider>
+      );
+      afterEach(() => {
+        sharedLog.on = false;
+        sharedLog.values = [];
+      });
+
+      it('AC-007: the tab a swipe brought keeps the line where the content took it, no glide back', () => {
+        vi.useFakeTimers();
+        // Long past for every test after this one: the arrival it leaves has expired there.
+        vi.setSystemTime(new Date(2000, 0, 1));
+        const moving = motion();
+        const { rerender } = render(view(moving, 'a'));
+        measureTabs();
+        // The content stands one tab on; the swipe reported its new tab (no TabArrivalContext).
+        moving.offset.set(-390);
+        arriveFromSide(1);
+        sharedLog.on = true;
+        rerender(view(moving, 'b'));
+        // A glide would start one tab back, under "Alle".
+        expect(sharedLog.values).not.toContain(-1);
+      });
+
+      it('AC-007: a tap on a tab still glides the line there', () => {
+        vi.useFakeTimers();
+        const moving = motion();
+        const { rerender } = render(view(moving, 'a'));
+        measureTabs();
+        sharedLog.on = true;
+        rerender(view(moving, 'b'));
+        expect(sharedLog.values).toContain(-1);
+      });
     });
   });
 });

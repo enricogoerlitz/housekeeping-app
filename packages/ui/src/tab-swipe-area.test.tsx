@@ -19,7 +19,7 @@ import { TextInput } from 'react-native';
 import { SwipeArea } from './swipe-area';
 import { PageScrollContext, Screen, ScreenHeader } from './shell';
 import { SwipeToRemove } from './swipe-row';
-import { TabSwipeArea, arriveFromSide, arrivingChrome } from './tab-swipe-area';
+import { TabSwipeArea, TabSwipeContent, arriveFromSide, arrivingChrome } from './tab-swipe-area';
 import { tabSwipe, type TabSwipe } from './tab-swipe';
 
 type LayoutNode = HTMLElement & {
@@ -542,6 +542,23 @@ describe('TabSwipeArea with the neighbour beside it (spec 0034, REQ-007)', () =>
     expect(area?.style.overflowX).toBe('clip');
     expect(area?.style.overflowY).not.toBe('clip');
     expect(area?.style.overflow).not.toBe('clip');
+  });
+
+  it('spec 0186, AC-007 (N10-07): a window tab taller than the shown one shows whole beside it', () => {
+    const onStep = vi.fn();
+    render(
+      <TabSwipeContent
+        swipe={{ index: 0, count: 2, onStep, preview: () => <Text>KI-Rezept</Text> }}
+      >
+        <Button label="Websuche" onPress={() => undefined} />
+      </TabSwipeContent>,
+    );
+    hold(screen.getByRole('button', { name: 'Websuche' }), HALF);
+    let moving: HTMLElement | null = screen.getByRole('button', { name: 'Websuche' });
+    while (moving && !moving.style.transform) moving = moving.parentElement;
+    const area = moving?.parentElement;
+    expect(area?.style.overflowX).toBe('clip');
+    expect(area?.style.overflowY).not.toBe('clip');
   });
 
   it('REQ-013 (Nachtrag 04.12.2026): an area inside the page reaches the screen edges, content and neighbour keep the margin', () => {

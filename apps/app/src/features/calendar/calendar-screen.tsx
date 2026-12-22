@@ -732,6 +732,7 @@ export function CalendarScreen() {
         <PeriodPreview>
           {grid(next, false)}
           {view === 'week' ? parked(false) : null}
+          {weekdaysAbove ? laterStripOnly : null}
         </PeriodPreview>
       ))
     : undefined;
@@ -818,10 +819,15 @@ export function CalendarScreen() {
           {/* In the year only the months swipe with the grid beside them (inside YearView);
               "Vorgemerkt" and "Reisen" below them page with the whole calendar (spec 0106). */}
           {weekdaysAbove ? (
-            // Spec 0115, REQ-007: the month's weekdays stand still over the swiping grid.
+            // Spec 0115, REQ-007: the month's weekdays stand still over the swiping grid. Spec
+            // 0186, REQ-001 (N10-01): like the week (spec 0169, REQ-002) grid and "Vorgemerkt"
+            // swipe together, and a longer neighbouring month shows whole, cut only at the sides.
             <View>
               <WeekdayHeads />
-              <PeriodSwipe swipe={periodSwipe}>{grid(start, true)}</PeriodSwipe>
+              <PeriodSwipe swipe={periodSwipe} tall>
+                {grid(start, true)}
+                {laterStrip}
+              </PeriodSwipe>
             </View>
           ) : view === 'week' && periodSwipe ? (
             <PeriodSwipe swipe={periodSwipe} tall>
@@ -833,7 +839,7 @@ export function CalendarScreen() {
               {grid(start, true)}
             </PeriodSwipe>
           )}
-          {view === 'month' ? laterStrip : null}
+          {view === 'month' && !weekdaysAbove ? laterStrip : null}
           {view === 'week' && !periodSwipe ? parked(true) : null}
           {adding ? <AddEntrySheet target={adding} onClose={() => setAdding(undefined)} /> : null}
           <WhileFocused>

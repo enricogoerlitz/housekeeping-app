@@ -7,6 +7,7 @@ import {
   forgetPlace,
   isOwnWindowOnTop,
   openedFromTab,
+  keptOpener,
   openerOf,
   originBackPlan,
   originFor,
@@ -374,6 +375,34 @@ describe("tabPressAction in Sport's calendar (spec 0136, REQ-004)", () => {
   });
 });
 
+describe('keptOpener (spec 0186, REQ-002, N10-02)', () => {
+  it('AC-002: a page keeps the opener it was opened from while its address stays', () => {
+    const list = placeAfter(EMPTY_PLACE, '/erleben', {});
+    const kept = keptOpener(undefined, list, `/rezept/${LASAGNE}`);
+    expect(kept.opener).toEqual({ href: '/erleben', section: 'essen' });
+    const shown = placeAfter(list, `/rezept/${LASAGNE}`, {});
+    expect(keptOpener(kept, shown, `/rezept/${LASAGNE}`)).toBe(kept);
+  });
+
+  it('AC-002: the same page shown again for another entry (the stack reused it) takes the opener anew', () => {
+    const list = placeAfter(EMPTY_PLACE, '/erleben', {});
+    const lasagne = keptOpener(undefined, list, `/rezept/${LASAGNE}`);
+    const shown = placeAfter(list, `/rezept/${LASAGNE}`, {});
+    const calendar = placeAfter(shown, '/kalender', { eintrag: 'e1' });
+    // Before the router's address reached the tracker …
+    expect(keptOpener(lasagne, calendar, `/rezept/${CURRY}`).opener).toEqual({
+      href: '/kalender?eintrag=e1',
+      section: 'kalender',
+    });
+    // … and after it.
+    const curry = placeAfter(calendar, `/rezept/${CURRY}`, { von: 'kalender' });
+    expect(keptOpener(lasagne, curry, `/rezept/${CURRY}`).opener).toEqual({
+      href: '/kalender?eintrag=e1',
+      section: 'kalender',
+    });
+  });
+});
+
 describe('tabPressAction in the calendar (spec 0114, REQ-015)', () => {
   const TODAY = '2026-12-10';
   const at = (params: Record<string, string>) => placeAfter(EMPTY_PLACE, '/kalender', params);
@@ -387,9 +416,15 @@ describe('tabPressAction in the calendar (spec 0114, REQ-015)', () => {
     });
   });
 
-  it('AC-022: at the period of today it scrolls to the top as before (R-18)', () => {
-    expect(tabPressAction(at({}), 'kalender', TODAY)).toEqual({ kind: 'top' });
-    expect(tabPressAction(at({ tag: '2026-12-13' }), 'kalender', TODAY)).toEqual({ kind: 'top' });
+  it('spec 0186 AC-013 (replaces AC-022 for the week): in the week of today the tab brings today up', () => {
+    expect(tabPressAction(at({}), 'kalender', TODAY)).toEqual({ kind: 'today' });
+    expect(tabPressAction(at({ tag: '2026-12-07' }), 'kalender', TODAY)).toEqual({ kind: 'today' });
+    // Sport keeps its calendar as it is.
+    const sport = placeAfter(EMPTY_PLACE, '/sport/kalender', {});
+    expect(tabPressAction(sport, 'sportkalender', TODAY)).toEqual({ kind: 'top' });
+  });
+
+  it('AC-022: month and year at the period of today scroll to the top as before (R-18)', () => {
     expect(tabPressAction(at({ ansicht: 'monat', tag: '2026-12-01' }), 'kalender', TODAY)).toEqual({
       kind: 'top',
     });
