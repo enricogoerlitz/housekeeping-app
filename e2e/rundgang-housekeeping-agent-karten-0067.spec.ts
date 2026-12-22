@@ -210,7 +210,8 @@ test('REQ-010, decision 29: the draft opens in the editor; once created the card
   // Decision 29: an own entry as a card opens over the chat; closing comes back to it.
   await tid(page, 'agent-turn-1-extra-1-0').click();
   await expect(tid(page, 'recipe-title')).toHaveText('Lasagne');
-  await page.getByRole('button', { name: 'Rezept schließen' }).click();
+  // Spec 0167, decision 11: on the phone the window's ✕ closes the entry, which has none of its own.
+  await tid(page, 'agent-open-window-close').click();
   await expect(tid(page, `${card}-check`)).toBeVisible();
 
   // "Prüfen und anlegen": the known editor with the draft, then "Anlegen".
@@ -295,7 +296,8 @@ test('decision 38, preview 28.11.: a variant taken over on the recipe shows the 
   expect(asked[0]).toMatchObject({ text: 'vegetarische Variante' });
   await tid(page, 'recipe-proposal-apply').click();
   await expect(tid(page, 'recipe-proposal')).toBeHidden();
-  await page.getByRole('button', { name: 'Rezept schließen' }).click();
+  // Spec 0167, decision 11: on the phone the window's ✕ closes the entry, which has none of its own.
+  await tid(page, 'agent-open-window-close').click();
   await expect(tid(page, `${card}-made-0`)).toContainText('Lasagne');
   // Taken over: no second "Änderung ansehen" (it would ask the AI again).
   await expect(tid(page, `${card}-applied`)).toHaveText('Übernommen');

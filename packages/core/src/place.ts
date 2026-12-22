@@ -26,6 +26,11 @@ export interface PlaceState {
   current?: Place;
   /** The last address on another path, for a page that mounts after the router showed it. */
   previous?: Place;
+  /**
+   * The current address is being replaced (spec 0169, REQ-005): the page coming takes its place in
+   * the history, so its opener is the one of the page replaced.
+   */
+  replacing?: boolean;
   startPages: Partial<Record<Origin, string>>;
 }
 
@@ -93,7 +98,8 @@ export function placeAfter(state: PlaceState, pathname: string, params: RawParam
   const start = sectionOfStartPath(pathname);
   return {
     current: { href, section: highlightedSection(pathname, params) },
-    previous: pathOf(state.current) === pathname ? state.previous : state.current,
+    previous:
+      state.replacing || pathOf(state.current) === pathname ? state.previous : state.current,
     startPages: start ? { ...state.startPages, [start]: startPageHref(href) } : state.startPages,
   };
 }
@@ -105,6 +111,15 @@ export function placeAfter(state: PlaceState, pathname: string, params: RawParam
  */
 export function forgetPlace(state: PlaceState): PlaceState {
   return { startPages: state.startPages };
+}
+
+/**
+ * Before a page replaces the one shown in the history (a swipe through a list's entries, spec
+ * 0034, REQ-008): "Zurück" of the page coming leads where the replaced one's did, so it is named
+ * after that opener too (spec 0169, REQ-005).
+ */
+export function replacingPlace(state: PlaceState): PlaceState {
+  return { ...state, replacing: true };
 }
 
 /** The start page of a section as last left, without window and detail (REQ-005). */
@@ -127,16 +142,29 @@ export function tabPressAction(state: PlaceState, section: Origin, today?: ISODa
   // Spec 0136: Sport's calendar is the same page under /sport/kalender.
   const shown: Origin = section === 'sportkalender' ? 'kalender' : section;
   if (today !== undefined && !showsToday(shown, href, today)) return { kind: 'today' };
+  // Spec 0186, REQ-012 (N10-13): in Zuhause's week of today the tab brings today up, where the
+  // week stands when it opens; a scroll to its top left today under the fold.
+  if (today !== undefined && section === 'kalender' && calendarViewOf(href, today) === 'week')
+    return { kind: 'today' };
   return { kind: 'top' };
 }
 
-function showsToday(section: Origin, href: string, today: ISODate): boolean {
-  if (section !== 'kalender' && section !== 'uebersicht') return true;
+function paramsOf(href: string): Record<string, string> {
   const raw: Record<string, string> = {};
   for (const pair of (href.split('?')[1] ?? '').split('&')) {
     const [name = '', value = ''] = pair.split('=');
     if (name !== '') raw[decodeURIComponent(name)] = decodeURIComponent(value);
   }
+  return raw;
+}
+
+function calendarViewOf(href: string, today: ISODate): string {
+  return calendarFromParams(readPageParams('kalender', paramsOf(href)).values, today).view;
+}
+
+function showsToday(section: Origin, href: string, today: ISODate): boolean {
+  if (section !== 'kalender' && section !== 'uebersicht') return true;
+  const raw = paramsOf(href);
   if (section === 'uebersicht') {
     const day = readPageParams('uebersicht', raw).values.tag;
     return day === undefined || day === today;
@@ -161,8 +189,42 @@ export function originFor(state: PlaceState, own: Origin): Origin | undefined {
  * there is none before, which is no origin.
  */
 export function openerOf(state: PlaceState, pathname: string): Place | undefined {
+  if (state.replacing)
+    return state.previous && pathOf(state.previous) !== pathname ? state.previous : undefined;
   if (state.current && pathOf(state.current) !== pathname) return state.current;
   return state.previous && pathOf(state.previous) !== pathname ? state.previous : undefined;
+}
+
+/** The opener a page remembered for the address it was shown with. */
+export interface KeptOpener {
+  pathname: string;
+  opener: Place | undefined;
+}
+
+/**
+ * The opener of a page, kept while it shows the same address (spec 0186, REQ-002, N10-02): the
+ * stack shows a page again for another entry when one of its kind is open already (a recipe in
+ * "Erleben", then one from the calendar), and that page then names the opener at that time.
+ * While another page lies over it (`focused` false), the router's address is that page's, so the
+ * opener stays as it was (spec 0187, AC-006: "‹ Liste" of "Verwalten" after "Märkte").
+ */
+export function keptOpener(
+  kept: KeptOpener | undefined,
+  state: PlaceState,
+  pathname: string,
+  focused = true,
+): KeptOpener {
+  if (kept !== undefined && (kept.pathname === pathname || !focused)) return kept;
+  return { pathname, opener: openerOf(state, pathname) };
+}
+
+/**
+ * Spec 0187, REQ-005 (B10-04): a page that stays mounted between two openings ("Verwalten", a tab
+ * outside the bar) and is shown again from one of the five tabs is opened anew: its "Zurück" names
+ * that tab, and it starts at the top. Back from a page under it, it keeps its place.
+ */
+export function openedFromTab(opener: Place | undefined): boolean {
+  return opener !== undefined && TAB_SECTIONS.has(opener.section);
 }
 
 /**
@@ -288,4 +350,38 @@ export function isOwnWindowOnTop(
 ): boolean {
   const top = windows[windows.length - 1];
   return top !== undefined && entryId === top.entryId && location !== top.base;
+}
+
+/**
+ * Spec 0174, REQ-004 (F6-05, E6-04): a window closed through the address is closed from the tap
+ * on. `history.back()` reaches the page a few frames later; until the address has `patch`, the page
+ * reads it with `patch` applied (`arrived` false), so the window renders closed in the same frame
+ * as it resets and leaves with what it showed last.
+ */
+export function paramsWhileClosing<T extends Record<string, unknown>>(
+  values: T,
+  patch: Partial<T> | undefined,
+): { values: T; arrived: boolean } {
+  if (!patch) return { values, arrived: true };
+  const arrived = Object.entries(patch).every(
+    ([name, value]) => JSON.stringify(values[name]) === JSON.stringify(value),
+  );
+  return arrived ? { values, arrived } : { values: { ...values, ...patch }, arrived };
+}
+
+/**
+ * Spec 0187 (C10-03): the longest a closed window's parameters cover the address. The page that
+ * clears the lock once the address has them may unmount first (✕, then at once Back from a stack
+ * page); without an end, the next arrival with a window parameter would stay covered.
+ */
+export const CLOSING_LOCK_MAX_MS = 1000;
+
+/** The parameters a window closing on `page` still lays over the address, while the lock holds. */
+export function closingPatch(
+  lock: { page: string; patch: Record<string, unknown>; since: number } | undefined,
+  page: string,
+  now: number,
+): Record<string, unknown> | undefined {
+  if (!lock || lock.page !== page) return undefined;
+  return now - lock.since < CLOSING_LOCK_MAX_MS ? lock.patch : undefined;
 }

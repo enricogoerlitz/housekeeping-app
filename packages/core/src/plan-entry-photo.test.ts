@@ -95,3 +95,18 @@ describe('planEntryPhoto (spec 0047, REQ-004)', () => {
     ).toBeUndefined();
   });
 });
+
+describe('planEntryPhoto of leftovers (spec 0171, REQ-002)', () => {
+  it('AC-006: leftovers of a recipe with a photo show that photo', () => {
+    expect(planEntryPhoto(entry({ kind: 'leftovers', recipeId: 'r1' }), lookups)).toEqual({
+      kind: 'recipe',
+      recipe: mangoCurry,
+    });
+  });
+
+  it('AC-006: leftovers without a known recipe or photo show none', () => {
+    expect(planEntryPhoto(entry({ kind: 'leftovers' }), lookups)).toBeUndefined();
+    expect(planEntryPhoto(entry({ kind: 'leftovers', recipeId: 'r3' }), lookups)).toBeUndefined();
+    expect(planEntryPhoto(entry({ kind: 'leftovers', recipeId: 'gone' }), lookups)).toBeUndefined();
+  });
+});

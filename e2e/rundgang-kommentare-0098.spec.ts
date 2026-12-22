@@ -13,7 +13,6 @@ import {
   supabaseFetch,
   test,
   tid,
-  toastMessage,
   unique,
 } from './helpers';
 import { seedIds } from './seed-ids';
@@ -85,7 +84,6 @@ test('AC-001 to AC-014: comments at a visit, in "Wie war\'s?" and at the recipe'
     await tid(page, 'recap-sheet-stars-4').click();
     await tid(page, 'recap-sheet-comment').fill('Super');
     await tid(page, 'recap-sheet-save').click();
-    await expect(toastMessage(page)).toHaveText('★ 4 für Mario');
     await expect(tid(page, `recap-${visited}`)).toHaveCount(0);
     // Stars and comment are two calls in a row; a reload would drop one still on its way.
     const comments = async (entryId: string): Promise<unknown> => {

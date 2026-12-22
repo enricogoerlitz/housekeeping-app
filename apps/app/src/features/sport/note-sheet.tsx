@@ -1,6 +1,10 @@
 import { durationMinutesError, WORKOUT_ITEM_NOTE_MAX } from '@housekeeping/core';
-import { Chip, openKeyboardNow, Row, Sheet, Stack, TextField } from '@housekeeping/ui';
-import { useCallback, useState, type ReactNode } from 'react';
+import { Chip, Row, Sheet, Stack, TextField } from '@housekeeping/ui';
+import { useState, type ReactNode } from 'react';
+
+import { discardFirst } from '@/features/shell/confirm-dialog';
+
+import { useSheetOpening } from './sheet-opening';
 
 // Spec 0148: the small sheets of a training's page. They write through the offline queue, so they
 // work without network and never show an offline hint.
@@ -26,7 +30,8 @@ function NoteSheet(props: {
   return (
     <Sheet
       visible={props.visible}
-      onClose={props.onClose}
+      // Spec 0170, AC-006 (SP-03): typed text is not lost by a tap beside the sheet.
+      onClose={() => discardFirst(text !== props.initial, props.onClose, `${props.testID}-discard`)}
       title={props.title}
       size="s"
       testID={props.testID}
@@ -63,27 +68,23 @@ export function useNoteSheet(testID: string): {
   open: (request: NoteRequest) => void;
   sheet: ReactNode;
 } {
-  const [shown, setShown] = useState<{ request: NoteRequest; opening: number }>();
-  const [visible, setVisible] = useState(false);
-  const open = useCallback((request: NoteRequest) => {
-    openKeyboardNow();
-    setShown((before) => ({ request, opening: (before?.opening ?? 0) + 1 }));
-    setVisible(true);
-  }, []);
+  const opening = useSheetOpening<NoteRequest>();
+  const { shown, close } = opening;
+  const open = (request: NoteRequest) => opening.open(request, true);
   const sheet = shown ? (
     <NoteSheet
       // Spec 0154, AC-002: its own key beside the page's other sheets (Dauer, Nächstes Mal).
       key={`note-${shown.opening}`}
-      visible={visible}
-      title={shown.request.title}
-      initial={shown.request.initial}
-      maxLength={shown.request.singleLine?.maxLength ?? WORKOUT_ITEM_NOTE_MAX}
-      singleLine={shown.request.singleLine !== undefined}
+      visible={shown.visible}
+      title={shown.value.title}
+      initial={shown.value.initial}
+      maxLength={shown.value.singleLine?.maxLength ?? WORKOUT_ITEM_NOTE_MAX}
+      singleLine={shown.value.singleLine !== undefined}
       onSave={(text) => {
-        setVisible(false);
-        shown.request.save(text);
+        close();
+        shown.value.save(text);
       }}
-      onClose={() => setVisible(false)}
+      onClose={close}
       testID={testID}
     />
   ) : null;
@@ -106,7 +107,7 @@ export function DurationSheet(props: {
   return (
     <Sheet
       visible={props.visible}
-      onClose={props.onClose}
+      onClose={() => discardFirst(minutes !== props.initial, props.onClose, 'duration-discard')}
       title="Dauer"
       size="s"
       testID="duration-sheet"

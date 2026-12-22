@@ -37,10 +37,24 @@ export function DictationField(
     trailing?: ReactNode;
     /** The cursor or selection, also for the field's owner (the agent's badges, spec 0067). */
     onSelection?: (selection: { start: number; end: number }) => void;
+    /**
+     * The microphone's hint below the field; `false` where the owner shows it with its other hints
+     * (the agent's floating field, spec 0175, AC-010).
+     */
+    errorBelow?: boolean;
   },
 ) {
-  const { value, onChangeText, dictation, testID, trailing, onSelection, inputRef, ...field } =
-    props;
+  const {
+    value,
+    onChangeText,
+    dictation,
+    testID,
+    trailing,
+    onSelection,
+    inputRef,
+    errorBelow = true,
+    ...field
+  } = props;
   const online = useOnlineOnly();
   const { cancel } = dictation;
   useEffect(() => cancel, [cancel]);
@@ -103,7 +117,7 @@ export function DictationField(
         }
         testID={testID}
       />
-      {dictation.error ? (
+      {dictation.error && errorBelow ? (
         <Text variant="small" color="warn" testID={testID ? `${testID}-mic-error` : undefined}>
           {dictation.error}
         </Text>

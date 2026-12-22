@@ -69,7 +69,6 @@ test('AC-004 / AC-005 / AC-007: "Zutat bearbeiten" from the read view edits the 
   // Spec 0107, REQ-004: no edit mode any more; the window saves.
   await expect(tid(page, 'recipe-edit-save')).toHaveCount(0);
   await expect(tid(page, `ingredient-amount-${LINSEN}`)).toHaveText('200 g');
-  await expect(toastMessage(page)).toHaveText('Gespeichert');
 });
 
 test('AC-008: offline the three entries are greyed out', async ({ page }) => {

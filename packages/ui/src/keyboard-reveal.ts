@@ -28,12 +28,24 @@ export function keyboardRevealScrollTop(input: {
   next?: Band;
   /** The text field before it in the same area, if any (spec 0091, REQ-006). */
   previous?: Band;
+  /**
+   * Spec 0182, REQ-004 (F9-06): a field of a page that shows whole above the keyboard stays, also
+   * in the margin: once the keyboard was up, the page lifted it by 80–160 pt into the upper third.
+   */
+  page?: boolean;
+  /**
+   * Spec 0184, REQ-003 (F10-01): the cursor came from another field with the keyboard up. A field
+   * that shows whole then stays, whatever its neighbours: moved up for the next one to peek in, it
+   * jumped by up to 165 pt and came back for the previous one.
+   */
+  stays?: boolean;
 }): number | null {
-  const { field, area, visible, scrollTop, next: following, previous } = input;
+  const { field, area, visible, scrollTop, next: following, previous, page, stays } = input;
   const top = Math.max(area.top, visible.top) + REVEAL_MARGIN;
   const bottom = Math.min(area.bottom, visible.bottom) - REVEAL_MARGIN;
   if (bottom <= top) return null;
-  const inView = field.top >= top && field.bottom <= bottom;
+  const inView = field.top >= top && field.bottom <= (page ? bottom + REVEAL_MARGIN : bottom);
+  if (inView && stays) return null;
   // How far the area has to move up for the next field to peek in (≤ 0: it already does). A next
   // field too far below to show along with this one is left out.
   const need = following

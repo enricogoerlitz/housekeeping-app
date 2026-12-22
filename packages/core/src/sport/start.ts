@@ -3,8 +3,6 @@
 import type { Activity, ActivityKind, Id, ISODate, MealPlanEntry } from '../types';
 import { activityIconOf } from '../activity-kinds';
 import { addDays, weekdayShort } from '../dates';
-import { SPORT_TYPES } from '../sport-types';
-import type { SportType } from '../sport-catalog';
 import { normalizeText } from '../text';
 import { PLAN_DAYS_AHEAD, type Workout, type WorkoutExercise } from '../workouts';
 import { isSportActivity } from './calendar-link';
@@ -101,11 +99,17 @@ const titleKey = (workout: Workout) =>
  */
 export function earlierTrainings<T extends Workout>(
   workouts: readonly T[],
-  input: { memberId: Id | undefined; sportKey: string },
+  input: {
+    memberId: Id | undefined;
+    sportKey: string;
+    /** Spec 0170, AC-014 (SP-16): only trainings up to the new one's day. */
+    until?: ISODate;
+  },
 ): T[] {
   const newest = new Map<string, T>();
   for (const workout of workouts) {
     if (workout.status !== 'done' || workout.memberId === null) continue;
+    if (input.until !== undefined && workout.date > input.until) continue;
     if (workout.memberId !== input.memberId || workout.sportKey !== input.sportKey) continue;
     if (workout.exercises.length === 0) continue;
     const key = titleKey(workout);
@@ -130,62 +134,6 @@ export function defaultStartChoice(
   if (plans[0]) return { kind: 'plan', id: plans[0].id };
   if (earlier[0]) return { kind: 'earlier', id: earlier[0].id };
   return { kind: 'empty' };
-}
-
-/**
- * Spec 0155, Entscheidung 7: word starts that name a Sportart, beyond its own name. „McFit“, „Gym“
- * and „Fitness“ stand for Krafttraining.
- */
-const SPORT_WORDS: Readonly<Record<string, readonly string[]>> = {
-  strength: ['kraft', 'gym', 'fitness', 'mcfit', 'hantel'],
-  cardio: ['kardio', 'cardio', 'crosstrainer', 'ergometer'],
-  functional: ['functional', 'crossfit', 'hiit'],
-  mat: ['matte', 'core', 'pilates'],
-  mobility: ['mobility', 'dehnen', 'stretching', 'gymnastik'],
-  running: ['lauf', 'jogg', 'running'],
-  cycling: ['radfahr', 'fahrrad', 'radtour', 'rennrad', 'bike', 'mtb'],
-  swimming: ['schwimm', 'swim'],
-  hiking: ['wander'],
-  walking: ['spazier'],
-  bouldering: ['boulder'],
-  climbing: ['kletter'],
-  tennis: ['tennis'],
-  table_tennis: ['tischtennis'],
-  badminton: ['badminton'],
-  yoga: ['yoga'],
-  class: ['kurs'],
-};
-
-/**
- * Spec 0155, AC-018: the Sportarten a Termin's name points to, in the order they appear: a word
- * starting with a sport word above or with the name of one of the household's Sportarten (word
- * starts only, so „Tischtennis“ is not „Tennis“; the longest stem wins). None for „Kino“.
- */
-export function sportKeysFromText(text: string, sportTypes: readonly SportType[] = []): string[] {
-  const words = normalizeText(text)
-    .split(/[^a-z0-9]+/)
-    .filter((word) => word.length > 0);
-  const stems: [string, string][] = [
-    ...Object.entries(SPORT_WORDS).flatMap(([key, list]) =>
-      list.map((stem): [string, string] => [key, stem]),
-    ),
-    ...[...SPORT_TYPES, ...sportTypes].flatMap((sport): [string, string][] => {
-      const first = normalizeText(sport.name).split(/[^a-z0-9]+/)[0] ?? '';
-      return first.length >= 4 ? [[sport.key, first.replace(/(en|n)$/, '')]] : [];
-    }),
-  ];
-  const keys: string[] = [];
-  for (const word of words) {
-    // The longest stem wins: „Gymnastik“ is not „Gym“.
-    let best: [string, string] | undefined;
-    for (const candidate of stems) {
-      if (word.startsWith(candidate[1]) && candidate[1].length > (best?.[1].length ?? 0)) {
-        best = candidate;
-      }
-    }
-    if (best && !keys.includes(best[0])) keys.push(best[0]);
-  }
-  return keys;
 }
 
 // --- Nicht gemacht (REQ-009) ----------------------------------------------------------------------

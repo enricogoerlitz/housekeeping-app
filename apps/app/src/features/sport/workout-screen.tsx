@@ -20,6 +20,7 @@ import {
   usesExercises,
   usesRoutes,
   usesTrack,
+  workoutDeleteMessage,
   workoutDayLabel,
   workoutPerson,
   workoutPhase,
@@ -33,7 +34,6 @@ import {
   IconButton,
   Menu,
   Notice,
-  openKeyboardNow,
   Row,
   Screen,
   ScreenHeader,
@@ -74,10 +74,11 @@ import { TrackView } from './track-view';
 import { useTrainingChange } from './training-change';
 import { useTrainingGroup, type TrainingGroup } from './training-group';
 import { studioHref, workoutHref } from './sport-links';
-import { TerminSheet, WorkoutCalendar } from './workout-calendar';
+import { TerminSheet, useTerminLeftAlone, WorkoutCalendar } from './workout-calendar';
 import { BOOK_PAGE_MAX_WIDTH, BOOK_WIDTH, NoteLine, WorkoutExercises } from './workout-exercises';
 import { WorkoutRoutes } from './workout-routes';
 import { useWorkoutSheet } from './workout-sheet';
+import { useSheetOpening } from './sheet-opening';
 
 /** The width of „Im Studio“ on tablets and desktops. */
 const STUDIO_MAX_WIDTH = 760;
@@ -100,6 +101,10 @@ export function WorkoutScreen() {
   const { isPhone } = useBreakpoint();
   // Deleted elsewhere (the menu, another device): back to where the page was opened from.
   const shown = useRef(false);
+  // Spec 0170, AC-023 (SP-10): deleted here or elsewhere, the page leaves without a frame of
+  // „Training nicht gefunden“ on the way.
+  const [seen, setSeen] = useState(false);
+  if (workout && !seen) setSeen(true);
   const leave = origin.leave;
   useEffect(() => {
     if (workout) shown.current = true;
@@ -110,6 +115,17 @@ export function WorkoutScreen() {
   }, [workout, leave]);
 
   if (!workout || !group) {
+    if (seen) {
+      return (
+        <Screen
+          testID="workout-page-leaving"
+          maxWidth={BOOK_PAGE_MAX_WIDTH}
+          header={<ScreenHeader title="" backLabel={origin.label} onBack={origin.back} />}
+        >
+          {null}
+        </Screen>
+      );
+    }
     return (
       <Screen
         testID="workout-page"
@@ -332,8 +348,9 @@ function TrainingActions(props: {
   const timer = useSportTimer();
   const readOnly = workout.memberId === null;
   // Spec 0142, REQ-001: „Als Vorlage speichern“ asks for the name in a sheet.
-  const [naming, setNaming] = useState<{ visible: boolean; opening: number }>();
-  const [circuit, setCircuit] = useState<{ visible: boolean; opening: number }>();
+  const naming = useSheetOpening();
+  const circuit = useSheetOpening();
+  const termin = useTerminLeftAlone(workout);
   const nextTime = useNextTime(workout);
   const title = workoutTitle(workout, sportTypes);
   // Spec 0151, REQ-001: „Nadja dazunehmen“ at mine, „Mitmachen“ at hers.
@@ -347,17 +364,21 @@ function TrainingActions(props: {
             : `${firstName(members.find((member) => member.id === id)?.name ?? '')} dazunehmen`,
       }));
   const others = props.group.people.filter((person) => person.workout.id !== workout.id);
+  // Spec 0170, AC-015 (SP-28): who trains along already gets no copy.
+  const along = new Set(props.group.people.map((person) => person.memberId));
 
   const copies: MenuOption<TrainingAction>[] = readOnly
     ? []
     : workout.memberId === me
       ? members
-          .filter((member) => member.id !== me)
+          .filter((member) => member.id !== me && !along.has(member.id))
           .map((member) => ({
             value: `copy:${member.id}` as const,
             label: `Für ${firstName(member.name)} kopieren`,
           }))
-      : [{ value: `copy:${me}`, label: 'Für mich kopieren' }];
+      : along.has(me ?? '')
+        ? []
+        : [{ value: `copy:${me}`, label: 'Für mich kopieren' }];
   const options: MenuOption<TrainingAction>[] = [
     // Spec 0150, REQ-008; spec 0155, AC-022: here only while the page has no button for it.
     ...(readOnly || nextTimeAtEnd(workout)
@@ -375,17 +396,28 @@ function TrainingActions(props: {
       : []),
     ...joins,
     ...copies,
-    ...(readOnly ? [] : [{ value: 'timer' as const, label: 'Zirkel-Timer' }]),
+    // Spec 0170, AC-015 (SP-15): the Zirkel-Timer counts sets, so only with exercises.
+    ...(readOnly || !usesExercises(workout, sportTypes)
+      ? []
+      : [{ value: 'timer' as const, label: 'Zirkel-Timer' }]),
     { value: 'delete', label: 'Training löschen' },
   ];
 
   const remove = () =>
     confirmFirst({
       title: `„${title}“ löschen?`,
-      message:
-        others.length > 0
-          ? `Mit allen Übungen, Sätzen und Notizen. ${others.length === 1 ? `Das Training von ${others[0]?.name} bleibt.` : 'Die Trainings der anderen bleiben.'}`
-          : 'Mit allen Übungen, Sätzen und Notizen.',
+      // Spec 0170, AC-022, AC-024 (SP-15, SP-27).
+      message: workoutDeleteMessage({
+        content: usesExercises(workout, sportTypes)
+          ? 'exercises'
+          : usesRoutes(workout, sportTypes)
+            ? 'routes'
+            : usesTrack(workout, sportTypes)
+              ? 'track'
+              : 'note',
+        others: others.map((person) => person.name),
+        termin,
+      }),
       confirmLabel: 'Löschen',
       needsNetwork: false,
       onConfirm: () => {
@@ -404,11 +436,11 @@ function TrainingActions(props: {
   const act = (action: TrainingAction) => {
     if (action === 'delete') remove();
     else if (action === 'next') nextTime.open();
-    else if (action === 'template') {
-      setNaming((before) => ({ visible: true, opening: (before?.opening ?? 0) + 1 }));
-    } else if (action === 'timer') {
+    // Spec 0170, AC-002 (SP-02, F-01): the keyboard comes with the tap on the menu option.
+    else if (action === 'template') naming.open(undefined, true);
+    else if (action === 'timer') {
       if (timer.run) router.push(TIMER_PATH);
-      else setCircuit((before) => ({ visible: true, opening: (before?.opening ?? 0) + 1 }));
+      else circuit.open(undefined);
     } else if (action.startsWith('join:')) {
       together.join(workout, action.slice('join:'.length));
     } else {
@@ -442,30 +474,30 @@ function TrainingActions(props: {
         testID="workout-page-more"
       />
       {/* Spec 0154, AC-002: each sheet its own key; two with the same one kept one of them open. */}
-      {naming ? (
+      {naming.shown ? (
         <TemplateNameSheet
-          key={`name-${naming.opening}`}
-          visible={naming.visible}
+          key={`name-${naming.shown.opening}`}
+          visible={naming.shown.visible}
           title="Als Vorlage speichern"
           initialName={workout.name ?? sportTypeOf(workout.sportKey, sportTypes).name}
           onSave={(name) => {
             const id = saveWorkoutAsTemplate(workout.id, name);
-            setNaming((before) => before && { ...before, visible: false });
+            naming.close();
             toast.show({
               message: `Vorlage „${name}“ gespeichert`,
               actionLabel: 'Öffnen',
               onAction: () => router.push(templateHref(id)),
             });
           }}
-          onClose={() => setNaming((before) => before && { ...before, visible: false })}
+          onClose={naming.close}
           testID="workout-template-name"
         />
       ) : null}
-      {circuit ? (
+      {circuit.shown ? (
         <CircuitSheet
-          key={`circuit-${circuit.opening}`}
-          visible={circuit.visible}
-          onClose={() => setCircuit((before) => before && { ...before, visible: false })}
+          key={`circuit-${circuit.shown.opening}`}
+          visible={circuit.shown.visible}
+          onClose={circuit.close}
         />
       ) : null}
       <Fragment key="next">{nextTime.sheet}</Fragment>
@@ -486,7 +518,7 @@ function TrainingBook(props: { workout: WorkoutListItem; group: TrainingGroup; s
   const change = useTrainingChange(workout.id);
   const notes = useNoteSheet('workout-note-sheet');
   const nextTime = useNextTime(workout);
-  const [duration, setDurationShown] = useState<{ visible: boolean; opening: number }>();
+  const duration = useSheetOpening();
   const readOnly = workout.memberId === null;
   const sport = sportTypeOf(workout.sportKey, sportTypes);
   const editor =
@@ -560,14 +592,8 @@ function TrainingBook(props: { workout: WorkoutListItem; group: TrainingGroup; s
             <Chip
               label={minutes === undefined ? 'Dauer –' : `Dauer ${minutes} min`}
               icon="clock"
-              onPress={() => {
-                // Spec 0154, AC-001: on the iPhone the keyboard comes with the tap.
-                openKeyboardNow();
-                setDurationShown((before) => ({
-                  visible: true,
-                  opening: (before?.opening ?? 0) + 1,
-                }));
-              }}
+              // Spec 0154, AC-001; spec 0170, AC-001: the number pad comes with the tap.
+              onPress={() => duration.open(undefined, 'numeric')}
               testID="workout-page-duration"
             />
           )}
@@ -601,11 +627,6 @@ function TrainingBook(props: { workout: WorkoutListItem; group: TrainingGroup; s
               date={workout.date}
               onClose={() => setMovingDay(false)}
             />
-          ) : null}
-          {editor ? (
-            <Text variant="small" color="muted" testID="workout-page-editor">
-              {`Zuletzt geändert von ${editor}`}
-            </Text>
           ) : null}
         </>
       )}
@@ -656,19 +677,25 @@ function TrainingBook(props: { workout: WorkoutListItem; group: TrainingGroup; s
       <CapturePhotos workout={workout} testID="workout-page-capture" />
       {/* Spec 0150, REQ-008: at the end of the page as well as in ⋯. */}
       {studio || readOnly ? null : <NextTimeButton workout={workout} onPress={nextTime.open} />}
+      {/* Spec 0170 (SP-13): at the end, so a name that comes later moves nothing below it. */}
+      {editor && !studio ? (
+        <Text variant="small" color="muted" testID="workout-page-editor">
+          {`Zuletzt geändert von ${editor}`}
+        </Text>
+      ) : null}
       {/* Spec 0154, AC-002: each sheet its own key („1“ twice kept the Notiz open, R-04). */}
       <Fragment key="next">{nextTime.sheet}</Fragment>
       <Fragment key="note">{notes.sheet}</Fragment>
-      {duration ? (
+      {duration.shown ? (
         <DurationSheet
-          key={`duration-${duration.opening}`}
-          visible={duration.visible}
+          key={`duration-${duration.shown.opening}`}
+          visible={duration.shown.visible}
           initial={minutes === undefined ? '' : String(minutes)}
           onSave={(value) => {
-            setDurationShown((before) => before && { ...before, visible: false });
+            duration.close();
             change((current) => setDuration(current, value));
           }}
-          onClose={() => setDurationShown((before) => before && { ...before, visible: false })}
+          onClose={duration.close}
         />
       ) : null}
     </Stack>

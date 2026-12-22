@@ -110,7 +110,10 @@ export interface ListPickerDay {
 
 export interface ListPickerGroup {
   weekNumber: number;
-  /** "KW 48 · 23.–28. Nov": the week and the days of it that the page shows. */
+  /**
+   * "KW 48 · 23.–28. Nov": the week and the days of it that the page shows; "KW 48" when it is the
+   * only week with something to show (spec 0187, REQ-009).
+   */
   label: string;
   /** Only days with something to put on the list. */
   days: ListPickerDay[];
@@ -202,11 +205,19 @@ export function listPickerPage(input: ListPickerInput): ListPickerPage {
     (a, b) => slotPosition(a) - slotPosition(b),
   );
 
+  // Spec 0187, REQ-009 (B10-11): a week standing alone names no days; its days ("22.–27. Dez")
+  // would differ from the title ("22.–28. Dez") when the next week has nothing to show.
+  const filled = groups.filter((group) => group.days.length > 0);
+  const shownGroups =
+    filled.length === 1
+      ? filled.map((group) => ({ ...group, label: `KW ${group.weekNumber}` }))
+      : filled;
+
   return {
     start: input.start,
     end,
     title: dateRangeLabel(input.start, end),
-    groups: groups.filter((group) => group.days.length > 0),
+    groups: shownGroups,
     parked: pickerEntries(parked, input, onList),
     canGoBack: input.start > input.today,
   };
@@ -252,4 +263,88 @@ export function listPickerContinueLabel(dishes: number, recurring = 0): string {
     recurring > 0 ? `${recurring} Dauerposten` : '',
   ].filter(Boolean);
   return parts.length === 0 ? 'Weiter' : `Weiter: ${parts.join(' · ')}`;
+}
+
+/**
+ * Spec 0180, REQ-001 (E8-01): whether step 1 of "Auf die Einkaufsliste" holds a choice of the
+ * person: a dish selected or deselected against what it opened with, a recipe or a Dauerposten
+ * chosen. Only then closing asks first.
+ */
+export function listPickEdited(input: {
+  selected: ReadonlySet<Id>;
+  preselected: readonly Id[];
+  /** Recipes chosen with "Rezept wählen …". */
+  chosen: number;
+  /** Dauerposten chosen. */
+  recurring: number;
+}): boolean {
+  const { selected, preselected } = input;
+  return (
+    input.chosen > 0 ||
+    input.recurring > 0 ||
+    selected.size !== new Set(preselected).size ||
+    preselected.some((id) => !selected.has(id))
+  );
+}
+
+/**
+ * Spec 0180, REQ-001 (E8-01): what the pantry check of step 2 is made from, as one key. "Zurück"
+ * (or a drag down) and "Weiter" with the same key keep the amounts, swaps and ticks set there.
+ */
+export function listPickKey(input: {
+  entryIds: readonly Id[];
+  recipes: readonly { recipeId: Id; portions: number; variants?: unknown }[];
+  recurringIds: readonly Id[];
+}): string {
+  const sorted = (values: readonly string[]) => [...values].sort();
+  return JSON.stringify([
+    sorted(input.entryIds),
+    sorted(input.recipes.map((recipe) => JSON.stringify(recipe))),
+    sorted(input.recurringIds),
+  ]);
+}
+
+/** What step 2 of "Auf die Einkaufsliste" shows that the person can change (spec 0183). */
+export interface PantryCheckState {
+  /** Each row by its key with the amount it shows, swaps included. */
+  rows: readonly { key: string; amount: string }[];
+  /** The keys of the rows that go on the list. */
+  kept: Iterable<string>;
+  /** "Für N Personen" of a single recipe. */
+  people?: number;
+  /** The portions per variant of a single recipe. */
+  split?: unknown;
+}
+
+/** A value as text with its keys in order, so two equal states read alike. */
+function stableText(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(stableText).join(',')}]`;
+  if (value !== null && typeof value === 'object') {
+    const entries = Object.entries(value as Record<string, unknown>)
+      .filter(([, inner]) => inner !== undefined)
+      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+    return `{${entries.map(([key, inner]) => `${JSON.stringify(key)}:${stableText(inner)}`).join(',')}}`;
+  }
+  return JSON.stringify(value) ?? 'undefined';
+}
+
+function pantryCheckText(state: PantryCheckState): string {
+  return stableText({
+    rows: state.rows.map((row) => `${row.key}\u0000${row.amount}`).sort(),
+    kept: [...state.kept].sort(),
+    people: state.people,
+    split: state.split,
+  });
+}
+
+/**
+ * Spec 0183, REQ-004 (E9-08): whether step 2 of the pantry check differs from how it opened, so
+ * closing asks first. A tapped amount left as it was or "Zutat tauschen" left with "Zurück" is no
+ * change, as spec 0180 (E8-01) meant: measured against the start, not against taps.
+ */
+export function pantryCheckEdited(
+  opened: PantryCheckState | undefined,
+  now: PantryCheckState,
+): boolean {
+  return opened !== undefined && pantryCheckText(opened) !== pantryCheckText(now);
 }

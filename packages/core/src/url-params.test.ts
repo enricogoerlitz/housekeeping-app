@@ -412,6 +412,8 @@ describe('uebersicht (spec 0076, REQ-001)', () => {
     'neu-reise',
     'neu-reisetasche',
     'neu-artikel',
+    // Spec 0171, AC-024.
+    'neu-aufgabe',
   ])('AC-002: the window "%s" of "Neu" stands in the address', (fenster) => {
     expect(readPageParams('uebersicht', { fenster })).toEqual({ values: { fenster }, invalid: [] });
   });

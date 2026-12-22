@@ -1,12 +1,15 @@
 import { useSyncState } from '@housekeeping/api';
 import { highlightedTab, type Origin } from '@housekeeping/core';
 import {
+  KEYBOARD_HIDES,
+  NotesArea,
   OfflineBanner,
   TAB_BAR_HEIGHT,
   TabBar,
   useBottomInset,
   useBreakpoint,
   useKeyboard,
+  useNotesPresence,
   useTheme,
   type NavItem,
 } from '@housekeeping/ui';
@@ -98,6 +101,16 @@ export function ExperienceTabs(props: ExperienceTabsProps) {
   }, [shown, pathname, reducedMotion]);
   const insets = useSafeAreaInsets();
   const notesVisible = useShellNotesVisible(props.hideOfflineNote?.(segments) ?? false);
+  // Spec 0171, REQ-009 (BL-03): the notes glide in and out; going ones keep what they said.
+  const presence = useNotesPresence(notesVisible !== undefined);
+  const [lastNotes, setLastNotes] = useState(notesVisible);
+  if (
+    notesVisible &&
+    (notesVisible.offline !== lastNotes?.offline || notesVisible.install !== lastNotes.install)
+  ) {
+    setLastNotes(notesVisible);
+  }
+  const notes = notesVisible ?? lastNotes;
   return (
     // In landscape the notch and the rounded corners sit left and right (spec 0019, REQ-008).
     <View
@@ -108,15 +121,19 @@ export function ExperienceTabs(props: ExperienceTabsProps) {
         paddingRight: insets.right,
       }}
     >
-      {notesVisible ? (
-        <ShellNotes
-          offline={notesVisible.offline}
-          offlineText={props.offlineText ?? OFFLINE_BANNER_TEXT}
-        />
+      {presence.present && notes ? (
+        // Closed it is as high as the status bar, the room the pages keep free without notes.
+        <NotesArea open={presence.open} collapsedHeight={insets.top} testID="shell-notes">
+          <ShellNotes
+            offline={notes.offline}
+            install={notes.install}
+            offlineText={props.offlineText ?? OFFLINE_BANNER_TEXT}
+          />
+        </NotesArea>
       ) : null}
       {/* The notes already keep the status bar clear; the pages below must not do it again. */}
       <SafeAreaInsetsContext.Provider
-        value={{ ...insets, top: notesVisible ? 0 : insets.top, left: 0, right: 0 }}
+        value={{ ...insets, top: presence.present ? 0 : insets.top, left: 0, right: 0 }}
       >
         <BarLeavesWith.Provider
           value={shown.kind === 'push' && coversBar(segments) ? shown.from : undefined}
@@ -151,18 +168,20 @@ export function ExperienceTabs(props: ExperienceTabsProps) {
 
 /**
  * Which notes stand above the pages: offline (not where `hideOffline`), update, install; undefined
- * when none.
+ * when none. Offline the install tip waits, so two notes do not stack (spec 0171, REQ-009, BL-18).
  */
-function useShellNotesVisible(hideOffline: boolean): { offline: boolean } | undefined {
+function useShellNotesVisible(
+  hideOffline: boolean,
+): { offline: boolean; install: boolean } | undefined {
   // No network: not the version lock, which disables editing too but has its own hint.
   const offline = useSyncState().status === 'offline' && !hideOffline;
-  const showInstallHint = useInstallHintVisible();
+  const install = useInstallHintVisible() && !offline;
   const showUpdate = useUpdateBannerVisible();
-  return offline || showInstallHint || showUpdate ? { offline } : undefined;
+  return offline || install || showUpdate ? { offline, install } : undefined;
 }
 
 /** The notes above the pages of an experience: offline, update, install (spec 0019, REQ-010). */
-function ShellNotes(props: { offline: boolean; offlineText: string }) {
+function ShellNotes(props: { offline: boolean; install: boolean; offlineText: string }) {
   const { isPhone } = useBreakpoint();
   const theme = useTheme();
   const insets = useSafeAreaInsets();
@@ -177,7 +196,7 @@ function ShellNotes(props: { offline: boolean; offlineText: string }) {
     >
       {props.offline ? <OfflineBanner text={props.offlineText} /> : null}
       <UpdateBanner />
-      <InstallHint />
+      {props.install ? <InstallHint /> : null}
     </View>
   );
 }
@@ -195,19 +214,14 @@ function BarRoom(props: { route: { name: string }; children: ReactNode }) {
   // Spec 0088, REQ-002 (AC-005): a page without the tab bar slides in over this one; the bar goes
   // with this page under it instead of vanishing at the tap.
   const barLeaves = useContext(BarLeavesWith) === props.route.name;
-  // Spec 0117, REQ-011: the room the bar gets back once the keyboard went and the app rendered; the
-  // floating field sinks straight there (`useKeyboardGlide`).
-  const roomToCome =
-    keyboard.open && !keyboard.expected && !covers
-      ? ({ dataSet: { keyboardRoom: String(TAB_BAR_HEIGHT + bottom) } } as object)
-      : undefined;
   return (
     // The scene's name, for the copy of the page left (spec 0088) and for tests.
-    <View style={{ flex: 1 }} testID={`scene-${props.route.name}`} {...roomToCome}>
+    <View style={{ flex: 1 }} testID={`scene-${props.route.name}`}>
       <View style={{ flex: 1 }}>{props.children}</View>
-      {/* Spec 0091: a keyboard only expected leaves the bar its room until it comes. */}
-      {(!keyboard.open || keyboard.expected) && !covers ? (
-        <View style={{ height: TAB_BAR_HEIGHT + bottom }} />
+      {/* Spec 0091: a keyboard only expected leaves the bar its room until it comes. Spec 0168,
+          AC-002: on the web the room goes and comes back with the page height, as the bar does. */}
+      {(Platform.OS === 'web' || !keyboard.open || keyboard.expected) && !covers ? (
+        <View style={{ height: TAB_BAR_HEIGHT + bottom }} {...KEYBOARD_HIDES} />
       ) : null}
       {barLeaves ? <TabBarCopy /> : null}
     </View>

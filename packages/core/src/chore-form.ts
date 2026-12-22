@@ -91,6 +91,16 @@ export function newChoreDraft(
   };
 }
 
+/**
+ * Spec 0174, REQ-001 (F6-04): whether „Bearbeiten“ would lose something when it closes. What the
+ * form marks as touched alone does not count, nor spaces around the title.
+ */
+export function choreDraftChanged(draft: ChoreDraft, opened: ChoreDraft): boolean {
+  const comparable = ({ touched: _touched, ...fields }: ChoreDraft) =>
+    JSON.stringify({ ...fields, title: fields.title.trim(), room: fields.room.trim() });
+  return comparable(draft) !== comparable(opened);
+}
+
 /** The first and last month of a season, also across the turn of the year (Oktober–März). */
 function seasonBounds(months: number[]): { from: number; to: number } | undefined {
   const set = new Set(months.filter((month) => month >= 1 && month <= 12));

@@ -12,6 +12,7 @@ import type {
 import { workoutPerson, workoutTitle } from '../workout-labels';
 import type { SportType } from '../sport-catalog';
 import { SPORT_TYPES } from '../sport-types';
+import { normalizeText } from '../text';
 import { sortWorkouts, type Workout } from '../workouts';
 import { workoutPhase, workoutPhaseLabel } from './phase';
 import type { SportPersonFilter } from './progress';
@@ -143,7 +144,9 @@ export function trainingAtEntryLabel(
   together = false,
 ): string {
   const phase = workoutPhase(workout, today);
-  const state = phase === 'done' ? 'fertig' : workoutPhaseLabel(phase);
+  // Spec 0170, REQ-013 (SP-22): ticked today it may still go on, so „heute“.
+  const state =
+    phase === 'done' ? (workout.date === today ? 'heute' : 'fertig') : workoutPhaseLabel(phase);
   const label = `${workoutPerson(workout, namesById)} · ${workoutTitle(workout, sportTypes)} · ${state}`;
   return together ? `${label} · gemeinsam` : label;
 }
@@ -369,7 +372,8 @@ export const OFFLINE_NEW_ENTRY = 'Offline – einen neuen Termin legst du mit Ne
 
 /**
  * REQ-005, Entscheidung 7: the Termin chosen at first: the asked one, that of the series, the only
- * one with the Sportart, the only one of the day; without any „Neuer Termin“ (online only).
+ * one with the Sportart (spec 0170: by its activity or its name), the only one of the day for a
+ * training without a Sportart yet; else with one Termin or none „Neuer Termin“ (online only).
  */
 export function entryChoiceDefault(input: {
   candidates: readonly MealPlanEntry[];
@@ -395,16 +399,106 @@ export function entryChoiceDefault(input: {
     (entry) => seriesId !== null && entry.series?.seriesId === seriesId,
   );
   if (ofSeries) return ofSeries.id;
-  const withSport = candidates.filter(
-    (entry) =>
-      sportKey !== undefined &&
-      entry.activityId !== undefined &&
-      (input.activitiesById[entry.activityId]?.sportKeys ?? []).includes(sportKey),
+  // Spec 0170, REQ-004 (SP-05): a Termin is chosen by itself only when it is of the training's
+  // Sportart, never another sport's or one that names none („Eislaufen“ for a Krafttraining).
+  const fitting = candidates.filter(
+    (entry) => sportKey !== undefined && fitsSport(entry, sportKey, input.activitiesById),
   );
-  if (withSport.length === 1) return withSport[0]?.id;
-  if (candidates.length === 1) return candidates[0]?.id;
-  if (candidates.length === 0 && input.online) return NEW_ENTRY;
+  if (fitting.length === 1) return fitting[0]?.id;
+  const only = candidates.length === 1 ? candidates[0] : undefined;
+  if (only && sportKey === undefined) return only.id;
+  if (candidates.length <= 1 && input.online) return NEW_ENTRY;
   return undefined;
+}
+
+/**
+ * Spec 0155, Entscheidung 7: word starts that name a Sportart, beyond its own name. „McFit“, „Gym“
+ * and „Fitness“ stand for Krafttraining.
+ */
+const SPORT_WORDS: Readonly<Record<string, readonly string[]>> = {
+  strength: ['kraft', 'gym', 'fitness', 'mcfit', 'hantel'],
+  cardio: ['kardio', 'cardio', 'crosstrainer', 'ergometer'],
+  functional: ['functional', 'crossfit', 'hiit'],
+  mat: ['matte', 'core', 'pilates'],
+  mobility: ['mobility', 'dehnen', 'stretching', 'gymnastik'],
+  running: ['lauf', 'jogg', 'running'],
+  cycling: ['radfahr', 'fahrrad', 'radtour', 'rennrad', 'bike', 'mtb'],
+  swimming: ['schwimm', 'swim'],
+  hiking: ['wander'],
+  walking: ['spazier'],
+  bouldering: ['boulder'],
+  climbing: ['kletter'],
+  tennis: ['tennis'],
+  table_tennis: ['tischtennis'],
+  badminton: ['badminton'],
+  yoga: ['yoga'],
+  class: ['kurs'],
+};
+
+/**
+ * Spec 0155, AC-018: the Sportarten a Termin's name points to, in the order they appear: a word
+ * starting with a sport word above or with the name of one of the household's Sportarten (word
+ * starts only, so „Tischtennis“ is not „Tennis“; the longest stem wins). None for „Kino“.
+ */
+export function sportKeysFromText(text: string, sportTypes: readonly SportType[] = []): string[] {
+  const words = normalizeText(text)
+    .split(/[^a-z0-9]+/)
+    .filter((word) => word.length > 0);
+  const stems: [string, string][] = [
+    ...Object.entries(SPORT_WORDS).flatMap(([key, list]) =>
+      list.map((stem): [string, string] => [key, stem]),
+    ),
+    ...[...SPORT_TYPES, ...sportTypes].flatMap((sport): [string, string][] => {
+      const first = normalizeText(sport.name).split(/[^a-z0-9]+/)[0] ?? '';
+      return first.length >= 4 ? [[sport.key, first.replace(/(en|n)$/, '')]] : [];
+    }),
+  ];
+  const keys: string[] = [];
+  for (const word of words) {
+    // The longest stem wins: „Gymnastik“ is not „Gym“.
+    let best: [string, string] | undefined;
+    for (const candidate of stems) {
+      if (word.startsWith(candidate[1]) && candidate[1].length > (best?.[1].length ?? 0)) {
+        best = candidate;
+      }
+    }
+    if (best && !keys.includes(best[0])) keys.push(best[0]);
+  }
+  return keys;
+}
+
+/**
+ * Spec 0170, REQ-004 (SP-05): the Termin is of the training's Sportart: by its activity's
+ * Sportarten, else by its name („Bouldern“, spec 0155, AC-018). A Termin that says nothing about
+ * its Sportart („Eislaufen“ without one) does not fit by itself either.
+ */
+function fitsSport(
+  entry: MealPlanEntry,
+  sportKey: string | undefined,
+  activitiesById: Readonly<Record<Id, Activity | undefined>>,
+): boolean {
+  if (sportKey === undefined) return true;
+  const activity = entry.activityId === undefined ? undefined : activitiesById[entry.activityId];
+  if (!activity) return false;
+  const own = activity.sportKeys ?? [];
+  return (own.length > 0 ? own : sportKeysFromText(activity.name)).includes(sportKey);
+}
+
+/**
+ * Spec 0170, REQ-004 (SP-05): the activity „Neuer Termin“ starts with: the first by name with the
+ * training's Sportart; undefined = „Neue Aktivität“ (named as the Sportart), never another sport.
+ */
+export function defaultEntryActivity(
+  activities: readonly Activity[],
+  sportKey: string,
+  /** The Sportart's name: an activity of that name is taken rather than made a second time. */
+  sportName?: string,
+): Id | undefined {
+  const fitting = activityChoices(activities, sportKey).find((activity) =>
+    activity.sportKeys?.includes(sportKey),
+  );
+  const key = sportName === undefined ? undefined : normalizeText(sportName);
+  return (fitting ?? activities.find((activity) => normalizeText(activity.name) === key))?.id;
 }
 
 /** REQ-005, REQ-007: why the button is off; undefined when the chosen Termin can be used. */

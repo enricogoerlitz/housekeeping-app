@@ -13,11 +13,13 @@ import {
 } from '@housekeeping/api';
 import {
   choreCalendarEvent,
+  choreDraftChanged,
   choreDraftErrors,
   choreDraftFrom,
   choreDueOn,
   choreFieldsOf,
   choreNextDate,
+  choreNextLabel,
   choreNoticeLabel,
   choreReasons,
   postponedNotice,
@@ -60,7 +62,7 @@ import {
   PROPOSAL_TITLE,
   type ChangeProposal,
 } from '@/features/shell/change-proposal';
-import { confirmFirst } from '@/features/shell/confirm-dialog';
+import { confirmFirst, discardFirst } from '@/features/shell/confirm-dialog';
 import { undoAction, useOnlineOnly } from '@/features/shell/offline';
 import { PlanDateCalendar } from '@/lib/plan-date-calendar';
 import { afterWindowClosed, originFor } from '@/lib/url-state';
@@ -135,6 +137,8 @@ function useChoreDetail(props: ChoreDetailProps): {
   actions?: SheetActions;
   /** 1 while the form shows (spec 0090, REQ-008). */
   step: number;
+  /** ✕, Escape or a tap beside the window: asks first while the form has changes. */
+  close: () => void;
 } {
   const { chore, proposal } = props;
   const shown = proposal?.row ?? chore;
@@ -147,7 +151,8 @@ function useChoreDetail(props: ChoreDetailProps): {
   const events = useChoreEvents();
   const online = useOnlineOnly();
   const [editing, setEditing] = useState(proposal !== undefined);
-  const [draft, update, reset] = useChoreDraft(() => choreDraftFrom(shown, today, me.id));
+  const opened = () => choreDraftFrom(shown, today, me.id);
+  const [draft, update, reset] = useChoreDraft(opened);
   const [errors, setErrors] = useState<ChoreDraftErrors>({});
   const time = useChoreTime(
     shown.dueTime,
@@ -178,6 +183,22 @@ function useChoreDetail(props: ChoreDetailProps): {
     toast.show({ message, actionLabel: 'Rückgängig', onAction: undoAction(restore) });
   };
 
+  // Spec 0174, REQ-001 (F6-04): a changed form asks before „Abbrechen“, ✕ or a drag drop it.
+  const timeOpened = {
+    value: shown.dueTime,
+    remind: shown.remindAtDueTime !== false,
+    notice: shown.noticeDaysBefore ?? 0,
+  };
+  const edited =
+    editing &&
+    (choreDraftChanged(draft, opened()) ||
+      time.value !== timeOpened.value ||
+      time.remind !== timeOpened.remind ||
+      time.notice !== timeOpened.notice);
+  const stopEditing = () =>
+    discardFirst(edited, proposal ? props.onClose : () => setEditing(false));
+  const close = () => discardFirst(edited, props.onClose);
+
   const startEditing = () => {
     reset();
     time.reset();
@@ -201,7 +222,6 @@ function useChoreDetail(props: ChoreDetailProps): {
       setErrors({ title: errorMessage(error, FAILED_MESSAGE) });
       return;
     }
-    toast.show({ message: 'Gespeichert' });
     if (proposal) {
       proposal.onSaved();
       props.onClose();
@@ -213,6 +233,7 @@ function useChoreDetail(props: ChoreDetailProps): {
   if (editing) {
     return {
       step: 1,
+      close,
       title: proposal ? PROPOSAL_TITLE : 'Aufgabe bearbeiten',
       body: (
         <Stack gap={16}>
@@ -247,7 +268,7 @@ function useChoreDetail(props: ChoreDetailProps): {
         cancel: {
           label: 'Abbrechen',
           // The proposal has no detail view behind it: "Abbrechen" closes the window.
-          onPress: proposal ? props.onClose : () => setEditing(false),
+          onPress: stopEditing,
           testID: 'chore-edit-cancel',
         },
       },
@@ -260,13 +281,12 @@ function useChoreDetail(props: ChoreDetailProps): {
   const reasons = choreReasons(chore, today, away);
   // The trip's line below says why (review 03.12., finding 22).
   const afterTrip = next?.afterTrip && !reasons.some((reason) => reason.key === 'trip');
+  // Spec 0187, REQ-009 (B10-13): overdue, "Fällig seit gestern (Mo 21.12.)".
+  const nextLabel = choreNextLabel(chore, today, away, afterTrip === true);
   const nextText = asNeeded
     ? 'Ohne Termin – bei Bedarf'
-    : next
-      ? withTime(
-          `Nächstes Mal ${chore.recurrence.type === 'flexible' ? 'etwa ' : ''}${dayWithDate(next.date, today)}${afterTrip ? ' · nach der Reise' : ''}`,
-          chore.dueTime,
-        )
+    : nextLabel
+      ? withTime(nextLabel, chore.dueTime)
       : 'Noch kein Termin';
   // „Zuletzt erledigt“ from the form has no entry, so no avatar (spec 0026, AC-004).
   const lastEntry = lastDone && lastDone.doneOn === chore.lastDoneOn ? lastDone : undefined;
@@ -282,6 +302,7 @@ function useChoreDetail(props: ChoreDetailProps): {
 
   return {
     step: 0,
+    close: props.onClose,
     title: chore.title,
     body: (
       <Stack gap={16}>
@@ -469,7 +490,7 @@ export function ChoreSheet(
     <Sheet
       visible
       suspended={props.suspended}
-      onClose={props.onClose}
+      onClose={detail.close}
       title={detail.title}
       footer={detail.footer}
       actions={detail.actions}

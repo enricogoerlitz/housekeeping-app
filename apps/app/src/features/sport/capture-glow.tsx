@@ -1,4 +1,4 @@
-import { useTheme } from '@housekeeping/ui';
+import { revealInScrollParent, useKeyboard, useTheme } from '@housekeeping/ui';
 import {
   createContext,
   useCallback,
@@ -23,8 +23,6 @@ const GLOW_HOLD_MS = 500;
 const GLOW_FADE_MS = 1300;
 // Lit, not shouting: the lime of a full accentSoft would swallow the values of the row.
 const GLOW_START = 0.7;
-/** The iPhone keyboard sinks in about 125 ms after „Eintragen“, the page follows a frame later. */
-const KEYBOARD_GONE_MS = 300;
 /**
  * Spec 0154, AC-020 (R-32): a lit row counts as seen between the page's head and the Mitschrift
  * with its toast at the bottom; else the page brings it to the middle.
@@ -73,8 +71,8 @@ export function CaptureGlowProvider(props: { children: ReactNode }) {
       .flatMap((id) => entries.filter(([key]) => key.startsWith(`${id}:`)))
       .map(([, field]) => field)[0];
     if (!(node instanceof HTMLElement)) return;
-    node.scrollIntoView({ block: 'center' });
-    // In the tap of the toast: the iPhone opens the keyboard for it.
+    // Spec 0170, REQ-009 (F-07): only its own scroll area moves, never the page behind it.
+    revealInScrollParent(node, { align: 'start' });
     node.focus({ preventScroll: true });
   }, []);
   const value = useMemo(
@@ -118,21 +116,21 @@ function GlowLayer(props: { first: boolean }) {
   const [done, setDone] = useState(false);
   const ref = useRef<HostInstance>(null);
   // The first new row comes into view once the keyboard has gone: Safari, giving the page its
-  // height back, put the scroll where it was (simulator, 11.12.).
+  // height back, put the scroll where it was (simulator, 11.12.). Spec 0170, REQ-009 (F-07): when
+  // the keyboard engine says it is gone, not after a guessed time, and only in the page's own
+  // scroll area.
+  const keyboardOpen = useKeyboard().open;
+  const revealed = useRef(false);
   useEffect(() => {
-    if (!props.first || Platform.OS !== 'web') return undefined;
-    const timer = setTimeout(() => {
-      const node = ref.current as unknown;
-      if (!(node instanceof HTMLElement)) return;
-      // Spec 0154, AC-020 (R-32): „nearest“ left it under the Mitschrift at the bottom.
-      const box = node.getBoundingClientRect();
-      const height = window.visualViewport?.height ?? window.innerHeight;
-      if (box.top < SEEN_TOP || box.bottom > height - SEEN_BOTTOM) {
-        node.scrollIntoView({ block: 'center', behavior: reduced ? 'auto' : 'smooth' });
-      }
-    }, KEYBOARD_GONE_MS);
-    return () => clearTimeout(timer);
-  }, [props.first, reduced]);
+    if (!props.first || Platform.OS !== 'web' || keyboardOpen || revealed.current) return;
+    revealed.current = true;
+    const node = ref.current as unknown;
+    if (!(node instanceof HTMLElement)) return;
+    // Spec 0154, AC-020 (R-32): seen between the head and the toast at the bottom, it stays.
+    const box = node.getBoundingClientRect();
+    if (box.top >= SEEN_TOP && box.bottom <= window.innerHeight - SEEN_BOTTOM) return;
+    revealInScrollParent(node, { align: 'start', smooth: !reduced });
+  }, [props.first, reduced, keyboardOpen]);
   useEffect(() => {
     // Reduced motion: lit, then gone without a fade.
     if (reduced) {

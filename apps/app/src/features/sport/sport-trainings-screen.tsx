@@ -43,6 +43,7 @@ import { useState } from 'react';
 import { errorMessage } from '@/features/shell/error-message';
 import { useOnlineOnly } from '@/features/shell/offline';
 
+import { useSheetOpening } from './sheet-opening';
 import { sportIcon, useMemberNames } from './sport-labels';
 import {
   PersonEmpty,
@@ -71,7 +72,7 @@ export function SportTrainingsScreen() {
   const start = useTrainingStart();
   const today = useToday();
   const online = useOnlineOnly();
-  const [creating, setCreating] = useState<{ visible: boolean; opening: number }>();
+  const creating = useSheetOpening();
   const planned = useTogetherRows(
     upcomingWorkouts(workouts, people.shown, today, Number.POSITIVE_INFINITY),
     people.shown,
@@ -134,9 +135,7 @@ export function SportTrainingsScreen() {
               size="sm"
               disabled={online.disabled}
               hint={online.hint}
-              onPress={() =>
-                setCreating((before) => ({ visible: true, opening: (before?.opening ?? 0) + 1 }))
-              }
+              onPress={() => creating.open(undefined)}
               testID="sport-templates-add"
             />
           }
@@ -180,11 +179,11 @@ export function SportTrainingsScreen() {
           ))
         )}
       </Stack>
-      {creating ? (
+      {creating.shown ? (
         <TemplateCreateSheet
-          key={creating.opening}
-          visible={creating.visible}
-          onClose={() => setCreating((before) => before && { ...before, visible: false })}
+          key={creating.shown.opening}
+          visible={creating.shown.visible}
+          onClose={creating.close}
         />
       ) : null}
     </Screen>

@@ -84,7 +84,7 @@ async function chooseView(page: Page, view: 'normal' | 'ai_first'): Promise<void
 
 test('AC-004: in "Normal" ⊞ Verwalten → "Agent" opens the agent page', async ({ page }) => {
   await openAgent(page);
-  await expect(tid(page, 'agent-title')).toHaveText('AI Agent');
+  await expect(tid(page, 'agent-title')).toHaveText('KI-Agent');
   await expect(tid(page, 'agent-greeting')).toContainText('was steht an?');
 });
 
@@ -99,8 +99,8 @@ test('AC-001, AC-003: "KI zuerst" puts the agent in the middle and "Haushalt" fi
   const tabs = page.locator('[role="tab"]');
   await expect(tabs).toHaveCount(5);
   await expect(tabs.nth(2)).toHaveAttribute('data-testid', 'tab-agent');
-  await expect(tid(page, 'tab-agent')).toHaveAccessibleName('AI Agent');
-  await expect(tid(page, 'tab-agent')).toContainText('AI Agent');
+  await expect(tid(page, 'tab-agent')).toHaveAccessibleName('KI-Agent');
+  await expect(tid(page, 'tab-agent')).toContainText('KI-Agent');
   await expect(tid(page, 'tab-haushalt')).toHaveCount(0);
   await tid(page, 'tab-agent').click();
   await expect(tid(page, 'agent-screen')).toBeVisible();

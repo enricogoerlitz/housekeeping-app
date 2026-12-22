@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react';
 
+import { EASE_OUT, installedApp, isTextField, TAP_SLOP } from './dom-input';
 import { isAppleTouchBrowser } from './field-autofill';
 import { createSettler, KEYBOARD_DRIFT_MS, KEYBOARD_SETTLE_MS } from './keyboard-settle';
 import { keyboardRevealScrollTop, sheetOnKeyboard } from './keyboard-reveal';
@@ -10,8 +11,21 @@ import {
   NO_KEYBOARD,
   type KeyboardState,
 } from './keyboard-state';
-import { startNextFrame } from './next-frame';
+import { cubicBezier, glide } from './glide';
+import {
+  KEYBOARD_RISE,
+  KEYBOARD_SINK,
+  learnDelay,
+  motionAnimation,
+  motionEnd,
+  motionShift,
+  riseAfterReport,
+  predictedDelay,
+  sinkDelay,
+  type KeyboardMotion,
+} from './keyboard-motion';
 import { PHONE_MAX_WIDTH } from './sheet-size';
+import { HANDOVER_MS, SHEET_OPEN_MS } from './sheet-timing';
 
 // The software keyboard on the web (spec 0032, REQ-001, decision 1). iOS keeps the layout at the
 // full height and only shrinks the visual viewport, then scrolls the page to the focused field.
@@ -31,14 +45,34 @@ function windowHeight(): number {
   return document.documentElement.clientHeight || window.innerHeight;
 }
 
+/**
+ * Spec 0173, REQ-001 (F6-01, TF-06): with the keyboard open, Safari's small address bar sits right
+ * below the visible area, and it takes a tap up to about 18 pt above it for itself: no
+ * `touchstart` reaches the page, the bar opens and the keyboard goes while the field keeps the
+ * cursor (simulator, 21.12.). The app ends this much higher, so nothing to tap lies there.
+ */
+const SAFARI_BAR_ROOM = 24;
+
+/** Safari on a phone, not the app from the home screen (`standalone` is Safari's own property). */
+function barRoom(): number {
+  if (!isAppleTouchBrowser(navigator)) return 0;
+  if ((navigator as Navigator & { standalone?: boolean }).standalone !== false) return 0;
+  if ((document.documentElement.clientWidth || window.innerWidth) >= PHONE_MAX_WIDTH) return 0;
+  return SAFARI_BAR_ROOM;
+}
+
 function read(): KeyboardState {
   const viewport = typeof window === 'undefined' ? null : window.visualViewport;
   if (!viewport) return NO_KEYBOARD;
-  return keyboardState({
+  const next = keyboardState({
     windowHeight: windowHeight(),
     visibleHeight: viewport.height,
     offsetTop: viewport.offsetTop,
   });
+  const room = next.open ? barRoom() : 0;
+  return room === 0
+    ? next
+    : { ...next, inset: next.inset + room, visibleHeight: next.visibleHeight - room };
 }
 
 /** iOS scrolls the layout to the focused field; the app stands at the top of the window. */
@@ -91,15 +125,133 @@ function remember(next: KeyboardState) {
   }
 }
 
+// ---------- The keyboard's own motion, ahead of WebKit (spec 0179) ----------
+
+const TIMING_KEY = 'housekeeping.keyboard-timing.v1';
+/** Kept in memory where the storage is unavailable (private mode). */
+let timings: Record<string, number[]> | undefined;
+
+/**
+ * The keyboard comes at its own pace in Safari and in the installed app, upright or across. The
+ * first one after the page loaded comes 90–170 ms later than the ones after it (spec 0179): it
+ * has readings of its own (spec 0185, REQ-001). The installed app starts anew each time it was
+ * gone, so its first keyboard is the one most often seen there.
+ */
+function timingKey(first: boolean): string {
+  const wide = (document.documentElement.clientWidth || window.innerWidth) > windowHeight();
+  return `${installedApp() ? 'app' : 'safari'}-${wide ? 'wide' : 'tall'}${first ? '-first' : ''}`;
+}
+
+function readTimings(): Record<string, number[]> {
+  try {
+    const read: Record<string, number[]> = {};
+    const stored: unknown = JSON.parse(window.localStorage.getItem(TIMING_KEY) ?? '{}');
+    if (stored && typeof stored === 'object') {
+      for (const [key, value] of Object.entries(stored)) {
+        if (Array.isArray(value))
+          read[key] = value.filter((n): n is number => typeof n === 'number');
+      }
+    }
+    timings = read;
+  } catch {
+    timings ??= {};
+  }
+  return timings ?? {};
+}
+
+/** A tap's keyboard reported `ms` after the tap; `first` since the page loaded. */
+function learnTiming(ms: number, first: boolean) {
+  const all = readTimings();
+  const key = timingKey(first);
+  all[key] = learnDelay(all[key] ?? [], ms);
+  try {
+    window.localStorage.setItem(TIMING_KEY, JSON.stringify(all));
+  } catch {
+    // Kept in memory only.
+  }
+}
+
+/**
+ * The keyboard's movement now under way or coming (spec 0179, REQ-001). Rising after a tap with a
+ * keyboard measured before: from the tap plus the learnt delay, on the keyboard's curve, so what
+ * moves with it is made in the tap and runs on the compositor while WebKit draws nothing. Going:
+ * from the moment the cursor left. Without anything learnt yet (a new install): from the
+ * report, as before.
+ */
+let motion: KeyboardMotion | undefined;
+/** When the tap asked for the keyboard now expected. */
+let askedAt: number | undefined;
+/**
+ * Keyboards reported since the page loaded. The first one came 90–170 ms later than the ones after
+ * it (simulator, 22.12.): it is predicted and learnt apart from them (spec 0185, REQ-001).
+ */
+let keyboardsSinceLoad = 0;
+/** The report of a predicted keyboard, taken once the keyboard has arrived (REQ-002). */
+let arrival: ReturnType<typeof setTimeout> | undefined;
+
+/**
+ * @public `keyboard-glide.ts`, `overlay.tsx` and the page glide move along with it.
+ */
+export function keyboardMotion(): KeyboardMotion | undefined {
+  return motion;
+}
+
+function endArrival() {
+  clearTimeout(arrival);
+  arrival = undefined;
+}
+
+/**
+ * Measures the layout the keyboard `next` will give (the page as high as the keyboard leaves,
+ * parts that give way gone) and puts the page back: so a glide made in the tap knows where it
+ * ends.
+ *
+ * @public `keyboard-glide.ts` measures the floating field with it.
+ */
+export function measureWithKeyboard<T>(next: KeyboardState, measure: () => T): T {
+  const root = document.documentElement;
+  const height = root.style.getPropertyValue('--app-height');
+  const up = root.hasAttribute('data-keyboard-up');
+  hidesRule();
+  root.style.setProperty('--app-height', `${next.visibleHeight}px`);
+  root.toggleAttribute('data-keyboard-up', true);
+  try {
+    return measure();
+  } finally {
+    if (height) root.style.setProperty('--app-height', height);
+    else root.style.removeProperty('--app-height');
+    root.toggleAttribute('data-keyboard-up', up);
+  }
+}
+
 // ---------- Taking a new state ----------
+
+/**
+ * Parts that give their room to the keyboard (`data-keyboard-hides`: the tab bar and its room
+ * under the page) go and come back with the page height, by this rule, not when the app has
+ * rendered: the tab bar came back 200 ms after the keyboard, and "Was fehlt?" first sank to the
+ * bottom and then rose again (spec 0168, TS-01, TS-02).
+ */
+const HIDES_RULE = 'html[data-keyboard-up] [data-keyboard-hides] { display: none !important; }';
+
+function hidesRule() {
+  if (document.getElementById('keyboard-hides')) return;
+  const style = document.createElement('style');
+  style.id = 'keyboard-hides';
+  style.textContent = HIDES_RULE;
+  document.head.append(style);
+}
 
 function apply(next: KeyboardState) {
   const root = document.documentElement;
   // Spec 0091, REQ-002: a keyboard only expected leaves the page as it is; the page gets shorter
   // as WebKit reports the keyboard, which is when it starts to rise.
-  if (next.open && !next.expected) {
+  const up = next.open && !next.expected;
+  if (up) {
+    hidesRule();
     root.style.setProperty('--app-height', `${next.visibleHeight}px`);
   } else root.style.removeProperty('--app-height');
+  root.toggleAttribute('data-keyboard-up', up);
   // Also once it closes: else a window stands where iOS left the page, mid-screen (AC-009).
   scrollBack();
 }
@@ -122,8 +274,9 @@ export function onKeyboardLayout(listener: (next: KeyboardState) => void): () =>
 let notifying: ReturnType<typeof setTimeout> | undefined;
 
 /**
- * The keyboard going takes about 125 ms, and a field gliding along ends about 160 ms after the tap
- * (`LEAVE` in `keyboard-glide.ts`; simulator frames, 10.12.).
+ * The keyboard going takes about 120 ms from 36 ms (installed 44 ms) after the field lost the
+ * cursor, and a field gliding along ends about 160 ms after it (`KEYBOARD_SINK` and `sinkDelay`
+ * in `keyboard-motion.ts`; simulator frames, 10.12.).
  */
 const KEYBOARD_GOING_MS = 200;
 
@@ -158,6 +311,7 @@ function take(next: KeyboardState, drawFirst = false) {
     next.open === state.open &&
     next.inset === state.inset &&
     next.expected === state.expected &&
+    next.foreseen === state.foreseen &&
     next.leaving === state.leaving;
   if (same) return;
   state = next;
@@ -165,6 +319,8 @@ function take(next: KeyboardState, drawFirst = false) {
   // this frame, not when the app has rendered (spec 0091, N-11, U-28).
   layoutListeners.forEach((listener) => listener(next));
   if (arriving) revealInComingSheet();
+  if (next.open && !next.expected) caretShowsSoon();
+  else if (!next.open) showCaret();
   notify(drawFirst);
   if (next.open) revealSoon();
 }
@@ -181,6 +337,36 @@ function update() {
     if (next.open) return;
     endLeaving();
   }
+  if (state.expected && next.open) {
+    const now = performance.now();
+    if (askedAt !== undefined) learnTiming(now - askedAt, keyboardsSinceLoad === 0);
+    askedAt = undefined;
+    keyboardsSinceLoad += 1;
+    // Spec 0179, REQ-002: predicted, the keyboard is taken once it has arrived. Taken at the report
+    // the page was cut at the keyboard's top while the keyboard still came (S8-08, F8-02), and what
+    // glides was made anew there, 30–50 ms late and then jumping.
+    if (motion?.rising && motionEnd(motion) > now) {
+      settler.cancel();
+      drift.cancel();
+      clearTimeout(expectation);
+      expectation = undefined;
+      if (arrival === undefined) {
+        arrival = setTimeout(
+          () => {
+            arrival = undefined;
+            take(read());
+          },
+          motionEnd(motion) - now,
+        );
+      }
+      // Another height than remembered (a field without suggestions has no bar above the keys):
+      // the windows take it now, early in the rise; the page still waits for the arrival.
+      if (Math.abs(next.inset - state.inset) > 1) {
+        take({ ...next, expected: true, ...(state.foreseen ? { foreseen: true } : {}) });
+      }
+      return;
+    }
+  }
   const step = keyboardStep(state, next);
   if (step === 'keep') return;
   if (step === 'drift') {
@@ -188,6 +374,14 @@ function update() {
     return;
   }
   drift.cancel();
+  // Reported without a prediction (nothing learnt yet): it rises from now.
+  if (next.open && (!state.open || state.expected)) {
+    motion = {
+      rising: true,
+      start: performance.now() + riseAfterReport(installedApp()),
+      ...KEYBOARD_RISE,
+    };
+  }
   if (step === 'same') {
     settler.cancel();
     return;
@@ -207,9 +401,11 @@ let expectation: ReturnType<typeof setTimeout> | undefined;
 function endExpectation() {
   clearTimeout(expectation);
   expectation = undefined;
+  endArrival();
+  askedAt = undefined;
   if (!state.expected) return;
   // Not come after all: whatever the viewport says now.
-  state = { ...state, expected: false };
+  state = { ...state, expected: false, foreseen: undefined };
   take(read());
 }
 
@@ -227,9 +423,17 @@ export function expectKeyboard(ms: number): void {
   settler.cancel();
   drift.cancel();
   const height = windowHeight();
-  const last = measuredInsets()[sizeKey()];
+  const stored = measuredInsets()[sizeKey()];
   // A stored value is a claim: only a keyboard lower than the window counts.
-  take(expectedKeyboard(height, last !== undefined && last < height ? last : undefined));
+  const last = stored !== undefined && stored < height ? stored : undefined;
+  askedAt = performance.now();
+  const delay = predictedDelay(readTimings()[timingKey(keyboardsSinceLoad === 0)] ?? []);
+  motion =
+    last !== undefined && delay !== undefined
+      ? { rising: true, start: askedAt + delay + riseAfterReport(installedApp()), ...KEYBOARD_RISE }
+      : undefined;
+  // Spec 0184, REQ-001: foreseen, a tall window rides up with it from the tap on too.
+  take({ ...expectedKeyboard(height, last), ...(motion ? { foreseen: true } : {}) });
   clearTimeout(expectation);
   expectation = setTimeout(endExpectation, ms);
 }
@@ -254,26 +458,112 @@ function endLeaving() {
  * cursor again, or `LEAVING_MS` have passed. A window closing calls it too: dragged away, its
  * field can lose the cursor without a blur event.
  *
- * @public `Sheet` calls it as it closes.
+ * @public `Sheet` calls it as it closes, and a question opening over a field that lost the cursor
+ * (spec 0167, REQ-006) with `drawFirst`: the windows follow at once, the page 200 ms later.
  */
-export function keyboardLeaving(): void {
-  leave(false);
+export function keyboardLeaving(drawFirst = false): void {
+  leave(drawFirst);
 }
 
-/** `drawFirst`: the cursor left the last field (not a window closing), see `notify`. */
-function leave(drawFirst: boolean) {
+/**
+ * The scroll area of the field the cursor just left on a page (spec 0168, TS-06): taller again as
+ * the keyboard goes, the browser takes back what it was scrolled beyond its new end.
+ */
+let leftArea: HTMLElement | undefined;
+
+/**
+ * `drawFirst`: the cursor left the last field (not a window closing), see `notify`. `sinksIn`: ms
+ * from now until the keyboard starts to go.
+ */
+function leave(drawFirst: boolean, sinksIn = sinkDelay(installedApp())) {
+  const area = leftArea;
+  leftArea = undefined;
   if (typeof document === 'undefined' || !isAppleTouchBrowser(navigator)) return;
   if (!state.open || state.expected || isTextField(document.activeElement)) return;
   settler.cancel();
   drift.cancel();
   clearTimeout(expectation);
   expectation = undefined;
+  endArrival();
   endLeaving();
+  motion = { rising: false, start: performance.now() + sinksIn, ...KEYBOARD_SINK };
   leaving = setTimeout(() => {
     leaving = undefined;
     take(read());
   }, LEAVING_MS);
+  const before = area?.scrollTop;
   take({ open: false, inset: 0, visibleHeight: windowHeight(), leaving: true }, drawFirst);
+  // Spec 0168, AC-006 (TS-06): a page scrolled to its end (a comment at the bottom) jumped down by
+  // the keyboard's height in one frame; drawn where it stood, it sinks with the keyboard.
+  if (area && before !== undefined && area.scrollTop < before) {
+    glideFrom(area, area.scrollTop - before, SINK, 2);
+  }
+}
+
+/**
+ * The cursor sent away by `keyboardAwayFirst`, the keyboard taken as gone at the next frame; a
+ * page hidden meanwhile draws none, so at the latest after this long.
+ */
+let awayFrame: { frame: number; timer: ReturnType<typeof setTimeout>; go: () => void } | undefined;
+const AWAY_LATEST_MS = 250;
+/**
+ * Spec 0185, REQ-002 (S10-01, S10-02, S10-05): the app sends the keyboard away itself ("Senden", a
+ * menu entry, "Ablehnen"). The keyboard goes with the first frame WebKit draws after the blur
+ * (simulator 22.12.: nothing moved, the keyboard neither, until then; 30–120 ms). The cursor leaves
+ * now, and the keyboard is taken as going in that frame: what moves with it is made there and runs
+ * on the compositor from the keyboard's start. `then` runs once that frame is shown: rendered in the tap
+ * (the first message turning into a chat, a window), it held that frame back, and the glides made
+ * at the blur had run out by the clock when it came; the field stood over an empty area and
+ * jumped. Elsewhere, or without a keyboard up, the cursor leaves and `then` runs at once.
+ *
+ * @public The agent's "Senden", its menus and its draft cards call it through `./keyboard`.
+ */
+export function keyboardAwayFirst(then?: () => void): void {
+  const field = typeof document === 'undefined' ? null : document.activeElement;
+  const waits =
+    isTextField(field) &&
+    isAppleTouchBrowser(navigator) &&
+    state.open &&
+    !state.expected &&
+    typeof requestAnimationFrame !== 'undefined';
+  if (!waits) {
+    if (isTextField(field)) field.blur();
+    then?.();
+    return;
+  }
+  endAway();
+  const go = () => {
+    endAway();
+    leave(true);
+    if (then) afterFrame(then);
+  };
+  awayFrame = { frame: requestAnimationFrame(go), timer: setTimeout(go, AWAY_LATEST_MS), go };
+  field.blur();
+}
+
+/**
+ * Runs `then` once the frame being drawn is on the screen: WebKit holds a frame back while the one
+ * before is not shown yet, and the app's render ran before the frame with the glides went out
+ * (simulator 22.12.: the field stood 4 frames over the sinking keyboard, then jumped).
+ */
+function afterFrame(then: () => void) {
+  let done = false;
+  const run = () => {
+    if (done) return;
+    done = true;
+    cancelAnimationFrame(frame);
+    clearTimeout(timer);
+    setTimeout(then, 0);
+  };
+  const frame = requestAnimationFrame(run);
+  const timer = setTimeout(run, AWAY_LATEST_MS);
+}
+
+function endAway() {
+  if (!awayFrame) return;
+  cancelAnimationFrame(awayFrame.frame);
+  clearTimeout(awayFrame.timer);
+  awayFrame = undefined;
 }
 
 // ---------- Safari's own scroll to a focused field (spec 0091, REQ-001) ----------
@@ -305,6 +595,16 @@ function unshieldedBox(field: HTMLElement): DOMRect {
   return box;
 }
 
+/**
+ * Where a field stands, also in the frame Safari sees it far above the screen: a toast shown with
+ * the tap that put the cursor into it was placed on the field (spec 0175, AC-015, E6-06).
+ *
+ * @public `overlay.tsx` calls it through `./keyboard`.
+ */
+export function fieldBox(field: HTMLElement): DOMRect {
+  return unshieldedBox(field);
+}
+
 function shield(field: HTMLElement) {
   unshield();
   const transform = field.style.transform;
@@ -313,14 +613,6 @@ function shield(field: HTMLElement) {
 }
 
 // ---------- The field with the cursor (REQ-004) ----------
-
-function isTextField(element: unknown): element is HTMLInputElement | HTMLTextAreaElement {
-  return (
-    element instanceof HTMLTextAreaElement ||
-    (element instanceof HTMLInputElement &&
-      !/^(button|checkbox|radio|file|submit|range|color|image|reset)$/.test(element.type))
-  );
-}
 
 function scrollArea(node: HTMLElement): HTMLElement | null {
   for (let parent = node.parentElement; parent; parent = parent.parentElement) {
@@ -385,14 +677,27 @@ function uncoveredTop(area: HTMLElement, box: DOMRect): number {
 }
 
 /**
+ * When a field is revealed (spec 0184, REQ-003, F10-01): as it takes the cursor by a tap (`tap`) or
+ * from another field with the keyboard up (`switch`, ˄ ˅ or a tap), or once more after the keyboard
+ * or its window moved (`later`).
+ */
+type RevealMoment = 'tap' | 'switch' | 'later';
+
+/**
  * Scrolls the scroll area around a field so the field with its label, the end of the previous one
  * and the start of the next one are in view (spec 0044, spec 0091). `smooth` glides; without it the
  * area stands there at once (the cursor moving with ˄ ˅, see `onBlur`). `coming`: the field is in a
  * phone window that rides up onto the keyboard now.
+ *
+ * Spec 0184, REQ-003 (F10-01): iOS reads which neighbours ˄ ˅ reach as the field takes the cursor,
+ * so only then do they count; `later` they changed nothing for ˄ ˅ and only moved the content back
+ * and forth (the next field peeking in, then the previous one). Switched to with the keyboard up, a
+ * field that shows whole stays where it is; one out of view glides there by frames.
  */
 function reveal(
   field: HTMLInputElement | HTMLTextAreaElement,
   smooth: boolean,
+  moment: RevealMoment,
   coming = state.expected === true,
 ) {
   if (!state.open) return;
@@ -416,11 +721,21 @@ function reveal(
     group && area.contains(group)
       ? Math.min(group.getBoundingClientRect().top - gliding, fieldBox.top)
       : fieldBox.top;
+  // Spec 0167, REQ-008: buttons that belong to the field ("Abbrechen", "Speichern" under a comment)
+  // are revealed with it.
+  const actions = field.closest<HTMLElement>('[data-field-actions]');
+  const fieldBottom =
+    actions && area.contains(actions)
+      ? Math.max(actions.getBoundingClientRect().bottom - gliding, fieldBox.bottom)
+      : fieldBox.bottom;
   const areaBox = area.getBoundingClientRect();
   const placed = (box: DOMRect | undefined) =>
     box ? { top: box.top - gliding, bottom: box.bottom - gliding } : undefined;
-  const next = placed(nextField(field, area)?.getBoundingClientRect());
-  const previous = placed(previousField(field, area)?.getBoundingClientRect());
+  const neighbours = moment !== 'later';
+  const next = neighbours ? placed(nextField(field, area)?.getBoundingClientRect()) : undefined;
+  const previous = neighbours
+    ? placed(previousField(field, area)?.getBoundingClientRect())
+    : undefined;
   const covered = uncoveredTop(area, areaBox);
   // Spec 0117, V-36: an area of the page ends at the keyboard once it is reported (`--app-height`);
   // shorter then, it scrolls further. Measured by its height now, a field at the end of a page
@@ -428,18 +743,27 @@ function reveal(
   const pageShrink =
     state.expected && !shift ? Math.max(0, areaBox.bottom - state.visibleHeight) : 0;
   const top = keyboardRevealScrollTop({
-    field: { top: fieldTop + lift, bottom: fieldBox.bottom + lift },
+    field: { top: fieldTop + lift, bottom: fieldBottom + lift },
     area: { top: covered + lift, bottom: areaBox.bottom + bottomShift },
     // While the keyboard is only expected, the visible area is the one it will leave.
     visible: state.expected
       ? { top: 0, bottom: state.visibleHeight }
-      : { top: visibleTop, bottom: visibleTop + (viewport?.height ?? state.visibleHeight) },
+      : {
+          top: visibleTop,
+          bottom: visibleTop + (viewport ? viewport.height - barRoom() : state.visibleHeight),
+        },
     scrollTop: area.scrollTop,
     maxScrollTop: area.scrollHeight - (area.clientHeight + bottomShift - lift - pageShrink),
     next: next ? { top: next.top + lift, bottom: next.bottom + lift } : undefined,
     previous: previous ? { top: previous.top + lift, bottom: previous.bottom + lift } : undefined,
+    // Spec 0182, REQ-004: a field of a page, not of a window. Spec 0184, REQ-003 (F10-01): in a
+    // window too, once the field has the cursor: the keyboard growing by its suggestions ("Adresse"
+    // after "Name") left it whole in the margin, and 550 ms later it glided up by 95–128 pt.
+    page: (moment === 'later' && !coming) || !area.closest('[data-sheet-part="panel"]'),
+    stays: moment === 'switch' && !state.expected,
   });
   if (top === null) return;
+  hideCaret(field);
   // Spec 0117, R-25: a tall window waits for the keyboard's report before it moves (spec 0091,
   // REQ-015). Its content scrolled smoothly meanwhile, which iOS held while it brought the keyboard
   // up and then ran in steps, the field under the keyboard: it is put in place at once, like a
@@ -451,53 +775,197 @@ function reveal(
   // window: room until then.
   if (shift && !waits) makeRoom(area, top, SHEET_GLIDE_MS * 2);
   else if (state.expected) makeRoom(area, top, TAP_KEYBOARD_MS);
+  // Spec 0184, REQ-001 (F10-03, E10-01): the window rides up with the foreseen keyboard on the
+  // compositor, and so does its content, from the tap on: in place at once and drawn where it was.
+  // Scrolled smoothly or by frames it stood while WebKit drew nothing, then moved in steps.
+  const engine = shift ? foreseenRise() : undefined;
   // A React Native Web ScrollView replaces its node's scrollTo with its own ({ x, y }): the
   // browser's own method, or plain scrollTop, moves it as asked.
-  if (smooth && !waits && typeof HTMLElement.prototype.scrollTo === 'function') {
+  if (smooth && !waits && !engine && typeof HTMLElement.prototype.scrollTo === 'function') {
     Reflect.apply(HTMLElement.prototype.scrollTo, area, [{ top, behavior: 'smooth' }]);
     return;
   }
   const before = area.scrollTop;
   area.scrollTop = top;
+  if (engine) {
+    rideFrom(area, area.scrollTop - before, engine);
+    return;
+  }
   // A field of the page tapped before the keyboard (spec 0091, N-12, N-13): in place at once, so
   // iOS offers its visible neighbours to ˄ ˅, and drawn gliding there with the keyboard.
-  if (state.expected && (!shift || waits)) glideFrom(area, area.scrollTop - before);
+  // Spec 0168, AC-016 (TF-19): from the second frame on; the app renders for the coming keyboard
+  // right after the tap, and a glide started at once was drawn first most of the way up.
+  if (state.expected && (!shift || waits)) glideFrom(area, area.scrollTop - before, RISE, 2);
+  // Spec 0184, AC-007: switched to under the keyboard, in place before it takes the cursor (˄ ˅)
+  // and drawn gliding there; in one frame it jumped up to 240 pt.
+  else if (moment === 'switch' && !state.expected) glideFrom(area, area.scrollTop - before, RISE);
+}
+
+/** The keyboard rising as foreseen from the tap, while it still rises (spec 0179). */
+function foreseenRise(): KeyboardMotion | undefined {
+  return state.foreseen && motion?.rising && motionEnd(motion) > performance.now()
+    ? motion
+    : undefined;
 }
 
 /**
- * Rising with the tap, before WebKit reports the keyboard (as `LIFT` in `keyboard-glide.ts`): it
- * starts a few frames after the tap, so the content rises evenly instead of running ahead of it.
+ * Draws the content of `area`, just scrolled by `by`, where it was and lets it ride into place
+ * with the keyboard `engine` on the compositor, held until the keyboard starts (spec 0184, AC-002).
  */
-const RISE = { duration: 300, easing: 'cubic-bezier(0.25, 0.1, 0.25, 1)' } as const;
-
-let contentGlide: { area: HTMLElement; animation: Animation } | undefined;
-
-/** Draws the content of `area`, just scrolled by `by`, where it was and lets it glide into place. */
-function glideFrom(area: HTMLElement, by: number) {
+function rideFrom(area: HTMLElement, by: number, engine: KeyboardMotion) {
   const content = area.firstElementChild;
-  if (by === 0 || !(content instanceof HTMLElement) || typeof content.animate !== 'function') {
+  if (by === 0 || !(content instanceof HTMLElement)) return;
+  if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+  if (typeof content.animate !== 'function') {
+    glideFrom(area, by, RISE, 2);
     return;
   }
+  const from = by + glidingShift(area);
+  stopContentGlide();
+  const now = performance.now();
+  const { keyframes, options, track } = motionAnimation(from, 0, engine, now);
+  // Not kept at its end: a later glide sets the content's own transform.
+  const animation = content.animate(keyframes, { ...options, fill: 'none' });
+  const along: KeyboardMotion = { rising: true, ...track };
+  const current: ContentGlide = {
+    area,
+    shift: () => motionShift(track.from, 0, along, performance.now()),
+    stop: () => animation.cancel(),
+  };
+  contentGlide = current;
+  animation.onfinish = () => {
+    if (contentGlide === current) contentGlide = undefined;
+  };
+}
+
+/**
+ * Rising with the tap, before WebKit reports the keyboard: even, so the content does not run ahead
+ * of the keyboard (`KEYBOARD_RISE` in `keyboard-motion.ts` is the keyboard's own curve). Driven by frames with at most `MAX_FRAME_MOVE`
+ * each (spec 0167, REQ-007): as a CSS animation it ran on while Safari stood still for the keyboard
+ * and then jumped up to 310 pt in one frame ("Schritt anlegen", TF-05).
+ */
+const RISE: ContentTiming = { duration: 300, easing: cubicBezier(0.25, 0.1, 0.25, 1) };
+/**
+ * Sinking with the keyboard as it goes (`KEYBOARD_SINK` in `keyboard-motion.ts`), held two frames
+ * until Safari shows the taller page (spec 0168, TS-06). CSS `ease-out`.
+ */
+const SINK: ContentTiming = { duration: 100, easing: cubicBezier(...EASE_OUT) };
+
+interface ContentTiming {
+  duration: number;
+  easing: (t: number) => number;
+}
+
+interface ContentGlide {
+  area: HTMLElement;
+  /** How far the content is drawn from its place now. */
+  shift: () => number;
+  stop: () => void;
+}
+
+let contentGlide: ContentGlide | undefined;
+
+function stopContentGlide() {
+  if (!contentGlide) return;
+  contentGlide.stop();
+  const content = contentGlide.area.firstElementChild;
+  if (content instanceof HTMLElement) content.style.transform = '';
+  contentGlide = undefined;
+}
+
+/**
+ * Draws the content of `area`, just scrolled by `by`, where it was and lets it glide into place.
+ * It starts at the `frames`-th frame drawn (spec 0168, AC-016: the app renders for the coming
+ * keyboard right after the tap) and goes on by frames, never more than `MAX_FRAME_MOVE` in one.
+ */
+function glideFrom(area: HTMLElement, by: number, timing: ContentTiming = RISE, frames = 1) {
+  const content = area.firstElementChild;
+  if (by === 0 || !(content instanceof HTMLElement)) return;
   if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
-  contentGlide?.animation.cancel();
-  const animation = content.animate(
-    [{ transform: `translateY(${by}px)` }, { transform: 'translateY(0)' }],
-    RISE,
-  );
-  contentGlide = { area, animation };
-  startNextFrame(animation);
+  // Still gliding from an earlier move: it goes on from where it is drawn.
+  const from = by + glidingShift(area);
+  stopContentGlide();
+  let stopped = false;
+  let shift = from;
+  const current: ContentGlide = {
+    area,
+    shift: () => shift,
+    stop: () => {
+      stopped = true;
+    },
+  };
+  contentGlide = current;
+  content.style.transform = `translateY(${from}px)`;
+  const start = () => {
+    if (stopped) return;
+    current.stop = glide({
+      duration: timing.duration,
+      easing: timing.easing,
+      distance: Math.abs(from),
+      onFrame: (share) => {
+        shift = from * (1 - share);
+        content.style.transform = share >= 1 ? '' : `translateY(${shift}px)`;
+      },
+      onDone: () => {
+        if (contentGlide === current) contentGlide = undefined;
+      },
+    });
+  };
+  // `glide` takes its first step at the next frame; held for the frames before it.
+  const wait = (left: number) => {
+    if (left <= 1 || typeof requestAnimationFrame === 'undefined') start();
+    else requestAnimationFrame(() => wait(left - 1));
+  };
+  wait(frames);
 }
 
 /** How far the content of `area` is drawn from its place while it glides there. */
 function glidingShift(area: HTMLElement): number {
-  if (contentGlide?.area !== area || contentGlide.animation.playState === 'finished') return 0;
-  const content = area.firstElementChild;
-  if (!(content instanceof HTMLElement)) return 0;
-  try {
-    return new DOMMatrixReadOnly(getComputedStyle(content).transform).m42;
-  } catch {
-    return 0;
-  }
+  return contentGlide?.area === area ? contentGlide.shift() : 0;
+}
+
+// ---------- The cursor while its field moves (spec 0167, REQ-009) ----------
+
+/**
+ * Safari draws the cursor where the field stood while a script scrolls it or its window rides up,
+ * for 3–6 frames beside the field (TF-08, R-23). The cursor is hidden while the field moves and
+ * shows once nothing has moved it for this long.
+ */
+const CARET_QUIET_MS = 350;
+
+let caret: { field: HTMLElement; before: string; timer: ReturnType<typeof setTimeout> } | undefined;
+
+function showCaret() {
+  if (!caret) return;
+  clearTimeout(caret.timer);
+  caret.field.style.caretColor = caret.before;
+  caret = undefined;
+}
+
+/** Hides the cursor of `field` (iPhone) until it has stood still, or the keyboard is reported. */
+function hideCaret(field: HTMLElement) {
+  if (!isAppleTouchBrowser(navigator)) return;
+  const before = caret?.field === field ? caret.before : field.style.caretColor;
+  if (caret?.field !== field) showCaret();
+  else clearTimeout(caret.timer);
+  // Waiting for the keyboard, the field moves with it: shown at the latest when it did not come.
+  const ms = state.expected ? TAP_KEYBOARD_MS : caretQuietMs(field);
+  caret = { field, before, timer: setTimeout(showCaret, ms) };
+  field.style.caretColor = 'transparent';
+}
+
+/** A field in a window is revealed once more after the window has glided (`revealSoon`). */
+function caretQuietMs(field: HTMLElement): number {
+  return field.closest('[data-sheet-part="panel"]')
+    ? SHEET_GLIDE_MS + CARET_QUIET_MS
+    : CARET_QUIET_MS;
+}
+
+/** The keyboard was reported: the field moves now, and stands soon. */
+function caretShowsSoon() {
+  if (!caret) return;
+  clearTimeout(caret.timer);
+  caret.timer = setTimeout(showCaret, caretQuietMs(caret.field));
 }
 
 /**
@@ -512,39 +980,57 @@ function comingSheetShift(
   const gap = Number(panel?.dataset.keyboardTopGap);
   if (!panel || !Number.isFinite(gap)) return undefined;
   const box = panel.getBoundingClientRect();
-  const waits = box.bottom - box.top > state.visibleHeight - gap;
+  // Spec 0184, REQ-001: unless the keyboard is foreseen; then the window rides up with it.
+  const waits = !state.foreseen && box.bottom - box.top > state.visibleHeight - gap;
   return {
     ...sheetOnKeyboard({ top: box.top, bottom: box.bottom }, state.visibleHeight, gap),
     waits,
   };
 }
 
-/** A phone window glides onto the keyboard in this time (`OPEN_MS` of the sheet), a little more. */
-const SHEET_GLIDE_MS = 280;
+/** A phone window glides onto the keyboard in this time, a little more. */
+const SHEET_GLIDE_MS = SHEET_OPEN_MS + 30;
 
-let roomTimer: ReturnType<typeof setTimeout> | undefined;
+/** The room made last: its content, the margin it had before, and when it goes. */
+let room:
+  { content: HTMLElement; before: string; timer: ReturnType<typeof setTimeout> } | undefined;
 
-/** Extra room at the end of `area`'s content so it can scroll to `top`, taken away after `ms`. */
+function takeRoomAway() {
+  if (!room) return;
+  clearTimeout(room.timer);
+  room.content.style.marginBottom = room.before;
+  room = undefined;
+}
+
+/**
+ * Extra room at the end of `area`'s content so it can scroll to `top`, taken away after `ms`.
+ * Spec 0184, AC-010 (C10-01): made again before it went, the margin the content had before the
+ * first stays what comes back, and the room of another content goes first.
+ */
 function makeRoom(area: HTMLElement, top: number, ms: number) {
   const content = area.firstElementChild;
-  const missing = top - (area.scrollHeight - area.clientHeight);
-  if (!(content instanceof HTMLElement) || missing <= 0) return;
-  const before = content.style.marginBottom;
+  if (!(content instanceof HTMLElement)) return;
+  const own = room?.content === content ? room : undefined;
+  const missing =
+    top -
+    (area.scrollHeight - area.clientHeight) +
+    (own ? parseFloat(content.style.marginBottom) || 0 : 0);
+  if (missing <= 0) return;
+  const before = own ? own.before : content.style.marginBottom;
+  if (own) clearTimeout(own.timer);
+  else takeRoomAway();
   content.style.marginBottom = `${missing}px`;
-  clearTimeout(roomTimer);
-  roomTimer = setTimeout(() => {
-    content.style.marginBottom = before;
-  }, ms);
+  room = { content, before, timer: setTimeout(takeRoomAway, ms) };
 }
 
 function revealFocused() {
   const field = document.activeElement;
-  if (isTextField(field)) reveal(field, true);
+  if (isTextField(field)) reveal(field, true, 'later');
 }
 
 let frame: number | undefined;
 
-let glide: ReturnType<typeof setTimeout> | undefined;
+let afterGlide: ReturnType<typeof setTimeout> | undefined;
 
 /**
  * After the layout has taken the new height (and a window its new place): two frames. In a phone
@@ -553,10 +1039,10 @@ let glide: ReturnType<typeof setTimeout> | undefined;
  */
 function revealSoon() {
   if (frame !== undefined) cancelAnimationFrame(frame);
-  clearTimeout(glide);
+  clearTimeout(afterGlide);
   const field = document.activeElement;
   if (isTextField(field) && field.closest('[data-sheet-part="panel"]')) {
-    glide = setTimeout(revealFocused, SHEET_GLIDE_MS);
+    afterGlide = setTimeout(revealFocused, SHEET_GLIDE_MS);
     return;
   }
   frame = requestAnimationFrame(() => {
@@ -575,14 +1061,31 @@ function revealSoon() {
 function revealInComingSheet() {
   const field = document.activeElement;
   if (!isTextField(field) || !field.closest('[data-sheet-part="panel"]')) return;
-  reveal(field, true, true);
+  reveal(field, true, 'later', true);
 }
 
-/** How long a field tapped in a window waits for its keyboard (as `HANDOVER_MS` in keyboard-proxy). */
-const TAP_KEYBOARD_MS = 1500;
+/** How long a field tapped in a window waits for its keyboard, as long as a tap's keyboard. */
+const TAP_KEYBOARD_MS = HANDOVER_MS;
+
+/** The text field that had the cursor last (spec 0184, AC-005). */
+let lastField: HTMLElement | undefined;
+
+/**
+ * The text field the keyboard is up for, or was until a moment ago (it is still going): a question
+ * opened over it gives it back on "Weiter bearbeiten" (spec 0178, REQ-005; spec 0184, AC-005).
+ *
+ * @public `overlay.tsx` calls it as a question opens over a page.
+ */
+export function typedField(): HTMLElement | null {
+  if (!lastField?.isConnected) return null;
+  if (!(state.open && !state.expected) && state.leaving !== true) return null;
+  return lastField;
+}
 
 function onFocusIn(event: FocusEvent) {
   if (!isTextField(event.target)) return;
+  lastField = event.target;
+  endAway();
   if (isAppleTouchBrowser(navigator)) shield(event.target);
   if (leaving !== undefined) {
     // The cursor came back before the keyboard went: whatever the viewport says.
@@ -603,7 +1106,10 @@ function onFocusIn(event: FocusEvent) {
   // (spec 0091, N-12). Page height and tab bar change only once it is reported (REQ-002, U-09).
   if (!isAppleTouchBrowser(navigator)) return;
   expectKeyboard(TAP_KEYBOARD_MS);
-  reveal(event.target, event.target.closest('[data-sheet-part="panel"]') !== null);
+  const inWindow = event.target.closest('[data-sheet-part="panel"]') !== null;
+  // Its window rides up onto the keyboard, the field with it.
+  if (inWindow) hideCaret(event.target);
+  reveal(event.target, inWindow, 'tap');
   hideOutOfReach(event.target);
 }
 
@@ -657,6 +1163,7 @@ let refocusing = false;
 let leavingCheck: ReturnType<typeof setTimeout> | undefined;
 
 function onBlur(event: FocusEvent) {
+  if (caret?.field === event.target) showCaret();
   const next = event.relatedTarget;
   // The cursor left all fields before the expected keyboard came: none is coming.
   if (state.expected && !refocusing && !isTextField(next)) endExpectation();
@@ -670,12 +1177,17 @@ function onBlur(event: FocusEvent) {
     isAppleTouchBrowser(navigator)
   ) {
     clearTimeout(leavingCheck);
-    leavingCheck = setTimeout(() => leave(true), 0);
+    const area = event.target.closest('[data-sheet-part="panel"]')
+      ? null
+      : scrollArea(event.target);
+    leftArea = area ?? undefined;
+    // Sent away by the app: taken as going at the next frame (`keyboardAwayFirst`).
+    if (!awayFrame) leavingCheck = setTimeout(() => afterTap(() => leave(true)), 0);
   }
   if (refocusing || !isTextField(next) || !isAppleTouchBrowser(navigator)) return;
   refocusing = true;
   try {
-    reveal(next, false);
+    reveal(next, false, 'switch');
     next.focus({ preventScroll: true });
   } finally {
     refocusing = false;
@@ -689,6 +1201,137 @@ function onWindowScroll() {
   if (state.open) scrollBack();
 }
 
+// ---------- A tap with the keyboard open (spec 0173) ----------
+
+/**
+ * iOS sends `mousedown`, `mouseup` and `click` together right after `touchend`; a click that has
+ * not come by then never comes (the finger moved).
+ */
+const TAP_CLICK_MS = 300;
+
+let touching = false;
+let lifted: ReturnType<typeof setTimeout> | undefined;
+let afterClick: (() => void) | undefined;
+
+function tapDone() {
+  clearTimeout(lifted);
+  lifted = undefined;
+  const run = afterClick;
+  afterClick = undefined;
+  run?.();
+}
+
+/**
+ * REQ-003 (S6-01): runs `run` once the tap under way has landed its click, else at once. The
+ * field losing the cursor in the tap (the chat sends the keyboard away on `touchend`) let the page
+ * take its full height before the click, and the click hit what had moved under the finger.
+ */
+function afterTap(run: () => void) {
+  if (!touching && lifted === undefined) {
+    run();
+    return;
+  }
+  afterClick = run;
+}
+
+/**
+ * Spec 0177, AC-001 (F7-04, E7-03, S7-04): a finger that moved this far drags; iOS sends no click
+ * for it. A list dragged with the keyboard open sends the keyboard away while the finger is down,
+ * and the page waited for the lift and 300 ms more, short over an empty area as the keyboard went.
+ */
+const DRAG_SLOP = TAP_SLOP;
+
+let touchedAt: { x: number; y: number } | undefined;
+
+function pointOf(event: Event): { x: number; y: number } | undefined {
+  const point = (event as TouchEvent).touches?.[0];
+  return point ? { x: point.clientX, y: point.clientY } : undefined;
+}
+
+function onTouchStart(event: Event) {
+  touching = true;
+  clearTimeout(lifted);
+  lifted = undefined;
+  touchedAt = pointOf(event);
+  // Spec 0177, AC-002 (S7-03): a control rendered anew under the finger gets the lift on its old
+  // node only, which no longer reaches the document: the tap stayed open, and the keyboard's ✓
+  // then waited for a click that never came while the keyboard went.
+  const target = event.target;
+  if (!(target instanceof Element)) return;
+  const lift = (end: Event) => {
+    target.removeEventListener('touchend', lift);
+    target.removeEventListener('touchcancel', lift);
+    if (!target.isConnected) onTouchEnd(end);
+  };
+  target.addEventListener('touchend', lift, { passive: true });
+  target.addEventListener('touchcancel', lift, { passive: true });
+}
+
+function onTouchMove(event: Event) {
+  const start = touchedAt;
+  const now = pointOf(event);
+  if (!touching || !start || !now) return;
+  if (Math.hypot(now.x - start.x, now.y - start.y) <= DRAG_SLOP) return;
+  touchedAt = undefined;
+  touching = false;
+  tapDone();
+}
+
+function onTouchEnd(event: Event) {
+  // A drag: done as the finger moved.
+  if (!touching) return;
+  touching = false;
+  touchedAt = undefined;
+  clearTimeout(lifted);
+  // Spec 0175, AC-003 (S6-03): on no control (the empty chat) iOS sends no click, and nothing can
+  // move away under it: waiting held the agent's field up for 300 ms as the keyboard sank.
+  const onControl = event.target instanceof Element && event.target.closest(CONTROLS) !== null;
+  if (event.type === 'touchcancel' || !onControl) tapDone();
+  else lifted = setTimeout(tapDone, TAP_CLICK_MS);
+}
+
+function onClick() {
+  if (lifted === undefined && !touching) return;
+  touching = false;
+  clearTimeout(lifted);
+  // Sent before the click's own handlers (capture): the keyboard goes after them.
+  lifted = setTimeout(tapDone, 0);
+}
+
+/** Anything a tap can land on; the closest one decides. */
+const CONTROLS = '[tabindex], button, a[href], input, select, textarea';
+
+/**
+ * REQ-002 (F6-03, E6-01): a value control (`KEEPS_FIELD`: a chip with a selection, a checkbox, a
+ * switch, stars, a counter's "+") pressed with a finger while a field of the same window has the
+ * cursor leaves the cursor there, as iOS does: the keyboard stays and nothing moves under the
+ * finger. Taking the cursor, the keyboard went, the window sank by up to 320 pt and a second tap
+ * hit something else; a row that rebuilt itself on the blur lost the click altogether.
+ */
+function keepsField(target: EventTarget | null): boolean {
+  const active = document.activeElement;
+  if (!(target instanceof Element) || !isTextField(active)) return false;
+  const marked = target.closest('[data-keeps-field]');
+  if (!marked) return false;
+  const control = target.closest(CONTROLS);
+  if (control && !marked.contains(control)) return false;
+  const panel = '[data-sheet-part="panel"]';
+  return marked.closest(panel) === active.closest(panel);
+}
+
+/** The press now under way is a finger's (`mousedown` follows). */
+let finger = false;
+
+function onPressStart(event: Event) {
+  if (event.type === 'pointerdown') {
+    const type = (event as PointerEvent).pointerType;
+    finger = type === 'touch' || type === 'pen';
+  }
+  // iOS moves the click of a tap beside a control onto it: `mousedown` may hit another element
+  // than `pointerdown` did, and decides on its own.
+  if (finger && keepsField(event.target)) event.preventDefault();
+}
+
 // ---------- The store ----------
 
 function listen(on: boolean) {
@@ -699,12 +1342,26 @@ function listen(on: boolean) {
     window.addEventListener('scroll', onWindowScroll);
     document.addEventListener('focusin', onFocusIn, true);
     document.addEventListener('blur', onBlur, true);
+    document.addEventListener('touchstart', onTouchStart, { capture: true, passive: true });
+    document.addEventListener('touchmove', onTouchMove, { capture: true, passive: true });
+    document.addEventListener('touchend', onTouchEnd, { capture: true, passive: true });
+    document.addEventListener('touchcancel', onTouchEnd, { capture: true, passive: true });
+    document.addEventListener('click', onClick, true);
+    document.addEventListener('pointerdown', onPressStart, true);
+    document.addEventListener('mousedown', onPressStart, true);
   } else {
     viewport?.removeEventListener('resize', update);
     viewport?.removeEventListener('scroll', update);
     window.removeEventListener('scroll', onWindowScroll);
     document.removeEventListener('focusin', onFocusIn, true);
     document.removeEventListener('blur', onBlur, true);
+    document.removeEventListener('touchstart', onTouchStart, true);
+    document.removeEventListener('touchmove', onTouchMove, true);
+    document.removeEventListener('touchend', onTouchEnd, true);
+    document.removeEventListener('touchcancel', onTouchEnd, true);
+    document.removeEventListener('click', onClick, true);
+    document.removeEventListener('pointerdown', onPressStart, true);
+    document.removeEventListener('mousedown', onPressStart, true);
   }
 }
 
@@ -732,11 +1389,32 @@ function subscribe(listener: () => void): () => void {
       settler.cancel();
       drift.cancel();
       endLeaving();
+      endArrival();
+      endAway();
+      keyboardsSinceLoad = 0;
       clearTimeout(leavingCheck);
+      touching = false;
+      touchedAt = undefined;
+      afterClick = undefined;
+      clearTimeout(lifted);
+      lifted = undefined;
+      finger = false;
       unshield();
       restoreReach();
+      takeRoomAway();
+      lastField = undefined;
       clearTimeout(notifying);
       notifying = undefined;
+      // Spec 0187 (C10-10): nothing of the engine runs on after its last listener (a test's end).
+      clearTimeout(expectation);
+      expectation = undefined;
+      motion = undefined;
+      askedAt = undefined;
+      if (frame !== undefined) cancelAnimationFrame(frame);
+      frame = undefined;
+      clearTimeout(afterGlide);
+      showCaret();
+      stopContentGlide();
     }
   };
 }

@@ -25,7 +25,10 @@ export interface PopoverProps {
   icon?: IconName;
   /** The window's title on phones and the panel's accessible name, e.g. "Zeitraum". */
   title: string;
-  /** The button that closes it, e.g. "Fertig"; every change inside applies at once. */
+  /**
+   * The button that closes the panel on wider screens, e.g. "Fertig"; every change inside applies
+   * at once. On phones the window has ✕ (`${testID}-panel-close`).
+   */
   doneLabel: string;
   children: ReactNode;
   /** The button; the panel is `${testID}-panel`, its button `${testID}-done`. */
@@ -40,7 +43,7 @@ const GAP = 6;
 /**
  * A button like the menu's that opens more than a list, e.g. the tree "Zeitraum" with checkboxes
  * (spec 0100, Entscheidung 1): a panel at the button on wider screens, a small window on phones.
- * Changes inside apply at once; "Fertig", Escape or a tap outside only close it.
+ * Changes inside apply at once; "Fertig" (✕ on phones), Escape or a tap outside only close it.
  */
 export function Popover(props: PopoverProps) {
   const theme = useTheme();
@@ -85,10 +88,8 @@ export function Popover(props: PopoverProps) {
           onClose={close}
           title={props.title}
           size="s"
-          actions={{
-            primary: { label: props.doneLabel, onPress: close, testID: id('done') },
-            cancel: null,
-          }}
+          // Spec 0187, REQ-008 (B10-12): only choosing, like "Filter": title and ✕ (DESIGN.md,
+          // "Fensterkopf"); the panel on wider screens keeps its button.
           testID={id('panel')}
         >
           {props.children}

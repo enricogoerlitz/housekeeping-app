@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test';
 
 import { E2E_SPORT_PORT } from './global-setup';
-import { expect, isPhone, setNetwork, test, tid } from './helpers';
+import { chooseTermin, expect, isPhone, setNetwork, test, tid } from './helpers';
 
 // Spec 0144, REQ-003 to REQ-009 on the Sport build: Routen on the training's page, the row in
 // „Trainings“, „Fortschritt“ and the Mitschrift. Since spec 0148 there is no Trainingsmodus and no
@@ -44,6 +44,7 @@ async function start(page: Page, sport: string, name: string): Promise<void> {
   const empty = tid(page, 'training-start-empty');
   if (await empty.isVisible()) await empty.click();
   await tid(page, 'training-start-name').fill(name);
+  await chooseTermin(page);
   await tid(page, 'training-start').click();
   await expect(tid(page, 'workout-page')).toBeVisible();
 }

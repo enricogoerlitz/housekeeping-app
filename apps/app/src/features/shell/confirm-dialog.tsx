@@ -1,4 +1,4 @@
-import { createRequestSlot, Sheet, Stack, Text } from '@housekeeping/ui';
+import { createRequestSlot, focusFieldBelow, Sheet, Stack, Text } from '@housekeeping/ui';
 import { useState, useSyncExternalStore } from 'react';
 
 import { useOnlineOnly } from './offline';
@@ -70,8 +70,11 @@ export function ConfirmDialog(props: {
   );
 }
 
-/** The buttons that delete, remove or take back: never in the accent (DESIGN.md, „Akzent“). */
-const DESTRUCTIVE_LABELS = new Set(['Löschen', 'Entfernen', 'Zurückziehen']);
+/**
+ * The buttons that delete, remove or take back: never in the accent (DESIGN.md, „Akzent“). Spec
+ * 0187, REQ-008 (B10-12): „Verwerfen“ too, so „Weiter bearbeiten“ beside it is grey.
+ */
+const DESTRUCTIVE_LABELS = new Set(['Löschen', 'Entfernen', 'Zurückziehen', 'Verwerfen']);
 
 function isDestructiveLabel(label: string): boolean {
   return DESTRUCTIVE_LABELS.has(label);
@@ -115,21 +118,16 @@ export function closeConfirm(): void {
 /**
  * Closing a window with typed text (Escape, a tap outside, "Abbrechen", pulled down) asks
  * "Änderungen verwerfen?" first; an untouched window just closes (review 0003: B-04 for "Neu",
- * I-07 for the windows on the recipe page).
+ * I-07 for the windows on the recipe page). The one question of the app for it, with one title
+ * (spec 0174, REQ-002).
  */
-export function discardFirst(
-  dirty: boolean,
-  close: () => void,
-  testID = 'confirm-discard',
-  /** What goes: „Entwurf verwerfen?“ for a recipe not created yet (Nachklick 27.11., N-13). */
-  title = 'Änderungen verwerfen?',
-): void {
+export function discardFirst(dirty: boolean, close: () => void, testID = 'confirm-discard'): void {
   if (!dirty) {
     close();
     return;
   }
   confirmFirst({
-    title,
+    title: 'Änderungen verwerfen?',
     confirmLabel: 'Verwerfen',
     cancelLabel: 'Weiter bearbeiten',
     needsNetwork: false,
@@ -161,7 +159,14 @@ export function ConfirmHost() {
         if (!hint) confirmSlot.close(request);
         return hint;
       }}
-      onCancel={() => confirmSlot.close(request)}
+      // "Weiter bearbeiten" gives the window or the page below its field back, with the keyboard if
+      // it was up (spec 0167, REQ-003; spec 0178, REQ-005; spec 0184, AC-005); Escape or a tap
+      // outside only close.
+      onCancel={() => {
+        focusFieldBelow();
+        confirmSlot.close(request);
+      }}
+      onDismiss={() => confirmSlot.close(request)}
       testID={request.testID ?? 'confirm-delete'}
     />
   );

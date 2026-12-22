@@ -300,6 +300,35 @@ export function sportUsesExercises(sportKey: string, sportTypes: readonly SportT
   return own ? own.logForm === 'exercises' : EXERCISE_SPORT_KEYS.has(sportKey);
 }
 
+const DELETE_CONTENT = {
+  exercises: 'Mit allen Übungen, Sätzen und Notizen.',
+  routes: 'Mit allen Routen und Notizen.',
+  track: 'Mit allen Werten und Notizen.',
+  note: 'Mit Dauer und Notiz.',
+} as const;
+
+/**
+ * Spec 0170, REQ-010/REQ-011 (SP-15, SP-27): what „Training löschen“ asks: what goes with it, by
+ * the Sportart's kind of content, whose trainings stay, and the Termin that stays in the calendar.
+ */
+export function workoutDeleteMessage(input: {
+  content: keyof typeof DELETE_CONTENT;
+  /** The names of the others in a training together. */
+  others: readonly string[];
+  /** The Termin's name when no other training hangs at it. */
+  termin?: string;
+}): string {
+  const { others } = input;
+  const stays =
+    others.length === 0
+      ? undefined
+      : others.length === 1
+        ? `Das Training von ${others[0]} bleibt.`
+        : 'Die Trainings der anderen bleiben.';
+  const termin = input.termin ? `Der Termin „${input.termin}“ bleibt im Kalender.` : undefined;
+  return [DELETE_CONTENT[input.content], stays, termin].filter(Boolean).join(' ');
+}
+
 /** „Übung hinzufügen“ before typing: my exercises, newest training first, each once. */
 export function recentExerciseChoices(
   workouts: readonly Workout[],

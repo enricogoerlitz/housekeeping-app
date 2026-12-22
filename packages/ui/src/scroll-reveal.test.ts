@@ -1,6 +1,7 @@
+// @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
 
-import { revealScrollTop } from './scroll-reveal';
+import { revealScrollTop, scrollPlaceOf } from './scroll-reveal';
 
 const view = { top: 100, bottom: 700 };
 
@@ -45,5 +46,30 @@ describe('revealScrollTop (spec 0033, REQ-004)', () => {
     expect(
       revealScrollTop({ item: { top: 0, bottom: 50 }, view, scrollTop: 20, align: 'start' }),
     ).toBe(0);
+  });
+});
+
+describe('scrollPlaceOf (spec 0180, REQ-007)', () => {
+  it('AC-013: the list comes back where it stood, after its content was swapped meanwhile', () => {
+    const area = document.createElement('div');
+    area.style.overflowY = 'auto';
+    const row = document.createElement('div');
+    area.append(row);
+    document.body.append(area);
+    area.scrollTop = 420;
+    const back = scrollPlaceOf(row);
+    row.remove();
+    area.scrollTop = 0;
+    back?.();
+    expect(area.scrollTop).toBe(420);
+    area.remove();
+  });
+
+  it('nothing scrolls around it: nothing to put back', () => {
+    const row = document.createElement('div');
+    document.body.append(row);
+    expect(scrollPlaceOf(row)).toBeUndefined();
+    expect(scrollPlaceOf(null)).toBeUndefined();
+    row.remove();
   });
 });

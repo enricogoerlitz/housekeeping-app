@@ -37,6 +37,18 @@ export const KEEPS_KEYBOARD = { dataSet: { keepsKeyboard: 'true' } } as object;
 const keepsKeyboard = (target: EventTarget | null) =>
   target instanceof Element && target.closest('[data-keeps-keyboard]') !== null;
 
+/**
+ * Spec 0173, REQ-003 (S6-01): a control in the chat ("Prüfen und einplanen" on a draft card) takes
+ * the cursor itself as its click comes. Sent away on `touchend` first, the keyboard went before the
+ * click, the card moved down by ~70 pt and the click missed.
+ */
+const CONTROL =
+  'button, a[href], [role="button"], [role="link"], [role="checkbox"], [role="radio"], ' +
+  '[role="switch"], [role="tab"], [role="menuitem"]';
+
+const onControl = (target: EventTarget | null) =>
+  target instanceof Element && target.closest(CONTROL) !== null;
+
 const pointOf = (event: TouchEvent) => {
   const touch = event.changedTouches[0] ?? event.touches[0];
   return touch ? { x: touch.clientX, y: touch.clientY } : undefined;
@@ -90,7 +102,7 @@ export function useChatKeyboard(input: {
         event.target instanceof HTMLInputElement ||
         event.target instanceof HTMLTextAreaElement ||
         keepsKeyboard(event.target);
-      if (tapped && !toField) dismissing();
+      if (tapped && !toField && !onControl(event.target)) dismissing();
     };
     const onCancel = () => {
       start = undefined;

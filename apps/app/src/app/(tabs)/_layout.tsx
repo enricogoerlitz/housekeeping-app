@@ -31,7 +31,7 @@ const SCREENS = [
   { name: '(artikel)', title: 'Artikel' },
   { name: '(maerkte)', title: 'Märkte & Bereiche' },
   { name: 'dauerposten', title: 'Dauerposten' },
-  { name: 'ki-agent', title: 'AI Agent' },
+  { name: 'ki-agent', title: 'KI-Agent' },
   { name: 'mitglieder', title: 'Haushalt & Mitglieder' },
   { name: 'aufgabe-verlauf', title: 'Verlauf' },
   { name: 'feedback', title: 'Feedback' },

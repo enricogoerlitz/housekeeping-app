@@ -1,17 +1,24 @@
 import {
+  CLOSING_LOCK_MAX_MS,
+  closingPatch,
   forgetPlace,
   EMPTY_PLACE,
   isOwnWindowOnTop,
+  openedFromTab,
   openerOf,
+  keptOpener,
   originBackPlan,
   originFor as originForPlace,
   pageTransition,
   pageParamsBefore,
   pageQuery,
+  paramsWhileClosing,
   placeAfter,
+  replacingPlace,
   readPageParams,
   tabPressAction,
   windowClosedByBack,
+  type KeptOpener,
   type Origin,
   type PageKey,
   type PageParams,
@@ -22,6 +29,7 @@ import { useToday } from '@housekeeping/api';
 import {
   Redirect,
   useGlobalSearchParams,
+  useIsFocused,
   useLocalSearchParams,
   useNavigation,
   usePathname,
@@ -41,11 +49,7 @@ import {
   type ReactNode,
 } from 'react';
 import { scrollShownToTop } from '@housekeeping/ui';
-import {
-  backStackTransition,
-  holdPageLeftBack,
-  leaveToStartPage,
-} from '@/features/shell/stack-transition';
+import { leaveToStartPage } from '@/features/shell/stack-transition';
 import { Platform } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
 
@@ -70,6 +74,34 @@ const windows: WindowEntry[] = [];
 // just created).
 let closingWindow = false;
 const afterClose: (() => void)[] = [];
+
+// Spec 0174, REQ-004 (F6-05, E6-04): the parameters a window closed by ✕ leaves behind, read by its
+// page from the tap on until the address has them (`paramsWhileClosing`).
+let closing: { page: PageKey; patch: Record<string, unknown>; since: number } | undefined;
+const closingListeners = new Set<() => void>();
+let closingEnd: ReturnType<typeof setTimeout> | undefined;
+function setClosing(next: Omit<NonNullable<typeof closing>, 'since'> | undefined): void {
+  if (closing === next) return;
+  clearTimeout(closingEnd);
+  const lock = next && { ...next, since: Date.now() };
+  closing = lock;
+  // Spec 0187 (C10-03): ends by itself, also when the page that would clear it is gone.
+  if (lock)
+    closingEnd = setTimeout(() => {
+      if (closing === lock) setClosing(undefined);
+    }, CLOSING_LOCK_MAX_MS);
+  for (const listener of [...closingListeners]) listener();
+}
+function subscribeClosing(listener: () => void): () => void {
+  closingListeners.add(listener);
+  return () => closingListeners.delete(listener);
+}
+// A lock past its time counts no more, also before its timer has told the pages.
+const closingNow = () =>
+  closing && closingPatch(closing, closing.page, Date.now()) ? closing : undefined;
+/** How long a closed window's parameters must stay away before the page reads the address alone. */
+const ADDRESS_SETTLE_MS = 250;
+const notClosing = () => undefined;
 
 function location(): string {
   return window.location.pathname + window.location.search + window.location.hash;
@@ -131,6 +163,8 @@ if (isWeb) {
       }
       const top = windowClosedByBack(windows, entryId(), location());
       closingWindow = false;
+      // A Back of the router's own: no window of ours closes.
+      if (!top) setClosing(undefined);
       if (top) {
         windows.pop();
         if (top.key !== undefined) closedWindows.add(top.key);
@@ -252,9 +286,24 @@ export function usePageParams<K extends PageKey>(page: K): PageAddress<K> {
       setParams(Object.fromEntries(invalid.split(',').map((name) => [name, undefined])));
   }, [invalid, previewing, local, setParams]);
 
-  const values = read.values;
+  const leaving = useSyncExternalStore(subscribeClosing, closingNow, notClosing);
+  const pending =
+    !previewing && !local && leaving?.page === page
+      ? (leaving.patch as Partial<PageParams<K>>)
+      : undefined;
+  const shown = paramsWhileClosing(read.values, pending);
+  useEffect(() => {
+    if (!pending || !shown.arrived) return;
+    // Spec 0180, REQ-003 (F8-04): the router may show the window's parameters once more after
+    // they arrived; read with the patch until the address stood still for a moment.
+    const settled = setTimeout(() => setClosing(undefined), ADDRESS_SETTLE_MS);
+    return () => clearTimeout(settled);
+  }, [pending, shown.arrived]);
+  const values = shown.values;
   const open = useCallback(
     (patch: PageParams<K>, below?: PageParams<K>) => {
+      // A window opened again before the address had the last closing: this one counts.
+      if (closing?.page === page) setClosing(undefined);
       // Back to the entry below restores its whole address, also what changed inside the window.
       const before = pageParamsBefore(page, { ...values, ...below });
       openWindowEntry(
@@ -272,10 +321,15 @@ export function usePageParams<K extends PageKey>(page: K): PageAddress<K> {
       if (closingWindow) return;
       if (ownWindowOnTop()) {
         closingWindow = true;
+        setClosing({ page, patch: patch as Record<string, unknown> });
         window.history.back();
-      } else replace(patch);
+      } else {
+        // A window opened by a link (no entry of its own) leaves through the same guard.
+        setClosing({ page, patch: patch as Record<string, unknown> });
+        replace(patch);
+      }
     },
-    [replace],
+    [page, replace],
   );
   if (previewing) {
     return {
@@ -302,6 +356,14 @@ const placeSnapshot = () => place.current;
 /** Call right before `router.replace` of a whole address (see `forgetPlace` in core). */
 export function forgetCurrentPlace(): void {
   place = forgetPlace(place);
+}
+
+/**
+ * Call right before `router.replace` of the page by a neighbour (a swipe through a list's entries):
+ * its "Zurück" keeps the opener of the page replaced (spec 0169, REQ-005).
+ */
+export function replaceCurrentPage(): void {
+  place = replacingPlace(place);
 }
 
 /**
@@ -426,26 +488,29 @@ export function useOriginBack(
 ): OriginBack {
   const router = useRouter();
   const pathname = usePathname();
-  // The address the page was opened from, as it was while the page rendered first.
-  const [opener] = useState(() => openerOf(place, pathname));
+  // The address the page was opened from, as it was while the page rendered first with its
+  // address (spec 0186, REQ-002: the stack may show the page again for another entry).
+  const opener = useKeptOpener(pathname);
   const openerTitle = opener ? titleOf?.(opener.href.split('?')[0] ?? opener.href) : undefined;
   const plan = originBackPlan({ von, own, opener, place, home, openerTitle });
   const { historyBack, href } = plan;
   const back = useCallback(() => {
-    // Also where it opens the origin anew: still a way back (spec 0082, REQ-004).
-    backStackTransition();
-    if (!historyBack) {
-      // A way back by the router, no Back of the browser: the page left slides out all the same
-      // (spec 0088, REQ-003).
-      holdPageLeftBack();
-      router.navigate(href as never);
-    } else if (isWeb) window.history.back();
+    // Also where it opens the origin anew: still a way back (spec 0082, REQ-004). The page left
+    // slides out as a copy, frame by frame, also inside its own section (spec 0186, REQ-004,
+    // N10-04): the stack's slide ran by the clock while the list below drew again, and its
+    // first frames were all that showed of it. By the router, no Back of the browser, it slides
+    // out all the same (spec 0088, REQ-003).
+    leaveToStartPage();
+    if (!historyBack) router.navigate(href as never);
+    else if (isWeb) window.history.back();
     else router.back();
   }, [historyBack, href, router]);
   const leave = useCallback(() => {
     // Spec 0114, REQ-002 (R-20): the page slides out as a copy, frame by frame, while the deletion
     // re-renders the lists below; the stack's own slide lost its frames to that and jumped.
-    leaveToStartPage();
+    // Spec 0186, REQ-007 (N10-08): the copy covers the page at once, with the question that
+    // deleted it, so that question never vanishes and comes back in the copy.
+    leaveToStartPage({ cover: true });
     if (!historyBack) router.replace(href as never);
     else if (isWeb) window.history.back();
     else router.back();
@@ -459,9 +524,34 @@ export function useOriginBack(
  * finding 44).
  */
 export function useOpenerBack(fallback: Origin): OriginBack {
-  const pathname = usePathname();
-  const [opener] = useState(() => openerOf(place, pathname));
+  const opener = useKeptOpener(usePathname());
   return useOriginBack(opener?.section, fallback);
+}
+
+/**
+ * Spec 0187, REQ-005 (B10-04): counts the openings of a page that stays mounted between them (a
+ * tab outside the bar, like "Verwalten"). Shown again from one of the five tabs, the number grows:
+ * as the page's `key` it starts anew, at the top and with "Zurück" to that tab. Back from a page
+ * under it, the number stays and the page keeps its place.
+ */
+export function useOpening(): number {
+  const focused = useIsFocused();
+  const pathname = usePathname();
+  const [seen, setSeen] = useState({ focused, count: 0 });
+  if (seen.focused !== focused) {
+    const anew = focused && openedFromTab(openerOf(place, pathname));
+    setSeen({ focused, count: seen.count + (anew ? 1 : 0) });
+  }
+  return seen.count;
+}
+
+/** The opener of the page at `pathname`, kept while it shows that address. */
+function useKeptOpener(pathname: string) {
+  const focused = useIsFocused();
+  const [kept, setKept] = useState<KeptOpener>(() => keptOpener(undefined, place, pathname));
+  const now = keptOpener(kept, place, pathname, focused);
+  if (now !== kept) setKept(now);
+  return now.opener;
 }
 
 // ---------- Old addresses ----------

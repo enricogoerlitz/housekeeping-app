@@ -33,6 +33,7 @@ import {
   EmptyState,
   List,
   ListRow,
+  openKeyboardNow,
   Row,
   Section,
   Stack,
@@ -43,7 +44,7 @@ import {
   useBreakpoint,
 } from '@housekeeping/ui';
 import { useMemo, useState } from 'react';
-import { View } from 'react-native';
+import { Pressable, View } from 'react-native';
 
 import { confirmFirst } from '@/features/shell/confirm-dialog';
 import { errorMessage, FAILED_MESSAGE } from '@/features/shell/error-message';
@@ -94,7 +95,11 @@ export function BodyScreen() {
   const own = memberId === me;
   const history = useMemo(() => weightHistory(entries, memberId), [entries, memberId]);
   const personProfiles = profiles.filter((profile) => profile.memberId === memberId);
-  const addWeight = () => setEditing({ kind: 'weight' });
+  // Spec 0170, AC-005 (SP-20): the cursor in „Gewicht in kg“, the number pad with the tap.
+  const addWeight = () => {
+    openKeyboardNow({ inputMode: 'decimal' });
+    setEditing({ kind: 'weight' });
+  };
 
   // Spec 0152, REQ-002 (S-13): „Gewicht eintragen“ only in the head, only for the own person.
   const action = own ? (
@@ -163,7 +168,11 @@ export function BodyScreen() {
         )}
       </Stack>
       {editing?.kind === 'weight' ? (
-        <WeightSheet entryId={editing.entryId} onClose={() => setEditing(undefined)} />
+        <WeightSheet
+          entryId={editing.entryId}
+          autoFocus={editing.entryId === undefined}
+          onClose={() => setEditing(undefined)}
+        />
       ) : null}
       {editing?.kind === 'profile' ? (
         <BodyProfileSheet
@@ -207,47 +216,66 @@ function WeightPart(props: {
   const change = weightChangeText(history);
   const min = Math.min(...values);
   const max = Math.max(...values);
+  // Spec 0170 (SP-20): one entry stands once, as the card that opens it, not again as a row.
+  const single = history.length === 1;
+  const card = (
+    <Surface>
+      <Stack gap={12}>
+        <View>
+          <Text variant="display" testID="body-weight-last">
+            {weightText(last.weightKg)}
+          </Text>
+          <Text variant="small" color="muted" testID="body-weight-change">
+            {[relativeDayLabel(last.date, props.today), change].filter(Boolean).join(' · ')}
+          </Text>
+        </View>
+        <TrendLine
+          points={line.map((entry) => ({
+            x: daysBetween(first.date, entry.date),
+            y: entry.weightKg,
+          }))}
+          labels={{
+            min: formatDecimal(min),
+            max: formatDecimal(max),
+            start: formatShortDate(first.date),
+            end: formatShortDate(last.date),
+          }}
+          label={`Gewicht von ${formatDecimal(line[0]?.weightKg ?? first.weightKg)} auf ${weightText(last.weightKg)}, ${formatShortDate(first.date)} bis ${formatShortDate(last.date)}`}
+          color={props.color}
+          testID="body-weight-line"
+        />
+      </Stack>
+    </Surface>
+  );
   return (
     <Section title="Gewicht" testID="body-weight">
       <Stack gap={16}>
-        <Surface>
-          <Stack gap={12}>
-            <View>
-              <Text variant="display" testID="body-weight-last">
-                {weightText(last.weightKg)}
-              </Text>
-              <Text variant="small" color="muted" testID="body-weight-change">
-                {[relativeDayLabel(last.date, props.today), change].filter(Boolean).join(' · ')}
-              </Text>
-            </View>
-            <TrendLine
-              points={line.map((entry) => ({
-                x: daysBetween(first.date, entry.date),
-                y: entry.weightKg,
-              }))}
-              labels={{
-                min: formatDecimal(min),
-                max: formatDecimal(max),
-                start: formatShortDate(first.date),
-                end: formatShortDate(last.date),
-              }}
-              label={`Gewicht von ${formatDecimal(line[0]?.weightKg ?? first.weightKg)} auf ${weightText(last.weightKg)}, ${formatShortDate(first.date)} bis ${formatShortDate(last.date)}`}
-              color={props.color}
-              testID="body-weight-line"
-            />
-          </Stack>
-        </Surface>
-        <List>
-          {[...history].reverse().map((entry) => (
-            <ListRow
-              key={entry.id}
-              title={weightEntryText(entry)}
-              subtitle={choreDayLabel(entry.date, props.today)}
-              onPress={() => props.onOpen(entry.id)}
-              testID={`body-weight-${entry.id}`}
-            />
-          ))}
-        </List>
+        {single ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`${weightEntryText(last)}, ${choreDayLabel(last.date, props.today)}, öffnen`}
+            onPress={() => props.onOpen(last.id)}
+            testID={`body-weight-${last.id}`}
+            style={({ pressed }) => ({ opacity: pressed ? 0.7 : 1 })}
+          >
+            {card}
+          </Pressable>
+        ) : (
+          card
+        )}
+        {single ? null : (
+          <List>
+            {[...history].reverse().map((entry) => (
+              <ListRow
+                key={entry.id}
+                title={weightEntryText(entry)}
+                subtitle={choreDayLabel(entry.date, props.today)}
+                onPress={() => props.onOpen(entry.id)}
+                testID={`body-weight-${entry.id}`}
+              />
+            ))}
+          </List>
+        )}
       </Stack>
     </Section>
   );

@@ -22,6 +22,7 @@ import { useState } from 'react';
 import { View } from 'react-native';
 
 import type { ChangeProposal } from '@/features/shell/change-proposal';
+import { discardFirst } from '@/features/shell/confirm-dialog';
 import { useOnlineOnly } from '@/features/shell/offline';
 import { useOriginBack, usePageParams } from '@/lib/url-state';
 
@@ -48,16 +49,18 @@ export function RecurringSheet(props: {
     seed: props.seed,
     onSaved: props.onSaved,
   });
+  // Spec 0174, REQ-001 (F6-04): an agent's draft stays on its card and closes without asking.
+  const close = () => (props.seed ? props.onClose() : discardFirst(form.dirty, props.onClose));
   return (
     <Sheet
       visible
       size="m"
       title={form.title}
-      onClose={props.onClose}
+      onClose={close}
       // "Abbrechen · Speichern" like every form, also at the bottom on wide screens (review 0004).
       actions={{
         primary: form.save,
-        cancel: { label: 'Abbrechen', onPress: props.onClose, testID: 'recurring-cancel' },
+        cancel: { label: 'Abbrechen', onPress: close, testID: 'recurring-cancel' },
       }}
       footer={form.remove ? <Button {...form.remove} variant="ghost" /> : undefined}
       testID="recurring-sheet"

@@ -8,7 +8,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Menu } from './choice';
 import { TextField } from './controls';
 import { expectKeyboard, useKeyboard } from './keyboard';
-import { HANDOVER_MS, openKeyboardNow } from './keyboard-proxy';
+import { openKeyboardNow } from './keyboard-proxy';
+import { HANDOVER_MS } from './sheet-timing';
 import { useToastAvoid } from './avoided-bands';
 import { Sheet, ToastHost, toast } from './overlay';
 import { Text } from './primitives';
@@ -547,43 +548,51 @@ describe('Sheet with the keyboard on iPhone (spec 0044, REQ-002, REQ-003)', () =
     expect(layer()).toBe('380px');
   });
 
-  it("spec 0117, AC-007 (V-15): a tall window glides onto the reported keyboard evenly, not with the tap's quick start", () => {
+  it('spec 0184, AC-001 (F10-03, E10-01): with the keyboard foreseen from the tap, a tall window rides up with it at once instead of waiting', () => {
     setWindow(390, 844);
-    const tall = (height: number) => {
-      const panel = screen.getByTestId('sheet') as HTMLElement & {
-        __reactLayoutHandler?: (event: {
-          nativeEvent: { layout: { x: number; y: number; width: number; height: number } };
-        }) => void;
-      };
-      act(() => {
-        panel.__reactLayoutHandler?.({
-          nativeEvent: { layout: { x: 0, y: 844 - height, width: 390, height } },
-        });
-      });
+    openSheet();
+    const panel = screen.getByTestId('sheet') as HTMLElement & {
+      __reactLayoutHandler?: (event: {
+        nativeEvent: { layout: { x: number; y: number; width: number; height: number } };
+      }) => void;
     };
-    const view = openSheet();
-    tall(700);
+    // One keyboard since the page loaded, its height and delays known (spec 0179).
+    act(() => expectKeyboard(1500));
+    report(464);
+    report(undefined);
+    act(() => vi.advanceTimersByTime(1500));
+    window.localStorage.setItem(
+      'housekeeping.keyboard-timing.v1',
+      JSON.stringify({ 'safari-tall': [110, 110, 110] }),
+    );
+    act(() => {
+      panel.__reactLayoutHandler?.({
+        nativeEvent: { layout: { x: 0, y: 144, width: 390, height: 700 } },
+      });
+    });
+    act(() => vi.advanceTimersByTime(300));
+    act(() => expectKeyboard(1500));
+    expect(layer()).toBe('380px');
+  });
+
+  it('spec 0117, AC-007 (V-15), replaced by spec 0167 AC-012: a tall window rides onto the reported keyboard by frames, with no CSS glide that a stalled frame lets jump', () => {
+    setWindow(390, 844);
+    openSheet();
+    const panel = screen.getByTestId('sheet') as HTMLElement & {
+      __reactLayoutHandler?: (event: {
+        nativeEvent: { layout: { x: number; y: number; width: number; height: number } };
+      }) => void;
+    };
+    act(() => {
+      panel.__reactLayoutHandler?.({
+        nativeEvent: { layout: { x: 0, y: 144, width: 390, height: 700 } },
+      });
+    });
     act(() => vi.advanceTimersByTime(300));
     act(() => expectKeyboard(1500));
     report(464);
-    const layerStyle = screen.getByTestId('sheet-layer').style;
-    const panel = screen.getByTestId('sheet').style;
-    // WebKit reports the keyboard when it is almost up: a curve that does most of the way in the
-    // first two frames was seen as a jump of 58–165 pt.
-    expect(layerStyle.transitionTimingFunction).toBe('cubic-bezier(0.25, 0.1, 0.25, 1)');
-    expect(panel.transitionTimingFunction).toBe(layerStyle.transitionTimingFunction);
-    report(undefined);
-    act(() => vi.advanceTimersByTime(2000));
-    view.unmount();
-
-    // A small window rides up with the tap, the keyboard just starting: as before.
-    openSheet();
-    tall(200);
-    act(() => vi.advanceTimersByTime(300));
-    act(() => expectKeyboard(1500));
-    expect(screen.getByTestId('sheet-layer').style.transitionTimingFunction).toBe(
-      'cubic-bezier(0.23, 1, 0.32, 1)',
-    );
+    expect(screen.getByTestId('sheet-layer').style.transitionProperty).toBe('');
+    expect(panel.style.transitionProperty).toBe('');
   });
 
   it('spec 0091, AC-028 (N-16): a small window rides up with the tap already', () => {
@@ -642,6 +651,8 @@ describe('Sheet with the keyboard on iPhone (spec 0044, REQ-002, REQ-003)', () =
 
   it('AC-009: closed with the cursor in a field, the field lets go of it at once', () => {
     setWindow(390, 844);
+    // Opened by a tap that asked for the keyboard, as the app does (spec 0167, REQ-002).
+    act(() => openKeyboardNow());
     const view = openSheet();
     act(() => vi.advanceTimersByTime(400));
     const title = screen.getByTestId('title');
@@ -657,16 +668,13 @@ describe('Sheet with the keyboard on iPhone (spec 0044, REQ-002, REQ-003)', () =
     expect(document.activeElement).not.toBe(title);
   });
 
-  it('AC-002: its height glides with its place on the keyboard, so its top edge stays put while the keyboard changes (Durchklick 27.11., B-02)', () => {
+  it('AC-002 (B-02), by frames since spec 0167: as the keyboard comes, window height and place change together, without a CSS glide', () => {
     setWindow(390, 844);
     openSheet();
     report(464);
-    const panel = screen.getByTestId('sheet').style;
-    const layerStyle = screen.getByTestId('sheet-layer').style;
-    expect(layerStyle.transitionProperty).toBe('padding-bottom');
-    expect(panel.transitionProperty).toBe('max-height, height');
-    expect(panel.transitionDuration).toBe(layerStyle.transitionDuration);
-    expect(panel.transitionTimingFunction).toBe(layerStyle.transitionTimingFunction);
+    expect(layer()).toBe('380px');
+    expect(screen.getByTestId('sheet-layer').style.transitionProperty).toBe('');
+    expect(screen.getByTestId('sheet').style.transitionProperty).toBe('');
   });
 
   it('AC-005 (spec 0090, U-30): as the keyboard goes, no CSS glide that a busy page skips: the window glides by frames', () => {
@@ -684,6 +692,15 @@ describe('Sheet with the keyboard on iPhone (spec 0044, REQ-002, REQ-003)', () =
     const skirt = screen.getByTestId('sheet-skirt').style;
     expect(skirt.top).toBe('100%');
     expect(skirt.backgroundColor).toBe(screen.getByTestId('sheet').style.backgroundColor);
+  });
+
+  it('spec 0173, AC-001: on the keyboard a tap below the window lands on its colour, not on the scrim that closes it', () => {
+    setWindow(390, 844);
+    openSheet();
+    const skirt = () => screen.getByTestId('sheet-skirt');
+    expect(getComputedStyle(skirt()).pointerEvents).toBe('none');
+    report(464);
+    expect(getComputedStyle(skirt()).pointerEvents).toBe('auto');
   });
 
   it('AC-009: closed with the keyboard open, page and window stand without it at once, before WebKit reports it gone (Durchklick 27.11., B-03)', () => {
@@ -713,6 +730,7 @@ describe('Sheet with the keyboard on iPhone (spec 0044, REQ-002, REQ-003)', () =
         </Sheet>
       ) : null;
     }
+    act(() => openKeyboardNow());
     const view = render(<Page sheet />);
     report(464);
     act(() => vi.advanceTimersByTime(400));

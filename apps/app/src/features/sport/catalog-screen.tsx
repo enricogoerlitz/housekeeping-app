@@ -13,6 +13,7 @@ import {
   Text,
   useBreakpoint,
   type IconName,
+  type TabSwipe,
 } from '@housekeeping/ui';
 import { useMemo, useState, type ReactNode } from 'react';
 
@@ -59,6 +60,8 @@ export function CatalogScreen<T extends CatalogEntry>(props: {
   extra?: (open: (id: Id) => void) => ReactNode;
   /** Spec 0152, REQ-003: the tabs „Übungen · Geräte“ under the title. */
   tabs?: ReactNode;
+  /** Spec 0170 (F-06): swiping changes those tabs. */
+  swipe?: TabSwipe;
   /** Spec 0152, REQ-005: a tap on an entry opens its page instead of the editor. */
   onOpen?: (id: Id) => void;
   testID: string;
@@ -107,7 +110,7 @@ export function CatalogScreen<T extends CatalogEntry>(props: {
   );
 
   return (
-    <Screen testID={props.testID} header={header} tabs={props.tabs}>
+    <Screen testID={props.testID} header={header} tabs={props.tabs} tabSwipe={props.swipe}>
       <Stack gap={16}>
         {online.hint ? (
           <Text variant="small" color="warn" testID={`${props.testID}-offline`}>

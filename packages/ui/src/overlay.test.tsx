@@ -31,6 +31,16 @@ afterEach(async () => {
 });
 
 describe('Sheet (AC-029)', () => {
+  it('spec 0175, AC-008 (S6-06): the window taking the focus itself draws no ring, also in Safari', () => {
+    render(
+      <Sheet visible onClose={() => undefined} title="Prompts" size="m" testID="sheet">
+        <Text>Inhalt</Text>
+      </Sheet>,
+    );
+    // WebKit draws its own ring for `outline-style: auto` whatever the width.
+    expect(screen.getByTestId('sheet').style.outlineStyle).toBe('none');
+  });
+
   it('a modal window named by its title, with "Schließen"', () => {
     const onClose = vi.fn();
     render(
@@ -182,6 +192,65 @@ describe('Sheet asking before it deletes (review 03.12., finding 41)', () => {
     const confirm = screen.getByRole('button', { name: 'Endgültig löschen' });
     expect(confirm.style.backgroundColor).not.toBe('rgb(180, 65, 31)');
     expect(screen.getByRole('button', { name: 'Abbrechen' })).toBeTruthy();
+  });
+});
+
+describe('Sheet deleting without red (spec 0171, REQ-007)', () => {
+  const asking = (
+    <ThemeProvider themeId="markthalle" mode="light">
+      <Sheet
+        visible
+        onClose={() => undefined}
+        title="„R5 Testposten“ löschen?"
+        size="s"
+        testID="sheet"
+        actions={{
+          cancel: { label: 'Abbrechen', onPress: () => undefined },
+          primary: { label: 'Löschen', destructive: true, onPress: () => undefined },
+        }}
+      >
+        <Text>Weg ist weg.</Text>
+      </Sheet>
+    </ThemeProvider>
+  );
+  const colorOf = (name: string) =>
+    within(screen.getByRole('button', { name })).getByText(name).style.color;
+
+  it('AC-015: on phones "Löschen" is in ink and "Abbrechen" grey, neither red nor accent', () => {
+    setWindow(390, 844);
+    render(asking);
+    // markthalle light: text #2B2119, textMuted #6F6152.
+    expect(colorOf('Löschen')).toBe('rgb(43, 33, 25)');
+    expect(colorOf('Abbrechen')).toBe('rgb(111, 97, 82)');
+  });
+
+  it('AC-015: on wider screens "Löschen" is the filled button in ink, "Abbrechen" grey', () => {
+    setWindow(1440, 900);
+    render(asking);
+    expect(colorOf('Löschen')).toBe('rgb(43, 33, 25)');
+    expect(colorOf('Abbrechen')).toBe('rgb(111, 97, 82)');
+  });
+
+  it('AC-015: a window that does not delete keeps "Abbrechen" in the accent', () => {
+    setWindow(390, 844);
+    render(
+      <ThemeProvider themeId="markthalle" mode="light">
+        <Sheet
+          visible
+          onClose={() => undefined}
+          title="Änderungen verwerfen?"
+          size="s"
+          testID="sheet"
+          actions={{
+            cancel: { label: 'Weiter bearbeiten', onPress: () => undefined },
+            primary: { label: 'Verwerfen', onPress: () => undefined },
+          }}
+        >
+          <Text>…</Text>
+        </Sheet>
+      </ThemeProvider>,
+    );
+    expect(colorOf('Verwerfen')).toBe('rgb(180, 65, 31)');
   });
 });
 
@@ -767,6 +836,66 @@ describe('Toast with "Rückgängig" (spec 0005; spec 0019, AC-024)', () => {
       expect(bottomOf()).toBe('24px');
     } finally {
       button.remove();
+    }
+  });
+
+  it('spec 0178, AC-011: in a window its scrim and the page behind it are nothing to press', () => {
+    setWindow(390, 844);
+    const box = (node: HTMLElement, top: number, bottom: number) => {
+      node.getBoundingClientRect = () =>
+        ({ top, bottom, left: 0, right: 390, width: 390, height: bottom - top }) as DOMRect;
+    };
+    const behind = document.createElement('button');
+    behind.textContent = 'Nachricht';
+    box(behind, 0, 844);
+    const window = document.createElement('div');
+    window.setAttribute('aria-modal', 'true');
+    const scrim = document.createElement('div');
+    scrim.dataset.sheetPart = 'scrim';
+    const close = document.createElement('div');
+    close.setAttribute('role', 'button');
+    box(close, 0, 844);
+    scrim.append(close);
+    const row = document.createElement('button');
+    row.textContent = 'Tickets importieren';
+    box(row, 700, 760);
+    window.append(scrim, row);
+    document.body.append(behind, window);
+    try {
+      render(<ToastHost />);
+      act(() => toast.show({ message: '„R7c Prompt“ gelöscht' }));
+      expect(screen.getByTestId('toast').parentElement!.style.top).not.toBe('');
+    } finally {
+      behind.remove();
+      window.remove();
+    }
+  });
+
+  it('spec 0178, AC-019: a control scrolled out of the window counts for nothing, the toast goes to the free top', () => {
+    setWindow(390, 844);
+    const box = (node: HTMLElement, top: number, bottom: number) => {
+      node.getBoundingClientRect = () =>
+        ({ top, bottom, left: 0, right: 390, width: 390, height: bottom - top }) as DOMRect;
+    };
+    const window = document.createElement('div');
+    window.setAttribute('aria-modal', 'true');
+    const scroller = document.createElement('div');
+    scroller.style.overflowY = 'auto';
+    box(scroller, 180, 844);
+    const hour = document.createElement('select');
+    box(hour, 20, 60);
+    const later = document.createElement('button');
+    later.textContent = 'Vormerken';
+    box(later, 740, 776);
+    scroller.append(hour, later);
+    window.append(scroller);
+    document.body.append(window);
+    try {
+      render(<ToastHost />);
+      act(() => toast.show({ message: 'R7c Lauf → Mi 23.12., Vormittag' }));
+      expect(screen.getByTestId('toast').parentElement!.style.top).not.toBe('');
+    } finally {
+      window.remove();
     }
   });
 

@@ -110,12 +110,55 @@ export function SwipeArea(props: SwipeAreaProps) {
     const element = content.current as unknown;
     return typeof HTMLElement !== 'undefined' && element instanceof HTMLElement ? element : null;
   };
+  // Spec 0169, REQ-008 (WN-08): with its neighbours beside it, the area's height goes from its own
+  // to the neighbour's as far as the finger moved it there, so what stands below moves along
+  // instead of lying under a longer step and jumping once the step is there. Measured when a swipe
+  // takes the finger; the neighbours on every frame: on the iPhone a neighbour measured once, as it
+  // was first drawn, lacked its timer chip, and the chip came in only after the landing (spec 0186,
+  // REQ-008, N10-09).
+  const sized = useRef<{ own: number; beside: Map<1 | -1, number> } | null>(null);
+  const [besideNodes] = useState(() => new Map<1 | -1, HTMLElement>());
+  const besideHeight = (step: 1 | -1, own: number): number => {
+    const size = sized.current;
+    const measured = besideNodes.get(step)?.offsetHeight ?? 0;
+    if (measured > 0) {
+      size?.beside.set(step, measured);
+      return measured;
+    }
+    return size?.beside.get(step) ?? own;
+  };
+  const resize = (element: HTMLElement, x: number) => {
+    const size = sized.current;
+    if (!size) return;
+    if (x === 0) {
+      element.style.height = '';
+      element.style.overflowY = '';
+      return;
+    }
+    const step: 1 | -1 = x < 0 ? 1 : -1;
+    const share = Math.min(1, Math.abs(x) / (width() + PAGE_GAP));
+    const height = size.own + (besideHeight(step, size.own) - size.own) * share;
+    element.style.height = `${Math.round(height * 10) / 10}px`;
+    // What does not fit yet is cut off at the bottom, not laid over what stands below; sideways
+    // the neighbours stay visible.
+    element.style.overflowY = 'clip';
+  };
+  /** The area takes its own height again: the swipe is over. */
+  const unsize = () => {
+    sized.current = null;
+    const element = node();
+    if (element) {
+      element.style.height = '';
+      element.style.overflowY = '';
+    }
+  };
   const paint = (x: number, opacity = 1) => {
     place.current = x;
     const element = node();
     if (!element) return;
     element.style.transform = `translateX(${x}px)`;
     element.style.opacity = String(opacity);
+    resize(element, x);
   };
   const width = () => node()?.offsetWidth || FALLBACK_WIDTH;
   const allowed = (step: 1 | -1) => latest.current.canSwipe?.(step) ?? true;
@@ -128,7 +171,10 @@ export function SwipeArea(props: SwipeAreaProps) {
       duration: BACK_MS,
       easing: ARRIVE_CURVE,
       onFrame: (share) => paint(from * (1 - share)),
-      onDone: () => setSwiping(false),
+      onDone: () => {
+        unsize();
+        setSwiping(false);
+      },
     });
   };
   // Spec 0090, Runde 2 (U-33): like pages. At the release the next item stands in the area at
@@ -144,6 +190,7 @@ export function SwipeArea(props: SwipeAreaProps) {
       copy?.remove();
       motion.current = null;
       paint(0);
+      unsize();
       setSwiping(false);
     };
     if (latest.current.reduced || !copy) {
@@ -213,6 +260,7 @@ export function SwipeArea(props: SwipeAreaProps) {
     if (arriving.current) clearTimeout(arriving.current);
     arriving.current = null;
     paint(0);
+    unsize();
     setSwiping(false);
   };
   const settle = () => {
@@ -239,6 +287,9 @@ export function SwipeArea(props: SwipeAreaProps) {
       onMoveShouldSetPanResponder: (_event, gesture) => claims(gesture.dx, gesture.dy),
       onPanResponderGrant: () => {
         settle();
+        unsize();
+        const own = node()?.offsetHeight ?? 0;
+        if (latest.current.paged && own > 0) sized.current = { own, beside: new Map() };
         setSpan(width() + PAGE_GAP);
         setSwiping(true);
       },
@@ -306,7 +357,12 @@ export function SwipeArea(props: SwipeAreaProps) {
                 .map((step) => (
                   <View
                     key={step}
-                    ref={makeInert}
+                    ref={(element) => {
+                      makeInert(element);
+                      if (typeof HTMLElement !== 'undefined' && element instanceof HTMLElement)
+                        besideNodes.set(step, element);
+                      else besideNodes.delete(step);
+                    }}
                     aria-hidden
                     pointerEvents="none"
                     testID={

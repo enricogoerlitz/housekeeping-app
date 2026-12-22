@@ -14,9 +14,10 @@ import {
   type Id,
   type Store,
 } from '@housekeeping/core';
-import { SearchOrCreate, Sheet, Stack, Text, TextField, toast } from '@housekeeping/ui';
+import { SearchOrCreate, Sheet, Stack, Text, TextField } from '@housekeeping/ui';
 import { useState, type ReactNode } from 'react';
 
+import { discardFirst } from '@/features/shell/confirm-dialog';
 import { useOnlineOnly } from '@/features/shell/offline';
 import { PlaceField } from '@/features/shell/place-field';
 
@@ -51,7 +52,8 @@ export function NameSheet(props: {
       visible
       size="s"
       title={props.title}
-      onClose={props.onClose}
+      // Spec 0174, REQ-001 (F6-04): a typed name asks before it goes.
+      onClose={() => discardFirst(name.trim() !== (props.initialName ?? '').trim(), props.onClose)}
       testID={props.testID}
       actions={{
         primary: {
@@ -132,7 +134,13 @@ export function StoreEditSheet(props: { store: Store; onClose: () => void }) {
       visible
       size="m"
       title="Markt bearbeiten"
-      onClose={props.onClose}
+      onClose={() =>
+        discardFirst(
+          name.trim() !== props.store.name.trim() ||
+            link.trim() !== (props.store.mapsUrl ?? '').trim(),
+          props.onClose,
+        )
+      }
       testID="store-rename-sheet"
       actions={{
         primary: {
@@ -212,7 +220,6 @@ export function AddAreaSheet(props: { storeId: Id; onClose: () => void }) {
       setError(messageOf(caught));
       return;
     }
-    toast.show({ message: `„${area.name}“ ist wieder sichtbar` });
     props.onClose();
   };
   const create = () => {
@@ -227,7 +234,6 @@ export function AddAreaSheet(props: { storeId: Id; onClose: () => void }) {
       setError(messageOf(caught));
       return;
     }
-    toast.show({ message: `„${name}“ angelegt` });
     props.onClose();
   };
 
@@ -236,7 +242,7 @@ export function AddAreaSheet(props: { storeId: Id; onClose: () => void }) {
       visible
       size="l"
       title="Bereich hinzufügen"
-      onClose={props.onClose}
+      onClose={() => discardFirst(name !== '', props.onClose)}
       testID="add-area-sheet"
     >
       <Stack gap={12}>

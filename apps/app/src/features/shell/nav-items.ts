@@ -24,10 +24,10 @@ const HOUSEHOLD: NavItem = {
   icon: 'list-checks',
   tone: 'haushalt',
 };
-/** Spec 0067, REQ-001 (decision 35): "AI Agent" in its own tone (AC-001). */
+/** Spec 0067, REQ-001 (decision 35): "KI-Agent" in its own tone (AC-001; wording spec 0171, REQ-008). */
 const AGENT: NavItem = {
   key: 'agent',
-  label: 'AI Agent',
+  label: 'KI-Agent',
   icon: 'sparkles',
   tone: 'ki',
   featured: true,

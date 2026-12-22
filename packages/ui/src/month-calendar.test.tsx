@@ -73,6 +73,13 @@ describe('MonthCalendar (spec 0016, REQ-005)', () => {
     expect(onSelect).toHaveBeenCalledTimes(1);
   });
 
+  it('spec 0183, AC-008: a day and ‹ › are value controls: a tap leaves the cursor in the field of the window', () => {
+    render(<Calendar />);
+    expect(day('2026-11-12').dataset.keepsField).toBe('true');
+    expect(screen.getByTestId('cal-prev').dataset.keepsField).toBe('true');
+    expect(screen.getByTestId('cal-next').dataset.keepsField).toBe('true');
+  });
+
   it('the marked range is selected, the days outside it are not', () => {
     render(<Calendar marked={{ from: '2026-11-03', to: '2026-11-05' }} today="2026-11-04" />);
     const selected = (date: string) => day(date).getAttribute('aria-selected');

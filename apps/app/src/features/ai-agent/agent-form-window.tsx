@@ -1,4 +1,5 @@
 import { formProblemLine, type FormSeed, type Id } from '@housekeeping/core';
+import { handOverWindow } from '@housekeeping/ui';
 import { useState } from 'react';
 
 import { ActivityFormSheet } from '@/features/activities/activity-form';
@@ -29,6 +30,16 @@ export function AgentFormWindow(props: {
   // The article: after "neu anlegen", "Artikel bearbeiten" opens as by hand (AC-020).
   const [articleId, setArticleId] = useState<Id>();
   const [merging, setMerging] = useState<{ sourceId: Id; targetId: Id }>();
+  // One window takes the place of the other here: it grows out of it instead of the two trading
+  // places in one frame (spec 0167, F-09; spec 0114, REQ-008).
+  const openArticle = (id: Id) => {
+    handOverWindow();
+    setArticleId(id);
+  };
+  const merge = (next: { sourceId: Id; targetId: Id }) => {
+    handOverWindow();
+    setMerging(next);
+  };
 
   switch (seed.form) {
     case 'trip':
@@ -77,14 +88,14 @@ export function AgentFormWindow(props: {
             visible
             articleId={articleId}
             onClose={onClose}
-            onMerge={(targetId) => setMerging({ sourceId: articleId, targetId })}
+            onMerge={(targetId) => merge({ sourceId: articleId, targetId })}
           />
         );
       return (
         <NewArticleSheet
           seed={{ input: seed.input, problems }}
           onSaved={onSaved}
-          onOpen={setArticleId}
+          onOpen={openArticle}
           onClose={onClose}
         />
       );

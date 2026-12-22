@@ -102,13 +102,16 @@ test('dev smoke: every screen renders without a React warning or error', async (
   // "Was brauchst du wirklich?" down to its rows: a row is one checkbox, its "− n× +" are buttons
   // of their own beside it, so React reports no nested button (spec 0031, AC-066).
   await tid(page, 'recipe-to-list').click();
-  await expect(tid(page, 'pantry-check-sheet')).toContainText('Was brauchst du wirklich?');
+  await expect(tid(page, 'pantry-check-sheet')).toContainText('Was brauchst du?');
   const mango = `pc-row-${seedIds['art-mango']}`;
   await expect(tid(page, `${mango}-open`)).toHaveAttribute('role', 'checkbox');
   const count = await tid(page, `${mango}-count`).innerText();
   await tid(page, `${mango}-plus`).click();
   await expect(tid(page, `${mango}-count`)).not.toHaveText(count);
+  // A changed amount is a real change: closing asks first (spec 0180, AC-002; spec 0183, AC-004).
   await tid(page, 'pantry-check-sheet-close').click();
+  await tid(page, 'confirm-discard-confirm').click();
+  await expect(tid(page, 'pantry-check-sheet')).toBeHidden();
   await tid(page, 'start-cooking').click();
   await expect(tid(page, 'cooking-screen')).toBeVisible();
   await tid(page, 'cook-close').click();
@@ -119,12 +122,15 @@ test('dev smoke: every screen renders without a React warning or error', async (
   await expect(tid(page, `collection-content-${seedIds['rec-nudelsalat']}`)).toBeVisible();
   await expect(tid(page, 'start-cooking')).toBeHidden();
   // "+ Rezept hinzufügen" opens the edit mode with "Rezepte zu …" and "schon enthalten" (AC-010;
-  // spec 0037): the rows of "Enthält" have ⋯, "Speichern" closes the edit mode again.
+  // spec 0037); closed without taking over, the edit mode ends with it (spec 0171, AC-007).
   await tid(page, 'collection-add-recipes').click();
   await expect(tid(page, `collection-recipes-row-${seedIds['rec-nudelsalat']}`)).toContainText(
     'schon enthalten',
   );
   await tid(page, 'collection-recipes-sheet-close').click();
+  await expect(tid(page, 'collection-rows-list')).toHaveCount(0);
+  // In the edit mode the rows of "Enthält" have ⋯, "Speichern" closes it again.
+  await tid(page, 'recipe-edit').click();
   await expect(tid(page, 'collection-rows-list')).toBeVisible();
   await tid(page, 'recipe-edit-save').click();
   await expect(tid(page, 'recipe-edit')).toBeVisible();
@@ -210,6 +216,8 @@ test('dev smoke: every screen renders without a React warning or error', async (
   await tid(page, 'trip-bag-new').click();
   await expect(tid(page, 'trip-bag-new-name')).toBeVisible();
   await tid(page, 'trip-sheet-close').click();
+  // A chosen bag is a change: closing asks first (spec 0174, AC-010).
+  await tid(page, 'confirm-discard-confirm').click();
   await tid(page, 'calendar-view-week').click();
 
   // The calendar's pantry check, the list and store mode, the household.

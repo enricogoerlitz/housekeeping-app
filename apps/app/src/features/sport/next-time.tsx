@@ -16,11 +16,13 @@ import {
   workoutTitle,
   type ISODate,
 } from '@housekeeping/core';
-import { Button, GroupLabel, Row, Sheet, Stack, Text } from '@housekeeping/ui';
+import { Button, GroupLabel, Row, Sheet, Stack, Text, useToastAvoid } from '@housekeeping/ui';
 import { useRouter } from 'expo-router';
-import { useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
+import { View, type HostInstance } from 'react-native';
 
 import { DayChoice } from './day-choice';
+import { useSheetOpening } from './sheet-opening';
 import { EntryChoice, useEntryChoice } from './plan-choice';
 import { workoutHref } from './sport-links';
 
@@ -32,15 +34,15 @@ export function useNextTime(workout: WorkoutListItem): {
   open: () => void;
   sheet: ReactNode;
 } {
-  const [shown, setShown] = useState<{ visible: boolean; opening: number }>();
+  const { shown, open, close } = useSheetOpening();
   return {
-    open: () => setShown((before) => ({ visible: true, opening: (before?.opening ?? 0) + 1 })),
+    open: () => open(undefined),
     sheet: shown ? (
       <NextTimeSheet
         key={shown.opening}
         visible={shown.visible}
         workout={workout}
-        onClose={() => setShown((before) => before && { ...before, visible: false })}
+        onClose={close}
       />
     ) : null,
   };
@@ -56,17 +58,22 @@ export function nextTimeAtEnd(workout: Pick<WorkoutListItem, 'status' | 'memberI
 
 /** The button at the end of the page (AC-019); none at a former member's training (AC-020). */
 export function NextTimeButton(props: { workout: WorkoutListItem; onPress: () => void }) {
+  // Spec 0170, AC-017 (SP-12): a toast stands above the button, not on it.
+  const own = useRef<HostInstance>(null);
+  useToastAvoid(own);
   if (!nextTimeAtEnd(props.workout)) return null;
   return (
-    <Row>
-      <Button
-        label="Nächstes Mal planen"
-        icon="calendar-plus"
-        variant="secondary"
-        onPress={props.onPress}
-        testID="workout-page-next-time"
-      />
-    </Row>
+    <View ref={own}>
+      <Row>
+        <Button
+          label="Nächstes Mal planen"
+          icon="calendar-plus"
+          variant="secondary"
+          onPress={props.onPress}
+          testID="workout-page-next-time"
+        />
+      </Row>
+    </View>
   );
 }
 

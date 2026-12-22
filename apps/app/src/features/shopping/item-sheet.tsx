@@ -39,7 +39,7 @@ import { View } from 'react-native';
 
 import { MergeArticleDialog } from '@/features/articles/merge-article-dialog';
 import { useArticleEditor } from '@/features/articles/article-sheet';
-import { confirmFirst } from '@/features/shell/confirm-dialog';
+import { confirmFirst, discardFirst } from '@/features/shell/confirm-dialog';
 import { UnitsHint } from '@/features/shell/units-hint';
 import { undoAction, useOnlineOnly } from '@/features/shell/offline';
 import { AreaPicker } from '@/features/stores/area-picker';
@@ -100,12 +100,20 @@ function OriginRow(props: {
 }
 
 /** The editor of "Artikel bearbeiten ›" inside the item's window; ✕ and "Fertig" lead back. */
-function ArticleStep(props: { articleId: Id; onBack: () => void; onMerge: (id: Id) => void }) {
+function ArticleStep(props: {
+  articleId: Id;
+  onBack: () => void;
+  onMerge: (id: Id) => void;
+  /** Whether a synonym is typed and not added yet, so the window's ✕ asks too. */
+  onTyped: (typed: boolean) => void;
+}) {
   const editor = useArticleEditor({
     articleId: props.articleId,
     onClose: props.onBack,
     onMerge: props.onMerge,
   });
+  const { onTyped } = props;
+  useEffect(() => onTyped(editor.typed), [onTyped, editor.typed]);
   return (
     <Stack gap={12}>
       <Button
@@ -113,7 +121,8 @@ function ArticleStep(props: { articleId: Id; onBack: () => void; onMerge: (id: I
         icon="chevron-left"
         variant="link"
         size="sm"
-        onPress={props.onBack}
+        // Spec 0178, REQ-002 (E7-06): a typed synonym does not go without a question.
+        onPress={() => discardFirst(editor.typed, props.onBack)}
         testID="item-article-back"
       />
       {editor.body}
@@ -161,11 +170,13 @@ function ItemEditor(props: {
   const [error, setError] = useState<string | undefined>();
   const [step, setStep] = useState<Step>('main');
   const [merging, setMerging] = useState<Id | undefined>();
+  const [synonymTyped, setSynonymTyped] = useState(false);
 
   const article = articlesById[item.articleId];
   const name = article?.name ?? props.name;
   const area = areas.find((candidate) => candidate.id === article?.areaId);
   const count = itemCount(item);
+  const totalAmount = summarizeItem(item).amount;
   const tooLong = note.trim().length > ITEM_NOTE_MAX_LENGTH;
   const manualAmount = count === undefined ? parseItemAmount(manual) : {};
   const manualError = manualAmount === undefined ? AMOUNT_NOT_RECOGNIZED : undefined;
@@ -231,6 +242,13 @@ function ItemEditor(props: {
       testID: 'confirm-remove-origin',
     });
 
+  // Spec 0174, REQ-001 (E6-03): a typed Zusatz or amount asks before it goes; the stepper saves
+  // at once and loses nothing.
+  const dirty =
+    note.trim() !== initialNote.trim() ||
+    (count === undefined && manual.trim() !== initialManual.trim());
+  const close = () => discardFirst(dirty, props.onClose);
+
   const markDone = () => {
     props.onClose();
     checkOnList(item.id, name);
@@ -243,7 +261,7 @@ function ItemEditor(props: {
         visible
         size="m"
         title={`Bereich für ${name}`}
-        onClose={props.onClose}
+        onClose={close}
         // "‹ Zurück" top left, as in every window's head (spec 0090, REQ-008).
         actions={{
           cancel: {
@@ -272,14 +290,19 @@ function ItemEditor(props: {
         visible
         size="m"
         title="Artikel bearbeiten"
-        onClose={props.onClose}
+        // Spec 0178, REQ-002 (E7-06): ✕ asks for a typed synonym too.
+        onClose={() => discardFirst(dirty || synonymTyped, props.onClose)}
         step={1}
         testID="item-sheet"
       >
         <ArticleStep
           articleId={item.articleId}
-          onBack={() => setStep('main')}
+          onBack={() => {
+            setSynonymTyped(false);
+            setStep('main');
+          }}
           onMerge={setMerging}
+          onTyped={setSynonymTyped}
         />
         {merging ? (
           <MergeArticleDialog
@@ -323,12 +346,13 @@ function ItemEditor(props: {
       visible
       size="m"
       title={name}
-      onClose={props.onClose}
+      onClose={close}
       footer={footer}
       step={0}
       actions={{
+        // Spec 0171, REQ-008 (BL-15): beside "Abbrechen" the button says what it does.
         primary: {
-          label: 'Fertig',
+          label: 'Speichern',
           disabled: tooLong || manualError !== undefined,
           onPress: done,
           testID: 'item-sheet-done',
@@ -337,36 +361,39 @@ function ItemEditor(props: {
       testID="item-sheet"
     >
       <Stack gap={18}>
-        <List>
-          <ListRow
-            title="Menge"
-            trailing={
-              count !== undefined ? (
-                <CountStepper
-                  itemId={item.id}
-                  name={name}
-                  count={count}
-                  onRemoved={props.onClose}
-                  testID="item-sheet-count"
-                />
-              ) : (
-                <Text variant="bodyStrong" testID="item-sheet-amount">
-                  {summarizeItem(item).amount}
-                </Text>
-              )
-            }
-          />
-        </List>
+        {/* Spec 0171, REQ-008 (BL-15): no empty "Menge" row. */}
+        {count !== undefined || totalAmount ? (
+          <List>
+            <ListRow
+              title="Menge"
+              trailing={
+                count !== undefined ? (
+                  <CountStepper
+                    itemId={item.id}
+                    name={name}
+                    count={count}
+                    onRemoved={props.onClose}
+                    testID="item-sheet-count"
+                  />
+                ) : (
+                  <Text variant="bodyStrong" testID="item-sheet-amount">
+                    {totalAmount}
+                  </Text>
+                )
+              }
+            />
+          </List>
+        ) : null}
         {count === undefined ? (
           <TextField
-            label="Von Hand"
+            label="Eigene Menge"
             value={manual}
             onChangeText={(value) => {
               setManual(value);
               setError(undefined);
             }}
             placeholder="z. B. 500 g oder 2"
-            hint={online.hint ?? 'Leer: nichts von Hand'}
+            hint={online.hint ?? 'Kommt zu den Mengen aus Rezepten dazu. Leer: keine eigene Menge'}
             editable={!online.disabled}
             error={manualError}
             returnKeyType="done"

@@ -24,7 +24,7 @@ import {
 } from './track-schema';
 import { NOT_IN_LINE } from './route-schema';
 import { exerciseLogType, isEarlier } from './training';
-import { formatDuration } from './units';
+import { clockText, formatDuration } from './units';
 
 const NARROW_SPACE = ' ';
 
@@ -88,7 +88,7 @@ function kmInput(meters: number): string {
 const TIME = /^(?:(\d+):)?(\d+):(\d{2})$/;
 
 function readTime(text: string): number | undefined {
-  const value = text.trim();
+  const value = clockText(text);
   if (/^\d{1,4}$/.test(value)) return Number(value) * 60;
   const match = TIME.exec(value);
   if (!match) return undefined;
@@ -117,7 +117,7 @@ export function trackTimeError(text: string): string | undefined {
 
 /** The time of a Teilstrecke: „5:52“ or „45“ seconds would be ambiguous, so m:ss or h:mm:ss. */
 function parseSplitTime(text: string): number | undefined {
-  const match = TIME.exec(text.trim());
+  const match = TIME.exec(clockText(text));
   if (!match) return undefined;
   const seconds = readTime(text);
   return seconds !== undefined && seconds >= 1 && seconds <= SPLIT_DURATION_MAX_S

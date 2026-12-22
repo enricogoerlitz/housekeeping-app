@@ -157,14 +157,17 @@ test.describe('store mode on the phone (review 0003, feedback 1)', () => {
 });
 
 for (const width of [375, 390, 402])
-  test(`spec 0119, AC-033: at ${width} px "Einkaufen" is the round button above "Was fehlt?", "⋯" stays in the header`, async ({
+  test(`spec 0119, AC-033, spec 0175, AC-013: at ${width} px "Einkaufen" is the round button right of "Was fehlt?", "⋯" stays in the header`, async ({
     page,
   }) => {
     await page.setViewportSize({ width, height: 780 });
     await open(page, '/liste');
     const fab = await tid(page, 'start-shopping').boundingBox();
     const input = await tid(page, 'smart-input').boundingBox();
-    expect((fab?.y ?? 0) + (fab?.height ?? 0)).toBeLessThanOrEqual(input?.y ?? 0);
+    expect(fab?.x ?? 0).toBeGreaterThanOrEqual((input?.x ?? 0) + (input?.width ?? 0));
+    const middle = (fab?.y ?? 0) + (fab?.height ?? 0) / 2;
+    expect(middle).toBeGreaterThan(input?.y ?? 0);
+    expect(middle).toBeLessThan((input?.y ?? 0) + (input?.height ?? 0));
     expect((fab?.x ?? 0) + (fab?.width ?? 0)).toBeLessThanOrEqual(width - 8);
     const more = await tid(page, 'list-more').boundingBox();
     expect((more?.x ?? 0) + (more?.width ?? 0)).toBeLessThanOrEqual(width - 8);

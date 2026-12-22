@@ -30,15 +30,26 @@ import {
   Sheet,
   Stack,
   TabSwipeContent,
+  TabSwipeMotionContext,
   Text,
   TextField,
   ViewTabs,
   focusAfterChange,
+  revealInScrollParent,
   toast,
+  useTabSwipeMotion,
   type SheetAction,
   type TabSwipe,
+  type TabSwipeMotion,
 } from '@housekeeping/ui';
-import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from 'react';
+import {
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 import { Keyboard, View } from 'react-native';
 
 import { discardFirst } from '@/features/shell/confirm-dialog';
@@ -113,27 +124,37 @@ export function NewRecipeSheet(props: NewRecipeSheetProps) {
   const draftInput = useDraftInput();
   const search = useWebSearch('recipe', '', 'KI-Rezept');
   const tabs = useAiFillTabs('web', search, NEW_TABS);
+  const tabMotion = useTabSwipeMotion(NEW_TABS.length);
   const tab = features.aiRecipes ? tabs.tab : 'web';
-  // Every opening starts with the kind chosen (state adjusted while rendering).
+  // Every opening starts with the kind chosen and an empty form (state adjusted while rendering).
+  // Spec 0180, REQ-003 (F8-04): emptied as it opens again, not as it goes: the leaving window
+  // showed the empty form with "z. B. Spaghetti Bolognese" for two frames.
   const [shown, setShown] = useState(props.visible);
   if (props.visible !== shown) {
     setShown(props.visible);
-    if (props.visible) setKind(preset);
+    if (props.visible) {
+      setKind(preset);
+      setTitle('');
+      setIngredients('');
+      setPicks(new Map());
+      setRecipeIds([]);
+      setPhoto(undefined);
+      setExtras(new Set());
+      setError(undefined);
+    }
   }
 
-  const close = () => {
-    setTitle('');
-    setIngredients('');
-    setPicks(new Map());
-    setRecipeIds([]);
-    setPhoto(undefined);
-    setExtras(new Set());
-    setError(undefined);
+  // The tools hold photos and searches of their own: they stop once the window is closed (a web
+  // search left running would come back as a result to open); the leaving window keeps its look.
+  const resetTools = useEffectEvent(() => {
     fill.reset();
     search.reset();
     tabs.setTab('web');
-    props.onClose();
-  };
+  });
+  useLayoutEffect(() => {
+    if (!props.visible) resetTools();
+  }, [props.visible]);
+  const close = () => props.onClose();
 
   // Escape, a tap outside or "Abbrechen" ask before typed text goes (review 0003); an empty
   // window just closes.
@@ -143,8 +164,8 @@ export function NewRecipeSheet(props: NewRecipeSheetProps) {
     ingredients.trim() !== '' ||
     recipeIds.length > 0 ||
     photo !== undefined;
-  // Nachklick 27.11., N-13: nothing exists yet, so it is a draft that goes, not changes.
-  const dismiss = () => discardFirst(dirty, close, 'confirm-discard-new', 'Entwurf verwerfen?');
+  // Spec 0171, REQ-008 (TF-14): asked as every other new entry's window asks.
+  const dismiss = () => discardFirst(dirty, close, 'confirm-discard-new');
   const open = (extra: Extra) => setExtras((current) => new Set(current).add(extra));
   // Nachklick 27.11., N-12: the field opens with the cursor and in sight (the keyboard comes
   // with the tap on the iPhone).
@@ -154,16 +175,24 @@ export function NewRecipeSheet(props: NewRecipeSheetProps) {
       () => open('ingredients'),
       () => ingredientsField.current,
     );
+    // Only the window's own scroll area, and only if the field is still out of sight: with the
+    // keyboard the engine reveals it already; `scrollIntoView` moved the page too (spec 0167, F-08).
     requestAnimationFrame(() =>
-      (
-        ingredientsField.current as { scrollIntoView?: (options: object) => void } | null
-      )?.scrollIntoView?.({ block: 'nearest' }),
+      revealInScrollParent(ingredientsField.current, { align: 'nearest' }),
     );
   };
   const chooseKind = (next: RecipeKind) => {
     setError(undefined);
     setKind(next);
   };
+  // Spec 0181, REQ-004 (F9-09): back to "Rezept" the recipe's title takes the cursor within the
+  // tap, so the keyboard stays; without a cursor before, none comes.
+  const chooseRecipeKind = (next: RecipeKind) =>
+    focusAfterChange(
+      () => chooseKind(next),
+      () => tabs.webField.current ?? tabs.promptField.current,
+      { onlyWhenTyping: true },
+    );
   // Walk-through 04.12.: "Sammlung" shows a new "Titel"; it takes the cursor within the tap, so
   // the keyboard stays on the iPhone (`autoFocus` came after the tap).
   const collectionTitle = useRef<unknown>(null);
@@ -329,7 +358,8 @@ export function NewRecipeSheet(props: NewRecipeSheetProps) {
             testID: 'new-recipe-save',
           };
 
-  const titleField = (
+  // `live`: the tab shown; else its picture beside a swipe, whose fields take no cursor.
+  const titleField = (live: boolean) => (
     <TextField
       label="Titel"
       placeholder="z. B. Spaghetti Bolognese"
@@ -348,10 +378,12 @@ export function NewRecipeSheet(props: NewRecipeSheetProps) {
       onSubmitEditing={collection || !features.aiRecipes ? save : searchTitle}
       returnKeyType={collection || !features.aiRecipes ? 'done' : 'search'}
       submitsWindow={collection || !features.aiRecipes}
-      // The hits are what one looks at then; no keyboard over them.
-      autoFocus={!props.webSearch}
+      // The hits are what one looks at then; no keyboard over them. Back on „Websuche“ with hits
+      // the field mounts anew and the window now honours a late `autoFocus` (spec 0167, REQ-001):
+      // only without hits (spec 0055, AC-005).
+      autoFocus={live && !props.webSearch && !search.preview && search.state.status !== 'results'}
       error={error}
-      inputRef={collection ? undefined : tabs.webField}
+      inputRef={collection || !live ? undefined : tabs.webField}
       right={
         collection || !features.aiRecipes ? undefined : (
           <IconButton
@@ -369,11 +401,11 @@ export function NewRecipeSheet(props: NewRecipeSheetProps) {
     />
   );
 
-  const links = (
+  const links = (shown: AiFillTab) => (
     <Row gap={16} wrap align="center">
       {/* The recipe's own photo only on "Websuche": on "KI-Rezept" the photos are what the AI
           reads, and it can make three (review 0004). */}
-      {extras.has('photo') || !CAN_PICK_PHOTO || (!collection && tab === 'prompt') ? null : (
+      {extras.has('photo') || !CAN_PICK_PHOTO || (!collection && shown === 'prompt') ? null : (
         <Button
           label="Foto"
           icon="camera"
@@ -412,6 +444,94 @@ export function NewRecipeSheet(props: NewRecipeSheetProps) {
     </Row>
   );
 
+  // The window's content on the tab `shown`; also the picture of the other tab beside a swipe
+  // (spec 0169, REQ-007, WN-07).
+  const content = (shown: AiFillTab, live: boolean) => (
+    <Stack gap={16}>
+      {collection ? (
+        <>
+          <ChoiceChips
+            label="Art"
+            options={[...NEW_ENTRY_KINDS]}
+            value={kind}
+            onChange={chooseRecipeKind}
+            disabled={online.disabled}
+            hint={online.hint}
+            testID="new-recipe-kind"
+          />
+          <NewRecipeFields
+            title={title}
+            kind={kind}
+            onChangeTitle={(next) => {
+              setTitle(next);
+              if (error) setError(undefined);
+            }}
+            error={error}
+            onSubmit={save}
+            autoFocus
+            inputRef={(input) => {
+              collectionTitle.current = input;
+            }}
+          />
+        </>
+      ) : shown === 'web' ? (
+        <Stack gap={12}>
+          {titleField(live)}
+          {search.state.status !== 'idle' || search.preview ? (
+            <WebSearchPanel
+              search={search}
+              recipeRows={draftInput}
+              withField={false}
+              testID="new-recipe-web"
+            />
+          ) : null}
+        </Stack>
+      ) : (
+        <AiFillFields
+          fill={fill}
+          dictation={dictation}
+          inputRef={live ? tabs.promptField : undefined}
+          testID="new-recipe-ai"
+        />
+      )}
+      {extras.has('photo') ? (
+        <NewPhotoSlot photo={photo} title={title.trim()} onChange={setPhoto} />
+      ) : null}
+      {!collection && extras.has('ingredients') ? (
+        <IngredientLinesField
+          label="Zutaten einfügen"
+          placeholder={'200 ml Kokosmilch\n1 Mango'}
+          hint="Eine Zutat pro Zeile, z. B. 200 ml Kokosmilch"
+          text={ingredients}
+          onChangeText={setIngredients}
+          picks={picks}
+          onChangePicks={setPicks}
+          onInput={
+            live
+              ? (input) => {
+                  ingredientsField.current = input;
+                }
+              : undefined
+          }
+          testID="new-recipe-ingredients"
+        />
+      ) : null}
+      {collection && extras.has('recipes') ? (
+        <PickRecipes value={recipeIds} onChange={setRecipeIds} />
+      ) : null}
+      {/* A previewed hit brings its own photo choice and ingredients; "Foto", "Zutaten einfügen"
+      and "Sammlung" would not go with "Übernehmen" (review 0004). */}
+      {!collection && shown === 'web' && search.preview ? null : links(shown)}
+    </Stack>
+  );
+  const swipe = {
+    ...tabs.swipe,
+    preview: (step: number) => {
+      const next = tabs.order[tabs.swipe.index + step]?.value;
+      return next === undefined ? undefined : content(next, false);
+    },
+  };
+
   return (
     <Sheet
       visible={props.visible}
@@ -423,13 +543,15 @@ export function NewRecipeSheet(props: NewRecipeSheetProps) {
       size="l"
       header={
         !collection && features.aiRecipes ? (
-          <ViewTabs
-            label="Neues Rezept"
-            options={NEW_TABS}
-            value={tab}
-            onChange={(next) => tabs.choose(next)}
-            testID="new-recipe-ai-tab"
-          />
+          <TabSwipeMotionContext.Provider value={tabMotion}>
+            <ViewTabs
+              label="Neues Rezept"
+              options={NEW_TABS}
+              value={tab}
+              onChange={(next) => tabs.choose(next)}
+              testID="new-recipe-ai-tab"
+            />
+          </TabSwipeMotionContext.Provider>
         ) : undefined
       }
       // REQ-001: "Abbrechen · Anlegen" — on wide screens side by side at the bottom, "Anlegen" right.
@@ -440,89 +562,22 @@ export function NewRecipeSheet(props: NewRecipeSheetProps) {
     >
       {/* Spec 0055, REQ-002: the tabs swipe — over the whole window down to its bottom, the
           links below the fields and the empty space included (B-05, Durchklick 27.11.). */}
-      <SwipeTabs swipe={collection ? undefined : tabs.swipe}>
-        <Stack gap={16}>
-          {collection ? (
-            <>
-              <ChoiceChips
-                label="Art"
-                options={[...NEW_ENTRY_KINDS]}
-                value={kind}
-                onChange={chooseKind}
-                disabled={online.disabled}
-                hint={online.hint}
-                testID="new-recipe-kind"
-              />
-              <NewRecipeFields
-                title={title}
-                kind={kind}
-                onChangeTitle={(next) => {
-                  setTitle(next);
-                  if (error) setError(undefined);
-                }}
-                error={error}
-                onSubmit={save}
-                autoFocus
-                inputRef={(input) => {
-                  collectionTitle.current = input;
-                }}
-              />
-            </>
-          ) : tab === 'web' ? (
-            <Stack gap={12}>
-              {titleField}
-              {search.state.status !== 'idle' || search.preview ? (
-                <WebSearchPanel
-                  search={search}
-                  recipeRows={draftInput}
-                  withField={false}
-                  testID="new-recipe-web"
-                />
-              ) : null}
-            </Stack>
-          ) : (
-            <AiFillFields
-              fill={fill}
-              dictation={dictation}
-              inputRef={tabs.promptField}
-              testID="new-recipe-ai"
-            />
-          )}
-          {extras.has('photo') ? (
-            <NewPhotoSlot photo={photo} title={title.trim()} onChange={setPhoto} />
-          ) : null}
-          {!collection && extras.has('ingredients') ? (
-            <IngredientLinesField
-              label="Zutaten einfügen"
-              placeholder={'200 ml Kokosmilch\n1 Mango'}
-              hint="Eine Zutat pro Zeile, z. B. 200 ml Kokosmilch"
-              text={ingredients}
-              onChangeText={setIngredients}
-              picks={picks}
-              onChangePicks={setPicks}
-              onInput={(input) => {
-                ingredientsField.current = input;
-              }}
-              testID="new-recipe-ingredients"
-            />
-          ) : null}
-          {collection && extras.has('recipes') ? (
-            <PickRecipes value={recipeIds} onChange={setRecipeIds} />
-          ) : null}
-          {/* A previewed hit brings its own photo choice and ingredients; "Foto", "Zutaten einfügen"
-            and "Sammlung" would not go with "Übernehmen" (review 0004). */}
-          {!collection && tab === 'web' && search.preview ? null : links}
-        </Stack>
+      <SwipeTabs swipe={collection ? undefined : swipe} motion={tabMotion}>
+        {content(tab, true)}
       </SwipeTabs>
     </Sheet>
   );
 }
 
 /** The window's content, swiping between its tabs where it has them. */
-function SwipeTabs(props: { swipe: TabSwipe | undefined; children: ReactNode }) {
+function SwipeTabs(props: {
+  swipe: TabSwipe | undefined;
+  motion: TabSwipeMotion;
+  children: ReactNode;
+}) {
   if (!props.swipe) return <>{props.children}</>;
   return (
-    <TabSwipeContent swipe={props.swipe} testID="new-recipe-ai-swipe">
+    <TabSwipeContent swipe={props.swipe} motion={props.motion} testID="new-recipe-ai-swipe">
       {props.children}
     </TabSwipeContent>
   );

@@ -5,6 +5,17 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { useChatScroll, type ChatScroll } from './chat-scroll';
 
+/** What the chat tells the keyboard follower: keep the chat where it is (spec 0182, AC-004). */
+const follow = vi.hoisted(() => ({
+  skip: undefined as ((coming: boolean) => boolean) | undefined,
+}));
+vi.mock('./chat-keyboard-follow', () => ({
+  followKeyboard: (_area: HTMLElement, skip: (coming: boolean) => boolean) => {
+    follow.skip = skip;
+    return () => undefined;
+  },
+}));
+
 /** A scroll area of 600 px holding 2,000 px of chat, with the anchor at its end. */
 function setup(onNearStart?: () => void) {
   const anchor = createRef<HostInstance>();
@@ -71,6 +82,68 @@ describe('useChatScroll (spec 0069, AC-030, REQ-015)', () => {
     area.scrollTop = 700;
     resize(600);
     expect(area.scrollTop).toBe(700);
+  });
+
+  it('spec 0185, AC-003 (S10-03): a pinned question lets go when the keyboard comes, so the end stays above the field', () => {
+    const { result, screen } = setup();
+    const question = screen.getByTestId('question');
+    question.getBoundingClientRect = () => ({ top: 400, bottom: 440 }) as DOMRect;
+    act(() => result.current?.pin(question));
+    // The keyboard going after "Senden" keeps it (spec 0182, AC-004).
+    expect(follow.skip?.(false)).toBe(true);
+    expect(result.current?.isPinned()).toBe(true);
+    expect(follow.skip?.(true)).toBe(false);
+    expect(result.current?.isPinned()).toBe(false);
+  });
+
+  it('spec 0185, AC-011 (S10-11): a hint growing the field over the chat moves the chat up by as much; one going moves it back', () => {
+    const { area, result } = setup();
+    area.scrollTop = 600;
+    act(() => result.current?.shiftBy(56));
+    expect(area.scrollTop).toBe(656);
+    act(() => result.current?.shiftBy(-56));
+    expect(area.scrollTop).toBe(600);
+  });
+
+  it('spec 0168, AC-009 (TS-09): tells whether the chat is taller than its area', () => {
+    const { area, result } = setup();
+    act(() => {
+      area.dispatchEvent(new Event('scroll'));
+    });
+    expect(result.current?.overflows).toBe(true);
+    act(() => {
+      Object.defineProperty(area, 'scrollHeight', { configurable: true, value: 600 });
+      area.dispatchEvent(new Event('scroll'));
+    });
+    expect(result.current?.overflows).toBe(false);
+  });
+
+  it('spec 0168, AC-003 (TS-03): at its end, the area getting shorter (the keyboard reported) keeps the end in view', () => {
+    const { area, result } = setup();
+    act(() => {
+      area.scrollTop = 1400;
+      area.dispatchEvent(new Event('scroll'));
+    });
+    expect(result.current?.atBottom).toBe(true);
+    act(() => {
+      Object.defineProperty(area, 'clientHeight', { configurable: true, value: 270 });
+      area.dispatchEvent(new Event('scroll'));
+    });
+    expect(area.scrollTop).toBe(2000 - 270);
+    expect(result.current?.atBottom).toBe(true);
+  });
+
+  it('spec 0168, AC-003: away from its end, the area getting shorter moves nothing', () => {
+    const { area } = setup();
+    act(() => {
+      area.scrollTop = 600;
+      area.dispatchEvent(new Event('scroll'));
+    });
+    act(() => {
+      Object.defineProperty(area, 'clientHeight', { configurable: true, value: 270 });
+      area.dispatchEvent(new Event('scroll'));
+    });
+    expect(area.scrollTop).toBe(600);
   });
 
   it('spec 0075, AC-014: the first question of a chat stays where the page put it', () => {

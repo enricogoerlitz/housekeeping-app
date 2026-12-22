@@ -11,6 +11,15 @@ export interface RequestSlot<T> {
   subscribe: (listener: () => void) => () => void;
 }
 
+// How many requests any slot has opened: a window closed with ✕ learns within the tap whether its
+// page asked first ("Änderungen verwerfen?", spec 0167, REQ-006).
+let opened = 0;
+
+/** A counter of the requests opened so far, by any slot. */
+export function requestsOpened(): number {
+  return opened;
+}
+
 export function createRequestSlot<T>(): RequestSlot<T> {
   let open: T | undefined;
   const listeners = new Set<() => void>();
@@ -19,7 +28,10 @@ export function createRequestSlot<T>(): RequestSlot<T> {
     for (const listener of listeners) listener();
   };
   return {
-    open: (request) => set(request),
+    open: (request) => {
+      opened += 1;
+      set(request);
+    },
     close: (request) => {
       if (request === undefined || request === open) set(undefined);
     },

@@ -71,7 +71,7 @@ test('AC-060, AC-061, AC-063: swap an ingredient for this addition, back, and to
   await newRecipe(page, 'Salat', '200 g veganer Feta\n1 Gurke');
   await tid(page, 'recipe-to-list').click();
   const sheet = tid(page, 'pantry-check-sheet');
-  await expect(sheet).toContainText('Was brauchst du wirklich?');
+  await expect(sheet).toContainText('Was brauchst du?');
 
   const feta = pantryRow(page, 'veganer Feta');
   const key = await rowKey(feta);
@@ -89,7 +89,7 @@ test('AC-060, AC-061, AC-063: swap an ingredient for this addition, back, and to
       has: page.locator('text="Feta"'),
     })
     .click();
-  await expect(sheet).toContainText('Was brauchst du wirklich?');
+  await expect(sheet).toContainText('Was brauchst du?');
   const swapped = tid(page, `pc-row-${key}`);
   await expect(swapped).toContainText('Feta');
   await expect(swapped).toContainText('statt veganer Feta');

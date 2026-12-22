@@ -33,7 +33,8 @@ export function workoutPerson(workout: Workout, namesById: Record<string, string
 export function workoutSubtitle(workout: Workout, person: string, today: ISODate): string {
   const parts = [person, listDayLabel(workout.date, today)];
   const count = workout.exercises.length;
-  if (count > 0) parts.push(count === 1 ? '1 Übung' : `${count} Übungen`);
+  // Spec 0170, AC-030: a no-break space, so a narrow card never parts „1“ from „Übung“.
+  if (count > 0) parts.push(count === 1 ? '1\u00a0Übung' : `${count}\u00a0Übungen`);
   const phase = workoutPhase(workout, today);
   if (phase === 'planned' || phase === 'missed') parts.push(workoutPhaseLabel(phase));
   else if (workout.durationS !== null) parts.push(`${Math.round(workout.durationS / 60)} min`);

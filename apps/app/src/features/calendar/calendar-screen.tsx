@@ -36,6 +36,7 @@ import {
   Text,
   ViewTabs,
   announce,
+  arriveFromSide,
   columnsFor,
   keyboardFocusRing,
   openKeyboardNow,
@@ -290,6 +291,14 @@ export function CalendarScreen() {
     show(view, periodStart(view, today), today);
     requestScroll();
   };
+  // Spec 0169, REQ-011 (WN-12): from the tab bar on a phone, the period of today arrives like a
+  // swipe, from the side it lies on.
+  const tabToToday = () => {
+    const todayStart = periodStart(view, today);
+    if (isPhone && view !== 'year' && todayStart !== start)
+      arriveFromSide(todayStart < start ? -1 : 1);
+    toToday();
+  };
 
   // In the year a trip ends at the edge of the year (REQ-007).
   const tripYear = view === 'year' ? Number(start.slice(0, 4)) : undefined;
@@ -387,20 +396,25 @@ export function CalendarScreen() {
   );
 
   // No ⋯ (spec 0054, REQ-004): trips are drawn over the days or entered on "Reisen".
-  const actions = (
+  const basket = (
+    <IconButton
+      icon="shopping-basket"
+      label="Auf die Einkaufsliste"
+      size={36}
+      disabled={online.disabled}
+      hint={online.hint}
+      onPress={() => openWindow('aus-kalender')}
+      testID="plan-to-list"
+    />
+  );
+  // Spec 0158, REQ-001: Sport's bell and profile on phones.
+  const actions = IS_SPORT ? (
     <>
-      <IconButton
-        icon="shopping-basket"
-        label="Auf die Einkaufsliste"
-        size={36}
-        disabled={online.disabled}
-        hint={online.hint}
-        onPress={() => openWindow('aus-kalender')}
-        testID="plan-to-list"
-      />
-      {/* Spec 0158, REQ-001: Sport's bell and profile on phones. */}
-      {IS_SPORT ? isPhone ? <SportHeaderActions /> : null : <StartPageActions />}
+      {basket}
+      {isPhone ? <SportHeaderActions /> : null}
     </>
+  ) : (
+    <StartPageActions>{basket}</StartPageActions>
   );
 
   const title =
@@ -571,6 +585,64 @@ export function CalendarScreen() {
     </View>
   );
 
+  // „Vorgemerkt“ under the week. On phones it swipes with the week's grid, and the neighbouring
+  // week brings its own (spec 0169, REQ-002, WN-02): from the end of a short week the whole
+  // neighbour came in as a strip of the old week's height. `live`: the one shown, a drop target.
+  const parked = (live: boolean): ReactNode => {
+    const section = (
+      <Section
+        title="Vorgemerkt"
+        testID="planned-later"
+        action={
+          lastSlotId ? (
+            <Button
+              label="vormerken"
+              icon="plus"
+              variant="link"
+              size="sm"
+              disabled={online.disabled}
+              hint={online.hint}
+              testID="add-later"
+              onPress={() => onAdd({ date: null, slotId: lastSlotId })}
+            />
+          ) : undefined
+        }
+      >
+        {later.length === 0 ? (
+          <Text color="muted">
+            Nichts vorgemerkt. Hier landet, was bald dran sein soll, aber noch keinen Tag hat.
+          </Text>
+        ) : (
+          // From 700 px a grid of equal columns, each at least 220 px (REQ-001).
+          <View
+            style={{
+              flexDirection: isPhone ? 'column' : 'row',
+              flexWrap: 'wrap',
+              gap: PARKED_GAP,
+            }}
+            testID="planned-later-grid"
+            onLayout={(event) => setParkedWidth(event.nativeEvent.layout.width)}
+          >
+            {later.map((entry) => (
+              <View
+                key={entry.id}
+                style={isPhone ? undefined : { width: parkedCellWidth ?? PARKED_COLUMN }}
+              >
+                <EntryLine entry={entry} data={data} onPress={setOpenEntry} />
+              </View>
+            ))}
+          </View>
+        )}
+      </Section>
+    );
+    if (!live) return section;
+    return (
+      <ParkedTarget>
+        <View onLayout={(event) => measureBelow(event.nativeEvent.layout.height)}>{section}</View>
+      </ParkedTarget>
+    );
+  };
+
   // The grid of the period starting at `from`: the shown one, or its neighbour drawn beside it
   // during a swipe (spec 0034, REQ-013), which marks no chosen day and registers no day cell.
   const noDayCell = () => undefined;
@@ -656,7 +728,13 @@ export function CalendarScreen() {
       ),
   });
   const periodSwipe: TabSwipe | undefined = isPhone
-    ? periodSwipeWith((next) => <PeriodPreview>{grid(next, false)}</PeriodPreview>)
+    ? periodSwipeWith((next) => (
+        <PeriodPreview>
+          {grid(next, false)}
+          {view === 'week' ? parked(false) : null}
+          {weekdaysAbove ? laterStripOnly : null}
+        </PeriodPreview>
+      ))
     : undefined;
   const pageSwipe: TabSwipe | undefined = isPhone
     ? {
@@ -741,87 +819,49 @@ export function CalendarScreen() {
           {/* In the year only the months swipe with the grid beside them (inside YearView);
               "Vorgemerkt" and "Reisen" below them page with the whole calendar (spec 0106). */}
           {weekdaysAbove ? (
-            // Spec 0115, REQ-007: the month's weekdays stand still over the swiping grid.
+            // Spec 0115, REQ-007: the month's weekdays stand still over the swiping grid. Spec
+            // 0186, REQ-001 (N10-01): like the week (spec 0169, REQ-002) grid and "Vorgemerkt"
+            // swipe together, and a longer neighbouring month shows whole, cut only at the sides.
             <View>
               <WeekdayHeads />
-              <PeriodSwipe swipe={periodSwipe}>{grid(start, true)}</PeriodSwipe>
+              <PeriodSwipe swipe={periodSwipe} tall>
+                {grid(start, true)}
+                {laterStrip}
+              </PeriodSwipe>
             </View>
+          ) : view === 'week' && periodSwipe ? (
+            <PeriodSwipe swipe={periodSwipe} tall>
+              {grid(start, true)}
+              {parked(true)}
+            </PeriodSwipe>
           ) : (
             <PeriodSwipe swipe={view === 'year' ? undefined : periodSwipe}>
               {grid(start, true)}
             </PeriodSwipe>
           )}
-          {view === 'month' ? laterStrip : null}
-          {view === 'week' ? (
-            <ParkedTarget>
-              <View onLayout={(event) => measureBelow(event.nativeEvent.layout.height)}>
-                <Section
-                  title="Vorgemerkt"
-                  testID="planned-later"
-                  action={
-                    lastSlotId ? (
-                      <Button
-                        label="vormerken"
-                        icon="plus"
-                        variant="link"
-                        size="sm"
-                        disabled={online.disabled}
-                        hint={online.hint}
-                        testID="add-later"
-                        onPress={() => onAdd({ date: null, slotId: lastSlotId })}
-                      />
-                    ) : undefined
-                  }
-                >
-                  {later.length === 0 ? (
-                    <Text color="muted">
-                      Nichts vorgemerkt. Hier landet, was bald dran sein soll, aber noch keinen Tag
-                      hat.
-                    </Text>
-                  ) : (
-                    // From 700 px a grid of equal columns, each at least 220 px (REQ-001).
-                    <View
-                      style={{
-                        flexDirection: isPhone ? 'column' : 'row',
-                        flexWrap: 'wrap',
-                        gap: PARKED_GAP,
-                      }}
-                      testID="planned-later-grid"
-                      onLayout={(event) => setParkedWidth(event.nativeEvent.layout.width)}
-                    >
-                      {later.map((entry) => (
-                        <View
-                          key={entry.id}
-                          style={isPhone ? undefined : { width: parkedCellWidth ?? PARKED_COLUMN }}
-                        >
-                          <EntryLine entry={entry} data={data} onPress={setOpenEntry} />
-                        </View>
-                      ))}
-                    </View>
-                  )}
-                </Section>
-              </View>
-            </ParkedTarget>
-          ) : null}
+          {view === 'month' && !weekdaysAbove ? laterStrip : null}
+          {view === 'week' && !periodSwipe ? parked(true) : null}
           {adding ? <AddEntrySheet target={adding} onClose={() => setAdding(undefined)} /> : null}
-          {weekMenuOpen && view === 'week' ? (
-            <WeekMenuSheet
-              weekStart={start}
-              onClose={() => setWeekMenuOpen(false)}
-              onPlanned={(ids) => setMenuPlanned({ weekStart: start, ids })}
-            />
-          ) : null}
           <WhileFocused>
             {(focused) => (
               <>
                 <FocusedHooks
                   hideAssistant={dayWindowBelow && focused}
-                  toToday={toToday}
+                  toToday={tabToToday}
                   focused={focused}
                 />
                 {/* A window stays in the address while a page opened from it is on top (AC-016); it
               stays open meanwhile, only hidden, and stands at once on the way back (spec 0106,
               REQ-002). */}
+                {weekMenuOpen && view === 'week' ? (
+                  <WeekMenuSheet
+                    weekStart={start}
+                    onClose={() => setWeekMenuOpen(false)}
+                    onPlanned={(ids) => setMenuPlanned({ weekStart: start, ids })}
+                    // Spec 0187, REQ-002 (B10-01): "Rezept öffnen" puts its page over the window.
+                    suspended={!focused}
+                  />
+                ) : null}
                 {openEntry ? (
                   <EntrySheet
                     key={openEntry.id}

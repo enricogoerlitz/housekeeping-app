@@ -10,6 +10,8 @@ import {
 import type { ReactNode } from 'react';
 import { Platform, View } from 'react-native';
 
+import { useClosedByWindow } from '@/features/shell/closed-by-window';
+
 export interface RecipeFrameProps {
   /**
    * Beside the recipe list on wide screens (spec 0038, AC-001): no page of its own, a row with ✕
@@ -41,6 +43,7 @@ export const STACKED_PHOTO_MAX_WIDTH = 420;
 /** The page around a recipe or a collection, or the quick view beside the list. */
 export function RecipeFrame(props: RecipeFrameProps) {
   const theme = useTheme();
+  const closedByWindow = useClosedByWindow();
   if (props.quick) {
     return (
       <View testID="recipe-screen">
@@ -49,12 +52,16 @@ export function RecipeFrame(props: RecipeFrameProps) {
           justify="space-between"
           style={{ marginBottom: 8, ...stickyTopStyle(Platform.OS, theme.colors.bg) }}
         >
-          <IconButton
-            icon="x"
-            label="Rezept schließen"
-            onPress={props.onBack}
-            testID="recipe-close"
-          />
+          {closedByWindow ? (
+            <View />
+          ) : (
+            <IconButton
+              icon="x"
+              label="Rezept schließen"
+              onPress={props.onBack}
+              testID="recipe-close"
+            />
+          )}
           {props.right ? (
             <Row gap={4}>
               {props.rightAtTop}

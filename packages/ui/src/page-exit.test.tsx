@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { glides } from '../test/mocks/glide';
+import { glideCurves, glides } from '../test/mocks/glide';
 import { finishAnimations, heldAnimations } from '../test/mocks/reanimated';
 
 import {
@@ -134,6 +134,16 @@ describe('the page left by a way back slides out as a still copy (spec 0088, REQ
     expect(pageRestoring()).toBe(false);
   });
 
+  it('spec 0169, AC-006 (WN-03): the copy starts visibly slow, its first frame no jump', () => {
+    app();
+    holdPageCopy(document);
+    glideCurves.length = 0;
+    expect(slidePageCopyOut({ reducedMotion: false })).toBe(true);
+    // The first frame of a glide is worth at most 24 ms of its 300 (glide.ts).
+    expect(glideCurves.at(-1)?.(24 / 300)).toBeLessThan(0.05);
+    expect(glideCurves.at(-1)?.(1)).toBe(1);
+  });
+
   it('leaves out photos out of sight: decoding them again held the iPhone', () => {
     app();
     const photo = document.createElement('img');
@@ -142,6 +152,105 @@ describe('the page left by a way back slides out as a still copy (spec 0088, REQ
     heldAnimations.on = true;
     slidePageCopyOut({ reducedMotion: false });
     expect(copies()[0]?.shadowRoot?.querySelector('img')).toBeNull();
+  });
+
+  it('spec 0186 AC-004 (N10-03): the copy ends above the tab bar, which stays one and still', () => {
+    app();
+    const bar = document.querySelector<HTMLElement>('[data-testid="tab-bar"]');
+    bar?.setAttribute('data-tab-bar', 'true');
+    const rects = vi
+      .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+      .mockImplementation(function (this: HTMLElement) {
+        const top = this === bar ? 790 : 0;
+        return { top, left: 0, width: 402, height: 874 - top, right: 402, bottom: 874 } as DOMRect;
+      });
+    try {
+      holdPageCopy(document);
+      heldAnimations.on = true;
+      slidePageCopyOut({ reducedMotion: false });
+      const host = copies()[0] as HTMLElement;
+      expect(host.style.height).toBe('790px');
+      // The page in it keeps its whole height: cut off, not squeezed.
+      const page = host.shadowRoot?.lastElementChild as HTMLElement | null;
+      expect(page?.style.height).toBe('874px');
+    } finally {
+      rects.mockRestore();
+    }
+  });
+
+  it('spec 0186 AC-004: a page without the tab bar (cooking) leaves whole', () => {
+    app();
+    document.querySelector('[data-testid="tab-bar"]')?.remove();
+    const rects = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({
+      top: 0,
+      left: 0,
+      width: 402,
+      height: 874,
+      right: 402,
+      bottom: 874,
+    } as DOMRect);
+    try {
+      holdPageCopy(document);
+      heldAnimations.on = true;
+      slidePageCopyOut({ reducedMotion: false });
+      expect((copies()[0] as HTMLElement).style.height).toBe('874px');
+    } finally {
+      rects.mockRestore();
+    }
+  });
+
+  it('spec 0186 AC-008 (N10-08): a copy that covers stands over the page from the moment it is taken', () => {
+    app();
+    holdPageCopy(document, { cover: true });
+    // The window asked over the page goes under it unseen; nothing shows it gone and back.
+    expect(copies()).toHaveLength(1);
+    heldAnimations.on = true;
+    expect(slidePageCopyOut({ reducedMotion: false })).toBe(true);
+    expect(copies()).toHaveLength(1);
+    finishAnimations();
+    expect(copies()).toHaveLength(0);
+  });
+
+  it('spec 0186 AC-008: the question asked over the page leaves in the covering copy, which keeps the whole height', () => {
+    app();
+    const bar = document.querySelector<HTMLElement>('[data-testid="tab-bar"]');
+    bar?.setAttribute('data-tab-bar', 'true');
+    // react-native-web draws a window in a layer of its own beside the root.
+    const layer = document.createElement('div');
+    layer.innerHTML =
+      '<div style="position: fixed; z-index: 9999"><span>„Lasagne“ löschen?</span></div>';
+    document.body.appendChild(layer);
+    const empty = document.createElement('div');
+    document.body.appendChild(empty);
+    const rects = vi
+      .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+      .mockImplementation(function (this: HTMLElement) {
+        const top = this === bar ? 790 : 0;
+        return { top, left: 0, width: 402, height: 874 - top, right: 402, bottom: 874 } as DOMRect;
+      });
+    try {
+      holdPageCopy(document, { cover: true });
+      const host = copies()[0] as HTMLElement;
+      expect(host.style.height).toBe('874px');
+      expect(host.shadowRoot?.textContent).toContain('„Lasagne“ löschen?');
+      expect(host.shadowRoot?.textContent).toContain('Heute');
+      // The window itself goes under it unseen, and shows again if the page stays after all.
+      expect(layer.style.visibility).toBe('hidden');
+      dropPageCopy();
+      expect(layer.style.visibility).toBe('');
+    } finally {
+      rects.mockRestore();
+    }
+  });
+
+  it('spec 0186 AC-008: a covering copy nobody slides out goes away again', () => {
+    app();
+    holdPageCopy(document, { cover: true });
+    dropPageCopy();
+    expect(copies()).toHaveLength(0);
+    holdPageCopy(document, { cover: true });
+    vi.advanceTimersByTime(1000);
+    expect(copies()).toHaveLength(0);
   });
 
   it('AC-009: with reduced motion the copy fades out over the page instead', () => {

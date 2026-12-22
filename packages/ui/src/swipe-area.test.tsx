@@ -303,3 +303,113 @@ describe('SwipeArea with its neighbours beside it (spec 0116, REQ-012, R-07)', (
     mouse(area, 'mouseup', 220);
   });
 });
+
+describe('SwipeArea grows with the neighbour it brings (spec 0169, REQ-008, WN-08)', () => {
+  const content = () => screen.getByTestId('area-content');
+  // jsdom lays nothing out: step 5 is 100 high, step 6 200, step 4 50.
+  const HEIGHTS: Record<string, number> = { 'Schritt 5': 100, 'Schritt 6': 200, 'Schritt 4': 50 };
+
+  function Steps(props: { onSwipe: (step: 1 | -1) => void; page: number }) {
+    return (
+      <SwipeArea
+        onSwipe={props.onSwipe}
+        neighbours={{
+          page: props.page,
+          render: (step) => <Text>{`Schritt ${props.page + step}`}</Text>,
+        }}
+        testID="area"
+      >
+        <Button label={`Schritt ${props.page}`} onPress={() => undefined} />
+      </SwipeArea>
+    );
+  }
+
+  it('AC-018: half way to the longer step, the area stands half way between the two heights', () => {
+    const height = vi
+      .spyOn(HTMLElement.prototype, 'offsetHeight', 'get')
+      .mockImplementation(function (this: HTMLElement) {
+        const own = this.getAttribute('data-testid') === 'area-content';
+        const text = own ? 'Schritt 5' : (this.textContent ?? '');
+        return HEIGHTS[text] ?? 0;
+      });
+    try {
+      render(<Steps onSwipe={vi.fn()} page={5} />);
+      const area = screen.getByRole('button', { name: 'Schritt 5' });
+      mouse(area, 'mousedown', 300);
+      mouse(area, 'mousemove', 285);
+      // Half the way to the neighbour, (390 + 24) / 2, from where the swipe took the finger.
+      mouse(area, 'mousemove', 285 - 207);
+      expect(content().style.height).toBe('150px');
+      // What of the longer step does not fit yet is cut off, not laid over what stands below.
+      expect(content().style.overflowY).toBe('clip');
+      // Towards the shorter one it shrinks.
+      mouse(area, 'mousemove', 285 + 207);
+      expect(content().style.height).toBe('75px');
+      mouse(area, 'mousemove', 300);
+    } finally {
+      height.mockRestore();
+    }
+  });
+
+  it('spec 0186 AC-009 (N10-09): a neighbour that grows once drawn (its timer) is measured anew', () => {
+    const heights = { ...HEIGHTS };
+    const height = vi
+      .spyOn(HTMLElement.prototype, 'offsetHeight', 'get')
+      .mockImplementation(function (this: HTMLElement) {
+        const own = this.getAttribute('data-testid') === 'area-content';
+        const text = own ? 'Schritt 5' : (this.textContent ?? '');
+        return heights[text] ?? 0;
+      });
+    try {
+      render(<Steps onSwipe={vi.fn()} page={5} />);
+      const area = screen.getByRole('button', { name: 'Schritt 5' });
+      mouse(area, 'mousedown', 300);
+      mouse(area, 'mousemove', 285);
+      mouse(area, 'mousemove', 285 - 207);
+      expect(content().style.height).toBe('150px');
+      // Its timer chip came after the first picture: 60 higher.
+      heights['Schritt 6'] = 260;
+      mouse(area, 'mousemove', 285 - 207 - 1);
+      expect(Number.parseFloat(content().style.height)).toBeGreaterThan(179);
+      mouse(area, 'mousemove', 300);
+    } finally {
+      height.mockRestore();
+    }
+  });
+
+  it('AC-019: once the new step stands, the area has its own height again', () => {
+    const height = vi
+      .spyOn(HTMLElement.prototype, 'offsetHeight', 'get')
+      .mockImplementation(function (this: HTMLElement) {
+        const own = this.getAttribute('data-testid') === 'area-content';
+        const text = own ? 'Schritt 5' : (this.textContent ?? '');
+        return HEIGHTS[text] ?? 0;
+      });
+    const onSwipe = vi.fn();
+    const { rerender } = render(<Steps onSwipe={onSwipe} page={5} />);
+    heldAnimations.on = true;
+    try {
+      drag(screen.getByRole('button', { name: 'Schritt 5' }), [
+        [300, 100],
+        [285, 100],
+        [150, 100],
+      ]);
+      act(() => finishAnimations());
+      expect(content().style.height).toBe('200px');
+      rerender(<Steps onSwipe={onSwipe} page={6} />);
+      expect(content().style.height).toBe('');
+      expect(content().style.overflowY).toBe('');
+      // A swipe that springs back leaves no height either.
+      drag(screen.getByRole('button', { name: 'Schritt 6' }), [
+        [300, 100],
+        [290, 100],
+        [280, 100],
+      ]);
+      act(() => finishAnimations());
+      expect(content().style.height).toBe('');
+    } finally {
+      heldAnimations.on = false;
+      height.mockRestore();
+    }
+  });
+});

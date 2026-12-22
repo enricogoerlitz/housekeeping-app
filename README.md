@@ -87,13 +87,13 @@ Release und Wiederherstellung: [docs/architecture/betrieb.md](docs/architecture/
 
 ### KI-Setup
 
-| Art                                                    | Inhalt                                                                                                                                  |
-| ------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------- |
-| Plugins (in `.claude/settings.json` aktiviert)         | Superpowers, Expo, impeccable, UI UX Pro Max                                                                                            |
-| Eingecheckte Skills (festgelegt in `skills-lock.json`) | Supabase, Emil Kowalski (Animation, Gesten, Apple-Design), Vercel (React Native, Web-Design-Guidelines), Addy Osmani (Barrierefreiheit) |
-| Eigene Skills                                          | `spec`, `db-change`, `ui-verify`, `adr`, `glossary`, `security-check`, `recipe-crud`, `sammelzweig`, `hot-claude-session`               |
-| Subagents (`.claude/agents/`)                          | `spec-auditor`, `security-auditor`                                                                                                      |
-| Regeln (`.claude/rules/`)                              | werden je nach Dateipfad automatisch geladen                                                                                            |
+| Art                                                    | Inhalt                                                                                                                                              |
+| ------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Plugins (in `.claude/settings.json` aktiviert)         | Superpowers, Expo, impeccable, UI UX Pro Max                                                                                                        |
+| Eingecheckte Skills (festgelegt in `skills-lock.json`) | Supabase, Emil Kowalski (Animation, Gesten, Apple-Design), Vercel (React Native, Web-Design-Guidelines), Addy Osmani (Barrierefreiheit)             |
+| Eigene Skills                                          | `spec`, `db-change`, `ui-verify`, `adr`, `glossary`, `security-check`, `recipe-crud`, `sammelzweig`, `hot-claude-session`, `mobile-sheets-keyboard` |
+| Subagents (`.claude/agents/`)                          | `spec-auditor`, `security-auditor`                                                                                                                  |
+| Regeln (`.claude/rules/`)                              | werden je nach Dateipfad automatisch geladen                                                                                                        |
 
 Beim ersten Start von Claude Code im Repo fragt es, ob die Plugins installiert werden sollen.
 Einmal pro Rechner bestätigen.

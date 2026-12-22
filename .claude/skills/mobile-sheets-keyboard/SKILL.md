@@ -1,0 +1,125 @@
+---
+name: mobile-sheets-keyboard
+description: The house rules for windows (Sheet), text fields, the iPhone keyboard and swiping in this app - which component or hook to use so a window does not jump, the keyboard comes with the tap, a field is never hidden and tabs swipe like everywhere else. Use whenever you add or change a window, a dialog or confirm, a text field with autoFocus, a step inside a window, view tabs, or anything a finger swipes - in every feature, including new ones (Sport, AI agent, packing, comments).
+---
+
+# Windows, keyboard and swiping
+
+The hard parts live in `packages/ui` and are shared. Feature code never re-implements them. If
+something is missing, extend `packages/ui` first (`40-ui.md`). The general skills `gestures`,
+`mobile-native` and `animate-expo` explain the principles; this one names this repository's parts.
+
+## Rules
+
+1. **Every window is a `Sheet`** (`@housekeeping/ui`). No `Modal` from react-native, no own overlay,
+   no `position: fixed` layer. Nearly full height on phones: `Sheet` with `phoneShare` (the agent's
+   entry window uses 0.94). A window that stays open under another page: `suspended`.
+   Questions: `confirmFirst` / `discardFirst` (`features/shell/confirm-dialog.tsx`), never an own
+   `ConfirmDialog` with its own state unless it needs a separate cancel action. They work over an
+   open keyboard, and "Weiter bearbeiten" gives the window below its field back
+   (`focusFieldBelow`), or the page's field when the question opened over a page (spec 0184);
+   never track the last field yourself.
+2. **Keyboard with the tap.** A window that opens with a focused field (`TextField autoFocus`,
+   `SearchOrCreate autoFocus`) must be opened by a handler that calls `openKeyboardNow()`
+   **synchronously, first line**, in the tap: buttons, ⋯ menu actions and list rows alike. A window
+   that should open calm (a draft to check, view first) gives the field no `autoFocus`
+   (`autoFocus={!props.seed}`, or `autoFocus={useFinePointer()}` for desktop only). In development
+   `Sheet` warns ("opened by a tap without openKeyboardNow") on a touch device when this is missed.
+   Never move the cursor after the tap (a timer, a "settled" callback, a hop through a hidden field
+   to make iOS re-read shift key or ˄ ˅): iOS then keeps the focus ring but drops the keyboard, or
+   lets it sink and rise (spec 0181, the removed hop of spec 0180).
+3. **`autoFocus` works only when the window opens.** A field that appears later inside an open
+   window (second step, "Ändern", a tapped amount, "Zur Suche") gets the cursor only via
+   `focusAfterChange(() => setState(...), () => ref.current)` (`TextField inputRef`); for a swipe
+   use `{ onlyWhenTyping: true }`. `Sheet` focuses such a late `autoFocus` itself only where no tap
+   is needed (desktop, or a keyboard already up) and otherwise warns in development.
+   A page (not a window) with a field to type in: `focusOnArrival`.
+   A window without a field takes focus itself when it opens (spec 0167, REQ-016), so a window
+   opened from a ⋯ menu stays at its top; no own `focus()` or scroll reset for that.
+4. **Window to window.** The next window or a page change waits with `afterSheetLeaves(() => …)`.
+   If the new window replaces the old one in place, call `handOverWindow()` before the swap. Never
+   close one and open another in the same render.
+5. **No own keyboard logic in features.** No `visualViewport` listener, no `--app-height`, no
+   timers that guess when the keyboard is up or gone, no `scrollIntoView` next to a focused field.
+   Only the engine predicts the keyboard (spec 0179): `keyboard.web.ts` remembers the last measured
+   height per window size and the delay from tap to report per mode (Safari / installed, portrait /
+   landscape), and `keyboardMotion()` says when the keyboard rises or sinks and how
+   (`keyboard-motion.ts`, the iOS curves). Whatever moves with the keyboard (`useKeyboardGlide`,
+   `Sheet`) runs as a Web Animation made at the tap or the blur, held by a keyframe until the
+   keyboard starts, never by a start time in the future and never driven by frames: WebKit draws
+   nothing for 40–300 ms around the keyboard, a compositor animation goes on. Two movements still
+   glide by frames with at most `MAX_FRAME_MOVE` each, on purpose (spec 0179, decision 4): a
+   page's content scrolling to its field (and back as the keyboard goes), and a `Sheet` without a
+   foreseen keyboard (riding in or onto the first keyboard). Chats follow through `useChatScroll`
+   (`chat-keyboard-follow.ts`, spec 0182). The page height
+   (`--app-height`) follows only once a predicted keyboard has arrived. The first keyboard after
+   loading (a cold start of the installed app) is slower; it is learnt and predicted on its own
+   (spec 0185). When the app itself sends the keyboard away and then changes the screen ("Senden",
+   a menu entry, a window, "Ablehnen"), call `keyboardAwayFirst(change)`: the keyboard goes with
+   the next frame and the change renders after it, so nothing stands over an empty area; mark a
+   button that does this `keepsField` so a finger does not take the cursor first. The engine reveals the field with the cursor and
+   hides the caret while the field moves. Buttons that belong to a field
+   ("Abbrechen", "Speichern" under a comment) go into one `View` with `dataSet={{ fieldActions:
+   'true' }}` so they are revealed with it. To show something else inside a scroll area use
+   `revealInScrollParent` / `useRevealOnShow`. Read the state only through `useKeyboard()`.
+   Buttons inside or beside a field: `useKeepFieldFocus`. Chats: `useChatKeyboard`. Bottom
+   spacing: `useBottomInset`. Rows a toast or the FAB must not cover: `useToastAvoid`.
+6. **Times are shared.** Window and keyboard timings come from `packages/ui/src/sheet-timing.ts`;
+   never copy a number such as 250 or 1500 ms into another module.
+7. **Swiping.** Every page with `ViewTabs` passes `tabSwipe={tabSwipe(options, value, onChange)}`
+   to `Screen`. If each tab is its own `Screen`, pass `switcher` and `swipe` to both (see
+   `recipes-screen.tsx`). Tabs inside a window: `TabSwipeContent`. Previous/next element (day,
+   step): `SwipeArea` with `neighbours`. Delete in a list: `SwipeToRemove`. Never a `PanResponder`
+   or a gesture handler in feature code; sideways scrollers are respected automatically.
+
+8. **Tapping with the keyboard open** (specs 0173, 0176). A finger on a value control leaves the
+   cursor and the keyboard in the field of the same window: chips with `selected` or `removable`
+   (and a chip's own ✕), `ChoiceChips`, `ViewTabs`, `Checkbox`, `SwitchRow`, `ListRow` with
+   `checked`, `Stars`, both buttons of a `Stepper` and the days and arrows of a `MonthCalendar`
+   (spec 0183) are marked (`KEEPS_FIELD`) in `packages/ui`.
+   Every counter "− value +" is a `Stepper`, never two own `IconButton`s. Another single button
+   that only changes a value gets `IconButton keepsField`; one that opens a step with its own
+   field (⇆ in the pantry check) gets it too and opens the step with
+   `focusAfterChange(change, field, { onlyWhenTyping: true })`. A button that checks input and
+   finds a mistake gives its field the cursor back within the tap (`ref.focus()`, "Titel fehlt").
+   Buttons that open, close or save stay unmarked, so the keyboard leaves with them. The
+   engine already keeps Safari's zone above its address bar free (`SAFARI_BAR_ROOM`), takes the
+   keyboard as gone only after the tap's click, and slides a window opened while the keyboard
+   goes by frames; never add own spacing, delays or `preventDefault` for any of this.
+
+## Before you call it done
+
+- `rg -n "autoFocus" <changed files>`: for each, name the handler that opens the window and confirm
+  it calls `openKeyboardNow()` or `focusAfterChange`, or that the field mounts with the window.
+- `rg -n "Modal|visualViewport|scrollIntoView|PanResponder|setTimeout\(.*focus" <changed files>`:
+  each hit needs a reason in a comment, or it goes.
+- Unit test in `packages/ui` for any change to `Sheet`/`keyboard*`, red first
+  (`sheet-keyboard.test.tsx`, `overlay-handy.test.tsx`, `keyboard.test.tsx`).
+- No development warning from `Sheet` in the browser console while clicking through.
+
+## iPhone simulator checklist (skill `ui-verify`, `references/ios-simulator.md`)
+
+Software keyboard on (I/O › Keyboard › Toggle Software Keyboard), Safari and Home-Screen app,
+light and dark. For each new or changed window:
+
+1. Open it with a tap. The keyboard and the window come **together**. The cursor is in the
+   intended field, or there is no cursor if it opens calm. Never a cursor without a keyboard.
+2. Type in the lowest field. It stays visible above the keyboard, and nothing jumps in stages.
+   ˄ ˅ are grey or work, never on and dead. No caret flashes beside the field.
+3. Close with ✕, with "Abbrechen", by dragging down, and by saving, each with the keyboard open.
+   One movement, no empty area, no jump of the page behind, no content changing while it leaves.
+4. With typed text, "Abbrechen" asks "Änderungen verwerfen?" at the bottom edge. The window below
+   does not move, "Weiter bearbeiten" brings its field and keyboard back, "Verwerfen" takes both
+   away calmly.
+5. Steps and tabs inside: the new field has the cursor and the keyboard stays. Swiping the tabs
+   works and does not open the keyboard.
+6. A window opened from a window, or a page from a window: no ghost, the old one is gone first.
+7. Page tabs: swipe left and right over the content, with rubber band at the ends.
+8. With the keyboard open, scroll a little and tap a chip, a tick and a counter "+" right above
+   the keyboard: each works on the first tap, the cursor stays, nothing moves.
+9. Record a video (`simctl io booted recordVideo`) and step through the frames for anything that
+   feels like a jolt. A window or field moving with the keyboard stays on its edge in every frame:
+   neither the keyboard over it nor an empty area under it (the keyboard itself moves up to ~150 pt
+   a frame, so no 80 pt limit there). Anything else (content growing, a glide after a drag) moves
+   no more than about 80 pt a frame (`MAX_FRAME_MOVE`). Test Safari and the installed app, which
+   times the keyboard differently, and after a build cold-start the app twice.

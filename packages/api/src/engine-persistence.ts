@@ -66,7 +66,6 @@ export async function persistCache(ctx: EngineContext, next: SyncCache): Promise
     }
   }
   const removed = [...persisted.keys()].filter((householdId) => !next.households[householdId]);
-  for (const householdId of removed) persisted.delete(householdId);
   // A household the user lost leaves nothing on the device, also not as the stored choice.
   // Lost means no longer a member: a household not loaded yet (first pull) is not lost.
   const member = (householdId: string) => next.householdIds.includes(householdId);
@@ -79,11 +78,16 @@ export async function persistCache(ctx: EngineContext, next: SyncCache): Promise
     entries.push(['store-choices', ctx.storeChoices]);
   }
   await storage.setMany(entries);
+  // Signed out meanwhile (the write hung, spec 0188): the storage belongs to the next start.
+  if (ctx.cleared) return;
   const gone = removed.map(householdKey);
   if (lostChoice) gone.push('active');
   if (gone.length > 0) await storage.del(gone);
+  if (ctx.cleared) return;
   // Its photos go with it (photos-remote.ts keeps them next to the cache).
   if (removed.length > 0) await dropMediaOutside(storage, new Set(Object.keys(next.households)));
+  // Only now: a write that fails or never finishes leaves them to the next one (spec 0188).
+  for (const householdId of removed) persisted.delete(householdId);
 }
 
 /** Reads offline queue, household and store choices of this device into the engine. */

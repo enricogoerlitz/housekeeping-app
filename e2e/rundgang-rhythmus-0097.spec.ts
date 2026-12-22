@@ -24,8 +24,8 @@ test('AC-001, AC-002, then AC-005/AC-006: "Eislaufen" becomes weekly on closing;
     'Wird beim Schließen zur Serie ab diesem Tag.',
   );
   await tid(page, 'entry-done').click();
+  // Spec 0172, REQ-001: the series comes without a hint; the calendar shows it.
   await expect(tid(page, 'entry-sheet')).toBeHidden();
-  await expect(toastMessage(page)).toContainText('wöchentlich');
 
   await open(page, `/kalender?tag=${day(7)}`);
   await expect(terminOn(page, day(7), 'Eislaufen').first()).toContainText('10:00', SYNC);
@@ -59,12 +59,12 @@ test('AC-009: a new activity is created first, then planned weekly in the second
   await expect(tid(page, 'repeat-kind')).toHaveCount(0);
   await expect(tid(page, 'add-entry-new-activity-save')).toHaveText('Anlegen');
   await tid(page, 'add-entry-new-activity-save').click();
-  await expect(toastMessage(page)).toContainText('„Yoga im Park“ angelegt – jetzt einplanen');
   await expect(tid(page, 'add-entry-activity-chosen')).toHaveText('Yoga im Park');
   await tid(page, 'add-entry-time-hour').selectOption('7');
   await tid(page, 'repeat-kind-weekly').click();
   await tid(page, 'add-entry-save').click();
-  await expect(toastMessage(page)).toContainText('wöchentlich');
+  // Spec 0172, REQ-001: planned without a hint.
+  await expect(tid(page, 'add-entry-sheet')).toBeHidden();
   await expect(terminOn(page, day(0), 'Yoga im Park').first()).toContainText('7:00', SYNC);
   await open(page, `/kalender?tag=${day(7)}`);
   await expect(terminOn(page, day(7), 'Yoga im Park').first()).toBeVisible(SYNC);

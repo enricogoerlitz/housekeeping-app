@@ -433,6 +433,17 @@ describe('Chip', () => {
     expect(height('normal')).toBe(36);
   });
 
+  it('spec 0170 (SP-17): choosing a chip keeps its width, so a row of chips does not wrap anew', () => {
+    render(
+      <>
+        <Chip label="Bouldern" onPress={() => undefined} testID="off" />
+        <Chip label="Bouldern" selected onPress={() => undefined} testID="on" />
+      </>,
+    );
+    const border = (id: string) => screen.getByTestId(id).style.borderTopWidth;
+    expect(border('on')).toBe(border('off'));
+  });
+
   it('a fine pointer hovering an unselected chip shades it', () => {
     pointer.fine = true;
     render(<Chip label="Vegan" onPress={() => undefined} />);
@@ -623,6 +634,23 @@ describe('Stars (spec 0011, REQ-004)', () => {
     fireEvent.pointerMove(star, { clientX: 70, clientY: 11 });
     expect(filledStars(slider)).toBe(4);
     expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it('spec 0167, REQ-016: a click sets the stars in a window that holds the focus itself', () => {
+    const onChange = vi.fn();
+    render(
+      <View testID="window" {...({ tabIndex: -1 } as object)}>
+        <Stars value={0} onChange={onChange} testID="stars" />
+      </View>,
+    );
+    const window = screen.getByTestId('window');
+    act(() => window.focus());
+    const star = screen.getByTestId('stars-3');
+    // The browser's default of a mouse press: the focus goes to the stars, the window blurs, and
+    // react-native-web ends the gesture of everything inside the blurred element.
+    if (fireEvent.mouseDown(star, { button: 0 })) act(() => screen.getByRole('slider').focus());
+    fireEvent.mouseUp(star, { button: 0 });
+    expect(onChange).toHaveBeenCalledWith(3);
   });
 
   it('disabled: shows the value, says so, and does not react', () => {
@@ -1193,6 +1221,165 @@ describe('TextField', () => {
       Reflect.deleteProperty(navigator, 'standalone');
     });
 
+    it('spec 0171, AC-014: in Safari a tapped note of a window whose caret iOS left at the start gets it at the end', async () => {
+      asIPhone();
+      render(
+        <SheetFocusContext.Provider value={() => () => undefined}>
+          <TextField
+            label="Notiz"
+            value="R5 Notiz"
+            onChangeText={() => undefined}
+            multiline
+            testID="notes"
+          />
+        </SheetFocusContext.Provider>,
+      );
+      const input = screen.getByTestId('notes') as HTMLTextAreaElement;
+      const point = { identifier: 0, force: 1, clientX: 300, clientY: 9, pageX: 300, pageY: 9 };
+      const touches = [{ ...point, target: input }];
+      fireEvent.touchStart(input, { touches, changedTouches: touches });
+      // Safari places the caret itself (the tap is not taken over) …
+      expect(fireEvent.touchEnd(input, { changedTouches: touches })).toBe(true);
+      // … but the keyboard's shield moved the field as it did: the caret lands at the start.
+      act(() => {
+        input.focus();
+        input.setSelectionRange(0, 0);
+      });
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      });
+      expect(input.selectionStart).toBe(8);
+      expect(input.selectionEnd).toBe(8);
+    });
+
+    it('spec 0171, AC-014: a caret Safari placed inside the text stays there', async () => {
+      asIPhone();
+      render(
+        <SheetFocusContext.Provider value={() => () => undefined}>
+          <TextField label="Notiz" value="R5 Notiz" onChangeText={() => undefined} testID="mid" />
+        </SheetFocusContext.Provider>,
+      );
+      const input = screen.getByTestId('mid') as HTMLInputElement;
+      const point = { identifier: 0, force: 1, clientX: 30, clientY: 9, pageX: 30, pageY: 9 };
+      const touches = [{ ...point, target: input }];
+      fireEvent.touchStart(input, { touches, changedTouches: touches });
+      fireEvent.touchEnd(input, { changedTouches: touches });
+      act(() => {
+        input.focus();
+        input.setSelectionRange(3, 3);
+      });
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      });
+      expect(input.selectionStart).toBe(3);
+    });
+
+    /** WebKit's hit test on the copy of the text that `caretAtPoint` lays over the field. */
+    const caretLandsAt = (offset: number) => {
+      const seen: number[][] = [];
+      Object.defineProperty(document, 'caretRangeFromPoint', {
+        configurable: true,
+        value: (x: number, y: number) => {
+          seen.push([x, y]);
+          const copy = document.querySelector('[data-caret-copy]');
+          return copy?.firstChild ? { startContainer: copy.firstChild, startOffset: offset } : null;
+        },
+      });
+      return seen;
+    };
+    afterEach(() => {
+      Reflect.deleteProperty(document, 'caretRangeFromPoint');
+      Reflect.deleteProperty(navigator, 'standalone');
+    });
+
+    it('spec 0183, AC-002: in the installed app the tapped place of a long text gets the cursor', () => {
+      asIPhone();
+      Object.defineProperty(navigator, 'standalone', { value: true, configurable: true });
+      const seen = caretLandsAt(12);
+      render(
+        <SheetFocusContext.Provider value={() => () => undefined}>
+          <TextField
+            label="Prompt"
+            value={'Im Anhang sind PDFs mit Tickets.\nWeitere Angaben:'}
+            onChangeText={() => undefined}
+            multiline
+            testID="prompt"
+          />
+        </SheetFocusContext.Provider>,
+      );
+      const input = screen.getByTestId('prompt') as HTMLTextAreaElement;
+      const point = { identifier: 0, force: 1, clientX: 120, clientY: 30, pageX: 120, pageY: 30 };
+      const touches = [{ ...point, target: input }];
+      fireEvent.touchStart(input, { touches, changedTouches: touches });
+      expect(fireEvent.touchEnd(input, { changedTouches: touches })).toBe(false);
+      expect(seen).toEqual([[120, 30]]);
+      expect(document.activeElement).toBe(input);
+      expect(input.selectionStart).toBe(12);
+      expect(input.selectionEnd).toBe(12);
+      // The copy of the text is gone again.
+      expect(document.querySelector('[data-caret-copy]')).toBeNull();
+    });
+
+    it('spec 0183, AC-003: in Safari a caret iOS put at the start or the end goes where the finger was', async () => {
+      asIPhone();
+      caretLandsAt(9);
+      render(
+        <SheetFocusContext.Provider value={() => () => undefined}>
+          <TextField
+            label="Prompt"
+            value="Im Anhang sind PDFs"
+            onChangeText={() => undefined}
+            multiline
+            testID="safari-prompt"
+          />
+        </SheetFocusContext.Provider>,
+      );
+      const input = screen.getByTestId('safari-prompt') as HTMLTextAreaElement;
+      const point = { identifier: 0, force: 1, clientX: 80, clientY: 12, pageX: 80, pageY: 12 };
+      const touches = [{ ...point, target: input }];
+      fireEvent.touchStart(input, { touches, changedTouches: touches });
+      expect(fireEvent.touchEnd(input, { changedTouches: touches })).toBe(true);
+      // The keyboard's shield moved the field, and iOS (or the step to the end) left the caret at
+      // the end of the text.
+      act(() => {
+        input.focus();
+        input.setSelectionRange(19, 19);
+      });
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      });
+      expect(input.selectionStart).toBe(9);
+      expect(input.selectionEnd).toBe(9);
+    });
+
+    it('spec 0183, AC-003: a selection iOS made stays', async () => {
+      asIPhone();
+      caretLandsAt(9);
+      render(
+        <SheetFocusContext.Provider value={() => () => undefined}>
+          <TextField
+            label="Notiz"
+            value="Im Anhang sind PDFs"
+            onChangeText={() => undefined}
+            testID="selected"
+          />
+        </SheetFocusContext.Provider>,
+      );
+      const input = screen.getByTestId('selected') as HTMLInputElement;
+      const point = { identifier: 0, force: 1, clientX: 80, clientY: 12, pageX: 80, pageY: 12 };
+      const touches = [{ ...point, target: input }];
+      fireEvent.touchStart(input, { touches, changedTouches: touches });
+      fireEvent.touchEnd(input, { changedTouches: touches });
+      act(() => {
+        input.focus();
+        input.setSelectionRange(3, 9);
+      });
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      });
+      expect([input.selectionStart, input.selectionEnd]).toEqual([3, 9]);
+    });
+
     it('spec 0033, AC-016: an e-mail field keeps its words', () => {
       asIPhone();
       render(
@@ -1335,6 +1522,37 @@ describe('TextField composer (spec 0067, composer polish)', () => {
     expect(input.getAttribute('autocorrect')).toBe('off');
     expect(input.getAttribute('spellcheck')).toBe('false');
     expect(input.getAttribute('autocomplete')).toBe('off');
+  });
+
+  it('spec 0168, AC-010 (TS-10): a search field neither corrects nor marks what is typed („Lasa“ stays)', () => {
+    render(
+      <TextField
+        accessibilityLabel="Rezepte suchen"
+        value=""
+        onChangeText={() => undefined}
+        returnKeyType="search"
+        testID="search"
+      />,
+    );
+    const input = screen.getByTestId('search');
+    expect(input.getAttribute('autocorrect')).toBe('off');
+    expect(input.getAttribute('spellcheck')).toBe('false');
+  });
+
+  it('spec 0168, AC-010: a search field asked to correct (a question in words) does', () => {
+    render(
+      <TextField
+        accessibilityLabel="Was möchtet ihr essen?"
+        value=""
+        onChangeText={() => undefined}
+        returnKeyType="search"
+        autoCorrect
+        testID="search"
+      />,
+    );
+    const input = screen.getByTestId('search');
+    expect(input.getAttribute('autocorrect')).toBe('on');
+    expect(input.getAttribute('spellcheck')).toBe('true');
   });
 
   it('offers no autofill at all, but keeps autocorrect and spell checking', () => {
@@ -1495,5 +1713,78 @@ describe('keepScrolls (spec 0162, REQ-006)', () => {
     expect(tops.get(field)).toBe(500);
     expect(tops.get(outer)).toBe(300);
     outer.remove();
+  });
+});
+
+describe('spec 0173, REQ-002: value controls leave the cursor in the field', () => {
+  const keeps = (testID: string) => screen.getByTestId(testID).dataset.keepsField;
+
+  it('AC-004: a chip with a selection is marked, an action chip is not', () => {
+    render(
+      <>
+        <Chip label="Monatlich" selected={false} onPress={() => undefined} testID="choice" />
+        <Chip label="Rezept wählen" onPress={() => undefined} testID="action" />
+      </>,
+    );
+    expect(keeps('choice')).toBe('true');
+    expect(keeps('action')).toBeUndefined();
+  });
+
+  it('AC-005: checkbox, switch, stars and a counter "+" are marked; a plain icon button is not', () => {
+    render(
+      <>
+        <Checkbox label="Milch" checked={false} onChange={() => undefined} testID="check" />
+        <SwitchRow label="Erinnern" value={false} onValueChange={() => undefined} testID="switch" />
+        <Stars value={0} onChange={() => undefined} label="Bewertung" testID="stars" />
+        <IconButton
+          icon="plus"
+          label="Ein Gast mehr"
+          keepsField
+          onPress={() => undefined}
+          testID="plus"
+        />
+        <IconButton icon="x" label="Schließen" onPress={() => undefined} testID="close" />
+      </>,
+    );
+    expect(keeps('check')).toBe('true');
+    expect(keeps('switch')).toBe('true');
+    expect(keeps('stars')).toBe('true');
+    expect(keeps('plus')).toBe('true');
+    expect(keeps('close')).toBeUndefined();
+  });
+});
+
+describe('spec 0185: a button that ends the input itself keeps the field until it is done', () => {
+  it('AC-008: a Button with keepsField is marked, a plain one is not', () => {
+    render(
+      <>
+        <Button label="Ablehnen" keepsField onPress={() => undefined} testID="decline" />
+        <Button label="Speichern" onPress={() => undefined} testID="save" />
+      </>,
+    );
+    expect(screen.getByTestId('decline').dataset.keepsField).toBe('true');
+    expect(screen.getByTestId('save').dataset.keepsField).toBeUndefined();
+  });
+});
+
+describe('spec 0176, REQ-003: removing a value leaves the cursor in the field (F7-10)', () => {
+  const keeps = (testID: string) => screen.getByTestId(testID).dataset.keepsField;
+
+  it('AC-006: a removable chip (a synonym, an active filter) is marked', () => {
+    render(<Chip label="Karotten" removable onPress={() => undefined} testID="synonym" />);
+    expect(keeps('synonym')).toBe('true');
+  });
+
+  it('AC-006: the ✕ of a chip with its own ✕ is marked, the chip itself is not', () => {
+    render(
+      <Chip
+        label="Foto.jpg"
+        onPress={() => undefined}
+        onRemove={() => undefined}
+        testID="attachment"
+      />,
+    );
+    expect(keeps('attachment-remove')).toBe('true');
+    expect(keeps('attachment-open')).toBeUndefined();
   });
 });

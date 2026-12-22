@@ -222,8 +222,18 @@ export function restaurantShowLabel(count: number): string {
   return `${restaurantCountLabel(count)} zeigen`;
 }
 
-/** "Keine Restaurants für „xyzzy““, else "Keine Restaurants für diese Filter". */
-export function restaurantEmptyLabel(query: string): string {
+/**
+ * "Keine Restaurants für „xyzzy““, else "Keine Restaurants für diese Filter". Spec 0180, REQ-013
+ * (S8-17): a search under filters says so, "Keine Favoriten für „Pho““ with only "Favoriten" on.
+ */
+export function restaurantEmptyLabel(
+  query: string,
+  filter: RestaurantListFilter = EMPTY_RESTAURANT_LIST_FILTER,
+): string {
   const shown = query.trim();
-  return shown === '' ? 'Keine Restaurants für diese Filter' : `Keine Restaurants für „${shown}“`;
+  if (shown === '') return 'Keine Restaurants für diese Filter';
+  const count = restaurantFilterCount(filter);
+  if (count === 0) return `Keine Restaurants für „${shown}“`;
+  if (count === 1 && filter.favorites) return `Keine Favoriten für „${shown}“`;
+  return `Keine Restaurants für „${shown}“ mit diesen Filtern`;
 }

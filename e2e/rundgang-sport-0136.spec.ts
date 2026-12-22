@@ -185,7 +185,7 @@ test('AC-019, AC-020, AC-030, AC-031: „Training“ and „Trainings hier“ in
   await page.goto(`/kalender?serie=${SERIES}&termin=${TODAY}`);
   await expect(tid(page, 'occurrence-sheet')).toBeVisible();
   await expect(tid(page, 'entry-training-action')).toHaveText(/Mein Training öffnen/);
-  await expect(tid(page, 'entry-trainings')).toContainText(`${PREFIX} Termin · fertig`);
+  await expect(tid(page, 'entry-trainings')).toContainText(`${PREFIX} Termin · heute`);
   // AC-020: no Sportart, no section.
   await page.goto(`/kalender?eintrag=${KINO_ENTRY}`);
   await expect(tid(page, 'entry-sheet')).toBeVisible();

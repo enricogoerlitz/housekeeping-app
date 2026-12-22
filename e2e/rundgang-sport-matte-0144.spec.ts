@@ -1,7 +1,7 @@
 import type { Locator, Page } from '@playwright/test';
 
 import { E2E_SPORT_PORT } from './global-setup';
-import { expect, isPhone, test, tid } from './helpers';
+import { chooseTermin, expect, isPhone, test, tid } from './helpers';
 
 // Spec 0144, REQ-010 and REQ-011 on the Sport build, as the set table of spec 0148: Matte without
 // a weight column („Zusatzgewicht“ through ⋯), and the Satz-Countdown of a set „Zeit“ (▶, ticked at
@@ -39,6 +39,7 @@ async function start(page: Page, name: string): Promise<void> {
   await expect(tid(page, 'training-start-sheet')).toBeVisible();
   await tid(page, 'training-start-sport-mat').click();
   await tid(page, 'training-start-name').fill(name);
+  await chooseTermin(page);
   await tid(page, 'training-start').click();
   await expect(tid(page, 'workout-page')).toBeVisible();
 }

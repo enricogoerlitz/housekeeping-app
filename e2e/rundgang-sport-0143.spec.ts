@@ -1,7 +1,7 @@
 import type { Browser, Locator, Page } from '@playwright/test';
 
 import { E2E_SPORT_PORT } from './global-setup';
-import { day, expect, sql, test, tid, TODAY } from './helpers';
+import { chooseTermin, day, expect, sql, test, tid, TODAY } from './helpers';
 import { seedIds } from './seed-ids';
 
 // Spec 0143 on the Sport build: „Für mich kopieren“, planning together (spec 0155: no plan follows) and
@@ -250,18 +250,18 @@ test('AC-012, AC-020, AC-023 to AC-025, AC-029, AC-032, AC-033: gemeinsam traini
   await expect(tid(page, 'workout-page-sync')).toHaveCount(0, { timeout: 30_000 });
 
   // AC-033 (spec 0151, Entscheidung 10): „mit Nadja“ and the filter on my page; AC-012: no „Für
-  // mich kopieren“ at my own, but „Für Nadja kopieren“.
+  // mich kopieren“ at my own. Spec 0170, AC-015: no „Für Nadja kopieren“ either, she is along.
   await expect(page.getByText(/ · mit Nadja/).first()).toBeVisible();
   await expect(tid(page, `workout-page-people-${NADJA_ID}`)).toBeVisible();
   await tid(page, 'workout-page-more').click();
   await expect(tid(page, `workout-page-more-copy:${ENRICO_ID}`)).toHaveCount(0);
-  await expect(tid(page, `workout-page-more-copy:${NADJA_ID}`)).toContainText('Für Nadja kopieren');
+  await expect(tid(page, `workout-page-more-copy:${NADJA_ID}`)).toHaveCount(0);
   await page.keyboard.press('Escape');
   await page.goto(termin);
-  await expect(tid(page, `entry-training-${mine}`)).toContainText('fertig · gemeinsam', {
+  await expect(tid(page, `entry-training-${mine}`)).toContainText('heute · gemeinsam', {
     timeout: 30_000,
   });
-  await expect(tid(page, `entry-training-${hers}`)).toContainText('fertig · gemeinsam', {
+  await expect(tid(page, `entry-training-${hers}`)).toContainText('heute · gemeinsam', {
     timeout: 30_000,
   });
   await nadja.context.close();
@@ -322,9 +322,37 @@ test('AC-010, AC-011, AC-014, AC-016, AC-034: gemeinsam planen, Glocke und Für 
   ).toBeVisible();
   await expect(tid(nadja.page, `workout-page-people-${ENRICO_ID}`)).toBeVisible();
 
-  // AC-010, AC-011: Nadja copies Enrico's plan for herself (⋯ › „Für mich kopieren“): today
-  // preselected; „Kopieren“ opens the copy and starts nothing.
+  // Spec 0170, AC-015: she is along in his plan, so it offers her no copy.
   await nadja.page.goto(`${SPORT}/sport/trainings/${plan}`);
+  await expect(card(nadja.page, bench)).toBeVisible({ timeout: 30_000 });
+  await tid(nadja.page, 'workout-page-more').click();
+  await expect(tid(nadja.page, `workout-page-more-copy:${NADJA_ID}`)).toHaveCount(0);
+  await nadja.page.keyboard.press('Escape');
+
+  // A plan of his own, without her, tomorrow too.
+  const solo = `${PREFIX} Allein`;
+  await page.bringToFront();
+  await page.goto(`${SPORT}/sport`);
+  await tid(page, isPhone(page) ? 'tab-starten' : 'sport-add').click();
+  await expect(tid(page, 'training-start-sheet')).toBeVisible();
+  await tid(page, `training-start-day-${day(1)}`).click();
+  await tid(page, 'training-start-sport-strength').click();
+  if (await tid(page, 'training-start-empty').isVisible())
+    await tid(page, 'training-start-empty').click();
+  await tid(page, 'training-start-name').fill(solo);
+  await chooseTermin(page);
+  await tid(page, 'training-start').click();
+  await expect(tid(page, 'workout-page')).toBeVisible();
+  const own = idOf(page);
+  await addExercise(page, bench);
+  await planFirstSet(card(page, bench));
+  await expect(sets(card(page, bench))).toHaveCount(1);
+
+  // AC-010, AC-011: Nadja copies that plan for herself (⋯ › „Für mich kopieren“): today
+  // preselected; „Kopieren“ opens the copy and starts nothing.
+  await nadja.page.bringToFront();
+  await nadja.page.goto(`${SPORT}/sport/trainings/${own}`);
+  await expect(card(nadja.page, bench)).toBeVisible({ timeout: 30_000 });
   await tid(nadja.page, 'workout-page-more').click();
   await tid(nadja.page, `workout-page-more-copy:${NADJA_ID}`).click();
   await expect(tid(nadja.page, 'copy-sheet')).toBeVisible();
@@ -332,12 +360,13 @@ test('AC-010, AC-011, AC-014, AC-016, AC-034: gemeinsam planen, Glocke und Für 
   await expect(tid(nadja.page, 'copy-start')).toHaveCount(0);
   await tid(nadja.page, 'copy-plan').click();
   await expect(tid(nadja.page, 'workout-page')).toBeVisible();
-  expect(idOf(nadja.page)).not.toBe(plan);
-  await expect(tid(nadja.page, 'workout-page-header')).toContainText(upper);
+  expect(idOf(nadja.page)).not.toBe(own);
+  await expect(tid(nadja.page, 'workout-page-header')).toContainText(solo);
   await expect(card(nadja.page, bench)).toBeVisible();
 
   // Enrico's plan is unchanged: still one set.
+  await page.bringToFront();
   await page.reload();
-  await expect(sets(row(page, bench, plan))).toHaveCount(1, { timeout: 30_000 });
+  await expect(sets(card(page, bench))).toHaveCount(1, { timeout: 30_000 });
   await nadja.context.close();
 });

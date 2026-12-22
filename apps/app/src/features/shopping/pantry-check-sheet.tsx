@@ -17,6 +17,9 @@ import {
 } from '@housekeeping/api';
 import {
   AMOUNT_NOT_RECOGNIZED,
+  listPickEdited,
+  pantryCheckEdited,
+  listPickKey,
   listPickerContinueLabel,
   listPickerPage,
   listPickerPreselection,
@@ -28,6 +31,7 @@ import {
   toggleDaySelection,
   type Id,
   type ISODate,
+  type PantryCheckState,
   type PortionState,
   type Recipe,
   type RecurringItem,
@@ -42,17 +46,21 @@ import {
   List,
   ListRow,
   Sheet,
+  Stepper,
   Text,
   TextField,
   toast,
   expandableA11y,
+  focusAfterChange,
+  scrollPlaceOf,
   Unfold,
 } from '@housekeeping/ui';
-import { useState } from 'react';
-import { Platform, Pressable, View } from 'react-native';
+import { useEffect, useLayoutEffect, useRef, useState, type ComponentRef } from 'react';
+import { Platform, Pressable, TextInput, View } from 'react-native';
 
 import { PortionFields } from '@/features/meal-plan/plan-fields';
 import { ArticleChoice } from '@/features/recurring/recurring-form';
+import { discardFirst } from '@/features/shell/confirm-dialog';
 import { undoAction, useOnlineOnly } from '@/features/shell/offline';
 
 import {
@@ -98,21 +106,42 @@ function RowAmount(props: {
   const { row } = props;
   const [editing, setEditing] = useState(false);
   const [text, setText] = useState(row.amount);
+  const amountInput = useRef<ComponentRef<typeof TextInput>>(null);
   const [error, setError] = useState<string | undefined>();
   const testID = `pc-row-${rowKey(row)}`;
+  const recognized = (value: string) => {
+    const amount = parseItemAmount(value);
+    return amount === undefined || (amount.count === undefined && amount.qty === undefined)
+      ? undefined
+      : amount;
+  };
+  // Spec 0176, REQ-004 (E7-02): ⇆ of another row leaves the cursor here and opens its step, so the
+  // field goes without losing the cursor; what was typed counts as if it had.
+  const typed = useRef<(() => void) | undefined>(undefined);
+  useEffect(() => {
+    const amount = editing ? recognized(text) : undefined;
+    typed.current = amount ? () => props.onChange(withPantryAmount(row, amount)) : undefined;
+  });
+  useEffect(() => () => typed.current?.(), []);
 
   if (row.count !== undefined) {
     const count = row.count;
     return (
-      <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-        <IconButton
-          icon="minus"
-          size={44}
-          label={`${row.name} weniger`}
-          disabled={count <= 1}
-          onPress={() => props.onChange(withPantryAmount(row, { count: count - 1 }))}
-          testID={`${testID}-minus`}
-        />
+      <Stepper
+        size={44}
+        gap={0}
+        less={{
+          label: `${row.name} weniger`,
+          disabled: count <= 1,
+          onPress: () => props.onChange(withPantryAmount(row, { count: count - 1 })),
+        }}
+        more={{
+          label: `${row.name} mehr`,
+          disabled: count >= 99,
+          onPress: () => props.onChange(withPantryAmount(row, { count: count + 1 })),
+        }}
+        testID={testID}
+      >
         <Text
           variant="bodyStrong"
           color={props.kept ? 'text' : 'muted'}
@@ -121,15 +150,7 @@ function RowAmount(props: {
         >
           {`${count}×`}
         </Text>
-        <IconButton
-          icon="plus"
-          size={44}
-          label={`${row.name} mehr`}
-          disabled={count >= 99}
-          onPress={() => props.onChange(withPantryAmount(row, { count: count + 1 }))}
-          testID={`${testID}-plus`}
-        />
-      </View>
+      </Stepper>
     );
   }
 
@@ -140,22 +161,30 @@ function RowAmount(props: {
         variant="link"
         size="sm"
         accessibilityLabel={`Menge von ${row.name}: ${row.amount || 'keine'}. Ändern`}
-        onPress={() => {
-          setText(row.amount);
-          setError(undefined);
-          setEditing(true);
-        }}
+        // The field takes the cursor within the tap (spec 0167, F-02): it saves on blur, and an
+        // autofocus in the open window came too late.
+        onPress={() =>
+          focusAfterChange(
+            () => {
+              setText(row.amount);
+              setError(undefined);
+              setEditing(true);
+            },
+            () => amountInput.current,
+          )
+        }
         testID={`${testID}-amount`}
       />
     );
   }
 
   const save = () => {
-    const amount = parseItemAmount(text);
-    if (amount === undefined || (amount.count === undefined && amount.qty === undefined)) {
+    const amount = recognized(text);
+    if (!amount) {
       setError(AMOUNT_NOT_RECOGNIZED);
       return;
     }
+    typed.current = undefined;
     props.onChange(withPantryAmount(row, amount));
     setEditing(false);
   };
@@ -168,7 +197,7 @@ function RowAmount(props: {
           setText(value);
           setError(undefined);
         }}
-        autoFocus
+        inputRef={amountInput}
         returnKeyType="done"
         onSubmitEditing={save}
         onBlur={save}
@@ -202,7 +231,7 @@ type Step = 'pick' | 'search' | 'check' | 'swap';
 
 /**
  * "Auf die Einkaufsliste" in one large window with two steps: "Was soll auf die Liste?" and the
- * pantry check "Was brauchst du wirklich?" (REQ-008, REQ-009). Mount it fresh for every opening so
+ * pantry check "Was brauchst du?" (REQ-008, REQ-009). Mount it fresh for every opening so
  * the preselection is current.
  */
 export function PantryCheckSheet(props: PantryCheckSheetProps) {
@@ -222,11 +251,13 @@ export function PantryCheckSheet(props: PantryCheckSheetProps) {
   const pickerInput = (start: ISODate) => ({ entries, ...book, items, today, start, slotOrder });
 
   const [step, setStep] = useState<Step>(direct ? 'check' : props.fromRecipes ? 'search' : 'pick');
+  const searchInput = useRef<ComponentRef<typeof TextInput>>(null);
+  const swapSearch = useRef<ComponentRef<typeof TextInput>>(null);
   const [start, setStart] = useState<ISODate>(firstStart);
-  const [selected, setSelected] = useState<Set<Id>>(
-    () =>
-      new Set(direct || props.fromRecipes ? [] : listPickerPreselection(pickerInput(firstStart))),
+  const [preselected] = useState<Id[]>(() =>
+    direct || props.fromRecipes ? [] : listPickerPreselection(pickerInput(firstStart)),
   );
+  const [selected, setSelected] = useState<Set<Id>>(() => new Set(preselected));
   const [chosen, setChosen] = useState<ChosenRecipe[]>([]);
   // Spec 0060, REQ-005: chosen Dauerposten with the day they were shown for; none preselected.
   const [recurringChosen, setRecurringChosen] = useState<
@@ -241,6 +272,16 @@ export function PantryCheckSheet(props: PantryCheckSheetProps) {
   const [people, setPeople] = useState(single?.portions ?? 1);
   // "Zutat tauschen" (spec 0025, REQ-016): the row being swapped, by its key.
   const [swapping, setSwapping] = useState<string | undefined>();
+  // Spec 0180, REQ-001 (E8-01): what step 2 was made from.
+  const [checkedKey, setCheckedKey] = useState<string | undefined>();
+  // Spec 0180, REQ-007 (E8-08): back from "Zutat tauschen", the list stands where it stood.
+  const list = useRef<ComponentRef<typeof View>>(null);
+  const backToPlace = useRef<(() => void) | undefined>(undefined);
+  useLayoutEffect(() => {
+    if (step !== 'check') return;
+    backToPlace.current?.();
+    backToPlace.current = undefined;
+  }, [step]);
   // Other portions or variants keep what was swapped.
   const keepSwaps = (found: PantryCheckRow[]) =>
     found.map((row) => {
@@ -279,6 +320,22 @@ export function PantryCheckSheet(props: PantryCheckSheetProps) {
   };
   // "Vorrat & Gewürze" starts open, its rows still deselected (spec 0025, AC-026).
   const [showPantry, setShowPantry] = useState(true);
+  // Spec 0183, REQ-004 (E9-08): step 2 as it opened; only what differs from it is a change (a
+  // tapped amount left as it was, "Zutat tauschen" left with "Zurück" is none).
+  const checkState = (shown: {
+    rows: PantryCheckRow[];
+    kept: ReadonlySet<string>;
+    people: number;
+    split: PortionState | undefined;
+  }): PantryCheckState => ({
+    rows: shown.rows.map((row) => ({ key: rowKey(row), amount: row.amount })),
+    kept: shown.kept,
+    people: single ? shown.people : undefined,
+    split: shown.split,
+  });
+  const [checkOpened, setCheckOpened] = useState<PantryCheckState | undefined>(() =>
+    direct ? checkState({ rows, kept, people, split }) : undefined,
+  );
 
   const shown = listPickerPage(pickerInput(start));
   // Only entries that still exist count; one could be deleted on another device meanwhile.
@@ -300,6 +357,22 @@ export function PantryCheckSheet(props: PantryCheckSheetProps) {
       !recurringRows.some((row) => row.item.id === item.id && row.onList),
   );
   const nothingChosen = dishes === 0 && pickedRecurring.length === 0;
+  const pickKey = listPickKey({
+    entryIds,
+    recipes: chosenRecipes,
+    recurringIds: pickedRecurring.map(({ item }) => item.id),
+  });
+  // Spec 0180, REQ-001 (E8-01): a tap beside the window, a drag or ✕ asks before choices go.
+  const edited =
+    pantryCheckEdited(checkOpened, checkState({ rows, kept, people, split })) ||
+    (!direct &&
+      listPickEdited({
+        selected,
+        preselected,
+        chosen: chosen.length,
+        recurring: recurringChosen.size,
+      }));
+  const close = () => discardFirst(edited, props.onClose);
   const nextHint = online.hint ?? (nothingChosen ? PICK_AT_LEAST_ONE : undefined);
   const toggleRecurring = (row: RecurringPickerRow) =>
     setRecurringChosen((current) => {
@@ -342,9 +415,16 @@ export function PantryCheckSheet(props: PantryCheckSheetProps) {
     );
 
   const next = () => {
+    // Back with "Zurück" (or a drag) and on again with the same dishes: step 2 as it was left.
+    if (pickKey === checkedKey) {
+      setStep('check');
+      return;
+    }
+    setCheckedKey(pickKey);
     const found = pantryCheckRows(entryIds, chosenRecipes, pickedRecurring);
     setRows(found);
     setKept(defaultKept(found));
+    setCheckOpened(checkState({ rows: found, kept: defaultKept(found), people, split }));
     setShowPantry(true);
     setStep('check');
   };
@@ -381,7 +461,7 @@ export function PantryCheckSheet(props: PantryCheckSheetProps) {
     return (
       <Sheet
         visible
-        onClose={props.onClose}
+        onClose={close}
         title="Rezept wählen"
         testID="pantry-check-sheet"
         size="l"
@@ -398,7 +478,7 @@ export function PantryCheckSheet(props: PantryCheckSheetProps) {
               }
         }
       >
-        <RecipeSearch onChoose={chooseRecipe} />
+        <RecipeSearch onChoose={chooseRecipe} inputRef={searchInput} />
       </Sheet>
     );
   }
@@ -409,7 +489,7 @@ export function PantryCheckSheet(props: PantryCheckSheetProps) {
     return (
       <Sheet
         visible
-        onClose={props.onClose}
+        onClose={close}
         title="Zutat tauschen"
         testID="pantry-check-sheet"
         size="l"
@@ -437,7 +517,12 @@ export function PantryCheckSheet(props: PantryCheckSheetProps) {
             </List>
           </View>
         ) : null}
-        <ArticleChoice onChosen={swapTo} disabled={online.disabled} testID="pc-swap-article" />
+        <ArticleChoice
+          onChosen={swapTo}
+          disabled={online.disabled}
+          inputRef={swapSearch}
+          testID="pc-swap-article"
+        />
       </Sheet>
     );
   }
@@ -446,7 +531,7 @@ export function PantryCheckSheet(props: PantryCheckSheetProps) {
     return (
       <Sheet
         visible
-        onClose={props.onClose}
+        onClose={close}
         title="Was soll auf die Liste?"
         testID="pantry-check-sheet"
         size="l"
@@ -469,7 +554,13 @@ export function PantryCheckSheet(props: PantryCheckSheetProps) {
               label="Rezept wählen …"
               variant="ghost"
               testID="pick-choose-recipe"
-              onPress={() => setStep('search')}
+              // The search takes the cursor within the tap (spec 0167, F-02).
+              onPress={() =>
+                focusAfterChange(
+                  () => setStep('search'),
+                  () => searchInput.current,
+                )
+              }
             />
           </View>
         }
@@ -521,7 +612,8 @@ export function PantryCheckSheet(props: PantryCheckSheetProps) {
           row.recipeAmount
             ? `${row.recipeAmount} für ${row.sources.join(' · ')}`
             : row.sources.join(' · '),
-          row.onList ? `schon auf der Liste: ${row.onList}` : '',
+          // Spec 0171, REQ-008 (BL-16): says that taking it adds to what is on the list.
+          row.onList ? `schon auf der Liste: ${row.onList}, kommt dazu` : '',
         ]
           .filter(Boolean)
           .join(' · ')}
@@ -535,23 +627,33 @@ export function PantryCheckSheet(props: PantryCheckSheetProps) {
             <IconButton
               icon="arrow-left-right"
               size={44}
+              // Spec 0176, REQ-004 (E7-02): an open amount field keeps the cursor, so the rows do
+              // not move before the click; the step's search takes the keyboard over.
+              keepsField
               label={`${row.name} tauschen`}
-              onPress={() => {
-                setSwapping(key);
-                setStep('swap');
-              }}
+              onPress={() =>
+                focusAfterChange(
+                  () => {
+                    backToPlace.current = scrollPlaceOf(list.current);
+                    setSwapping(key);
+                    setStep('swap');
+                  },
+                  () => swapSearch.current,
+                  { onlyWhenTyping: true },
+                )
+              }
               testID={`pc-row-${key}-swap`}
             />
             <RowAmount
               row={row}
               kept={isKept}
-              onChange={(changed) =>
+              onChange={(changed) => {
                 setRows((current) =>
                   current.map((candidate) =>
                     rowKey(candidate) === rowKey(changed) ? changed : candidate,
                   ),
-                )
-              }
+                );
+              }}
             />
           </View>
         }
@@ -566,8 +668,10 @@ export function PantryCheckSheet(props: PantryCheckSheetProps) {
   return (
     <Sheet
       visible
-      onClose={props.onClose}
-      title="Was brauchst du wirklich?"
+      onClose={close}
+      // Spec 0187, REQ-007 (B10-07): short enough for the head beside "‹ Zurück" and "32
+      // übernehmen", so it neither stands on a line of its own nor jumps there with the step.
+      title="Was brauchst du?"
       testID="pantry-check-sheet"
       size="l"
       actions={{
@@ -608,7 +712,7 @@ export function PantryCheckSheet(props: PantryCheckSheetProps) {
           Für diese Gerichte ist nichts einzukaufen.
         </Text>
       ) : (
-        <View>
+        <View ref={list}>
           {needed.length > 0 ? (
             <>
               <GroupLabel testID="pc-zone-needed">Kommt auf die Liste</GroupLabel>
@@ -669,31 +773,29 @@ function PeopleStepper(props: { value: number; onChange: (value: number) => void
       <Text variant="bodyStrong" style={{ flex: 1 }}>
         {value === 1 ? 'Für 1 Person' : `Für ${value} Personen`}
       </Text>
-      <IconButton
-        icon="minus"
+      <Stepper
         size={44}
         variant="soft"
-        label="Eine Person weniger"
-        disabled={value <= 1}
-        onPress={() => props.onChange(value - 1)}
-        testID="pc-people-minus"
-      />
-      <Text
-        variant="bodyStrong"
-        style={{ minWidth: 28, textAlign: 'center', fontVariant: ['tabular-nums'] }}
-        testID="pc-people-value"
+        less={{
+          label: 'Eine Person weniger',
+          disabled: value <= 1,
+          onPress: () => props.onChange(value - 1),
+        }}
+        more={{
+          label: 'Eine Person mehr',
+          disabled: value >= 100,
+          onPress: () => props.onChange(value + 1),
+        }}
+        testID="pc-people"
       >
-        {value}
-      </Text>
-      <IconButton
-        icon="plus"
-        size={44}
-        variant="soft"
-        label="Eine Person mehr"
-        disabled={value >= 100}
-        onPress={() => props.onChange(value + 1)}
-        testID="pc-people-plus"
-      />
+        <Text
+          variant="bodyStrong"
+          style={{ minWidth: 28, textAlign: 'center', fontVariant: ['tabular-nums'] }}
+          testID="pc-people-value"
+        >
+          {value}
+        </Text>
+      </Stepper>
     </View>
   );
 }

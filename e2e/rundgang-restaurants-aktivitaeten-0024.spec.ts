@@ -47,7 +47,7 @@ test('AC-001, AC-003: "Bearbeiten" changes the cuisine; without a name the windo
   await tid(page, 'restaurant-cuisine-input').fill('Griechisch');
   await tid(page, 'restaurant-cuisine-input').press('Enter');
   await tid(page, 'restaurant-save').click();
-  await expect(toastMessage(page)).toHaveText('Restaurant gespeichert');
+  await expect(tid(page, 'restaurant-edit-sheet')).toBeHidden();
   await expect(tid(page, 'restaurant-meta')).toContainText('Griechisch');
 });
 
@@ -127,7 +127,8 @@ test('AC-018: without a day there is no time and the button says "Vormerken"', a
   await expect(toastMessage(page)).toContainText('Vorgemerkt');
 });
 
-test('AC-023: the visits line jumps to "Besuche"; a day opens the calendar in its week', async ({
+// Spec 0187, AC-015 (B10-10) replaces "a day opens the calendar in its week" of AC-023 and AC-024.
+test('AC-023: the visits line jumps to "Besuche"; a day opens its entry\'s window over the page', async ({
   page,
 }) => {
   await open(page, `/restaurant/${ENZO}`);
@@ -136,8 +137,8 @@ test('AC-023: the visits line jumps to "Besuche"; a day opens the calendar in it
   await expect(first).toBeInViewport();
   await expect(tid(page, 'restaurant-history-1')).toHaveCount(0);
   await first.click();
-  await expect(page).toHaveURL(/\/kalender\?tag=/);
-  await expect(tid(page, `entry-${ENZO_PAST}`)).toBeVisible();
+  await expect(page).toHaveURL(new RegExp(`/restaurant/${ENZO}\\?.*eintrag=${ENZO_PAST}`));
+  await expect(tid(page, 'entry-sheet')).toBeVisible();
 });
 
 test('AC-026, AC-028 (AC-030 replaced by spec 0070, AC-001): activities in "Erleben", list and detail from 700 px', async ({
@@ -196,14 +197,15 @@ test('AC-034, AC-035: "Löschen" asks first, then names the entry that goes, wit
 const BURGER = seedIds['rest-burger'];
 const EISLAUFEN_TODAY = seedIds['plan-eislaufen-1'];
 
-test('AC-024: Bouldern "Zuletzt … · 3-mal" jumps to "Besuche", a day opens its week', async ({
+test('AC-024: Bouldern "Zuletzt … · 3-mal" jumps to "Besuche", a day opens its entry\'s window', async ({
   page,
 }) => {
   await open(page, `/aktivitaet/${BOULDERN}`);
   await tid(page, 'activity-visits-jump').click();
   await expect(tid(page, 'activity-history-0')).toBeInViewport();
   await tid(page, 'activity-history-0').click();
-  await expect(page).toHaveURL(/\/kalender\?tag=/);
+  await expect(page).toHaveURL(new RegExp(`/aktivitaet/${BOULDERN}\\?.*eintrag=`));
+  await expect(tid(page, 'entry-sheet')).toBeVisible();
 });
 
 test('AC-025: without a visit only "Besuche" says so, once (review 03.12., finding 34)', async ({

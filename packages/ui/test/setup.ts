@@ -3,6 +3,7 @@ import { cleanup } from '@testing-library/react';
 import { afterEach } from 'vitest';
 
 import { settleKeyboard } from '../src/keyboard.web';
+import { releaseKeyboardHandOver } from '../src/keyboard-proxy.web';
 import { heldAnimations, reducedMotion } from './mocks/reanimated';
 import { safeArea } from './mocks/safe-area';
 
@@ -52,6 +53,8 @@ export const keyboard = {
 
 afterEach(() => {
   cleanup();
+  // Spec 0187, AC-022 (C10-10): no hand-over timer or hold on focus() into the next test.
+  releaseKeyboardHandOver();
   viewport.visible = undefined;
   viewport.dispatchEvent(new Event('resize'));
   settleKeyboard();

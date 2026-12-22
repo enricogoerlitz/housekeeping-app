@@ -29,7 +29,7 @@ export function chatMarkdown(
   title: string | undefined,
   messages: readonly ChatExportMessage[],
 ): string {
-  const blocks = [`# ${title?.trim() || 'AI Agent'}`];
+  const blocks = [`# ${title?.trim() || 'KI-Agent'}`];
   for (const message of messages) {
     const body = messageMarkdown(message.parts);
     if (body) blocks.push(`## ${message.role === 'user' ? 'Du' : 'Agent'}`, body);

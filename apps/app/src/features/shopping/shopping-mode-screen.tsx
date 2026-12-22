@@ -330,9 +330,10 @@ export function ShoppingModeScreen() {
           onChange={askToEnd}
           testID="shopping-more"
         />
-        {/* Full screen on phones, so "Fertig" is the way out (spec 0005, D5). */}
+        {/* Full screen on phones, so this is the way out (spec 0005, D5): "Zur Liste" while the
+            Einkaufsgang goes on, "Fertig" when it ends it (spec 0171, REQ-008). */}
         <Button
-          label="Fertig"
+          label={endsRun ? 'Fertig' : 'Zur Liste'}
           variant="secondary"
           size="sm"
           hint={
@@ -396,6 +397,7 @@ export function ShoppingModeScreen() {
       >
         {/* The same input as "Was fehlt?", without microphone and assistant (REQ-012). */}
         <SmartComposer
+          draftKey="einkaufen"
           framed={false}
           placeholder="+ Posten hinzufügen"
           label="Posten hinzufügen"

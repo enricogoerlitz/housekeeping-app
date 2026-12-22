@@ -1,5 +1,5 @@
 import {
-  createPackingBag,
+  createPackingBagSaved,
   removePackingBagItem,
   renamePackingBag,
   updatePackingBagItem,
@@ -9,6 +9,7 @@ import {
 import {
   bagItemLabel,
   bagItemsOf,
+  findBagByName,
   formatPackingCount,
   groupProblem,
   MAX_PACKING_COUNT,
@@ -23,7 +24,7 @@ import { Button, Row, Sheet, Stack, SwitchRow, Text, TextField, toast } from '@h
 import { useState } from 'react';
 
 import { Stepper } from '@/features/chores/stepper';
-import { confirmFirst } from '@/features/shell/confirm-dialog';
+import { confirmFirst, discardFirst } from '@/features/shell/confirm-dialog';
 import { useOnlineOnly } from '@/features/shell/offline';
 
 import { PackingGroupField } from './packing-group-field';
@@ -46,9 +47,18 @@ export function BagNameSheet(props: {
   const bags = usePackingBags();
   const online = useOnlineOnly();
   const [name, setName] = useState(props.bag?.name ?? '');
-  const [error, setError] = useState<{ message: string; existing?: PackingBag } | undefined>();
+  const [error, setError] = useState<
+    { message: string; existing?: PackingBag; taken?: string } | undefined
+  >();
+  // Spec 0180, REQ-009 (F8-07): a new bag opens once the server took it.
+  const [saving, setSaving] = useState(false);
+  // Refused by the server for a bag of another device: "Öffnen" once that bag is here too.
+  const existing = error?.existing ?? (error?.taken ? findBagByName(error.taken, bags) : undefined);
   const renaming = props.bag !== undefined;
   const testID = renaming ? 'bag-rename-sheet' : 'bag-new-sheet';
+  // Spec 0171, REQ-004 (TF-10): a typed name is not dropped without asking.
+  const dirty = name.trim() !== (props.bag?.name ?? '').trim();
+  const close = () => discardFirst(dirty, props.onClose);
 
   const submit = () => {
     if (online.disabled) return;
@@ -65,7 +75,15 @@ export function BagNameSheet(props: {
         renamePackingBag(props.bag.id, name);
         props.onSaved(props.bag.id);
       } else {
-        props.onSaved(createPackingBag({ name }));
+        const { bagId, saved } = createPackingBagSaved({ name });
+        setSaving(true);
+        saved.then(
+          () => props.onSaved(bagId),
+          (caught: unknown) => {
+            setSaving(false);
+            setError({ message: messageOf(caught), taken: name });
+          },
+        );
       }
     } catch (caught) {
       setError({ message: messageOf(caught) });
@@ -77,18 +95,18 @@ export function BagNameSheet(props: {
       visible
       size="s"
       title={renaming ? 'Reisetasche umbenennen' : 'Reisetasche anlegen'}
-      onClose={props.onClose}
+      onClose={close}
       testID={testID}
       actions={{
         primary: {
           label: renaming ? 'Speichern' : 'Anlegen',
           onPress: submit,
-          disabled: online.disabled,
+          disabled: online.disabled || saving,
           hint: online.hint,
           testID: `${testID}-save`,
         },
         // Kept for its testID, which the e2e smoke test taps.
-        cancel: { label: 'Abbrechen', onPress: props.onClose, testID: `${testID}-cancel` },
+        cancel: { label: 'Abbrechen', onPress: close, testID: `${testID}-cancel` },
       }}
     >
       <Stack gap={8}>
@@ -108,14 +126,14 @@ export function BagNameSheet(props: {
           onSubmitEditing={submit}
           testID={`${testID}-name`}
         />
-        {error?.existing ? (
+        {existing ? (
           <Row>
             <Button
               label="Öffnen"
               variant="link"
               icon="arrow-right"
               onPress={() => {
-                if (error.existing) props.onOpenExisting(error.existing.id);
+                props.onOpenExisting(existing.id);
               }}
               testID={`${testID}-open-existing`}
             />
@@ -147,6 +165,13 @@ export function BagItemSheet(props: { itemId: Id; onClose: () => void }) {
   if (!item) return null;
 
   const groupError = groupProblem(group);
+  // Spec 0174, REQ-001 (F6-04): what was typed or set asks before it goes.
+  const dirty =
+    name.trim() !== item.name.trim() ||
+    count !== (item.quantity ?? 0) ||
+    perDay !== (item.perDay ?? false) ||
+    group.trim() !== (item.group ?? '').trim();
+  const close = () => discardFirst(dirty, props.onClose);
   const save = () => {
     if (groupError) return;
     try {
@@ -183,7 +208,7 @@ export function BagItemSheet(props: { itemId: Id; onClose: () => void }) {
       visible
       size="m"
       title={bagItemLabel(item)}
-      onClose={props.onClose}
+      onClose={close}
       testID="bag-item-sheet"
       actions={{
         primary: {

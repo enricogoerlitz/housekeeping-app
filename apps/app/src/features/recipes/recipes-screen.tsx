@@ -44,6 +44,7 @@ import {
   type RecipeKind,
 } from '@housekeeping/core';
 import {
+  afterSheetLeaves,
   Button,
   Chip,
   CreateButton,
@@ -347,7 +348,7 @@ function ErlebenView() {
     <ScreenHeader
       title="Erleben"
       right={
-        <>
+        <StartPageActions>
           {/* "+" creates a recipe at once; the window offers "Sammlung" too (spec 0054, REQ-002). */}
           <CreateButton
             label="Rezept anlegen"
@@ -356,8 +357,7 @@ function ErlebenView() {
             onPress={() => openNew('recipe')}
             testID="recipe-new"
           />
-          <StartPageActions />
-        </>
+        </StartPageActions>
       }
     />
   );
@@ -373,8 +373,11 @@ function ErlebenView() {
       kind={newSheet.kind}
       webSearch={webSearch}
       onClose={() => address.close({ fenster: undefined })}
-      // The window's own entry leaves the history first, or "Zurück" skips the list.
-      onCreated={(recipeId) => afterWindowClosed(() => openRecipe(recipeId))}
+      // The window's own entry leaves the history first, or "Zurück" skips the list; the page
+      // comes once the window is out of sight (spec 0178, REQ-007, F7-09).
+      onCreated={(recipeId) =>
+        afterWindowClosed(() => afterSheetLeaves(() => openRecipe(recipeId)))
+      }
     />
   );
 
@@ -452,6 +455,8 @@ function ErlebenView() {
           placeholder={aiSearch ? 'Was möchtet ihr essen?' : 'Rezepte suchen …'}
           accessibilityLabel="Rezepte suchen"
           returnKeyType="search"
+          // Spec 0168, AC-010: a question in words is corrected, a search word is not.
+          autoCorrect={aiSearch}
           onSubmitEditing={() => {
             if (aiSearch) runAi([]);
           }}

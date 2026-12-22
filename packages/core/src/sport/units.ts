@@ -51,9 +51,18 @@ export function formatMeters(meters: number): string {
   return `${String(Math.round(meters)).replace(/\B(?=(\d{3})+(?!\d))/g, ' ')} m`;
 }
 
+/**
+ * Spec 0170, AC-004 (SP-11): the number pad of a time field has a comma, not a colon, so „1,30“
+ * and „1.30“ read as „1:30“; a comma before fewer than two digits („1,5“) stays as it is.
+ */
+export function clockText(text: string): string {
+  const value = text.trim();
+  return /^\d+(?:[.,]\d{2}){1,2}$/.test(value) ? value.replace(/[.,]/g, ':') : value;
+}
+
 /** „28:30“, „1:28:30“, „45“ (seconds) → seconds, at most 24 h (AC-023). */
 export function parseDuration(text: string): number | undefined {
-  const value = text.trim();
+  const value = clockText(text);
   let seconds: number;
   let match: RegExpExecArray | null;
   if ((match = /^(\d+)$/.exec(value))) {

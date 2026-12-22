@@ -3,6 +3,7 @@ import type { TabSwipe } from '@housekeeping/ui';
 import { createContext, useContext, type ReactNode } from 'react';
 
 import { skipStackTransition } from '@/features/shell/stack-transition';
+import { replaceCurrentPage } from '@/lib/url-state';
 
 // Spec 0034, REQ-008: the order of the list a recipe, collection, restaurant or activity (spec 0070)
 // was opened from,
@@ -52,6 +53,8 @@ export function browseSwipe(
       if (!next) return;
       // The swipe moves the content itself; the stack does not slide the new page in as well.
       skipStackTransition();
+      // The neighbour takes this page's place: its "Zurück" names this page's opener.
+      replaceCurrentPage();
       open(next);
     },
   };

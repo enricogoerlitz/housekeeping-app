@@ -156,7 +156,10 @@ export function templateSubtitle(
   today: ISODate,
 ): string {
   const count = template.exercises.length;
-  const parts = [count === 0 ? 'Keine Übung' : count === 1 ? '1 Übung' : `${count} Übungen`];
+  // Spec 0170, AC-030: a no-break space keeps number and word on one line.
+  const parts = [
+    count === 0 ? 'Keine Übung' : count === 1 ? '1\u00a0Übung' : `${count}\u00a0Übungen`,
+  ];
   const last = templateLastUsed(template, workouts);
   if (last) parts.push(`zuletzt ${choreDayLabel(last.date, today)}`);
   return parts.join(' · ');

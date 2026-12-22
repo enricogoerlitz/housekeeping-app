@@ -14,7 +14,7 @@ import {
 } from '@housekeeping/ui';
 import { useState } from 'react';
 
-import { ConfirmDialog } from '@/features/shell/confirm-dialog';
+import { confirmFirst } from '@/features/shell/confirm-dialog';
 import { errorMessage } from '@/features/shell/error-message';
 import { useOnlineOnly } from '@/features/shell/offline';
 
@@ -38,7 +38,14 @@ export function HistorySheet(props: {
   );
   const online = useOnlineOnly();
   const { isPhone } = useBreakpoint();
-  const [asking, setAsking] = useState<AiChat | undefined>();
+  const askRemove = (chat: AiChat) =>
+    confirmFirst({
+      title: 'Chat löschen?',
+      message: `„${chat.title}“ verschwindet für alle im Haushalt.`,
+      confirmLabel: 'Löschen',
+      onConfirm: () => remove(chat),
+      testID: 'agent-history-confirm',
+    });
 
   const open = (chat: AiChat) => {
     if (online.disabled) {
@@ -72,7 +79,7 @@ export function HistorySheet(props: {
         <EmptyState
           icon="history"
           title="Noch keine Chats"
-          text="Was ihr den AI Agent fragt, steht hier – für alle im Haushalt."
+          text="Was ihr den KI-Agenten fragt, steht hier – für alle im Haushalt."
           testID="agent-history-empty"
         />
       ) : (
@@ -83,7 +90,7 @@ export function HistorySheet(props: {
                 key={chat.id}
                 label="Löschen"
                 enabled={isPhone && !online.disabled}
-                onRemove={() => setAsking(chat)}
+                onRemove={() => askRemove(chat)}
                 testID={`agent-history-${chat.id}-swipe`}
               >
                 <ListRow
@@ -107,7 +114,7 @@ export function HistorySheet(props: {
                           hint: online.hint,
                         },
                       ]}
-                      onChange={() => setAsking(chat)}
+                      onChange={() => askRemove(chat)}
                       testID={`agent-history-${chat.id}-more`}
                     />
                   }
@@ -121,20 +128,6 @@ export function HistorySheet(props: {
           </Text>
         </Stack>
       )}
-      {asking ? (
-        <ConfirmDialog
-          title="Chat löschen?"
-          message={`„${asking.title}“ verschwindet für alle im Haushalt.`}
-          confirmLabel="Löschen"
-          onConfirm={() => {
-            const chat = asking;
-            setAsking(undefined);
-            remove(chat);
-          }}
-          onCancel={() => setAsking(undefined)}
-          testID="agent-history-confirm"
-        />
-      ) : null}
     </Sheet>
   );
 }

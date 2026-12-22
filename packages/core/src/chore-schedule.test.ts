@@ -9,6 +9,7 @@ import {
   choreDueState,
   choreMemberIds,
   choreNextDate,
+  choreNextLabel,
   choreTurn,
   choreTurnLabel,
   choreTurnText,
@@ -179,6 +180,14 @@ describe('REQ-009: one wording for what is due', () => {
       'Keller aufräumen',
     ]);
     expect(doneSheetChores([], today, home)).toEqual([]);
+  });
+
+  it('spec 0187, AC-017 (B10-13): an overdue chore\'s window says since when, never "Nächstes Mal" on a past day', () => {
+    const friday = { ...bath, nextDueOn: '2026-11-20' };
+    expect(choreNextLabel(friday, '2026-11-21', home)).toBe('Fällig seit gestern (Fr 20.11.)');
+    expect(choreNextLabel(friday, today, home)).toBe('Fällig seit 2 Tagen (Fr 20.11.)');
+    expect(choreNextLabel(friday, '2026-11-20', home)).toBe('Nächstes Mal Fr 20.11.');
+    expect(choreNextLabel(friday, '2026-11-19', home)).toBe('Nächstes Mal Fr 20.11.');
   });
 
   it('AC-028: Fri 20.11. not done: Sat "fällig seit gestern", Sun "fällig seit 2 Tagen", in the row only today', () => {

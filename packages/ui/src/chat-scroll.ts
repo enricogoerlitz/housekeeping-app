@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useEffectEvent, useRef, useState, type RefObject } from 'react';
 import type { HostInstance } from 'react-native';
 
+import { followKeyboard } from './chat-keyboard-follow';
 import { scrollParent } from './scroll-reveal';
 
 /** This close to the end counts as "at the end" (a line of text). */
@@ -18,6 +19,11 @@ export interface ChatScroll {
   /** The chat stands at its end: no "Nach unten". */
   atBottom: boolean;
   /**
+   * The chat is taller than its area: in a new chat the field grew over its start (spec 0168,
+   * AC-009).
+   */
+  overflows: boolean;
+  /**
    * The least height of the newest question with its answer, so the question can stand at the top
    * (AC-030): the area without what comes after it, the room for the floating field included.
    */
@@ -32,6 +38,11 @@ export interface ChatScroll {
   pin: (node: unknown) => void;
   /** Whether a pinned question is being kept in its place. */
   isPinned: () => boolean;
+  /**
+   * Spec 0185, AC-011 (S10-11): the field floating over the chat grew by `delta` (a hint above it):
+   * the chat moves by as much, so what stood right above the field stays in view.
+   */
+  shiftBy: (delta: number) => void;
   /**
    * Call it in a layout effect after messages came in above (spec 0069, AC-037): what stood in
    * view stays where it was.
@@ -86,6 +97,7 @@ export function useChatScroll(
   onNearStart?: (whenStill: () => Promise<void>) => void,
 ): ChatScroll {
   const [atBottom, setAtBottom] = useState(true);
+  const [overflows, setOverflows] = useState(false);
   const [room, setRoom] = useState(0);
 
   const last = useRef({ top: 0, height: 0, client: 0 });
@@ -116,12 +128,25 @@ export function useChatScroll(
     // `keepPlace` does it alike everywhere; Safari has no scroll anchoring, and both would add up.
     element.style.setProperty('overflow-anchor', 'none');
     const measure = () => {
+      const before = last.current;
+      // Spec 0168, AC-003 (TS-03): the chat stood at its end and the area got shorter (the
+      // keyboard reported, the field grew): the end stays in view, in the same frame. The agent's
+      // own `keepEnd` ran with the tap, before the page got shorter, and the last lines of the
+      // answer ended under the keyboard.
+      if (
+        element.clientHeight < before.client &&
+        before.height - before.top - before.client <= END_SLACK &&
+        !pinned.current?.isConnected
+      ) {
+        element.scrollTop = element.scrollHeight - element.clientHeight;
+      }
       const { scrollTop: top, scrollHeight: height, clientHeight: client } = element;
-      const resized = height !== last.current.height || client !== last.current.client;
+      const resized = height !== before.height || client !== before.client;
       last.current = { top, height, client };
       setRoom(roomIn(element, anchor.current, pinned.current));
       if (resized && pinned.current?.isConnected) toTop(element, pinned.current);
       setAtBottom(element.scrollHeight - element.scrollTop - element.clientHeight <= END_SLACK);
+      setOverflows(element.scrollHeight - element.clientHeight > 1);
     };
     const movement = moving.current;
     const onTouch = (event: TouchEvent) => {
@@ -143,6 +168,14 @@ export function useChatScroll(
     };
     measure();
     element.addEventListener('scroll', onScroll, { passive: true });
+    // Spec 0182, REQ-001: what stood right above the field stays there as the keyboard moves; a
+    // pinned question keeps its place at the top instead, as the keyboard goes after "Senden".
+    // Spec 0185, AC-003 (S10-03): the person tapping the field to write on lets it go, like her
+    // finger on the chat; kept, the end of the answer lay behind the keyboard.
+    const unfollow = followKeyboard(element, (coming) => {
+      if (coming) release();
+      return pinned.current?.isConnected === true;
+    });
     // A streaming answer grows the content without a scroll event.
     const observer =
       typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(measure);
@@ -153,6 +186,7 @@ export function useChatScroll(
       for (const type of own) element.removeEventListener(type, release);
       movement.finger = false;
       element.removeEventListener('scroll', onScroll);
+      unfollow();
       observer?.disconnect();
     };
   }, [anchor, toTop]);
@@ -180,6 +214,14 @@ export function useChatScroll(
 
   const isPinned = useCallback(() => pinned.current?.isConnected === true, []);
 
+  const shiftBy = useCallback(
+    (delta: number) => {
+      const element = area(anchor);
+      if (element && delta !== 0) element.scrollTop += delta;
+    },
+    [anchor],
+  );
+
   const keepPlace = useCallback(() => {
     const element = area(anchor);
     if (!element) return;
@@ -192,5 +234,5 @@ export function useChatScroll(
     };
   }, [anchor]);
 
-  return { atBottom, room, toBottom, pin, isPinned, keepPlace, whenStill };
+  return { atBottom, overflows, room, toBottom, pin, isPinned, shiftBy, keepPlace, whenStill };
 }

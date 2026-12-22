@@ -144,6 +144,7 @@ export function FilterBar(props: FilterBarProps) {
               label={props.filterLabel}
               icon="list-filter"
               selected={props.activeCount > 0}
+              opensWindow
               onPress={() => setOpen(!open)}
               testID={id('filter')}
             />

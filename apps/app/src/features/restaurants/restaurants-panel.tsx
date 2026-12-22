@@ -34,6 +34,7 @@ import {
   type RestaurantListSort,
 } from '@housekeeping/core';
 import {
+  afterSheetLeaves,
   Button,
   Chip,
   CreateButton,
@@ -149,8 +150,10 @@ export function RestaurantsPanel(props: { switcher: ReactNode; swipe: TabSwipe }
     if (listView.quick) openBeside(restaurantId);
     else router.push({ pathname: '/restaurant/[id]', params: { id: restaurantId } });
   };
-  // The window closes first (back one entry); the restaurant opens after that, not under it.
-  const openFromSheet = (restaurantId: Id) => afterWindowClosed(() => open(restaurantId));
+  // The window closes first (back one entry); the restaurant opens after that, not under it, and
+  // only once the window is out of sight (spec 0178, REQ-007, F7-09).
+  const openFromSheet = (restaurantId: Id) =>
+    afterWindowClosed(() => afterSheetLeaves(() => open(restaurantId)));
   const closeSheet = () => address.close({ fenster: undefined, link: undefined, name: undefined });
 
   const { query, filter, sort } = list;
@@ -213,7 +216,7 @@ export function RestaurantsPanel(props: { switcher: ReactNode; swipe: TabSwipe }
       backLabel={fromOther ? origin.label : undefined}
       onBack={fromOther ? origin.back : undefined}
       right={
-        <>
+        <StartPageActions>
           <CreateButton
             label="Restaurant anlegen"
             disabled={online.disabled}
@@ -221,8 +224,7 @@ export function RestaurantsPanel(props: { switcher: ReactNode; swipe: TabSwipe }
             onPress={() => setSheet({ focus: 'name' })}
             testID="restaurant-new"
           />
-          <StartPageActions />
-        </>
+        </StartPageActions>
       }
     />
   );
@@ -383,8 +385,8 @@ export function RestaurantsPanel(props: { switcher: ReactNode; swipe: TabSwipe }
   const empty = (
     <EmptyState
       icon={query.trim() ? 'search' : 'list-filter'}
-      title={restaurantEmptyLabel(query)}
-      text={query.trim() ? 'Probiere ein anderes Wort.' : undefined}
+      title={restaurantEmptyLabel(query, filter)}
+      text={query.trim() && filterCount === 0 ? 'Probiere ein anderes Wort.' : undefined}
       testID="restaurants-no-results"
     >
       <SearchWebButton
@@ -396,7 +398,8 @@ export function RestaurantsPanel(props: { switcher: ReactNode; swipe: TabSwipe }
       />
       {filterCount > 0 ? (
         <Button
-          label="Filter zurücksetzen"
+          // Spec 0180, REQ-013 (S8-17): only "Favoriten" hides it: all restaurants again.
+          label={filterCount === 1 && filter.favorites ? 'Alle zeigen' : 'Filter zurücksetzen'}
           variant="secondary"
           onPress={() => list.setFilter(EMPTY_RESTAURANT_LIST_FILTER)}
           testID="restaurants-reset-filters"

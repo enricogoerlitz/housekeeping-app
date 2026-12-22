@@ -247,10 +247,10 @@ test.describe('REQ-006: restaurants and activities', () => {
     await tid(page, 'restaurant-web-cancel').click();
     await expect(tid(page, 'restaurant-sheet')).toBeVisible();
     await tid(page, 'restaurant-save').click();
-    await expect(toastMessage(page)).toHaveText('Restaurant angelegt');
+    await expect(tid(page, 'restaurant-sheet')).toBeHidden();
   });
 
-  test('AC-017: Return in "Name" of "Aktivität anlegen" searches too; a new one is "angelegt"', async ({
+  test('AC-017: Return in "Name" of "Aktivität anlegen" searches too; a new one is created (0172: no hint)', async ({
     page,
   }) => {
     const name = `Minigolf ${unique()}`;
@@ -263,7 +263,7 @@ test.describe('REQ-006: restaurants and activities', () => {
     await expect.poll(() => queries).toEqual([name]);
     await tid(page, 'activity-web-cancel').click();
     await tid(page, 'activity-save').click();
-    await expect(toastMessage(page)).toHaveText('Aktivität angelegt');
+    await expect(tid(page, 'activity-sheet')).toBeHidden();
   });
 });
 

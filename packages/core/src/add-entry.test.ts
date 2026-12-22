@@ -2,9 +2,11 @@ import { describe, expect, it } from 'vitest';
 
 import {
   slotSideFor,
+  addEntryChanged,
   addEntryDate,
   addEntryReducer,
   addEntryRequest,
+  addEntryStepKey,
   duplicateEntryState,
   initialAddEntryState,
   parkedEntries,
@@ -505,5 +507,63 @@ describe('spec 0076 REQ-015: "Vorgemerkt" in "Hinzufügen"', () => {
 
   it('AC-055: nothing to offer while the window itself plans "Vormerken"', () => {
     expect(parkedMoveTarget({ date: null, slotId: SLOT_DINNER })).toBeUndefined();
+  });
+});
+
+describe('addEntryChanged (spec 0174, REQ-001)', () => {
+  const opened = initialAddEntryState({ date: DAY, slotId: SLOT_DINNER }, { servings: 4 });
+  const chosen = addEntryReducer(opened, {
+    type: 'choose',
+    choice: { kind: 'recipe', recipe: mangoCurry },
+    eaterIds: everyone,
+    context,
+  });
+
+  it('AC-011: only searched or only chosen, nothing counts', () => {
+    expect(addEntryChanged({ ...opened, query: 'Curry' }, opened)).toBe(false);
+    expect(addEntryChanged(chosen, opened)).toBe(false);
+  });
+
+  it('AC-011: a guest counts', () => {
+    const guest = addEntryReducer(chosen, { type: 'setGuests', guests: 1, context });
+    expect(addEntryChanged(guest, opened)).toBe(true);
+  });
+
+  it('AC-006: a typed Zusatz, a note, free text or a time counts', () => {
+    expect(addEntryChanged({ ...chosen, note: 'R6b Halle' }, opened)).toBe(true);
+    expect(addEntryChanged({ ...chosen, notes: 'Schirm mit' }, opened)).toBe(true);
+    expect(addEntryChanged({ ...opened, text: 'Pizza' }, opened)).toBe(true);
+    expect(addEntryChanged({ ...opened, newTitle: 'Neues Curry' }, opened)).toBe(true);
+    expect(addEntryChanged({ ...chosen, startsAt: '18:00' }, opened)).toBe(true);
+  });
+
+  it('AC-011: a duplicated entry counts only what changed since it opened', () => {
+    const copy = { ...chosen, note: 'Geburtstag' };
+    expect(addEntryChanged(copy, copy)).toBe(false);
+    expect(addEntryChanged({ ...copy, note: 'Feier' }, copy)).toBe(true);
+  });
+});
+
+describe('addEntryStepKey (spec 0180, REQ-008)', () => {
+  it('AC-014: "Anlegen" of a new activity leads to another step, which starts at the top (E8-10)', () => {
+    const creating = run(start(), { type: 'startCreating', kind: 'activity' });
+    const planned = {
+      ...creating,
+      creating: undefined,
+      choice: { kind: 'activity' as const, activity: { id: 'a1' } as Activity },
+    };
+    expect(addEntryStepKey(start())).toBe('search');
+    expect(addEntryStepKey(creating)).toBe('create:activity');
+    expect(addEntryStepKey(planned)).toBe('activity:a1');
+    expect(new Set([start(), creating, planned].map(addEntryStepKey)).size).toBe(3);
+  });
+
+  it('AC-014: typing in the same step keeps its place', () => {
+    const planned = {
+      ...start(),
+      choice: { kind: 'activity' as const, activity: { id: 'a1' } as Activity },
+    };
+    expect(addEntryStepKey({ ...planned, note: 'R8b Halle' })).toBe(addEntryStepKey(planned));
+    expect(addEntryStepKey({ ...planned, choice: { kind: 'text' } })).toBe('text');
   });
 });

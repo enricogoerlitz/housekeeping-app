@@ -271,7 +271,8 @@ test('spec 0119 AC-007, spec 0162 REQ-001: a Rhythmus keeps the Notiz on the fir
   await openEntry(page, id, day(1));
   await tid(page, 'repeat-kind-weekly').click();
   await tid(page, 'entry-done').click();
-  await expect(toastMessage(page)).toContainText('wöchentlich');
+  // Spec 0172, REQ-001: the series comes without a hint.
+  await expect(tid(page, 'entry-sheet')).toBeHidden();
   const termin = (on: string) =>
     page
       .locator(`[data-testid^="entry-"][data-testid$=":${on}"]`)

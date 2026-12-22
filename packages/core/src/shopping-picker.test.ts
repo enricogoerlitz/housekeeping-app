@@ -5,6 +5,9 @@ import {
   canPutRecipeOnList,
   entryIdsOnList,
   listPickerContinueLabel,
+  listPickEdited,
+  listPickKey,
+  pantryCheckEdited,
   listPickerDayLabel,
   listPickerEntryLabel,
   listPickerPage,
@@ -198,7 +201,8 @@ describe('listPickerPage (spec 0025, REQ-001)', () => {
     const page = listPickerPage(pageInput({ start: next }));
     expect(page.title).toBe('29. Nov – 5. Dez');
     expect(page.canGoBack).toBe(true);
-    expect(shown(page)).toEqual([['KW 49 · 30. Nov – 5. Dez', [['Di 1', ['Shakshuka']]]]]);
+    // Spec 0187, AC-016 (B10-11): one week alone repeats no days that differ from the title.
+    expect(shown(page)).toEqual([['KW 49', [['Di 1', ['Shakshuka']]]]]);
     expect(shiftListPickerStart(next, SUNDAY, -1)).toBe(SUNDAY);
   });
 
@@ -228,6 +232,14 @@ describe('listPickerPage (spec 0025, REQ-001)', () => {
       'KW 52 · 27. Dez',
       'KW 53 · 28. Dez – 2. Jan',
     ]);
+  });
+
+  it('spec 0187, AC-016 (B10-11): "22.–28. Dez" with dishes only in KW 52: the group says "KW 52", not "22.–27. Dez"', () => {
+    const today = '2026-12-22';
+    const entries = [entry('plan-shakshuka', today), entry('plan-lasagne', '2026-12-26')];
+    const page = listPickerPage(pageInput({ today, start: today, entries }));
+    expect(page.title).toBe('22.–28. Dez');
+    expect(page.groups.map((group) => group.label)).toEqual(['KW 52']);
   });
 
   it('AC-006: seven days without a recipe have no groups; Vorgemerkt stays', () => {
@@ -391,5 +403,80 @@ describe('Sammlungen in step 1 (spec 0009, REQ-008)', () => {
       canPutOnList(entry('plan-fest', TODAY, { recipeId: sommerfest.id }), sommerfest, grillBook),
     ).toBe(true);
     expect(listPickerEntryLabel(recipesById['rec-lasagne'] as Recipe, grillBook)).toBe('Lasagne');
+  });
+});
+
+describe('the pantry check keeps what was set (spec 0180, REQ-001)', () => {
+  it('AC-001: step 1 as it opened is no change; a dish deselected, chosen or a Dauerposten is', () => {
+    const base = {
+      selected: new Set(['a', 'b']),
+      preselected: ['b', 'a'],
+      chosen: 0,
+      recurring: 0,
+    };
+    expect(listPickEdited(base)).toBe(false);
+    expect(listPickEdited({ ...base, selected: new Set(['a']) })).toBe(true);
+    expect(listPickEdited({ ...base, selected: new Set(['a', 'b', 'c']) })).toBe(true);
+    expect(listPickEdited({ ...base, chosen: 1 })).toBe(true);
+    expect(listPickEdited({ ...base, recurring: 1 })).toBe(true);
+  });
+
+  it('AC-003: the same dishes in another order give the same check; another portion or dish does not', () => {
+    const pick = {
+      entryIds: ['e2', 'e1'],
+      recipes: [{ recipeId: 'r1', portions: 4 }],
+      recurringIds: ['d1'],
+    };
+    expect(listPickKey(pick)).toBe(
+      listPickKey({ ...pick, entryIds: ['e1', 'e2'], recurringIds: ['d1'] }),
+    );
+    expect(listPickKey(pick)).not.toBe(listPickKey({ ...pick, entryIds: ['e1'] }));
+    expect(listPickKey(pick)).not.toBe(
+      listPickKey({ ...pick, recipes: [{ recipeId: 'r1', portions: 2 }] }),
+    );
+    expect(listPickKey(pick)).not.toBe(listPickKey({ ...pick, recurringIds: [] }));
+  });
+
+  it('spec 0183, AC-004: step 2 counts only what differs from how it opened, not a tap that changed nothing', () => {
+    const opened = {
+      rows: [
+        { key: 'zwiebeln', amount: '2×' },
+        { key: 'sahne', amount: '200 ml' },
+      ],
+      kept: ['zwiebeln'],
+      people: 4,
+      split: { portions: 4, variants: { a: 4 } },
+    };
+    // An amount opened and left as it was, a swap step left with "Zurück": the same state.
+    expect(pantryCheckEdited(opened, { ...opened, kept: ['zwiebeln'] })).toBe(false);
+    expect(
+      pantryCheckEdited(opened, {
+        ...opened,
+        rows: [...opened.rows],
+        split: { variants: { a: 4 }, portions: 4 },
+      }),
+    ).toBe(false);
+    expect(
+      pantryCheckEdited(opened, {
+        ...opened,
+        rows: [{ key: 'zwiebeln', amount: '3×' }, opened.rows[1]!],
+      }),
+    ).toBe(true);
+    expect(
+      pantryCheckEdited(opened, {
+        ...opened,
+        rows: [{ key: 'zitronen', amount: '2×' }, opened.rows[1]!],
+      }),
+    ).toBe(true);
+    expect(pantryCheckEdited(opened, { ...opened, kept: ['zwiebeln', 'sahne'] })).toBe(true);
+    expect(pantryCheckEdited(opened, { ...opened, kept: [] })).toBe(true);
+    expect(pantryCheckEdited(opened, { ...opened, people: 2 })).toBe(true);
+    expect(
+      pantryCheckEdited(opened, { ...opened, split: { portions: 4, variants: { a: 3, b: 1 } } }),
+    ).toBe(true);
+    // Back at the start after a change: nothing to lose.
+    expect(pantryCheckEdited(opened, { ...opened, kept: ['zwiebeln'], people: 4 })).toBe(false);
+    // Not yet in step 2: nothing there to lose.
+    expect(pantryCheckEdited(undefined, opened)).toBe(false);
   });
 });

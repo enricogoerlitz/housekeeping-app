@@ -20,7 +20,7 @@ import { useState } from 'react';
 
 import { confirmFirst, discardFirst } from '@/features/shell/confirm-dialog';
 import { errorMessage, FAILED_MESSAGE } from '@/features/shell/error-message';
-import { useOnlineOnly } from '@/features/shell/offline';
+import { undoAction, useOnlineOnly } from '@/features/shell/offline';
 
 import { AliasesField, BodyPartChips } from './catalog-fields';
 import type { CatalogEditing } from './catalog-screen';
@@ -29,7 +29,7 @@ const NO_DEVICE = 'ohne';
 
 /**
  * „Übung anlegen“ and „Übung bearbeiten“ (spec 0130, REQ-003): Name, Erfassungsart, Körperteile,
- * Gerät and „Andere Namen“; „Übung löschen“ asks first. Trainings keep the exercise's name as a
+ * Gerät and „Andere Namen“; „Übung löschen“ asks first and offers „Rückgängig“. Trainings keep the exercise's name as a
  * copy, so deleting never changes one (REQ-005). Offline everything is shown, nothing is saved.
  * Spec 0140, REQ-007: „Fortschreibung“ (Steigern or Halten) and „Steigern um“ for everyone in the
  * household. Spec 0157, REQ-002: both are gone with „+2,5 kg“.
@@ -87,12 +87,18 @@ export function ExerciseSheet(props: { editing: CatalogEditing; onClose: () => v
       confirmLabel: 'Löschen',
       testID: 'exercise-delete-confirm',
       onConfirm: () => {
+        let undo: () => void;
         try {
-          deleteExercise(existing.id);
+          undo = deleteExercise(existing.id);
         } catch (caught) {
           return errorMessage(caught, FAILED_MESSAGE);
         }
-        toast.show({ message: `„${existing.name}“ gelöscht` });
+        // Spec 0170, AC-029 (SP-26): like a training, a template or a weight.
+        toast.show({
+          message: `„${existing.name}“ gelöscht`,
+          actionLabel: 'Rückgängig',
+          onAction: undoAction(undo),
+        });
         props.onClose();
         return undefined;
       },

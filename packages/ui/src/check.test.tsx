@@ -5,7 +5,7 @@ import { View } from 'react-native';
 
 import { reducedMotion } from '../test/mocks/reanimated';
 import { CHECK_WINDOW_MS } from './check-window';
-import { RowTransition, useCheckWindow, type UseCheckWindowOptions } from './check';
+import { RowExitGate, RowTransition, useCheckWindow, type UseCheckWindowOptions } from './check';
 import { Button, Checkbox } from './controls';
 
 interface Item {
@@ -14,11 +14,26 @@ interface Item {
   checked: boolean;
 }
 
+// How each row's exit stood when it was taken away, as Reanimated reads it on the web then.
+const left = vi.hoisted(() => [] as { testID: unknown; reduceMotion: unknown }[]);
+
 // The stand-in drops the animation props; here they show up as data attributes instead.
 vi.mock('react-native-reanimated', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../test/mocks/reanimated')>();
-  const { createElement } = await import('react');
+  const { createElement, useLayoutEffect, useRef } = await import('react');
   function AnimatedView(props: Record<string, unknown>) {
+    const testID = (props.children as { props?: { testID?: unknown } } | undefined)?.props?.testID;
+    const lastRef = useRef({ exiting: props.exiting, testID });
+    useLayoutEffect(() => {
+      lastRef.current = { exiting: props.exiting, testID };
+    });
+    useLayoutEffect(
+      () => () => {
+        const exit = lastRef.current.exiting as { reduceMotionV?: unknown } | undefined;
+        left.push({ testID: lastRef.current.testID, reduceMotion: exit?.reduceMotionV });
+      },
+      [],
+    );
     const dataSet = {
       exiting: props.exiting ? 'fade' : 'none',
       layout: props.layout ? 'move' : 'none',
@@ -231,5 +246,38 @@ describe('RowTransition', () => {
       vi.advanceTimersByTime(1000);
     });
     expect(motion()).toEqual({ exiting: 'fade', layout: 'none' });
+  });
+});
+
+describe('RowExitGate (spec 0169, REQ-001)', () => {
+  function Rows(props: { ids: string[] }) {
+    return (
+      <RowExitGate>
+        {props.ids.map((id) => (
+          <RowTransition key={id}>
+            <View testID={id} />
+          </RowTransition>
+        ))}
+      </RowExitGate>
+    );
+  }
+
+  it('AC-002: a row leaving on its own fades, rows of a list going as a whole do not', () => {
+    left.length = 0;
+    const view = render(<Rows ids={['milk', 'eggs']} />);
+    view.rerender(<Rows ids={['eggs']} />);
+    expect(left).toEqual([{ testID: 'milk', reduceMotion: 'never' }]);
+    view.unmount();
+    // Reanimated skips the exit on the web when its motion is reduced "always".
+    expect(left.at(-1)).toEqual({ testID: 'eggs', reduceMotion: 'always' });
+  });
+
+  it('AC-002: mounted again (strict mode), the gate lets rows fade again', () => {
+    left.length = 0;
+    const first = render(<Rows ids={['milk']} />);
+    first.unmount();
+    const second = render(<Rows ids={['milk', 'eggs']} />);
+    second.rerender(<Rows ids={['eggs']} />);
+    expect(left.at(-1)).toEqual({ testID: 'milk', reduceMotion: 'never' });
   });
 });

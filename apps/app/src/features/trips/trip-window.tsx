@@ -30,6 +30,7 @@ import {
   EmptyState,
   Menu,
   ProgressBar,
+  revealInScrollParent,
   Row,
   Sheet,
   Stack,
@@ -37,8 +38,8 @@ import {
   toast,
   useBreakpoint,
 } from '@housekeeping/ui';
-import { useState } from 'react';
-import { View } from 'react-native';
+import { useLayoutEffect, useRef, useState } from 'react';
+import { Platform, View, type HostInstance } from 'react-native';
 
 import { AddToCalendar, appLink } from '@/features/calendar/add-to-calendar';
 import { FAILED, messageOf } from '@/features/packing/packing-labels';
@@ -48,7 +49,7 @@ import {
   PROPOSAL_TITLE,
   type ChangeProposal,
 } from '@/features/shell/change-proposal';
-import { confirmFirst, ConfirmDialog } from '@/features/shell/confirm-dialog';
+import { confirmFirst, ConfirmDialog, discardFirst } from '@/features/shell/confirm-dialog';
 import { TripSection } from '@/features/packing/trip-section';
 import { useOnlineOnly } from '@/features/shell/offline';
 import { usePageParams } from '@/lib/url-state';
@@ -80,10 +81,15 @@ export function useTripWindow(page: TripWindowPage): {
   };
 }
 
-/** Renders the trip window of the address over the current page. */
-export function TripWindowHost(props: { page: TripWindowPage }) {
+/**
+ * Renders the trip window of the address over the current page; `atPackingList` opens it scrolled
+ * to its Packliste ("Kommende Packlisten", spec 0171, REQ-011, BL-14).
+ */
+export function TripWindowHost(props: { page: TripWindowPage; atPackingList?: boolean }) {
   const { tripId, close } = useTripWindow(props.page);
-  return tripId ? <TripWindow key={tripId} tripId={tripId} onClose={close} /> : null;
+  return tripId ? (
+    <TripWindow key={tripId} tripId={tripId} onClose={close} atPackingList={props.atPackingList} />
+  ) : null;
 }
 
 function fieldsOf(trip: Trip): TripFieldValues {
@@ -128,8 +134,28 @@ export function TripWindow(props: {
    * closes the window; closing without it writes nothing.
    */
   proposal?: ChangeProposal & { row: Trip };
+  /** Opens scrolled so the Packliste stands on top (spec 0171, REQ-011). */
+  atPackingList?: boolean;
 }) {
   const { proposal } = props;
+  const packingList = useRef<HostInstance>(null);
+  const atPackingList = props.atPackingList === true;
+  useLayoutEffect(() => {
+    if (!atPackingList || Platform.OS !== 'web') return undefined;
+    // Spec 0187, REQ-007 (B10-06): before the first frame is drawn, so the form's top never shows
+    // for a frame; again after the window laid out its content, before it finished sliding in.
+    revealInScrollParent(packingList.current, { align: 'start' });
+    let second: number | undefined;
+    const first = requestAnimationFrame(() => {
+      second = requestAnimationFrame(() =>
+        revealInScrollParent(packingList.current, { align: 'start' }),
+      );
+    });
+    return () => {
+      cancelAnimationFrame(first);
+      if (second !== undefined) cancelAnimationFrame(second);
+    };
+  }, [atPackingList]);
   const trips = useTrips();
   const members = useMembers();
   const today = useToday();
@@ -143,7 +169,7 @@ export function TripWindow(props: {
   const [draft, setDraft] = useState<TripFieldValues | undefined>(() =>
     proposal && trip ? fieldsOf(proposal.row) : undefined,
   );
-  const [dialog, setDialog] = useState<TripAction | 'discard'>();
+  const [dialog, setDialog] = useState<TripAction>();
   const [adding, setAdding] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const movedText = useMovedChoresText();
@@ -190,13 +216,9 @@ export function TripWindow(props: {
     setDraft(next);
   };
 
-  const close = () => {
-    if (dirty && dialog !== 'discard') {
-      setDialog('discard');
-      return;
-    }
-    props.onClose();
-  };
+  // Spec 0174, REQ-002 (F6-06): the question of every window; "Weiter bearbeiten" gives the field
+  // back.
+  const close = () => discardFirst(dirty, props.onClose, 'trip-discard-dialog');
 
   const save = () => {
     if (online.disabled || !dirty || problems.noOne || problems.toBeforeFrom) return;
@@ -208,13 +230,6 @@ export function TripWindow(props: {
     }
     // Spec 0030, AC-014, AC-015: confirming makes the trip count, without a further question. Spec
     // 0080, Risiken: chores that move with it are named.
-    const label = tripKindLabel(values.kind);
-    const saved =
-      changes.draft === false
-        ? `${label} bestätigt`
-        : changes.draft === true
-          ? 'Entwurf gespeichert'
-          : `${label} geändert`;
     const moved = movedText(trip, {
       ...trip,
       from: values.range.from,
@@ -223,7 +238,8 @@ export function TripWindow(props: {
       draft: values.draft,
       kind: values.kind,
     });
-    toast.show({ message: [saved, moved].filter(Boolean).join(' · ') });
+    // Spec 0172, REQ-001: only what moves elsewhere is said, not the saving itself.
+    if (moved) toast.show({ message: moved });
     if (proposal) {
       proposal.onSaved();
       setLeaving(true);
@@ -371,7 +387,7 @@ export function TripWindow(props: {
         />
 
         {packs && sections.length > 0 ? (
-          <Stack gap={8}>
+          <View ref={packingList} style={{ gap: 8 }}>
             <Text variant="bodyStrong" testID="trip-progress">
               {`Packliste · ${progress.label}`}
             </Text>
@@ -383,7 +399,7 @@ export function TripWindow(props: {
                 testID="trip-progress-bar"
               />
             </Row>
-          </Stack>
+          </View>
         ) : null}
 
         {packs ? (
@@ -448,17 +464,6 @@ export function TripWindow(props: {
           onConfirm={remove}
           onCancel={() => setDialog(undefined)}
           testID="trip-delete-dialog"
-        />
-      ) : null}
-      {dialog === 'discard' ? (
-        <ConfirmDialog
-          title="Änderungen verwerfen?"
-          confirmLabel="Verwerfen"
-          cancelLabel="Weiter bearbeiten"
-          needsNetwork={false}
-          onConfirm={props.onClose}
-          onCancel={() => setDialog(undefined)}
-          testID="trip-discard-dialog"
         />
       ) : null}
     </Sheet>

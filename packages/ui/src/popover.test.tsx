@@ -73,14 +73,15 @@ describe('Popover (spec 0100, Entscheidung 1)', () => {
     });
   });
 
-  it('phone: a small window with the title; "Fertig" closes it', async () => {
+  it('spec 0187, AC-012 (B10-12): phone: a small window with the title and ✕ like "Filter", no "Fertig"; ✕ closes it', async () => {
     const trigger = renderPopover();
     fireEvent.click(trigger);
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByRole('heading', { name: 'Zeitraum' })).toBeTruthy();
     expect(within(dialog).getByText('Jahre und Monate')).toBeTruthy();
+    expect(within(dialog).queryByRole('button', { name: 'Fertig' })).toBeNull();
     act(() => {
-      fireEvent.click(within(dialog).getByRole('button', { name: 'Fertig' }));
+      fireEvent.click(screen.getByTestId('period-panel-close'));
     });
     expect(screen.queryByText('Jahre und Monate')).toBeNull();
     expect(trigger.getAttribute('aria-expanded')).toBe('false');

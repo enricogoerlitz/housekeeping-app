@@ -1,6 +1,7 @@
 import { useCurrentMember } from '@housekeeping/api';
 import { Avatar, IconButton, useBreakpoint } from '@housekeeping/ui';
 import { useRouter } from 'expo-router';
+import type { ReactNode } from 'react';
 import { Pressable } from 'react-native';
 
 import { MANAGE_ICON } from '@/features/manage/manage-entries';
@@ -37,15 +38,18 @@ function ManageButton() {
 }
 
 /**
- * The end of the header on every tab's first page: on phones the bell (spec 0051), ⊞ and the
- * avatar (AC-054); on wider screens nothing, the sidebar has them (AC-013).
+ * The end of the header on every tab's first page: on phones the bell (spec 0051), the page's own
+ * buttons (`children`, e.g. "+"), ⊞ and the avatar (AC-054); on wider screens only the page's own,
+ * the sidebar has the rest (AC-013). Spec 0187, REQ-008 (B10-16): the bell comes first, so when it
+ * appears with a notice nothing right of it moves under the finger.
  */
-export function StartPageActions() {
+export function StartPageActions(props: { children?: ReactNode }) {
   const { isPhone } = useBreakpoint();
-  if (!isPhone) return null;
+  if (!isPhone) return <>{props.children}</>;
   return (
     <>
       <NoticeBell />
+      {props.children}
       <ManageButton />
       <ProfileButton />
     </>

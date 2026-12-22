@@ -16,6 +16,8 @@ import {
 } from '@housekeeping/api';
 import {
   addEntryDate,
+  addEntryChanged,
+  addEntryStepKey,
   addEntryReducer,
   addEntryRequest,
   addEntrySeriesInput,
@@ -28,11 +30,12 @@ import {
   parkedMoveTarget,
   repeatRule,
   seriesPlanButtonLabel,
-  seriesRuleLabel,
   type RepeatDraft,
   type AddEntryAction,
   type AddEntryChoice,
   type AddEntryContext,
+  type AddEntryState,
+  type AddEntryTab,
   type AddEntryTarget,
   type CalendarDraftSeed,
   type EntryReminder,
@@ -42,19 +45,32 @@ import {
   type SelectionItem,
   variantRows,
 } from '@housekeeping/core';
-import { Notice, Sheet, Text, toast, useListDragDismiss, type SheetAction } from '@housekeeping/ui';
-import { useReducer, useState } from 'react';
-import { View } from 'react-native';
+import {
+  focusAfterChange,
+  Notice,
+  Sheet,
+  TabSwipeContent,
+  TabSwipeMotionContext,
+  Text,
+  tabSwipe,
+  toast,
+  useListDragDismiss,
+  useTabSwipeMotion,
+  type SheetAction,
+} from '@housekeeping/ui';
+import { useReducer, useRef, useState, type ComponentRef } from 'react';
+import { TextInput, View } from 'react-native';
 
 import { useMoveEntry } from '@/features/calendar/move-entry';
 import { DEFAULT_SERVINGS } from '@/features/recipes/recipe-form';
 import { useTakeFromSelection } from '@/features/selection/use-take-from-selection';
+import { discardFirst } from '@/features/shell/confirm-dialog';
 import { errorMessage, FAILED_MESSAGE } from '@/features/shell/error-message';
 import { OFFLINE_EDIT_HINT, undoAction, useOnlineOnly } from '@/features/shell/offline';
 
 import { AddEntryCreateBody, addEntryCreateAction, useAddEntryCreate } from './add-entry-create';
 import { AddEntryDetails } from './add-entry-details';
-import { AddEntrySearch, AddEntrySearchHeader } from './add-entry-search';
+import { AddEntrySearch, AddEntrySearchHeader, addEntryTabs } from './add-entry-search';
 import { addSheetTitle } from './labels';
 import { PLAN_ONLINE_HINT } from './plan-suggestions';
 import { useReminderForm } from './reminder-block';
@@ -139,6 +155,8 @@ export function AddEntrySheet(props: {
       activity: activities.find((candidate) => candidate.id === props.activityId),
     });
   });
+  // Spec 0174, REQ-001 (F6-04): what was typed or set since it opened asks before it goes.
+  const [opened] = useState(state);
   const { choice, creating, slotId, slotChosen } = state;
   const context: AddEntryContext = { members, articlesById };
   const date = addEntryDate(state);
@@ -179,6 +197,18 @@ export function AddEntrySheet(props: {
     // Spec 0123, AC-020: after "Neu" (or another pick) the draft's values stay in the second step.
     if (props.seed) dispatch({ type: 'applyDraft', values: props.seed.values, context });
     reminder.reset();
+  };
+  // "Freitext eintragen" without a search: its field takes the cursor within the tap (spec 0167,
+  // F-02); an autofocus in the open window came too late, and the search's keyboard went.
+  const textField = useRef<ComponentRef<typeof TextInput>>(null);
+  const searchField = useRef<ComponentRef<typeof TextInput>>(null);
+  const chooseFromSearch = (next: AddEntryChoice) => {
+    if (next.kind === 'text' && !state.query.trim() && !props.seed) {
+      focusAfterChange(
+        () => choose(next),
+        () => textField.current,
+      );
+    } else choose(next);
   };
   // What is planned leaves the "Auswahl" (spec 0070, AC-031; spec 0076, REQ-012).
   const takeFromSelection = useTakeFromSelection();
@@ -224,7 +254,6 @@ export function AddEntrySheet(props: {
       takeFromSelection(pickOf(choice));
       props.onSaved?.();
       props.onClose();
-      toast.show({ message: `„${request.title}“ ${seriesRuleLabel(rule, date)} eingeplant` });
       return;
     }
     // A reminder that cannot be saved keeps the window open with its hint (REQ-003).
@@ -247,7 +276,6 @@ export function AddEntrySheet(props: {
     takeFromSelection(pickOf(choice));
     props.onSaved?.();
     props.onClose();
-    toast.show({ message: addedNotice(request.title, request.input.date, today) });
   };
 
   // Spec 0063, REQ-006: "+" plans with the defaults of the second step, then "Rückgängig".
@@ -337,23 +365,54 @@ export function AddEntrySheet(props: {
   }
 
   const searching = !choice && !creating;
+  const withLeftovers = props.target.date !== null;
+  const tabOptions = addEntryTabs(withLeftovers);
+  const tabMotion = useTabSwipeMotion(tabOptions.length);
+  const chooseTab = (tab: AddEntryTab) => dispatch({ type: 'setTab', tab });
+  const search = (shown: AddEntryState) => (
+    <AddEntrySearch
+      state={shown}
+      slots={slots}
+      offline={online.disabled}
+      onChoose={chooseFromSearch}
+      onCreate={create.start}
+      onTab={chooseTab}
+      onToggleOlder={() => dispatch({ type: 'toggleOlderLeftovers' })}
+      onPlanSuggestion={planSuggestion}
+      onPlanPick={planPick}
+      onMoveParked={moveParked}
+      planHint={online.offline ? PLAN_ONLINE_HINT : online.hint}
+    />
+  );
+  // Beside a swipe the neighbouring tab's hits, as the tab would show them.
+  const tabsSwipe = tabSwipe(tabOptions, state.tab, chooseTab, (tab) => search({ ...state, tab }));
   return (
     <Sheet
       visible
-      onClose={props.onClose}
+      // An agent's draft stays on its card: closing loses nothing (spec 0127).
+      onClose={() =>
+        props.seed
+          ? props.onClose()
+          : discardFirst(addEntryChanged(state, opened) || repeat.kind !== 'none', props.onClose)
+      }
       title={props.seed ? 'Vorschlag prüfen' : addSheetTitle(date, slotName, slotChosen)}
       testID="add-entry-sheet"
+      // Spec 0180, REQ-008 (E8-10): a new step starts at the top, not mid-form.
+      contentKey={addEntryStepKey(state)}
       size="l"
       // Search and tabs stay at the top; switching tabs keeps the window's size (AC-022).
       header={
         searching ? (
-          <AddEntrySearchHeader
-            query={state.query}
-            tab={state.tab}
-            withLeftovers={props.target.date !== null}
-            onQuery={(query) => dispatch({ type: 'setQuery', query })}
-            onTab={(tab) => dispatch({ type: 'setTab', tab })}
-          />
+          <TabSwipeMotionContext.Provider value={tabMotion}>
+            <AddEntrySearchHeader
+              query={state.query}
+              tab={state.tab}
+              withLeftovers={withLeftovers}
+              onQuery={(query) => dispatch({ type: 'setQuery', query })}
+              onTab={chooseTab}
+              inputRef={searchField}
+            />
+          </TabSwipeMotionContext.Provider>
         ) : undefined
       }
       actions={actions}
@@ -371,7 +430,18 @@ export function AddEntrySheet(props: {
         </View>
       ) : null}
       {creating ? (
-        <AddEntryCreateBody state={state} dispatch={dispatch} create={create} onChoose={choose} />
+        <AddEntryCreateBody
+          state={state}
+          dispatch={dispatch}
+          create={create}
+          onChoose={choose}
+          onBack={() =>
+            focusAfterChange(
+              () => dispatch({ type: 'stopCreating' }),
+              () => searchField.current,
+            )
+          }
+        />
       ) : choice ? (
         <AddEntryDetails
           state={state}
@@ -385,23 +455,15 @@ export function AddEntrySheet(props: {
           remindable={remindable}
           online={online}
           onSave={save}
+          textRef={textField}
           repeat={{ value: repeat, onChange: setRepeat }}
         />
       ) : (
         <View {...dragDismiss}>
-          <AddEntrySearch
-            state={state}
-            slots={slots}
-            offline={online.disabled}
-            onChoose={choose}
-            onCreate={create.start}
-            onTab={(tab) => dispatch({ type: 'setTab', tab })}
-            onToggleOlder={() => dispatch({ type: 'toggleOlderLeftovers' })}
-            onPlanSuggestion={planSuggestion}
-            onPlanPick={planPick}
-            onMoveParked={moveParked}
-            planHint={online.offline ? PLAN_ONLINE_HINT : online.hint}
-          />
+          {/* F-10 (spec 0169, REQ-007): the tabs "Art" swipe like a page's, the neighbour beside. */}
+          <TabSwipeContent swipe={tabsSwipe} motion={tabMotion} testID="add-entry-swipe">
+            {search(state)}
+          </TabSwipeContent>
         </View>
       )}
     </Sheet>

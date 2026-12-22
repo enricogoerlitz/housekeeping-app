@@ -51,8 +51,8 @@ import {
   ViewTabs,
   useBreakpoint,
 } from '@housekeeping/ui';
-import { useMemo } from 'react';
-import { View } from 'react-native';
+import { useMemo, type ComponentRef, type Ref } from 'react';
+import { TextInput, View } from 'react-native';
 
 import { activityPlaceLine } from '@/features/activities/labels';
 import { RecipeDescription } from '@/features/recipes/recipe-meta';
@@ -74,6 +74,11 @@ const TABS: { value: AddEntryTab; label: string }[] = [
   // Spec 0021, REQ-011: only with a day to plan the leftovers on.
   { value: 'leftovers', label: 'Reste' },
 ];
+
+/** The tabs "Art" of the window; "Reste" only with a day to plan them on (spec 0021, REQ-011). */
+export function addEntryTabs(withLeftovers: boolean): { value: AddEntryTab; label: string }[] {
+  return withLeftovers ? TABS : TABS.filter((option) => option.value !== 'leftovers');
+}
 
 /** Hits per kind; the middle scrolls, the window keeps its size (AC-022). */
 const MAX_RESULTS = 60;
@@ -129,6 +134,8 @@ export function AddEntrySearchHeader(props: {
   withLeftovers: boolean;
   onQuery: (query: string) => void;
   onTab: (tab: AddEntryTab) => void;
+  /** For "Zur Suche", which gives the field the cursor within its tap (spec 0167, TF-20). */
+  inputRef?: Ref<ComponentRef<typeof TextInput>>;
 }) {
   // The cursor waits in the field on every device; the tap that opened the window brought the
   // keyboard on phones (review 03.12., finding 18; I-18 had no keyboard yet).
@@ -139,8 +146,12 @@ export function AddEntrySearchHeader(props: {
         onChangeText={props.onQuery}
         placeholder="Was steht an?"
         accessibilityLabel="Was steht an?"
+        // Spec 0180, REQ-002 (E8-03): a search, not a sentence; iOS's correction marks stayed
+        // over the chips of the next step and swallowed their taps (spec 0168, TS-10).
+        autoCorrect={false}
         round
         autoFocus
+        {...(props.inputRef ? { inputRef: props.inputRef } : {})}
         left={<Icon name="search" size={19} color="muted" />}
         testID="add-entry-search"
       />
@@ -148,7 +159,7 @@ export function AddEntrySearchHeader(props: {
         label="Art"
         value={props.tab}
         onChange={props.onTab}
-        options={props.withLeftovers ? TABS : TABS.filter((option) => option.value !== 'leftovers')}
+        options={addEntryTabs(props.withLeftovers)}
         testID="add-entry-tab"
       />
     </View>

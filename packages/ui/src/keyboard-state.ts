@@ -12,6 +12,11 @@ export interface KeyboardState {
   visibleHeight: number;
   /** Not measured yet: a tap asked for the keyboard and it is on its way (spec 0044, REQ-002). */
   expected?: boolean;
+  /**
+   * Expected, and its motion foreseen from the tap with a height and a delay learnt before (spec
+   * 0179): a window taller than the room above it rides up with it at once (spec 0184, REQ-001).
+   */
+  foreseen?: boolean;
   /** Taken as gone while Safari still reports it (B-03); `visibleHeight` is the whole window. */
   leaving?: boolean;
 }
@@ -53,6 +58,16 @@ export function keyboardStep(
   return 'settle';
 }
 
+/**
+ * Spec 0182, REQ-003 (S9-07): the keyboard is open, coming, or still going (taken as gone while
+ * Safari reports it until it has gone). A button that stands where the floating field rests (the
+ * "Auswahl" above the agent's field) waits for this to end: shown as the keyboard went, it stood
+ * over "Senden" while the field still sank, and faded as it touched the field.
+ */
+export function keyboardAround(keyboard: KeyboardState): boolean {
+  return keyboard.open || keyboard.leaving === true;
+}
+
 /** The keyboard's share of the window before one was ever measured (spec 0044, decision 4). */
 const EXPECTED_SHARE = 0.45;
 
@@ -90,4 +105,21 @@ export function sheetWindowHeight(windowHeight: number, keyboard: KeyboardState)
     return keyboard.leaving ? Math.max(windowHeight, keyboard.visibleHeight) : windowHeight;
   }
   return Math.max(windowHeight, keyboard.visibleHeight + keyboard.inset);
+}
+
+/**
+ * Spec 0177, AC-004 (E7-07, F7-05): a phone window kept on its keyboard under a question
+ * ("Änderungen verwerfen?") while the keyboard went. It keeps its top (spec 0116, REQ-007) and
+ * grows down by what it showed less than at rest, at most into the keyboard's room: its content
+ * stood cut off at the keyboard's old edge, the window's colour empty below it. Returns how much
+ * it grows; a window not measured at rest stays.
+ */
+export function sheetUnderQuestion(input: {
+  resting: number | undefined;
+  room: number;
+  inset: number;
+}): number {
+  const { resting, room, inset } = input;
+  if (resting === undefined) return 0;
+  return Math.max(0, Math.min(resting, room + inset) - Math.min(resting, room));
 }

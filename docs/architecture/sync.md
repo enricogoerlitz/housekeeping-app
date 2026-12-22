@@ -688,3 +688,15 @@ p_edited_at)` immer `deleted`. Beide `security invoker`, RLS prüft. Im Gerät
 - `sync_pull` wurde nicht neu geschrieben: die Migration hängt die Tabelle an die gerade gültige Fassung an
   (Spec 0146, Entscheidung 8), damit parallele Zweige ihre Tabellen behalten.
 - Offline: lesbar; „Anpinnen“ ist deaktiviert. Cache-Form: neue Tabelle, kein neuer `CACHE_VERSION`.
+
+## Nachtrag Spec 0188 — Abgleich bleibt nicht hängen
+
+- Jede Stufe eines Pulls hat eine Frist von 30 s (`PULL_STAGE_LIMIT_MS`): die Antwort des Servers
+  und das Schreiben auf dem Gerät (IndexedDB). Reißt eine Stufe sie, gilt der Pull als
+  fehlgeschlagen und der nächste Auslöser startet neu. Eine späte Antwort wird nie angewendet, der
+  Cursor rückt nicht vor.
+- Server zu langsam: wie eine Zeitüberschreitung (Status „offline“, bis ein Pull gelingt). Nur der
+  Gerätespeicher hängt: Der Stand ist im Speicher angewendet. Der nächste Pull schreibt alle
+  Haushalte neu, Schreiben bleibt möglich.
+- Jeder RPC-Aufruf endet nach 15 s, auch wenn seine Anfrage nie startet (supabase-js wartet vor dem
+  `fetch` auf die Sitzung). Sein Signal ist dann abgebrochen, er wird nie später gesendet.

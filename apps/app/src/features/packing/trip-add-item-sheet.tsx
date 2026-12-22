@@ -4,6 +4,7 @@ import { focusAfterChange, Sheet, Stack, SwitchRow, Text, TextField } from '@hou
 import { useRef, useState, type ComponentRef } from 'react';
 import type { TextInput } from 'react-native';
 
+import { discardFirst } from '@/features/shell/confirm-dialog';
 import { useOnlineOnly } from '@/features/shell/offline';
 
 import { messageOf } from './packing-labels';
@@ -50,18 +51,20 @@ export function TripAddItemSheet(props: { listBag: PackingListBag; onClose: () =
   // A tap on „Anlegen“ gives the cursor back to the field within the tap, so the iPhone's keyboard
   // stays (as at a Reisetasche, spec 0055, REQ-001).
   const save = () => focusAfterChange(add, () => field.current);
+  // Spec 0174, REQ-001 (E6-02): a typed name is not dropped by a tap beside the window.
+  const close = () => discardFirst(text.trim() !== '', props.onClose);
 
   return (
     <Sheet
       visible
       size="s"
       title="Packstück anlegen"
-      onClose={props.onClose}
+      onClose={close}
       testID="trip-add-item-sheet"
       actions={{
         cancel: {
           label: added.length > 0 ? 'Fertig' : 'Abbrechen',
-          onPress: props.onClose,
+          onPress: close,
           testID: 'trip-add-item-done',
         },
         primary: {

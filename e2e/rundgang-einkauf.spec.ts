@@ -35,7 +35,13 @@ test('AC-001 / AC-002: "+ Aus Kalender" shows seven days from today, ‹ ends at
   await openFromPlan(page);
   await expect(tid(page, 'pick-week-prev')).toBeDisabled();
   const first = await tid(page, 'pick-week-title').innerText();
-  await expect(tidPrefix(page, 'pick-kw-').first()).toContainText(/^KW \d+ · /);
+  // Spec 0187, AC-016: seven days in one week are "KW 52" alone; across two weeks each group
+  // names its days ("KW 52 · 28. Dez").
+  const weeks = tidPrefix(page, 'pick-kw-');
+  await expect(weeks.first()).toBeVisible();
+  await expect(weeks.first()).toContainText(
+    (await weeks.count()) === 1 ? /^KW \d+(?!\d| · )/ : /^KW \d+ · /,
+  );
   await tid(page, 'pick-week-next').click();
   await expect(tid(page, 'pick-week-prev')).toBeEnabled();
   await tid(page, 'pick-week-prev').click();
@@ -166,5 +172,5 @@ test('AC-050: a new store takes the walking order of dm', async ({ page }) => {
   await tid(page, 'store-new-copy').click();
   await page.getByRole('menuitemradio', { name: 'dm Drogerie' }).click();
   await tid(page, 'store-new-sheet-save').click();
-  await expect(toastMessage(page)).toHaveText('„Rossmann“ angelegt');
+  await expect(tid(page, 'store-order-screen')).toContainText('Rossmann');
 });

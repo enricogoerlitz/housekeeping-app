@@ -1,12 +1,12 @@
-import { clampPanel, SplitHandle, useBreakpoint, useTheme } from '@housekeeping/ui';
+import { clampPanel, Sheet, SplitHandle, useBreakpoint, useTheme } from '@housekeeping/ui';
 import { useIsFocused } from 'expo-router';
 import { useState, type ReactNode } from 'react';
-import { Modal, ScrollView, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { ScrollView, View } from 'react-native';
 
 import { ActivityDetail, type ActivityWindow } from '@/features/activities/activity-detail';
 import { RecipeDetail } from '@/features/recipes/recipe-detail';
 import { RestaurantDetail, type RestaurantWindow } from '@/features/restaurants/restaurant-detail';
+import { ClosedByWindow } from '@/features/shell/closed-by-window';
 import { useSettings } from '@/lib/settings';
 import { LocalPageParams } from '@/lib/url-state';
 
@@ -22,6 +22,14 @@ import { OpenContext, type OpenTarget } from './agent-open-context';
 const PANEL_WIDTH = 560;
 /** Spec 0075, REQ-016: the chat keeps 400 px, the entry 420 px. */
 const LIMITS = { minMain: 400, minPanel: 420 };
+
+/** The window's title on phones (spec 0167, decision 7). */
+const KIND_TITLES: Record<OpenTarget['kind'], string> = {
+  recipe: 'Rezept',
+  collection: 'Sammlung',
+  restaurant: 'Restaurant',
+  activity: 'Aktivität',
+};
 
 function Detail(props: {
   target: OpenTarget;
@@ -52,7 +60,7 @@ function Detail(props: {
         onOpen={(id) => props.onOpen({ kind: 'activity', id })}
       />
     );
-  return <RecipeDetail recipeId={target.id} onBack={props.onClose} backLabel="AI Agent" quick />;
+  return <RecipeDetail recipeId={target.id} onBack={props.onClose} backLabel="KI-Agent" quick />;
 }
 
 /**
@@ -68,7 +76,6 @@ export function AgentOpenHost(props: {
 }) {
   const { isPhone } = useBreakpoint();
   const theme = useTheme();
-  const insets = useSafeAreaInsets();
   const { opened, onOpened: setOpened } = props;
   const settings = useSettings();
   const [total, setTotal] = useState(0);
@@ -80,53 +87,37 @@ export function AgentOpenHost(props: {
       agentPanelWidth: width === undefined ? undefined : clampPanel(width, total, LIMITS),
     });
   };
-  // "Kochen" in the window leads to a page of its own: the window goes meanwhile and is back with
-  // the chat; it would lie over that page (spec 0075, AC-004).
+  // "Kochen" in the window leads to a page of its own: the window waits under it meanwhile and is
+  // back with the chat; it would lie over that page (spec 0075, AC-004).
   const focused = useIsFocused();
   const close = () => setOpened(undefined);
-  // Spec 0088, REQ-005: on phones the window slides down with the entry still in it; emptied at
-  // once, it went down blank and the chat under it showed late.
-  const [leaving, setLeaving] = useState<OpenTarget | undefined>();
-  if (opened && leaving !== opened) setLeaving(opened);
-  const inWindow = isPhone ? (opened ?? leaving) : opened;
-  const detail = inWindow ? (
-    // The details of a quick view have no scrolling of their own (spec 0069, AC-014).
-    <ScrollView
-      key={`${inWindow.kind}-${inWindow.id}-${inWindow.again ?? 0}`}
-      style={{ flex: 1 }}
-      contentContainerStyle={{ paddingTop: 8, paddingBottom: 96 }}
-      keyboardShouldPersistTaps="handled"
-      showsVerticalScrollIndicator={false}
-    >
-      <LocalPageParams>
-        <Detail target={inWindow} onClose={close} onOpen={setOpened} />
-      </LocalPageParams>
-    </ScrollView>
+  const key = opened ? `${opened.kind}-${opened.id}-${opened.again ?? 0}` : undefined;
+  const entry = opened ? (
+    // Another entry starts afresh, its own windows closed.
+    <LocalPageParams key={key}>
+      <Detail target={opened} onClose={close} onOpen={setOpened} />
+    </LocalPageParams>
   ) : null;
   return (
     <OpenContext.Provider value={{ open: setOpened, beside: isPhone ? undefined : opened }}>
       {isPhone ? (
         <>
           {props.children}
-          <Modal
-            visible={opened !== undefined && focused}
-            animationType="slide"
-            onRequestClose={close}
-            onDismiss={() => setLeaving(undefined)}
-            transparent={false}
+          {/* Spec 0167, F-05: the central window, with its keyboard handling, dragging and
+              leaving, instead of a `Modal` outside the app's layout; it slides down with the entry
+              still in it (spec 0088, REQ-005) and leaves the chat where it was. */}
+          <Sheet
+            visible={opened !== undefined}
+            suspended={!focused}
+            onClose={close}
+            title={opened ? KIND_TITLES[opened.kind] : ''}
+            size="l"
+            phoneShare={0.94}
+            {...(key ? { contentKey: key } : {})}
+            testID="agent-open-window"
           >
-            <View
-              style={{
-                flex: 1,
-                backgroundColor: theme.colors.bg,
-                paddingTop: insets.top,
-                paddingHorizontal: theme.shape.gutter,
-              }}
-              testID="agent-open-window"
-            >
-              {detail}
-            </View>
-          </Modal>
+            <ClosedByWindow.Provider value>{entry}</ClosedByWindow.Provider>
+          </Sheet>
         </>
       ) : (
         <View
@@ -140,7 +131,7 @@ export function AgentOpenHost(props: {
           >
             {props.children}
           </View>
-          {detail ? (
+          {entry ? (
             <SplitHandle
               width={panel}
               min={LIMITS.minPanel}
@@ -152,7 +143,7 @@ export function AgentOpenHost(props: {
               testID="agent-split"
             />
           ) : null}
-          {detail ? (
+          {entry ? (
             <View
               testID="agent-open-panel"
               style={{
@@ -161,7 +152,16 @@ export function AgentOpenHost(props: {
                 backgroundColor: theme.colors.bg,
               }}
             >
-              {detail}
+              {/* The details of a quick view have no scrolling of their own (spec 0069, AC-014). */}
+              <ScrollView
+                key={key}
+                style={{ flex: 1 }}
+                contentContainerStyle={{ paddingTop: 8, paddingBottom: 96 }}
+                keyboardShouldPersistTaps="handled"
+                showsVerticalScrollIndicator={false}
+              >
+                {entry}
+              </ScrollView>
             </View>
           ) : null}
         </View>

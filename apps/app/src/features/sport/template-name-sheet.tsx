@@ -2,6 +2,7 @@ import { templateNameProblem, WORKOUT_NAME_MAX } from '@housekeeping/core';
 import { Sheet, Text, TextField } from '@housekeeping/ui';
 import { useState } from 'react';
 
+import { discardFirst } from '@/features/shell/confirm-dialog';
 import { errorMessage } from '@/features/shell/error-message';
 import { useOnlineOnly } from '@/features/shell/offline';
 
@@ -40,7 +41,10 @@ export function TemplateNameSheet(props: {
       visible={props.visible}
       size="s"
       title={props.title}
-      onClose={props.onClose}
+      // Spec 0170, AC-006 (SP-03).
+      onClose={() =>
+        discardFirst(name !== props.initialName, props.onClose, `${props.testID}-discard`)
+      }
       testID={props.testID}
       actions={{
         primary: {

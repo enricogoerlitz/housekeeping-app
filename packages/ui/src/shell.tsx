@@ -42,6 +42,7 @@ import {
   type HeaderPull,
 } from './header-scroll';
 import { bottomInset } from './bottom-inset';
+import { RowExitGate } from './check';
 import { IconButton, keyboardFocusRing } from './controls';
 import { CountBadge } from './count-badge';
 import { useKeyboard } from './keyboard';
@@ -63,6 +64,7 @@ import {
   compactTitleAt,
   compactTitleShown,
   headShift,
+  swipeBlend,
   headerSnap,
   pageEnd,
   toolbarOffset,
@@ -695,12 +697,89 @@ export function Screen(props: ScreenProps) {
     },
     [toolbarScroll],
   );
-  const toolbarStyle = useAnimatedStyle(() => ({
-    transform: [{ translateY: pull.get() - toolbarShift.get() }],
-  }));
-  const slideStyle = useAnimatedStyle(() => ({
-    transform: [{ translateY: pull.get() - shift.get() }],
-  }));
+  // Spec 0186, REQ-005 (N10-05): while a finger swipes the content towards a neighbour, header and
+  // toolbar move as far towards where that neighbour starts (its top, or its remembered place); they
+  // stand there with it and do not fall in after the landing. Not where the swipe replaces the
+  // page (`replaces`), nor towards an end with no neighbour.
+  const blends = useSharedValue(false);
+  const swipeCount = useSharedValue(props.tabSwipe?.count ?? 0);
+  const neighbourStart = useSharedValue({ prev: 0, next: 0 });
+  const swipesToolbar = useSharedValue(false);
+  const blendable = overlay && props.tabSwipe !== undefined && props.tabSwipe.replaces !== true;
+  const swipeCountNow = props.tabSwipe?.count ?? 0;
+  const toolbarSwipesNow = props.toolbarSwipes === true;
+  useLayoutEffect(() => {
+    blends.set(blendable);
+    swipeCount.set(swipeCountNow);
+    swipesToolbar.set(toolbarSwipesNow);
+  }, [blendable, swipeCountNow, toolbarSwipesNow, blends, swipeCount, swipesToolbar]);
+  useLayoutEffect(() => {
+    neighbourStart.set({ prev: 0, next: 0 });
+  }, [swipeKey, neighbourStart]);
+  const [onNeighbourStart] = useState(() => (step: number, y: number) => {
+    if (step === 1) neighbourStart.set({ ...neighbourStart.get(), next: y });
+    else if (step === -1) neighbourStart.set({ ...neighbourStart.get(), prev: y });
+  });
+  // Every shared value is read in the styles themselves: a style follows only the values its own
+  // worklet reads, not those of a worklet it calls.
+  const blendTo = (
+    value: number,
+    toolbar: boolean,
+    swipe: {
+      blends: boolean;
+      offset: number;
+      width: number;
+      index: number;
+      count: number;
+      starts: { prev: number; next: number };
+      toolbarSwipes: boolean;
+      bigMax: number;
+      toolbarMax: number;
+    },
+  ): number => {
+    'worklet';
+    const offset = swipe.offset;
+    if (!swipe.blends || offset === 0) return value;
+    const side = offset < 0 ? 1 : -1;
+    const at = swipe.index + side;
+    if (at < 0 || at >= swipe.count) return value;
+    const y = side === 1 ? swipe.starts.next : swipe.starts.prev;
+    // A target with its own place and a toolbar that swipes with the content: nothing glides at
+    // the release either (`onSwipeCommit`).
+    if (y > 0 && swipe.toolbarSwipes) return value;
+    const target = toolbar
+      ? toolbarOffset(0, y, y, swipe.bigMax, swipe.toolbarMax)
+      : headShift(y, swipe.bigMax);
+    return swipeBlend(value, target, offset, swipe.width);
+  };
+  const toolbarStyle = useAnimatedStyle(() => {
+    const swipe = {
+      blends: blends.get(),
+      offset: swipeOffset.get(),
+      width: swipeWidth.get(),
+      index: swipeIndex.get(),
+      count: swipeCount.get(),
+      starts: neighbourStart.get(),
+      toolbarSwipes: swipesToolbar.get(),
+      bigMax: bigMax.get(),
+      toolbarMax: toolbarMax.get(),
+    };
+    return { transform: [{ translateY: pull.get() - blendTo(toolbarShift.get(), true, swipe) }] };
+  });
+  const slideStyle = useAnimatedStyle(() => {
+    const swipe = {
+      blends: blends.get(),
+      offset: swipeOffset.get(),
+      width: swipeWidth.get(),
+      index: swipeIndex.get(),
+      count: swipeCount.get(),
+      starts: neighbourStart.get(),
+      toolbarSwipes: swipesToolbar.get(),
+      bigMax: bigMax.get(),
+      toolbarMax: toolbarMax.get(),
+    };
+    return { transform: [{ translateY: pull.get() - blendTo(shift.get(), false, swipe) }] };
+  });
 
   const onChromeLayout = (event: LayoutChangeEvent) => {
     const now = event.nativeEvent.layout.height;
@@ -830,65 +909,67 @@ export function Screen(props: ScreenProps) {
     const previewInset = bar ? preview.inset - bar.height + ownBar : preview.inset;
     return (
       <AreaToneContext.Provider value={props.tone}>
-        <View style={[{ flex: 1, overflow: 'hidden' }, fill]}>
-          {props.scroll === false ? (
-            <View style={{ flex: 1, marginTop: preview.top }}>
-              <PageScrollContext.Provider
-                value={{
-                  inset: previewInset,
-                  onScroll: ignoreScroll,
-                  onStart: (y) => {
-                    setPreviewStart(y);
-                    preview.onStart?.(y);
-                  },
-                }}
+        <RowExitGate>
+          <View style={[{ flex: 1, overflow: 'hidden' }, fill]}>
+            {props.scroll === false ? (
+              <View style={{ flex: 1, marginTop: preview.top }}>
+                <PageScrollContext.Provider
+                  value={{
+                    inset: previewInset,
+                    onScroll: ignoreScroll,
+                    onStart: (y) => {
+                      setPreviewStart(y);
+                      preview.onStart?.(y);
+                    },
+                  }}
+                >
+                  {content}
+                </PageScrollContext.Provider>
+              </View>
+            ) : (
+              // A scroller of its own, so a page that opens at a place (the calendar at today)
+              // stands there; nobody touches it.
+              <ScrollView
+                ref={previewScroll}
+                style={{ flex: 1, marginTop: preview.top }}
+                contentContainerStyle={{ paddingTop: previewInset }}
+                showsVerticalScrollIndicator={false}
               >
                 {content}
-              </PageScrollContext.Provider>
-            </View>
-          ) : (
-            // A scroller of its own, so a page that opens at a place (the calendar at today)
-            // stands there; nobody touches it.
-            <ScrollView
-              ref={previewScroll}
-              style={{ flex: 1, marginTop: preview.top }}
-              contentContainerStyle={{ paddingTop: previewInset }}
-              showsVerticalScrollIndicator={false}
-            >
-              {content}
-            </ScrollView>
-          )}
-          {bar && props.toolbar ? (
-            <View
-              onLayout={(event) => {
-                const measuredHeight = event.nativeEvent.layout.height;
-                setPreviewToolbar(measuredHeight);
-                preview.onToolbar?.(measuredHeight);
-              }}
-              style={[
-                {
-                  position: 'absolute',
-                  top: bar.top,
-                  left: 0,
-                  right: 0,
-                  paddingTop: 8,
-                  paddingBottom: 8,
-                },
-                pageFill(theme, height, bar.top),
-                // Spec 0089, REQ-006: slid away as far as on the page once it arrives there.
-                previewStart > 0
-                  ? {
-                      transform: [
-                        { translateY: -toolbarOffset(0, previewStart, previewStart, 0, ownBar) },
-                      ],
-                    }
-                  : null,
-              ]}
-            >
-              <View style={inner}>{props.toolbar}</View>
-            </View>
-          ) : null}
-        </View>
+              </ScrollView>
+            )}
+            {bar && props.toolbar ? (
+              <View
+                onLayout={(event) => {
+                  const measuredHeight = event.nativeEvent.layout.height;
+                  setPreviewToolbar(measuredHeight);
+                  preview.onToolbar?.(measuredHeight);
+                }}
+                style={[
+                  {
+                    position: 'absolute',
+                    top: bar.top,
+                    left: 0,
+                    right: 0,
+                    paddingTop: 8,
+                    paddingBottom: 8,
+                  },
+                  pageFill(theme, height, bar.top),
+                  // Spec 0089, REQ-006: slid away as far as on the page once it arrives there.
+                  previewStart > 0
+                    ? {
+                        transform: [
+                          { translateY: -toolbarOffset(0, previewStart, previewStart, 0, ownBar) },
+                        ],
+                      }
+                    : null,
+                ]}
+              >
+                <View style={inner}>{props.toolbar}</View>
+              </View>
+            ) : null}
+          </View>
+        </RowExitGate>
       </AreaToneContext.Provider>
     );
   }
@@ -941,6 +1022,7 @@ export function Screen(props: ScreenProps) {
       over={toolbarSwipes ? toolbar : undefined}
       onArrive={arriveAtTop}
       onCommit={onSwipeCommit}
+      onNeighbourStart={onNeighbourStart}
       motion={swipeMotion}
       chrome={
         chrome.expanded === undefined
@@ -1021,74 +1103,94 @@ export function Screen(props: ScreenProps) {
   if (!overlay) {
     return (
       <AreaToneContext.Provider value={props.tone}>
-        <View
-          {...SCREEN_PART}
-          testID={props.testID}
-          style={[{ flex: 1, paddingTop: insets.top }, fill]}
-        >
-          {hasChrome ? (
-            <View style={{ zIndex: 1, paddingTop: 8 }}>
-              {header}
-              {tabs}
-              {props.toolbar ? (
-                <View style={[inner, { paddingTop: 8, paddingBottom: 8 }]}>{props.toolbar}</View>
-              ) : null}
-            </View>
-          ) : null}
-          {props.aside ? (
-            <View style={{ flex: 1, flexDirection: 'row', overflow: 'hidden' }}>
-              <View style={{ flex: 1 }}>{body}</View>
-              {aside}
-            </View>
-          ) : (
-            body
-          )}
-          {footer}
-        </View>
+        <RowExitGate>
+          <View
+            {...SCREEN_PART}
+            testID={props.testID}
+            style={[{ flex: 1, paddingTop: insets.top }, fill]}
+          >
+            {hasChrome ? (
+              <View style={{ zIndex: 1, paddingTop: 8 }}>
+                {header}
+                {tabs}
+                {props.toolbar ? (
+                  <View style={[inner, { paddingTop: 8, paddingBottom: 8 }]}>{props.toolbar}</View>
+                ) : null}
+              </View>
+            ) : null}
+            {props.aside ? (
+              <View style={{ flex: 1, flexDirection: 'row', overflow: 'hidden' }}>
+                <View style={{ flex: 1 }}>{body}</View>
+                {aside}
+              </View>
+            ) : (
+              body
+            )}
+            {footer}
+          </View>
+        </RowExitGate>
       </AreaToneContext.Provider>
     );
   }
 
   return (
     <AreaToneContext.Provider value={props.tone}>
-      <View {...SCREEN_PART} testID={props.testID} style={[{ flex: 1 }, fill]}>
-        <View style={{ flex: 1, overflow: 'hidden' }}>
-          {body}
-          {toolbarSwipes ? null : toolbar}
-          {/* Spec 0086: transparent itself, so the content shows where the big part slid away;
+      <RowExitGate>
+        <View {...SCREEN_PART} testID={props.testID} style={[{ flex: 1 }, fill]}>
+          <View style={{ flex: 1, overflow: 'hidden' }}>
+            {body}
+            {toolbarSwipes ? null : toolbar}
+            {/* Spec 0086: transparent itself, so the content shows where the big part slid away;
               the bar, the big part and the tabs paint the page ground. */}
-          <View
-            ref={chromeNode}
-            testID="screen-chrome"
-            onLayout={onChromeLayout}
-            pointerEvents="box-none"
-            style={[
-              {
-                position: 'absolute',
-                top: 0,
-                left: 0,
-                right: 0,
-                paddingTop: insets.top,
-                zIndex: 1,
-              },
-              chrome.bar === undefined ? fill : null,
-            ]}
-          >
-            {/* The status bar stays opaque above everything that slides under the bar. */}
             <View
-              pointerEvents="none"
+              ref={chromeNode}
+              testID="screen-chrome"
+              onLayout={onChromeLayout}
+              pointerEvents="box-none"
               style={[
-                { position: 'absolute', top: 0, left: 0, right: 0, height: insets.top, zIndex: 3 },
-                fill,
+                {
+                  position: 'absolute',
+                  top: 0,
+                  left: 0,
+                  right: 0,
+                  paddingTop: insets.top,
+                  zIndex: 1,
+                },
+                chrome.bar === undefined ? fill : null,
               ]}
-            />
-            {header}
-            {tabs}
+            >
+              {/* The status bar stays opaque above everything that slides under the bar. */}
+              <View
+                pointerEvents="none"
+                style={[
+                  {
+                    position: 'absolute',
+                    top: 0,
+                    left: 0,
+                    right: 0,
+                    height: insets.top,
+                    zIndex: 3,
+                  },
+                  fill,
+                ]}
+              />
+              {header}
+              {tabs}
+            </View>
+            {/* Spec 0187, REQ-003 (B10-02): a panel pulled to full height covers the page head
+              instead of sliding its own head, handle and ✕ under it. */}
+            {aside ? (
+              <View
+                pointerEvents="box-none"
+                style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, zIndex: 2 }}
+              >
+                {aside}
+              </View>
+            ) : null}
           </View>
-          {aside}
+          {footer}
         </View>
-        {footer}
-      </View>
+      </RowExitGate>
     </AreaToneContext.Provider>
   );
 }
@@ -1546,6 +1648,22 @@ export interface NavItem {
   action?: boolean;
 }
 
+/**
+ * On the web: gives its room to the open keyboard together with the page height (spec 0168,
+ * AC-002; the rule lives in `keyboard.web.ts`).
+ */
+export const KEYBOARD_HIDES = (
+  Platform.OS === 'web' ? { dataSet: { keyboardHides: '' } } : {}
+) as object;
+
+/**
+ * The tab bar hides with the keyboard; a page leaving as a copy ends above it (spec 0186, REQ-003,
+ * `holdPageCopy`), so the bar stays one and still.
+ */
+const TAB_BAR_MARK = (
+  Platform.OS === 'web' ? { dataSet: { keyboardHides: '', tabBar: 'true' } } : {}
+) as object;
+
 /** The round action button in the tab bar (spec 0111). */
 const TAB_ACTION_SIZE = 50;
 
@@ -1563,10 +1681,13 @@ export function TabBar(props: TabBarProps) {
   const keyboard = useKeyboard();
   const c = theme.colors;
   // Spec 0091, AC-004: a keyboard only expected leaves it, until the keyboard comes (U-09).
-  if (keyboard.open && !keyboard.expected) return null;
+  // Spec 0168, AC-002: on the web it stays mounted and goes and comes back with the page height
+  // (`data-keyboard-hides`), not 200 ms later with the render.
+  if (Platform.OS !== 'web' && keyboard.open && !keyboard.expected) return null;
   return (
     <View
       accessibilityRole="tablist"
+      {...TAB_BAR_MARK}
       style={{
         flexDirection: 'row',
         height: TAB_BAR_HEIGHT + bottom,
@@ -1915,7 +2036,7 @@ export function Fab(props: FabProps) {
   // Spec 0116, REQ-011 (V-28): on the page's main actions ("Einplanen · Auf die Liste") it steps
   // aside until they are scrolled away.
   const self = useRef(null);
-  const aside = useOnAvoided(self);
+  const { aside, settled } = useOnAvoided(self);
   return (
     <Pressable
       ref={self}
@@ -1929,7 +2050,8 @@ export function Fab(props: FabProps) {
         {
           opacity: aside ? 0 : state.pressed ? 0.8 : 1,
           pointerEvents: aside ? 'none' : 'auto',
-          ...(Platform.OS === 'web'
+          // Spec 0185, AC-010: from the first look on, not into its first frame.
+          ...(Platform.OS === 'web' && settled
             ? { transitionProperty: 'opacity', transitionDuration: '150ms' }
             : null),
           position: 'absolute',

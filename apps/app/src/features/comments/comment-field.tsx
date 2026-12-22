@@ -1,8 +1,16 @@
-import { checkComment } from '@housekeeping/core';
-import { Button, focusAfterChange, Row, Stack, TextField } from '@housekeeping/ui';
+import { checkComment, commentChanged } from '@housekeeping/core';
+import {
+  Button,
+  FIELD_WITH_ACTIONS,
+  focusAfterChange,
+  Row,
+  Stack,
+  TextField,
+} from '@housekeeping/ui';
 import { useRef, useState, type ComponentRef, type Ref } from 'react';
-import type { TextInput } from 'react-native';
+import { View, type TextInput } from 'react-native';
 
+import { discardFirst } from '@/features/shell/confirm-dialog';
 import { errorMessage } from '@/features/shell/error-message';
 import { useOnlineOnly } from '@/features/shell/offline';
 
@@ -37,6 +45,12 @@ export function CommentField(props: {
   onChangeText?: (text: string) => void;
   /** The field, for `useOpenComment`. */
   inputRef?: Ref<ComponentRef<typeof TextInput>>;
+  /**
+   * Takes the cursor as it mounts (default). Off where the tap that shows it gives it the cursor
+   * (`useOpenComment`) on a page: `autoFocus` there came after the tap, left the cursor at the
+   * start and revealed the field twice (spec 0168, TS-05).
+   */
+  autoFocus?: boolean;
   testID: string;
 }) {
   const online = useOnlineOnly();
@@ -54,42 +68,46 @@ export function CommentField(props: {
     }
   };
   return (
-    <Stack gap={8}>
-      <TextField
-        accessibilityLabel={props.label}
-        placeholder="Kommentar"
-        value={text}
-        onChangeText={(value) => {
-          setText(value);
-          setError(undefined);
-          props.onChangeText?.(value);
-        }}
-        multiline
-        grow
-        growLines={8}
-        autoFocus
-        inputRef={props.inputRef}
-        error={shownError}
-        testID={`${props.testID}-input`}
-      />
-      <Row gap={8} justify="flex-end">
-        <Button
-          label="Abbrechen"
-          variant="secondary"
-          size="sm"
-          onPress={props.onCancel}
-          testID={`${props.testID}-cancel`}
+    // Its buttons come into view with it above the keyboard (spec 0167, TF-07).
+    <View {...FIELD_WITH_ACTIONS}>
+      <Stack gap={8}>
+        <TextField
+          accessibilityLabel={props.label}
+          placeholder="Kommentar"
+          value={text}
+          onChangeText={(value) => {
+            setText(value);
+            setError(undefined);
+            props.onChangeText?.(value);
+          }}
+          multiline
+          grow
+          growLines={8}
+          autoFocus={props.autoFocus ?? true}
+          inputRef={props.inputRef}
+          error={shownError}
+          testID={`${props.testID}-input`}
         />
-        <Button
-          label="Speichern"
-          size="sm"
-          icon="check"
-          disabled={online.disabled || blocked}
-          hint={online.hint}
-          onPress={save}
-          testID={`${props.testID}-save`}
-        />
-      </Row>
-    </Stack>
+        <Row gap={8} justify="flex-end">
+          <Button
+            label="Abbrechen"
+            variant="secondary"
+            size="sm"
+            // Spec 0178, REQ-004 (S7-06): a change goes only after the question of every window.
+            onPress={() => discardFirst(commentChanged(text, props.initial), props.onCancel)}
+            testID={`${props.testID}-cancel`}
+          />
+          <Button
+            label="Speichern"
+            size="sm"
+            icon="check"
+            disabled={online.disabled || blocked}
+            hint={online.hint}
+            onPress={save}
+            testID={`${props.testID}-save`}
+          />
+        </Row>
+      </Stack>
+    </View>
   );
 }

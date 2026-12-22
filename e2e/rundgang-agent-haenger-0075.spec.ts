@@ -229,10 +229,10 @@ test('AC-004: saved and straight back, with a slow sync: typing, scrolling and s
   await expect(tid(page, `${card}-open`)).toBeVisible();
   const started = Date.now();
   await tid(page, 'agent-input').fill('Und eine Beilage?');
-  // A finger that starts on "Gespeichert" scrolls the chat (the toast lets it through).
-  const toast = await tid(page, 'toast').boundingBox();
-  expect(toast).not.toBeNull();
-  await page.mouse.move((toast?.x ?? 0) + 30, (toast?.y ?? 0) + 10);
+  // The chat scrolls at once. Spec 0172, REQ-001: saving shows no "Gespeichert" any more, so the
+  // finger starts in the middle of the chat.
+  const viewport = page.viewportSize();
+  await page.mouse.move((viewport?.width ?? 390) / 2, (viewport?.height ?? 844) / 2);
   const before = await tid(page, 'agent-turn-0').boundingBox();
   await page.mouse.wheel(0, 200);
   await expect
@@ -278,8 +278,8 @@ test('AC-004, spec 0069 AC-014: the recipe opened from the card scrolls, and "Ko
   await recipe.hover();
   await page.mouse.wheel(0, 300);
   await expect.poll(async () => (await recipe.boundingBox())?.y ?? 0).toBeLessThan(before - 100);
-  // REQ-002: ✕ stays in reach, whatever is scrolled.
-  await expect(tid(page, 'recipe-close')).toBeInViewport({ ratio: 1 });
+  // REQ-002: ✕ stays in reach, whatever is scrolled (the window's own since spec 0167).
+  await expect(tid(page, 'agent-open-window-close')).toBeInViewport({ ratio: 1 });
   await page.mouse.wheel(0, -2000);
   await tid(page, 'start-cooking').click();
   await expect(tid(page, 'cooking-screen')).toBeVisible();

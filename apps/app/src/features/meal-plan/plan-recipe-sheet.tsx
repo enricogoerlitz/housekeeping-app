@@ -37,6 +37,7 @@ export function PlanRecipeSheet(props: {
       title={recipe.title}
       recipe={recipe}
       onClose={props.onClose}
+      changed={repeat.kind !== 'none'}
       actionLabel={(choice) => {
         const rule = ruleFor(choice);
         return rule && choice.date ? seriesPlanButtonLabel(rule, choice.date) : undefined;

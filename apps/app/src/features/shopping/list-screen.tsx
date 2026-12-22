@@ -46,12 +46,12 @@ import {
   Text,
   toast,
   useBreakpoint,
-  useKeyboard,
   useListDragDismiss,
   useToastAvoid,
   useTheme,
   type MenuOption,
   expandableA11y,
+  KEYBOARD_HIDES,
 } from '@housekeeping/ui';
 import { useIsFocused, useRouter } from 'expo-router';
 import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
@@ -201,6 +201,8 @@ type MoreAction = 'from-plan' | 'clear-done' | 'clear-list' | 'recurring';
 const MENU_GONE_MS = 400;
 /** The round buttons of the app (`Fab`) are this wide. */
 const FAB_SIZE = 58;
+/** "Was fehlt?" is this high: the basket beside it takes no more room in its row. */
+const FIELD_SIZE = 48;
 
 export function ListScreen() {
   const items = useShoppingItems();
@@ -211,8 +213,6 @@ export function ListScreen() {
   const online = useOnlineOnly();
   const shopper = useActiveShopper();
   const run = useShoppingRun();
-  const keyboard = useKeyboard();
-  const theme = useTheme();
   const assistant = useAssistant();
   const router = useRouter();
   const openManageEntry = useOpenManageEntry();
@@ -227,6 +227,11 @@ export function ListScreen() {
   const address = usePageParams('liste');
   const { params } = address;
   const focused = useIsFocused();
+  // Spec 0168, AC-014 (TS-14): "Einkaufen" starts the run as it slides in over the list; the list
+  // below keeps still instead of moving down by "Einkauf läuft", which it shows once it is back.
+  const [runSeen, setRunSeen] = useState(run !== undefined);
+  if (focused && runSeen !== (run !== undefined)) setRunSeen(run !== undefined);
+  const runShown = run !== undefined && (focused || runSeen);
   const pantryCheck = params.fenster === 'vorratscheck' && focused;
   const setPantryCheck = (open: boolean) =>
     open ? address.open({ fenster: 'vorratscheck' }) : address.close({ fenster: undefined });
@@ -475,21 +480,23 @@ export function ListScreen() {
   // when it is someone else (spec 0108, AC-018); without one, the hint alone as before.
   const progress = runProgress(run, items);
   const runLine = run ? (
-    <Notice
-      icon="shopping-basket"
-      text={shopper?.label ?? `Einkauf läuft · ${progress.done} von ${progress.total}`}
-      testID={shopper ? 'list-active-shopper' : 'list-run'}
-      action={
-        <Button
-          label="Beenden"
-          size="sm"
-          variant="link"
-          accessibilityLabel="Einkauf beenden"
-          testID="list-end-run"
-          onPress={() => askToEndRun()}
-        />
-      }
-    />
+    runShown ? (
+      <Notice
+        icon="shopping-basket"
+        text={shopper?.label ?? `Einkauf läuft · ${progress.done} von ${progress.total}`}
+        testID={shopper ? 'list-active-shopper' : 'list-run'}
+        action={
+          <Button
+            label="Beenden"
+            size="sm"
+            variant="link"
+            accessibilityLabel="Einkauf beenden"
+            testID="list-end-run"
+            onPress={() => askToEndRun()}
+          />
+        }
+      />
+    ) : null
   ) : shopper ? (
     <Notice icon="shopping-basket" text={shopper.label} testID="list-active-shopper" />
   ) : null;
@@ -522,25 +529,24 @@ export function ListScreen() {
     </Stack>
   );
 
-  // Above "Was fehlt?" at the right; nothing to buy, or typing, and it is not there.
-  const fab =
-    isPhone && open.length > 0 && !keyboard.open ? (
+  // Spec 0175, AC-013 (E6-10): right of "Was fehlt?", not floating over the rows' steppers; it
+  // gives its room to the keyboard with the page height and comes back with it (AC-005).
+  const basket =
+    isPhone && open.length > 0 ? (
       <View
-        pointerEvents="box-none"
-        style={{ alignItems: 'flex-end', paddingBottom: 12, paddingRight: theme.shape.gutter }}
+        {...KEYBOARD_HIDES}
+        style={{ width: FAB_SIZE, height: FAB_SIZE, marginVertical: (FIELD_SIZE - FAB_SIZE) / 2 }}
       >
-        <View style={{ width: FAB_SIZE, height: FAB_SIZE }}>
-          <Fab
-            icon="shopping-basket"
-            label="Einkaufen"
-            right={0}
-            bottom={0}
-            testID="start-shopping"
-            onPress={() => router.push('/einkaufen')}
-          />
-        </View>
+        <Fab
+          icon="shopping-basket"
+          label="Einkaufen"
+          right={0}
+          bottom={0}
+          testID="start-shopping"
+          onPress={() => router.push('/einkaufen')}
+        />
       </View>
-    ) : null;
+    ) : undefined;
 
   const live =
     speech.status !== 'idle' ? (
@@ -694,8 +700,9 @@ export function ListScreen() {
       footerFloats
       footer={
         <View ref={composer} pointerEvents="box-none">
-          {fab}
           <SmartComposer
+            draftKey="liste"
+            beside={basket}
             inputRef={field}
             onDictate={features.ai && speech.available ? dictate : undefined}
             dictating={speech.status === 'listening'}

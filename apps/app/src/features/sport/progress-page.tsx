@@ -2,6 +2,7 @@ import { usePageParams } from '@/lib/url-state';
 
 import { BodyScreen } from './body-screen';
 import { GoalsScreen } from './goals-screen';
+import { ProgressPageContext } from './progress-frame';
 import { ProgressScreen } from './progress-screen';
 
 /**
@@ -10,7 +11,9 @@ import { ProgressScreen } from './progress-screen';
  */
 export function ProgressPage() {
   const tab = usePageParams('fortschritt').params.reiter ?? 'uebungen';
-  if (tab === 'koerper') return <BodyScreen />;
-  if (tab === 'ziele') return <GoalsScreen />;
-  return <ProgressScreen />;
+  return (
+    <ProgressPageContext.Provider value={ProgressPage}>
+      {tab === 'koerper' ? <BodyScreen /> : tab === 'ziele' ? <GoalsScreen /> : <ProgressScreen />}
+    </ProgressPageContext.Provider>
+  );
 }

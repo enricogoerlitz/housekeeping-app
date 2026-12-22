@@ -107,7 +107,6 @@ export function useAddEntryCreate(options: {
   }
   const take = (kind: 'recipe' | 'restaurant' | 'activity', id: Id, title: string) => {
     setCreated({ kind, id });
-    toast.show({ message: `„${title.trim()}“ angelegt – jetzt einplanen` });
   };
 
   const saveRecipePhoto = (recipeId: Id) =>
@@ -223,6 +222,7 @@ export function useAddEntryCreate(options: {
         activityForm.fail(caught);
         return;
       }
+      activityForm.stored(activityId);
       saveActivityPhoto(activityId, values.photo);
       take('activity', activityId, values.draft.name);
     };
@@ -273,19 +273,21 @@ export function useAddEntryCreate(options: {
 export type AddEntryCreate = ReturnType<typeof useAddEntryCreate>;
 
 /** Title row of a "Neu anlegen" form, with the way back to the search. */
+// Spec 0171, REQ-008 (TF-14): "‹ Zurück" at the left, as the step of a chosen entry has it.
 function NewHeading(props: { title: string; onBack: () => void }) {
   return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-      <Text variant="cardTitle" style={{ flex: 1 }}>
-        {props.title}
-      </Text>
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
       <Button
-        label="Zur Suche"
+        label="Zurück"
+        icon="chevron-left"
         variant="link"
         size="sm"
         testID="add-entry-new-back"
         onPress={props.onBack}
       />
+      <Text variant="cardTitle" style={{ flex: 1 }} numberOfLines={2}>
+        {props.title}
+      </Text>
     </View>
   );
 }
@@ -295,6 +297,8 @@ interface CreateBodyProps {
   dispatch: Dispatch<AddEntryAction>;
   create: AddEntryCreate;
   onChoose: (choice: AddEntryChoice) => void;
+  /** "Zur Suche": back to the search, whose field takes the cursor (spec 0167, TF-20). */
+  onBack: () => void;
 }
 
 /** The form of the kind being created; each searches the web from its name (spec 0076, REQ-013). */
@@ -321,10 +325,10 @@ function RecipePhotoField(props: Pick<CreateBodyProps, 'state' | 'create'> & { i
   );
 }
 
-function NewCollection({ state, dispatch, create }: CreateBodyProps) {
+function NewCollection({ state, dispatch, create, onBack }: CreateBodyProps) {
   return (
     <Stack gap={12}>
-      <NewHeading title="Sammlung anlegen" onBack={() => dispatch({ type: 'stopCreating' })} />
+      <NewHeading title="Sammlung anlegen" onBack={onBack} />
       <NewRecipeFields
         title={state.newTitle}
         onChangeTitle={(title) => dispatch({ type: 'setNewTitle', title })}
@@ -343,7 +347,7 @@ function NewCollection({ state, dispatch, create }: CreateBodyProps) {
   );
 }
 
-function NewRecipe({ state, dispatch, create }: CreateBodyProps) {
+function NewRecipe({ state, dispatch, create, onBack }: CreateBodyProps) {
   const web = useRecipeWebFill({
     title: state.newTitle,
     onTake: create.takeWebRecipe,
@@ -352,7 +356,7 @@ function NewRecipe({ state, dispatch, create }: CreateBodyProps) {
   const { webRecipe } = create;
   return (
     <Stack gap={12}>
-      <NewHeading title="Rezept anlegen" onBack={() => dispatch({ type: 'stopCreating' })} />
+      <NewHeading title="Rezept anlegen" onBack={onBack} />
       <NewRecipeFields
         title={state.newTitle}
         onChangeTitle={(title) => dispatch({ type: 'setNewTitle', title })}
@@ -397,7 +401,7 @@ function NewRecipe({ state, dispatch, create }: CreateBodyProps) {
   );
 }
 
-function NewRestaurant({ dispatch, create, onChoose }: CreateBodyProps) {
+function NewRestaurant({ create, onChoose, onBack }: CreateBodyProps) {
   const form = create.restaurantForm;
   const web = usePlaceWebFill({
     kind: 'restaurant',
@@ -409,7 +413,7 @@ function NewRestaurant({ dispatch, create, onChoose }: CreateBodyProps) {
   });
   return (
     <Stack gap={12}>
-      <NewHeading title="Restaurant anlegen" onBack={() => dispatch({ type: 'stopCreating' })} />
+      <NewHeading title="Restaurant anlegen" onBack={onBack} />
       <RestaurantFormFields
         form={form}
         focus="name"
@@ -424,7 +428,7 @@ function NewRestaurant({ dispatch, create, onChoose }: CreateBodyProps) {
   );
 }
 
-function NewActivity({ state, dispatch, create, onChoose }: CreateBodyProps) {
+function NewActivity({ state, create, onChoose, onBack }: CreateBodyProps) {
   const form = create.activityForm;
   const web = usePlaceWebFill({
     kind: 'activity',
@@ -436,7 +440,7 @@ function NewActivity({ state, dispatch, create, onChoose }: CreateBodyProps) {
   });
   return (
     <Stack gap={12}>
-      <NewHeading title="Aktivität anlegen" onBack={() => dispatch({ type: 'stopCreating' })} />
+      <NewHeading title="Aktivität anlegen" onBack={onBack} />
       <ActivityFormFields
         form={form}
         autoFocus

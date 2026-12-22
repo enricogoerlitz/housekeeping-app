@@ -14,11 +14,13 @@ export {
   Stars,
   TextField,
   InlineField,
+  FIELD_WITH_ACTIONS,
   keyboardFocusRing,
   type TextFieldProps,
   useKeepFieldFocus,
 } from './controls';
 export { CreateButton } from './create-button';
+export { Stepper } from './stepper';
 export { Section, GroupLabel, List, ListRow, CheckRow, GhostRow } from './lists';
 export {
   Avatar,
@@ -70,6 +72,7 @@ export {
 } from './page-exit';
 export {
   afterSheetLeaves,
+  focusFieldBelow,
   handOverWindow,
   Sheet,
   toast,
@@ -81,17 +84,19 @@ export {
 export { pickImageFile, pickImageFiles } from './pick-image';
 export { COMPOSER } from './field-grow';
 export { useImageDropAndPaste } from './image-drop';
-export { useKeyboard } from './keyboard';
+export { keyboardAwayFirst, useKeyboard } from './keyboard';
+export { keyboardAround } from './keyboard-state';
 export { KEEPS_KEYBOARD, useChatKeyboard } from './chat-keyboard';
 export { glassStyle } from './field-grow';
 export { focusAfterChange, focusOnArrival, openKeyboardNow } from './keyboard-proxy';
-export { TabSwipeArea, TabSwipeContent } from './tab-swipe-area';
+export { arriveFromSide, TabSwipeArea, TabSwipeContent, useTabSwipeMotion } from './tab-swipe-area';
 export { useRevealOnShow } from './reveal-on-show';
 export { tabSwipe, tabSwipeTouchAction, type TabSwipe } from './tab-swipe';
 export { useTabPreview } from './tab-preview';
-export { Arriving, useArrival } from './tab-arrival';
+export { Arriving, TabSwipeMotionContext, useArrival, type TabSwipeMotion } from './tab-arrival';
 export { SwapFade } from './swap-fade';
 export { GlideHeight } from './glide-height';
+export { NotesArea, useNotesPresence } from './top-notes';
 export { useFinePointer, useHover } from './pointer';
 export { pressedWithFinger } from './press-pointer';
 export { PHONE_MAX_WIDTH, type SheetSize } from './sheet-size';
@@ -101,6 +106,7 @@ export { SwipeArea } from './swipe-area';
 export { Unfold } from './unfold';
 export { crossfadeScreen } from './crossfade';
 export { useToastAvoid } from './avoided-bands';
+export { forgetKeptDrafts, useKeptDraft } from './kept-draft';
 export { CHECK_WINDOW_MS } from './check-window';
 export {
   ARRIVE,
@@ -130,6 +136,7 @@ export {
   Fab,
   ComposerBar,
   TAB_BAR_HEIGHT,
+  KEYBOARD_HIDES,
   useBottomInset,
   useLargeTitle,
   useStickyTop,
@@ -163,7 +170,7 @@ export { openExternalLink } from './external-link';
 export { openByLink } from './open-in-new-tab';
 export { hatchStyle, withAlpha } from './hatch';
 export { stickyBottomStyle, stickyTopStyle } from './sticky';
-export { revealInScrollParent } from './scroll-reveal';
+export { revealInScrollParent, scrollPlaceOf } from './scroll-reveal';
 export { scrollShownToTop } from './scroll-top';
 export { SuggestionPanel } from './suggestion-panel';
 export { useListDragDismiss } from './list-drag-dismiss';

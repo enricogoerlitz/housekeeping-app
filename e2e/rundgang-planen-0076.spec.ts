@@ -100,8 +100,8 @@ test('AC-020: a restaurant found on the web from "Hinzufügen" is planned and in
   await tid(page, 'restaurant-web-take').click();
   await expect(tid(page, 'restaurant-address')).toHaveValue('Karl-Marx-Allee 64, Berlin');
   await tid(page, 'add-entry-new-restaurant-save').click();
-  await expect(toastMessage(page)).toHaveText(`„${name}“ angelegt – jetzt einplanen`);
-  // Spec 0097, REQ-003: created first, then planned in the second step.
+  // Spec 0097, REQ-003: created first, then planned in the second step (spec 0172: no hint).
+  await expect(tid(page, 'add-entry-chosen')).toContainText(name);
   await tid(page, 'add-entry-save').click();
   await expect(page.locator(PLAN_ENTRY).filter({ hasText: name })).toHaveCount(1);
   await page.goto('/erleben?ansicht=restaurants');
@@ -122,8 +122,8 @@ test('AC-016, AC-017, AC-020: a recipe from the web with two variants: planned, 
   await tid(page, 'add-entry-recipe-web-take').click();
   await expect(tid(page, 'add-entry-recipe-web-taken')).toContainText('kueche.example.com');
   await tid(page, 'add-entry-new-recipe-save').click();
-  await expect(toastMessage(page)).toHaveText('„Lasagne“ angelegt – jetzt einplanen');
-  // Spec 0097, REQ-003: created first, then planned in the second step.
+  // Spec 0097, REQ-003: created first, then planned in the second step (spec 0172: no hint).
+  await expect(tid(page, 'add-entry-chosen')).toContainText('Lasagne');
   await tid(page, 'add-entry-save').click();
   await expect(page.locator(PLAN_ENTRY).filter({ hasText: 'Lasagne' })).toHaveCount(1);
 
@@ -192,7 +192,7 @@ test('AC-023: "Rezeptzutaten übernehmen" counts each variant of a chosen recipe
   await expect(chosen).toContainText('4 Portionen');
 
   await tid(page, 'pc-next').click();
-  await expect(sheet).toContainText('Was brauchst du wirklich?');
+  await expect(sheet).toContainText('Was brauchst du?');
   await expect(sheet.getByText('Lasagneplatten Test', { exact: true })).toHaveCount(1);
   await expect(sheet).toContainText('400 g');
   await expect(sheet).toContainText('300 g');

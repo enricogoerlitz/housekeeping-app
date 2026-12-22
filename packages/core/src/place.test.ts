@@ -1,16 +1,22 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  CLOSING_LOCK_MAX_MS,
+  closingPatch,
   EMPTY_PLACE,
   forgetPlace,
   isOwnWindowOnTop,
+  openedFromTab,
+  keptOpener,
   openerOf,
   originBackPlan,
   originFor,
   pageTransition,
+  paramsWhileClosing,
   placeAfter,
   placeQuery,
   quickViewOrigin,
+  replacingPlace,
   sectionHref,
   tabPressAction,
   windowClosedByBack,
@@ -180,6 +186,38 @@ describe('openerOf', () => {
   });
 });
 
+describe('replacingPlace (spec 0169, REQ-005)', () => {
+  const list = placeAfter(EMPTY_PLACE, '/erleben', {});
+  const lasagne = placeAfter(list, `/rezept/${LASAGNE}`, { id: LASAGNE });
+
+  it('AC-009: a page that replaces the one shown keeps its opener, the list', () => {
+    const replacing = replacingPlace(lasagne);
+    expect(openerOf(replacing, `/rezept/${CURRY}`)).toEqual({ href: '/erleben', section: 'essen' });
+    const curry = placeAfter(replacing, `/rezept/${CURRY}`, { id: CURRY });
+    expect(curry.previous).toEqual({ href: '/erleben', section: 'essen' });
+    // A second swipe still finds the list.
+    expect(openerOf(replacingPlace(curry), `/rezept/${LASAGNE}`)).toEqual({
+      href: '/erleben',
+      section: 'essen',
+    });
+  });
+
+  it('AC-010: opened from a collection, the collection stays the opener', () => {
+    const collection = placeAfter(list, `/rezept/${CURRY}`, { id: CURRY });
+    const first = placeAfter(collection, `/rezept/${LASAGNE}`, { id: LASAGNE });
+    const replacing = replacingPlace(first);
+    const third = '8b3f4e5d-6c7a-4b82-8c9d-1e2f3a4b5c6d';
+    expect(openerOf(replacing, `/rezept/${third}`)?.href).toBe(`/rezept/${CURRY}`);
+  });
+
+  it('AC-011: without a replace the page before is the opener', () => {
+    expect(openerOf(lasagne, `/rezept/${CURRY}`)?.href).toBe(`/rezept/${LASAGNE}`);
+    // The mark is gone after the next address.
+    const after = placeAfter(replacingPlace(lasagne), `/rezept/${CURRY}`, { id: CURRY });
+    expect(openerOf(after, `/rezept/${LASAGNE}`)?.href).toBe(`/rezept/${CURRY}`);
+  });
+});
+
 describe('originBackPlan', () => {
   const overview = placeAfter(EMPTY_PLACE, '/', {});
 
@@ -337,6 +375,47 @@ describe("tabPressAction in Sport's calendar (spec 0136, REQ-004)", () => {
   });
 });
 
+describe('keptOpener (spec 0186, REQ-002, N10-02)', () => {
+  it('AC-002: a page keeps the opener it was opened from while its address stays', () => {
+    const list = placeAfter(EMPTY_PLACE, '/erleben', {});
+    const kept = keptOpener(undefined, list, `/rezept/${LASAGNE}`);
+    expect(kept.opener).toEqual({ href: '/erleben', section: 'essen' });
+    const shown = placeAfter(list, `/rezept/${LASAGNE}`, {});
+    expect(keptOpener(kept, shown, `/rezept/${LASAGNE}`)).toBe(kept);
+  });
+
+  it('AC-002: the same page shown again for another entry (the stack reused it) takes the opener anew', () => {
+    const list = placeAfter(EMPTY_PLACE, '/erleben', {});
+    const lasagne = keptOpener(undefined, list, `/rezept/${LASAGNE}`);
+    const shown = placeAfter(list, `/rezept/${LASAGNE}`, {});
+    const calendar = placeAfter(shown, '/kalender', { eintrag: 'e1' });
+    // Before the router's address reached the tracker …
+    expect(keptOpener(lasagne, calendar, `/rezept/${CURRY}`).opener).toEqual({
+      href: '/kalender?eintrag=e1',
+      section: 'kalender',
+    });
+    // … and after it.
+    const curry = placeAfter(calendar, `/rezept/${CURRY}`, { von: 'kalender' });
+    expect(keptOpener(lasagne, curry, `/rezept/${CURRY}`).opener).toEqual({
+      href: '/kalender?eintrag=e1',
+      section: 'kalender',
+    });
+  });
+
+  it('spec 0187, AC-006: a page under another one keeps its opener; back on it, "‹ Liste" stays', () => {
+    // Liste › Verwalten › Märkte: the router's address is that of the page on top, also for
+    // "Verwalten" below it, which stays mounted.
+    const list = placeAfter(EMPTY_PLACE, '/liste', {});
+    const manage = keptOpener(undefined, list, '/verwalten');
+    expect(manage.opener).toEqual({ href: '/liste', section: 'liste' });
+    const shown = placeAfter(list, '/verwalten', {});
+    const stores = placeAfter(shown, '/maerkte', {});
+    expect(keptOpener(manage, stores, '/maerkte', false)).toBe(manage);
+    const backOnManage = placeAfter(stores, '/verwalten', {});
+    expect(keptOpener(manage, backOnManage, '/verwalten')).toBe(manage);
+  });
+});
+
 describe('tabPressAction in the calendar (spec 0114, REQ-015)', () => {
   const TODAY = '2026-12-10';
   const at = (params: Record<string, string>) => placeAfter(EMPTY_PLACE, '/kalender', params);
@@ -350,9 +429,15 @@ describe('tabPressAction in the calendar (spec 0114, REQ-015)', () => {
     });
   });
 
-  it('AC-022: at the period of today it scrolls to the top as before (R-18)', () => {
-    expect(tabPressAction(at({}), 'kalender', TODAY)).toEqual({ kind: 'top' });
-    expect(tabPressAction(at({ tag: '2026-12-13' }), 'kalender', TODAY)).toEqual({ kind: 'top' });
+  it('spec 0186 AC-013 (replaces AC-022 for the week): in the week of today the tab brings today up', () => {
+    expect(tabPressAction(at({}), 'kalender', TODAY)).toEqual({ kind: 'today' });
+    expect(tabPressAction(at({ tag: '2026-12-07' }), 'kalender', TODAY)).toEqual({ kind: 'today' });
+    // Sport keeps its calendar as it is.
+    const sport = placeAfter(EMPTY_PLACE, '/sport/kalender', {});
+    expect(tabPressAction(sport, 'sportkalender', TODAY)).toEqual({ kind: 'top' });
+  });
+
+  it('AC-022: month and year at the period of today scroll to the top as before (R-18)', () => {
     expect(tabPressAction(at({ ansicht: 'monat', tag: '2026-12-01' }), 'kalender', TODAY)).toEqual({
       kind: 'top',
     });
@@ -500,5 +585,66 @@ describe('pageTransition (spec 0088)', () => {
 
   it('without a page before it is a cut (the first page after loading)', () => {
     expect(pageTransition({ back: false, from: undefined, to: '/verwalten' })).toBe('cut');
+  });
+});
+
+describe('a window closed through the address (spec 0174, REQ-004)', () => {
+  it('AC-017: from the tap that closes it, the page reads the window as closed', () => {
+    const shown = paramsWhileClosing(
+      { ansicht: 'anstehend', fenster: 'neu-aufgabe' },
+      {
+        fenster: undefined,
+      },
+    );
+    expect(shown.values).toEqual({ ansicht: 'anstehend', fenster: undefined });
+    expect(shown.arrived).toBe(false);
+  });
+
+  it('AC-019: once the address has it, the address counts again', () => {
+    const values: { ansicht: string; fenster?: string } = { ansicht: 'alle' };
+    const shown = paramsWhileClosing(values, { fenster: undefined });
+    expect(shown).toEqual({ values: { ansicht: 'alle' }, arrived: true });
+  });
+
+  it('AC-019: lists compare by their values, not by identity', () => {
+    expect(paramsWhileClosing({ tag: ['a', 'b'] }, { tag: ['a', 'b'] }).arrived).toBe(true);
+    expect(paramsWhileClosing({ tag: ['a'] }, { tag: ['a', 'b'] }).values).toEqual({
+      tag: ['a', 'b'],
+    });
+  });
+
+  it('without a window closing the address is read as it is', () => {
+    const values = { fenster: 'erledigt' };
+    expect(paramsWhileClosing(values, undefined)).toEqual({ values, arrived: true });
+  });
+});
+
+describe('the closing lock (spec 0187, C10-03)', () => {
+  const lock = { page: 'kalender', patch: { fenster: undefined }, since: 1_000 };
+
+  it('AC-019: while fresh, it covers the address of its own page only', () => {
+    expect(closingPatch(lock, 'kalender', 1_100)).toEqual({ fenster: undefined });
+    expect(closingPatch(lock, 'liste', 1_100)).toBeUndefined();
+    expect(closingPatch(undefined, 'kalender', 1_100)).toBeUndefined();
+  });
+
+  it('AC-019: a lock left behind by a page that unmounted ends, and a later window opens', () => {
+    const later = closingPatch(lock, 'kalender', 1_000 + CLOSING_LOCK_MAX_MS);
+    expect(later).toBeUndefined();
+    expect(paramsWhileClosing({ fenster: 'einplanen' }, later).values).toEqual({
+      fenster: 'einplanen',
+    });
+  });
+});
+
+describe('openedFromTab (spec 0187, REQ-005, B10-04)', () => {
+  it('AC-006: shown again from a tab, a page that stays mounted counts as opened anew', () => {
+    expect(openedFromTab({ href: '/haushalt', section: 'haushalt' })).toBe(true);
+    expect(openedFromTab({ href: '/kalender?ansicht=monat', section: 'kalender' })).toBe(true);
+  });
+
+  it('AC-006: back from a page under it, or without an opener, it keeps its place', () => {
+    expect(openedFromTab({ href: '/artikel', section: 'verwalten' })).toBe(false);
+    expect(openedFromTab(undefined)).toBe(false);
   });
 });

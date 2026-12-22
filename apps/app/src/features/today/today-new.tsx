@@ -26,6 +26,7 @@ import { View } from 'react-native';
 import { ActivityFormSheet } from '@/features/activities/activity-form';
 import { useOpenActivity } from '@/features/activities/navigation';
 import { NewArticleSheet } from '@/features/articles/new-article-sheet';
+import { NewChoreSheet } from '@/features/chores/new-chore-sheet';
 import { AddEntrySheet } from '@/features/meal-plan/add-entry-sheet';
 import { BagNameSheet } from '@/features/packing/packing-bag-sheets';
 import { unsavedRecipe } from '@/features/recipes/ai-draft';
@@ -51,15 +52,25 @@ interface NewOption {
   typing?: boolean;
 }
 
+// Spec 0171, REQ-011 (BL-13): "Kalender" of its own, "Aufgabe" under "Haushalt".
 const GROUPS: { title: string; options: NewOption[] }[] = [
+  {
+    title: 'Kalender',
+    options: [
+      { value: 'neu-eintrag', label: 'Kalendereintrag', icon: 'calendar-plus', typing: true },
+    ],
+  },
   {
     title: 'Erleben',
     options: [
       { value: 'neu-rezept', label: 'Rezept', icon: 'chef-hat', typing: true },
       { value: 'neu-restaurant', label: 'Restaurant', icon: 'utensils', typing: true },
       { value: 'neu-aktivitaet', label: 'Aktivität', icon: 'mountain', typing: true },
-      { value: 'neu-eintrag', label: 'Kalendereintrag', icon: 'calendar-plus', typing: true },
     ],
+  },
+  {
+    title: 'Haushalt',
+    options: [{ value: 'neu-aufgabe', label: 'Aufgabe', icon: 'list-checks', typing: true }],
   },
   {
     title: 'Liste',
@@ -85,6 +96,9 @@ const GROUPS: { title: string; options: NewOption[] }[] = [
   },
 ];
 
+/** The keyboard of the list's field „Was fehlt?“ (`SmartComposer`). */
+const LIST_FIELD_KEYBOARD = { autoCorrect: true, enterKeyHint: 'done' } as const;
+
 /**
  * "Neu" of the Übersicht (spec 0076, REQ-001): on phones "+" left of the bell with a window from
  * below, wider "Neu ▾" with a menu. Every entry opens the window of its own area over the
@@ -97,7 +111,9 @@ export function NewButton() {
   const router = useRouter();
   const open = (item: NewItem, typing = false) => {
     if (online.disabled) return;
-    if (typing) openKeyboardNow();
+    // Spec 0168, AC-012 (TS-12): the list's field keeps the keyboard of this tap; it gets the
+    // field's suggestions and ✓ from the start, as with a tap into the field.
+    if (typing) openKeyboardNow(item === 'neu-posten' ? LIST_FIELD_KEYBOARD : undefined);
     if (item === 'neu-posten') {
       if (isPhone) address.close({ fenster: undefined });
       afterWindowClosed(() =>
@@ -238,6 +254,7 @@ export function NewWindows(props: { shown: ISODate }) {
       <AddEntrySheet target={{ date: props.shown, slotId, slotChosen: false }} onClose={close} />
     ) : null;
   }
+  if (fenster === 'neu-aufgabe') return <NewChoreSheet visible onClose={close} />;
   if (fenster === 'rezeptzutaten') return <PantryCheckSheet fromRecipes onClose={close} />;
   if (fenster === 'aus-kalender')
     return <PantryCheckSheet weekDates={weekDates(today)} onClose={close} />;

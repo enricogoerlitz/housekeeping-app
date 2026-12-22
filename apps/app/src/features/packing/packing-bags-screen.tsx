@@ -1,6 +1,7 @@
 import { useMembersById, usePackingBagItems, usePackingBags } from '@housekeeping/api';
 import { bagSummary, orderedBags, type Id } from '@housekeeping/core';
 import {
+  afterSheetLeaves,
   Avatar,
   CreateButton,
   EmptyState,
@@ -185,18 +186,19 @@ export function PackingBagsScreen() {
       )}
       {creating ? (
         <BagNameSheet
+          // Spec 0174, REQ-006 (E6-12): the bag's page comes once the window is out of sight.
           onSaved={(bagId) => {
             setCreating(false);
-            select(bagId);
+            afterSheetLeaves(() => select(bagId));
           }}
           onOpenExisting={(bagId) => {
             setCreating(false);
-            select(bagId);
+            afterSheetLeaves(() => select(bagId));
           }}
           onClose={() => setCreating(false)}
         />
       ) : null}
-      <TripWindowHost page="reisetaschen" />
+      <TripWindowHost page="reisetaschen" atPackingList />
     </Screen>
   );
 }

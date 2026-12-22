@@ -16,6 +16,7 @@ import {
 import { Button, Sheet, Stack, Text, TextField, toast } from '@housekeeping/ui';
 import { useState } from 'react';
 
+import { discardFirst } from '@/features/shell/confirm-dialog';
 import { useOnlineOnly } from '@/features/shell/offline';
 import { errorMessage } from '@/features/shell/error-message';
 
@@ -53,7 +54,8 @@ export function RenameHouseholdSheet(props: { onClose: () => void }) {
       visible
       size="s"
       title="Haushalt umbenennen"
-      onClose={props.onClose}
+      // Spec 0174, REQ-001: a typed name asks before it goes.
+      onClose={() => discardFirst(name.trim() !== household.name.trim(), props.onClose)}
       testID="household-rename-sheet"
       actions={{
         primary: {

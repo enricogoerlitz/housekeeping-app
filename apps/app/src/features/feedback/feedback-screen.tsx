@@ -23,6 +23,7 @@ import {
   Chip,
   ChoiceChips,
   EmptyState,
+  FIELD_WITH_ACTIONS,
   Icon,
   Menu,
   Row,
@@ -42,7 +43,7 @@ import {
 import { useMemo, useState } from 'react';
 import { View } from 'react-native';
 
-import { ConfirmDialog } from '@/features/shell/confirm-dialog';
+import { confirmFirst, discardFirst } from '@/features/shell/confirm-dialog';
 import { useOriginBack, usePageParams } from '@/lib/url-state';
 import { useOnlineOnly } from '@/features/shell/offline';
 import { errorMessage } from '@/features/shell/error-message';
@@ -198,7 +199,6 @@ function Composer(props: { entries: FeedbackEntry[] }) {
     if (empty || online.disabled) return;
     addFeedback({ kind, text, screen: 'Feedback' });
     setText('');
-    toast.show({ message: 'Danke! Gespeichert.' });
   };
 
   return (
@@ -215,54 +215,57 @@ function Composer(props: { entries: FeedbackEntry[] }) {
           ]}
           testID="fb-kind"
         />
-        <TextField
-          accessibilityLabel={`${KIND_LABEL[kind]} beschreiben`}
-          placeholder={KIND_PLACEHOLDER[kind]}
-          value={text}
-          onChangeText={setText}
-          multiline
-          testID="fb-text"
-        />
-        {similar.length > 0 ? (
-          <View testID="fb-similar" style={{ gap: 8 }}>
-            <Text variant="smallStrong">Gibt es schon ähnlich – lieber +1?</Text>
-            {similar.map((entry) => {
-              const voted = entry.votes.includes(me);
-              return (
-                <Row key={entry.id} gap={10} align="flex-start">
-                  <Text variant="small" color="muted" style={{ flex: 1 }} numberOfLines={2}>
-                    {entry.text}
-                  </Text>
-                  {entry.authorId !== me ? (
-                    <Chip
-                      label={voted ? '+1 gegeben' : '+1'}
-                      icon="thumbs-up"
-                      selected={voted}
-                      disabled={online.disabled}
-                      onPress={() => toggleFeedbackVote(entry.id)}
-                      testID={`fb-similar-${entry.id}`}
-                    />
-                  ) : null}
-                </Row>
-              );
-            })}
-          </View>
-        ) : null}
-        <Stack gap={6}>
-          <Button
-            label="Senden"
-            icon="send"
-            onPress={send}
-            disabled={empty || online.disabled}
-            hint={online.hint ?? (empty ? 'Schreib zuerst, worum es geht' : undefined)}
-            testID="fb-send"
+        {/* Spec 0178, REQ-009 (F7-13): "Senden" comes into view with the field above the keyboard. */}
+        <View {...FIELD_WITH_ACTIONS} style={{ gap: 14 }}>
+          <TextField
+            accessibilityLabel={`${KIND_LABEL[kind]} beschreiben`}
+            placeholder={KIND_PLACEHOLDER[kind]}
+            value={text}
+            onChangeText={setText}
+            multiline
+            testID="fb-text"
           />
-          {online.hint ? (
-            <Text variant="small" color="muted">
-              {online.hint}
-            </Text>
+          {similar.length > 0 ? (
+            <View testID="fb-similar" style={{ gap: 8 }}>
+              <Text variant="smallStrong">Gibt es schon ähnlich – lieber +1?</Text>
+              {similar.map((entry) => {
+                const voted = entry.votes.includes(me);
+                return (
+                  <Row key={entry.id} gap={10} align="flex-start">
+                    <Text variant="small" color="muted" style={{ flex: 1 }} numberOfLines={2}>
+                      {entry.text}
+                    </Text>
+                    {entry.authorId !== me ? (
+                      <Chip
+                        label={voted ? '+1 gegeben' : '+1'}
+                        icon="thumbs-up"
+                        selected={voted}
+                        disabled={online.disabled}
+                        onPress={() => toggleFeedbackVote(entry.id)}
+                        testID={`fb-similar-${entry.id}`}
+                      />
+                    ) : null}
+                  </Row>
+                );
+              })}
+            </View>
           ) : null}
-        </Stack>
+          <Stack gap={6}>
+            <Button
+              label="Senden"
+              icon="send"
+              onPress={send}
+              disabled={empty || online.disabled}
+              hint={online.hint ?? (empty ? 'Schreib zuerst, worum es geht' : undefined)}
+              testID="fb-send"
+            />
+            {online.hint ? (
+              <Text variant="small" color="muted">
+                {online.hint}
+              </Text>
+            ) : null}
+          </Stack>
+        </View>
       </Surface>
     </Section>
   );
@@ -281,9 +284,23 @@ function FeedbackCard(props: { entry: FeedbackEntry }) {
   const voteLabel = entry.votes.length > 0 ? `+1 · ${entry.votes.length}` : '+1';
   const actions = feedbackActions(entry, me);
   const [editing, setEditing] = useState(false);
-  const [deleting, setDeleting] = useState(false);
   const names = new Map(Object.values(membersById).map((member) => [member.id, member.name]));
   const prompt = feedbackDeletePrompt(entry, names);
+  const askDelete = () =>
+    confirmFirst({
+      title: prompt.title,
+      message: prompt.message,
+      confirmLabel: 'Löschen',
+      needsNetwork: true,
+      onConfirm: () => {
+        try {
+          deleteFeedback(entry.id);
+        } catch (error) {
+          toast.show({ message: errorMessage(error) });
+        }
+      },
+      testID: 'fb-delete-dialog',
+    });
 
   return (
     <Surface testID={`fb-entry-${entry.id}`} style={{ gap: 10 }}>
@@ -317,30 +334,12 @@ function FeedbackCard(props: { entry: FeedbackEntry }) {
               disabled: online.disabled,
               hint: online.hint,
             }))}
-            onChange={(action) => (action === 'edit' ? setEditing(true) : setDeleting(true))}
+            onChange={(action) => (action === 'edit' ? setEditing(true) : askDelete())}
             testID={`fb-more-${entry.id}`}
           />
         ) : null}
       </Row>
       {editing ? <EditFeedbackSheet entry={entry} onClose={() => setEditing(false)} /> : null}
-      {deleting ? (
-        <ConfirmDialog
-          title={prompt.title}
-          message={prompt.message}
-          confirmLabel="Löschen"
-          needsNetwork
-          onConfirm={() => {
-            setDeleting(false);
-            try {
-              deleteFeedback(entry.id);
-            } catch (error) {
-              toast.show({ message: errorMessage(error) });
-            }
-          }}
-          onCancel={() => setDeleting(false)}
-          testID="fb-delete-dialog"
-        />
-      ) : null}
       <Row justify="space-between" gap={10}>
         <Row gap={6}>
           <Badge
@@ -390,7 +389,13 @@ function EditFeedbackSheet(props: { entry: FeedbackEntry; onClose: () => void })
       visible
       size="m"
       title="Feedback bearbeiten"
-      onClose={props.onClose}
+      // Spec 0174, REQ-001: a changed text or kind asks before it goes.
+      onClose={() =>
+        discardFirst(
+          kind !== props.entry.kind || text.trim() !== props.entry.text.trim(),
+          props.onClose,
+        )
+      }
       testID="fb-edit-sheet"
       actions={{
         primary: {

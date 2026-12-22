@@ -360,11 +360,13 @@ function ViewChoice() {
         disabled={online.disabled}
         hint={online.hint}
         options={[
+          // Spec 0187, REQ-009 (B10-09): German words of the glossary, where the agent stands and
+          // which area stays in the bar.
           { value: 'normal', label: 'Standard' },
-          { value: 'ai_first', label: 'AI First 1' },
-          { value: 'ai_first_2', label: 'AI First 2' },
-          { value: 'ai_second_1', label: 'AI Second 1' },
-          { value: 'ai_second_2', label: 'AI Second 2' },
+          { value: 'ai_first', label: 'KI Mitte · Liste' },
+          { value: 'ai_first_2', label: 'KI Mitte · Haushalt' },
+          { value: 'ai_second_1', label: 'KI rechts · Liste' },
+          { value: 'ai_second_2', label: 'KI rechts · Haushalt' },
         ]}
         testID="app-view"
       />
@@ -382,11 +384,11 @@ function ViewChoice() {
 
 // Spec 0069, REQ-004/REQ-010: what each view puts where.
 const VIEW_HINTS: Record<AppView, string> = {
-  normal: '„AI Agent“ erreichst du über ⊞ Verwalten.',
-  ai_first: '„AI Agent“ steht in der Mitte der Leiste. „Haushalt“ findest du unter ⊞.',
-  ai_first_2: '„AI Agent“ steht in der Mitte der Leiste. „Liste“ findest du unter ⊞.',
-  ai_second_1: '„AI Agent“ steht rechts in der Leiste. „Haushalt“ findest du unter ⊞.',
-  ai_second_2: '„AI Agent“ steht rechts in der Leiste. „Liste“ findest du unter ⊞.',
+  normal: '„KI-Agent“ erreichst du über ⊞ Verwalten.',
+  ai_first: '„KI-Agent“ steht in der Mitte der Leiste. „Haushalt“ findest du unter ⊞.',
+  ai_first_2: '„KI-Agent“ steht in der Mitte der Leiste. „Liste“ findest du unter ⊞.',
+  ai_second_1: '„KI-Agent“ steht rechts in der Leiste. „Haushalt“ findest du unter ⊞.',
+  ai_second_2: '„KI-Agent“ steht rechts in der Leiste. „Liste“ findest du unter ⊞.',
 };
 
 function AppearanceSection(props: { sport?: boolean }) {

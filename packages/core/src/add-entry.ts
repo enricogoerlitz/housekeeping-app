@@ -159,6 +159,38 @@ export function initialAddEntryState(
 }
 
 /**
+ * Spec 0180, REQ-008 (E8-10): which step of „Hinzufügen“ the window shows, as a key for its scroll
+ * place (`Sheet` `contentKey`): the search, a form to create something, or what was chosen to
+ * plan. Another step starts at the top; typing in one keeps its place.
+ */
+export function addEntryStepKey(state: AddEntryState): string {
+  if (state.creating) return `create:${state.creating}`;
+  const { choice } = state;
+  if (!choice) return 'search';
+  if (choice.kind === 'recipe') return `recipe:${choice.recipe.id}`;
+  if (choice.kind === 'restaurant') return `restaurant:${choice.restaurant.id}`;
+  if (choice.kind === 'activity') return `activity:${choice.activity.id}`;
+  if (choice.kind === 'leftovers') return `leftovers:${choice.source.id}`;
+  return 'text';
+}
+
+/**
+ * Spec 0174, REQ-001 (F6-04, decision 3): whether closing „Hinzufügen“ or „Einplanen“ loses
+ * something typed or chosen since it opened: text, a time or guests. A search or a choice alone is
+ * back with one tap and does not count.
+ */
+export function addEntryChanged(state: AddEntryState, opened: AddEntryState): boolean {
+  const typed = (of: AddEntryState) =>
+    [of.note, of.notes, of.text, of.newTitle].map((t) => t.trim());
+  return (
+    JSON.stringify(typed(state)) !== JSON.stringify(typed(opened)) ||
+    state.startsAt !== opened.startsAt ||
+    state.endsAt !== opened.endsAt ||
+    state.portions.guests !== opened.portions.guests
+  );
+}
+
+/**
  * "Duplizieren" (spec 0096, REQ-004): the window "Hinzufügen" in its second step with what the
  * entry has: the choice, day (or "vormerken"), Tageszeit, times, Zusatz, Notiz, free text, people
  * with guests, portions and variants (`portions`, as the entry window shows them) and the cook.

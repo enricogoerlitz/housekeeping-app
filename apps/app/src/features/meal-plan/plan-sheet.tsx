@@ -39,6 +39,7 @@ import { useState, type ReactNode } from 'react';
 import { View } from 'react-native';
 
 import { PlanDateCalendar } from '@/lib/plan-date-calendar';
+import { discardFirst } from '@/features/shell/confirm-dialog';
 import { useOnlineOnly } from '@/features/shell/offline';
 
 import { CookPicker, EaterPicker, FieldLabel, PortionFields, usePortions } from './plan-fields';
@@ -86,6 +87,8 @@ export function PlanSheet(props: {
   /** Adds the entry; a thrown error is shown in the window. */
   onPlan: (choice: PlanChoice, split: PlanSplit | undefined) => void;
   onClose: () => void;
+  /** Spec 0174, REQ-001: something typed or set in `extra` (Zusatz, Uhrzeit, Rhythmus). */
+  changed?: boolean;
 }) {
   const { recipe } = props;
   const router = useRouter();
@@ -201,7 +204,9 @@ export function PlanSheet(props: {
   return (
     <Sheet
       visible
-      onClose={props.onClose}
+      // Spec 0174, REQ-001 (F6-04): people or guests chosen, or what `extra` holds, ask first; a
+      // day alone is back with one tap.
+      onClose={() => discardFirst(touched || props.changed === true, props.onClose)}
       title="Einplanen"
       size="m"
       testID="plan-recipe-sheet"

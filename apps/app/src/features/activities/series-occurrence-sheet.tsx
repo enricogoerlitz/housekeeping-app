@@ -5,6 +5,7 @@ import {
   editActivitySeries,
   moveOccurrence,
   restoreOccurrence,
+  setOccurrenceNotes,
   singleFromSeries,
   useActivity,
   useActivitySeries,
@@ -30,6 +31,7 @@ import {
   MAX_ENTRY_NOTE,
   isPastVisit,
   notThereHint,
+  occurrenceNotesChanged,
   reminderTextCounter,
   repeatRule,
   SERIES_REMINDER_DAY_OPTIONS,
@@ -130,7 +132,7 @@ function saveSeries(
   on: ISODate,
   draft: SeriesDraft,
   today: ISODate,
-): { message: string } | { errors: SeriesErrors } {
+): { message: string | undefined } | { errors: SeriesErrors } {
   const rule = repeatRule(draft.repeat);
   const { slotId, startsAt, endsAt, note, eaterIds, guests } = draft;
   if (!rule) {
@@ -160,7 +162,8 @@ function saveSeries(
       },
       today,
     );
-    return { message: kind === 'split' ? 'Serie ab heute geändert' : 'Serie geändert' };
+    // Spec 0172, REQ-001: a plain change says nothing; a split from today is news.
+    return { message: kind === 'split' ? 'Serie ab heute geändert' : undefined };
   } catch (caught) {
     return { errors: { save: errorMessage(caught, FAILED_MESSAGE) } };
   }
@@ -267,8 +270,13 @@ export function SeriesOccurrenceSheet(props: {
         activitiesById: activity ? { [activity.id]: activity } : {},
       })
     : undefined;
-  const notesDirty = notesDraft !== undefined && notesDraft.trim() !== (termin?.notes ?? '');
-  const close = () => discardFirst(notesDirty, props.onClose);
+  const notesDirty = occurrenceNotesChanged(notesDraft, termin?.notes);
+  // Spec 0171, REQ-004 (TF-10): "Serie bearbeiten" asks before dropping what was changed.
+  const editDirty =
+    mode === 'edit' &&
+    draft !== undefined &&
+    JSON.stringify(draft) !== JSON.stringify(draftOf(series));
+  const close = () => discardFirst(notesDirty || editDirty, props.onClose);
 
   // Spec 0079, REQ-007: a past Termin is rated here as in "Wie war's?"; the stars make it an entry
   // of its own (Entscheidung 5), so the window closes and says so, without „Rückgängig“: the
@@ -276,6 +284,25 @@ export function SeriesOccurrenceSheet(props: {
   const rated = (stars: number) => {
     props.onClose();
     toast.show({ message: visitRatedMessage(stars, targetName ?? name) });
+  };
+  // Spec 0178, REQ-001 (F7-02): a typed Notiz goes with the stars (Entscheidung 1): saved first,
+  // the entry the stars make takes it (spec 0162, AC-004). Refused, the window stays with it.
+  const notesFirst = (): Promise<void> | undefined => {
+    if (!notesDirty || notesDraft === undefined) return undefined;
+    let saving: Promise<void>;
+    try {
+      saving = setOccurrenceNotes(series.id, props.on, notesDraft);
+    } catch (caught) {
+      toast.show({ message: errorMessage(caught, FAILED_MESSAGE) });
+      return Promise.reject(caught);
+    }
+    return saving.then(
+      () => setNotesDraft(undefined),
+      (caught: unknown) => {
+        toast.show({ message: errorMessage(caught) });
+        throw caught;
+      },
+    );
   };
 
   const run = (action: () => void, message: string) => {
@@ -315,7 +342,7 @@ export function SeriesOccurrenceSheet(props: {
       setErrors(result.errors);
       return;
     }
-    toast.show({ message: result.message });
+    if (result.message) toast.show({ message: result.message });
     props.onClose();
   };
   const editing = mode === 'edit' ? draft : undefined;
@@ -345,7 +372,7 @@ export function SeriesOccurrenceSheet(props: {
               cancel: {
                 label: 'Zurück',
                 icon: 'chevron-left',
-                onPress: () => setMode('view'),
+                onPress: () => discardFirst(editDirty, () => setMode('view')),
                 testID: 'series-edit-back',
               },
               primary: {
@@ -459,7 +486,13 @@ export function SeriesOccurrenceSheet(props: {
               <Text variant="smallStrong" style={{ marginBottom: 6 }}>
                 Wie war’s?
               </Text>
-              <VisitStars entry={termin} today={today} testID="occurrence-visit" onRated={rated} />
+              <VisitStars
+                entry={termin}
+                today={today}
+                testID="occurrence-visit"
+                onRated={rated}
+                saveFirst={notesFirst}
+              />
               {canRateVisit(termin, me.id, today) ? null : (
                 <Text variant="small" color="muted" testID="occurrence-visit-hint">
                   {notThereHint(termin)}

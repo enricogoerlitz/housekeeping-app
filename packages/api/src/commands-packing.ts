@@ -36,7 +36,15 @@ import {
 } from '@housekeeping/core';
 
 import { packingListBagToRow } from './db/mapping';
-import { commit, getData, getState, newId, queueStoreAction, updateData } from './store';
+import {
+  commit,
+  commitSaved,
+  getData,
+  getState,
+  newId,
+  queueStoreAction,
+  updateData,
+} from './store';
 import {
   TransportError,
   type AdoptBagChange,
@@ -101,6 +109,18 @@ export function createPackingBag(input: { name: string; memberId?: Id }): Id {
     updateData((data) => ({ ...data, packingBags: [...data.packingBags, bag] })),
   );
   return bag.id;
+}
+
+/**
+ * Spec 0180, REQ-009 (F8-07): `createPackingBag` for the window, which opens the new bag only once
+ * the server took it; `saved` rejects with "Gibt es schon: …" when another device had the name.
+ */
+export function createPackingBagSaved(input: { name: string; memberId?: Id }): {
+  bagId: Id;
+  saved: Promise<void>;
+} {
+  const { result, saved } = commitSaved(() => createPackingBag(input));
+  return { bagId: result, saved };
 }
 
 function patchBag(bagId: Id, changes: Partial<PackingBag>): void {

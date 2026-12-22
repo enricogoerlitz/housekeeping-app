@@ -10,32 +10,20 @@
 
 import { flushSync } from 'react-dom';
 
+import { isTextField } from './dom-input';
 import { isAppleTouchBrowser } from './field-autofill';
 import { expectKeyboard } from './keyboard';
 import { finePointer } from './pointer';
 import { focusQuietly } from './sheet-focus';
 
-/**
- * How long a tap's keyboard waits for its window (spec 0033, decision 10).
- *
- * @public The tests wait for it.
- */
-export const HANDOVER_MS = 1500;
+import { HANDOVER_MS } from './sheet-timing';
 
 let proxy: HTMLInputElement | null = null;
 let timer: ReturnType<typeof setTimeout> | undefined;
 let nativeFocus: HTMLElement['focus'] | null = null;
 
-function isTextField(element: unknown): boolean {
-  return (
-    element instanceof HTMLTextAreaElement ||
-    (element instanceof HTMLInputElement &&
-      !/^(button|checkbox|radio|file|submit)$/.test(element.type))
-  );
-}
-
-function proxyField(): HTMLInputElement {
-  if (proxy?.isConnected) return proxy;
+/** A text field in the page, out of sight, that takes the keyboard without showing it. */
+function hiddenField(): HTMLInputElement {
   const input = document.createElement('input');
   input.type = 'text';
   input.setAttribute('aria-hidden', 'true');
@@ -69,8 +57,13 @@ function proxyField(): HTMLInputElement {
     webkitUserSelect: 'none',
   });
   document.body.append(input);
-  proxy = input;
   return input;
+}
+
+function proxyField(): HTMLInputElement {
+  if (proxy?.isConnected) return proxy;
+  proxy = hiddenField();
+  return proxy;
 }
 
 // A window sliding in (`holdHandOver`): its fields wait for `handOverKeyboard` too; the first one
@@ -106,14 +99,56 @@ function release() {
 }
 
 /**
- * Call synchronously in the tap that opens a window to create or edit something: on iPhone and
- * iPad the keyboard opens now and goes to the window's first field (`handOverKeyboard`).
+ * Ends a hand-over still waiting, with its timer and its hold on `focus()` (spec 0187, C10-10).
+ *
+ * @public The component tests' setup calls it after each test.
+ */
+export function releaseKeyboardHandOver(): void {
+  release();
+}
+
+/**
+ * The keyboard of the window's first field, which takes it over (`openKeyboardNow`): iOS keeps
+ * the keyboard it opened, so it must be the field's own from the start. `inputMode` opens the
+ * number pad at once (spec 0170, SP-01); suggestions and the return key as the field has them
+ * (spec 0168, TS-12).
+ */
+export interface OpenKeyboardOptions {
+  inputMode?: 'numeric' | 'decimal';
+  autoCorrect?: boolean;
+  enterKeyHint?: 'done' | 'send' | 'search';
+}
+
+// When a tap last asked for the keyboard, on every device: a window with a field to fill in tells
+// in development whether its tap did (spec 0167, REQ-002).
+let askedAt = Number.NEGATIVE_INFINITY;
+
+/**
+ * True when `openKeyboardNow` ran within the last `HANDOVER_MS`, on any device.
  *
  * @public Metro resolves the import of the native twin to this file on the web.
  */
-export function openKeyboardNow(): void {
+export function keyboardAskedRecently(): boolean {
+  return Date.now() - askedAt < HANDOVER_MS;
+}
+
+/**
+ * Call synchronously in the tap that opens a window to create or edit something: on iPhone and
+ * iPad the keyboard opens now and goes to the window's first field (`handOverKeyboard`). For a
+ * number field first, `inputMode` opens the number pad at once: iOS keeps the keyboard it opened
+ * and only then changed to the pad, its height flickering (spec 0170, SP-01).
+ *
+ * @public Metro resolves the import of the native twin to this file on the web.
+ */
+export function openKeyboardNow(options: OpenKeyboardOptions = {}): void {
+  askedAt = Date.now();
   if (typeof document === 'undefined' || !isAppleTouchBrowser(navigator)) return;
   const input = proxyField();
+  if (options.inputMode) input.setAttribute('inputmode', options.inputMode);
+  else input.removeAttribute('inputmode');
+  input.setAttribute('autocorrect', options.autoCorrect ? 'on' : 'off');
+  if (options.enterKeyHint) input.setAttribute('enterkeyhint', options.enterKeyHint);
+  else input.removeAttribute('enterkeyhint');
   holdFocus();
   opening = true;
   input.focus({ preventScroll: true });

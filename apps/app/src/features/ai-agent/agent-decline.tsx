@@ -1,4 +1,4 @@
-import { Button, Surface, Text } from '@housekeeping/ui';
+import { Button, keyboardAwayFirst, Surface, Text } from '@housekeeping/ui';
 import { useState, type ReactNode } from 'react';
 import { View } from 'react-native';
 
@@ -19,7 +19,10 @@ export function useDecline(title: string, testID: string): { button: ReactNode; 
         variant="link"
         quiet
         size="sm"
-        onPress={() => setDeclined(true)}
+        // Spec 0185 (S10-05, S10-11): a finger leaves the cursor in the field, the keyboard
+        // goes first and the card folds after its first frame, so the chat sinks with it.
+        keepsField
+        onPress={() => keyboardAwayFirst(() => setDeclined(true))}
         accessibilityLabel={`${title} ablehnen`}
         testID={`${testID}-decline`}
       />

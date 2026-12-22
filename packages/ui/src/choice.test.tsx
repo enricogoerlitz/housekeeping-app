@@ -3,9 +3,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { SharedValue } from 'react-native-reanimated';
 
-import { makeShared } from '../test/mocks/reanimated';
+import { makeShared, sharedLog } from '../test/mocks/reanimated';
 import { ChoiceChips, Menu, ViewTabs, type MenuOption } from './choice';
 import { TabSwipeMotionContext } from './tab-arrival';
+import { arriveFromSide } from './tab-swipe-area';
 import { ThemeProvider } from './theme-context';
 
 const TABS = [
@@ -226,6 +227,46 @@ describe('ViewTabs (spec 0005, D1)', () => {
       // Half way from "Alle" (0–60) to "Favoriten" (100–170): left a quarter, right three quarters.
       expect(line.style.transform).toBe('translateX(25px)');
       expect(line.style.width).toBe(`${60 + 110 * 0.75 - 25}px`);
+    });
+
+    describe('spec 0186, REQ-006 (N10-07): a window whose tabs follow its swiped content', () => {
+      const shared = (value: number) => makeShared(value) as unknown as SharedValue<number>;
+      const motion = () => ({ offset: shared(0), width: shared(390), index: shared(0), count: 3 });
+      const view = (moving: ReturnType<typeof motion>, value: TabValue) => (
+        <TabSwipeMotionContext.Provider value={moving}>
+          {tabs(value)}
+        </TabSwipeMotionContext.Provider>
+      );
+      afterEach(() => {
+        sharedLog.on = false;
+        sharedLog.values = [];
+      });
+
+      it('AC-007: the tab a swipe brought keeps the line where the content took it, no glide back', () => {
+        vi.useFakeTimers();
+        // Long past for every test after this one: the arrival it leaves has expired there.
+        vi.setSystemTime(new Date(2000, 0, 1));
+        const moving = motion();
+        const { rerender } = render(view(moving, 'a'));
+        measureTabs();
+        // The content stands one tab on; the swipe reported its new tab (no TabArrivalContext).
+        moving.offset.set(-390);
+        arriveFromSide(1);
+        sharedLog.on = true;
+        rerender(view(moving, 'b'));
+        // A glide would start one tab back, under "Alle".
+        expect(sharedLog.values).not.toContain(-1);
+      });
+
+      it('AC-007: a tap on a tab still glides the line there', () => {
+        vi.useFakeTimers();
+        const moving = motion();
+        const { rerender } = render(view(moving, 'a'));
+        measureTabs();
+        sharedLog.on = true;
+        rerender(view(moving, 'b'));
+        expect(sharedLog.values).toContain(-1);
+      });
     });
   });
 });
@@ -603,5 +644,77 @@ describe('Menu (spec 0010, spec 0019 REQ-004)', () => {
     expect(onChange).not.toHaveBeenCalled();
     fireEvent.click(screen.getByTestId('new-restaurant'));
     expect(onChange).toHaveBeenCalledWith('restaurant');
+  });
+});
+
+describe('spec 0173, REQ-002: choice chips leave the cursor in the field', () => {
+  it('AC-004: each option is marked', () => {
+    render(
+      <ChoiceChips
+        options={[
+          { value: 'a', label: 'Einmalig' },
+          { value: 'b', label: 'Wöchentlich' },
+        ]}
+        value="a"
+        onChange={() => undefined}
+        label="Rhythmus"
+        testID="rhythm"
+      />,
+    );
+    expect(screen.getByTestId('rhythm-b').dataset.keepsField).toBe('true');
+  });
+});
+
+describe('spec 0176, REQ-002: tabs leave the cursor in the field (E7-01)', () => {
+  it('AC-004: each tab is marked, so a tab in a window keeps the field and its keyboard', () => {
+    render(
+      <ViewTabs
+        options={[...TABS]}
+        value="a"
+        onChange={() => undefined}
+        label="Ansicht"
+        testID="tabs"
+      />,
+    );
+    for (const tab of screen.getAllByRole('tab')) expect(tab.dataset.keepsField).toBe('true');
+  });
+});
+
+describe('Menu at its button while the window moves (spec 0178, REQ-011)', () => {
+  it('AC-017: the window sinks with the leaving keyboard: the menu goes along with its button', async () => {
+    const { trigger } = renderSort();
+    let top = 200;
+    trigger.getBoundingClientRect = () =>
+      ({ top, bottom: top + 36, left: 20, right: 120, height: 36, width: 100 }) as DOMRect;
+    const menu = await openMenu(trigger);
+    await waitFor(() => expect(menu.style.top).toBe(`${200 + 36 + 6}px`));
+    top = 320;
+    await waitFor(() => expect(menu.style.top).toBe(`${320 + 36 + 6}px`));
+  });
+
+  it('AC-018: the tap sends the keyboard away: the menu opens below its button, where it has room once the keyboard is gone', async () => {
+    const shown = {
+      height: 300,
+      width: 390,
+      scale: 1,
+      addEventListener() {},
+      removeEventListener() {},
+    };
+    Object.defineProperty(window, 'visualViewport', { value: shown, configurable: true });
+    act(() => {
+      window.dispatchEvent(new Event('resize'));
+    });
+    try {
+      const { trigger } = renderSort();
+      trigger.getBoundingClientRect = () =>
+        ({ top: 200, bottom: 236, left: 20, right: 120, height: 36, width: 100 }) as DOMRect;
+      const menu = await openMenu(trigger);
+      await waitFor(() => expect(menu.style.top).toBe(`${200 + 36 + 6}px`));
+    } finally {
+      Reflect.deleteProperty(window, 'visualViewport');
+      act(() => {
+        window.dispatchEvent(new Event('resize'));
+      });
+    }
   });
 });

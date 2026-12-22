@@ -1,4 +1,4 @@
-import { IconButton, Row, Text } from '@housekeeping/ui';
+import { Stepper as StepperFrame, Text } from '@housekeeping/ui';
 
 /** A number picker with minus and plus, e.g. "alle 2 Wochen". */
 export function Stepper(props: {
@@ -16,15 +16,20 @@ export function Stepper(props: {
 }) {
   const step = props.step ?? 1;
   return (
-    <Row gap={4}>
-      <IconButton
-        icon="minus"
-        variant="soft"
-        label={`${props.label} weniger`}
-        disabled={props.value <= props.min}
-        onPress={() => props.onChange(Math.max(props.min, props.value - step))}
-        testID={`${props.testID}-minus`}
-      />
+    <StepperFrame
+      variant="soft"
+      less={{
+        label: `${props.label} weniger`,
+        disabled: props.value <= props.min,
+        onPress: () => props.onChange(Math.max(props.min, props.value - step)),
+      }}
+      more={{
+        label: `${props.label} mehr`,
+        disabled: props.value >= props.max,
+        onPress: () => props.onChange(Math.min(props.max, props.value + step)),
+      }}
+      testID={props.testID}
+    >
       <Text
         variant="bodyStrong"
         style={{ minWidth: 132, textAlign: 'center' }}
@@ -32,14 +37,6 @@ export function Stepper(props: {
       >
         {props.format(props.value)}
       </Text>
-      <IconButton
-        icon="plus"
-        variant="soft"
-        label={`${props.label} mehr`}
-        disabled={props.value >= props.max}
-        onPress={() => props.onChange(Math.min(props.max, props.value + step))}
-        testID={`${props.testID}-plus`}
-      />
-    </Row>
+    </StepperFrame>
   );
 }

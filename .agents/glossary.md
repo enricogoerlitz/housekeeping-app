@@ -1430,7 +1430,7 @@ gespeichert, bevor die Person „Speichern“ tippt.
 
 ### Einbettung
 
-Der Vektor, der die Bedeutung eines Rezepts, Restaurants oder einer Aktivität für die Suche des AI Agent festhält (Spec 0078,
+Der Vektor, der die Bedeutung eines Rezepts, Restaurants oder einer Aktivität für die Suche des KI-Agenten festhält (Spec 0078,
 ADR-0022). Reine Ableitung aus dem Text des Eintrags; veraltet, sobald sich der Text ändert, dann wird sie „nachgezogen“.
 In der App heißt das „in der Suche“ oder „wird vorbereitet“.
 
@@ -1442,7 +1442,7 @@ In der App heißt das „in der Suche“ oder „wird vorbereitet“.
 Die eigene Seite „Agent“ (Spec 0066; seit Spec 0067 der Housekeeping-Agent): Nachricht, Badges,
 Anhänge, Ort, Antwort mit Schrittzeilen, Text und Vorschlagskarten. Geöffnet in „Normal“ über
 ⊞ Verwalten → „Agent“ oder ✨ im Kopf von „Restaurants“ und „Aktivitäten“ (mit dem Badge
-„Ausgehen“), in „KI zuerst“ als Tab in der Mitte. Dahinter steht ein Foundry-Agent mit Websuche und
+„Ausgehen“), in den Ansichten „KI Mitte“ und „KI rechts“ als Tab. Dahinter steht ein Foundry-Agent mit Websuche und
 den Lese-Werkzeugen der Haushaltsdaten (`household-agent` in `foundry/agents/`, je Umgebung
 `household-agent-local`, `-preview`, `-prod`; ADR-0019, ADR-0020).
 
@@ -1452,7 +1452,7 @@ den Lese-Werkzeugen der Haushaltsdaten (`household-agent` in `foundry/agents/`, 
 
 ### Slash-Suche
 
-Suche im Web aus dem AI Agent ohne Modelllauf (Spec 0069, REQ-005): `/rezept-suche`, `/restaurant-suche`,
+Suche im Web aus dem KI-Agenten ohne Modelllauf (Spec 0069, REQ-005): `/rezept-suche`, `/restaurant-suche`,
 `/aktivität-suche`. Der Agent erfährt davon nur durch eine Notiz im Kontext der nächsten Nachricht.
 
 - **Im Code:** `AGENT_SEARCHES`, `AgentSearchNote`, `useChatSearches`
@@ -1497,14 +1497,18 @@ Kalender-Entwurf.
   `calendarDraftSeed`, `AgentDraftCard`, Fähigkeit `drafts`
 - **Nicht verwenden:** Plan-Zeile (das ist die alte Sammelkarte), Vorlage, Formularvorschlag
 
-### Ansicht (Normal / KI zuerst)
+### Ansicht (Standard / KI Mitte / KI rechts)
 
-Die Wahl je Person unter Einstellungen → Darstellung (Spec 0067): „Normal“ mit „Haushalt“ in der
-Tab-Leiste, „KI zuerst“ mit dem Agent in der Mitte (nur Icon) und „Haushalt“ oben im ⊞-Menü.
+Die Wahl je Person unter Einstellungen → Darstellung (Spec 0067, 0069): „Standard“ mit „Haushalt“
+in der Tab-Leiste; „KI Mitte“ mit dem Agent in der Mitte, „KI rechts“ mit ihm am rechten Ende.
+Der Zusatz nennt den Bereich, der in der Leiste bleibt („KI Mitte · Liste“: „Haushalt“ steht im
+⊞-Menü; „· Haushalt“: „Liste“ steht dort). Spec 0187 ersetzt die Wörter „AI First 1/2“ und
+„AI Second 1/2“.
 
-- **Im Code:** `AppView` (`'normal' | 'ai_first'`), `notification_settings.app_view`,
-  `set_app_view`, `useAppView`
-- **Nicht verwenden:** Modus, Layout, Theme (das ist das Erscheinungsbild)
+- **Im Code:** `AppView` (`'normal' | 'ai_first' | 'ai_first_2' | 'ai_second_1' | 'ai_second_2'`),
+  `notification_settings.app_view`, `set_app_view`, `useAppView`
+- **Nicht verwenden:** Modus, Layout, Theme (das ist das Erscheinungsbild), AI First, AI Second,
+  KI zuerst
 
 ### Recherche-Chat
 
@@ -1590,7 +1594,7 @@ Vorschlag nach.
 
 ### Gespeicherter Prompt
 
-Ein Text für den AI Agent, unter einem Titel gespeichert, für den ganzen Haushalt (Spec 0101). Über
+Ein Text für den KI-Agenten, unter einem Titel gespeichert, für den ganzen Haushalt (Spec 0101). Über
 „+“ im Eingabefeld → „Prompts“; ein Tipp setzt den Text ins Eingabefeld, gesendet wird nichts. Alle im
 Haushalt dürfen jeden anlegen, bearbeiten und löschen; der Autor bleibt. „Als Prompt speichern“ an
 einer eigenen Nachricht legt einen aus ihrem Text an.

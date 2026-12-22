@@ -2,10 +2,12 @@ import { describe, expect, it } from 'vitest';
 
 import {
   expectedKeyboard,
+  keyboardAround,
   keyboardSheetFrame,
   keyboardState,
   keyboardStep,
   NO_KEYBOARD,
+  sheetUnderQuestion,
   sheetWindowHeight,
 } from './keyboard-state';
 
@@ -122,5 +124,33 @@ describe('sheetWindowHeight (iPhone click-through, I-04)', () => {
     expect(
       sheetWindowHeight(384, { open: false, inset: 0, visibleHeight: 714, leaving: true }),
     ).toBe(714);
+  });
+});
+
+describe('sheetUnderQuestion (spec 0177, REQ-003)', () => {
+  it('spec 0177, AC-004 (E7-07, F7-05): a window cut off by the keyboard grows down into its room, its top staying', () => {
+    // 600 high at rest, 330 of it shown above a keyboard 354 high.
+    expect(sheetUnderQuestion({ resting: 600, room: 330, inset: 354 })).toBe(270);
+  });
+
+  it('spec 0177, AC-004: a window taller than the whole room fills it down to the bottom', () => {
+    expect(sheetUnderQuestion({ resting: 900, room: 330, inset: 354 })).toBe(354);
+  });
+
+  it('spec 0177, AC-004: a window that showed all of it, or one not measured yet, stays as it is', () => {
+    expect(sheetUnderQuestion({ resting: 300, room: 330, inset: 354 })).toBe(0);
+    expect(sheetUnderQuestion({ resting: undefined, room: 330, inset: 354 })).toBe(0);
+  });
+});
+
+describe('keyboardAround (spec 0182, REQ-003)', () => {
+  it('AC-010: open, coming or still going the keyboard is around; gone it is not', () => {
+    expect(keyboardAround({ open: true, inset: 330, visibleHeight: 514 })).toBe(true);
+    expect(keyboardAround({ open: true, inset: 330, visibleHeight: 514, expected: true })).toBe(
+      true,
+    );
+    expect(keyboardAround({ open: false, inset: 0, visibleHeight: 844, leaving: true })).toBe(true);
+    expect(keyboardAround(NO_KEYBOARD)).toBe(false);
+    expect(keyboardAround({ open: false, inset: 0, visibleHeight: 844 })).toBe(false);
   });
 });

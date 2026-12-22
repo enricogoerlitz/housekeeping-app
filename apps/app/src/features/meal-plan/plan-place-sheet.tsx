@@ -112,6 +112,12 @@ export function PlanPlaceSheet(props: {
       slot={restaurant ? 'last' : 'first'}
       onPlan={plan}
       onClose={props.onClose}
+      changed={
+        note.trim() !== '' ||
+        startsAt !== undefined ||
+        endsAt !== undefined ||
+        repeat.kind !== 'none'
+      }
       actionLabel={(choice) => {
         const rule = ruleFor(choice);
         return rule && choice.date ? seriesPlanButtonLabel(rule, choice.date) : undefined;

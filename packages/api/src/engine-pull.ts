@@ -24,6 +24,32 @@ import {
 import { persistCache } from './engine-persistence';
 import { isNetworkFailure, isTransient, TransportError } from './transport';
 
+/**
+ * Spec 0188, Entscheidung 2: a pull stage (the answer of the server, the write to the device) that
+ * has not settled after this is given up. Twice the Supabase transport's 15 s: it sends a call
+ * Postgres rolled back once more. A longer wait is a hang outside its timer.
+ */
+const PULL_STAGE_LIMIT_MS = 30_000;
+
+/** The device write of a pull did not finish within the limit (IndexedDB stuck, spec 0188). */
+class DeviceWriteStalled extends Error {
+  override name = 'DeviceWriteStalled';
+}
+
+/**
+ * Rejects with `late()` when `work` has not settled within the limit. Nobody waits for `work` any
+ * more then, so a late answer is dropped (spec 0188, REQ-002).
+ */
+function withinStageLimit<T>(work: Promise<T>, late: () => Error): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const limit = new Promise<never>((_resolve, reject) => {
+    timer = setTimeout(() => reject(late()), PULL_STAGE_LIMIT_MS);
+  });
+  return Promise.race([work, limit]).finally(() => clearTimeout(timer));
+}
+
+const serverStalled = () => new TransportError('transient', 'timeout', 0);
+
 const smallKey = (row: SmallRow) =>
   typeof row.id === 'string' ? row.id : `${String(row.household_id)}:${String(row.profile_id)}`;
 
@@ -131,7 +157,7 @@ async function pullOnce(ctx: EngineContext): Promise<void> {
   const base =
     ctx.cache && ctx.cache.version === cacheVersion ? ctx.cache : createSyncCache(cacheVersion);
   let request = pullRequestFor(base);
-  let result = await transport.syncPull(request);
+  let result = await withinStageLimit(transport.syncPull(request), serverStalled);
   const stale = needsFullLoad(base, result.serverTime, {
     retentionDays: ctx.retentionDays,
     cacheVersion,
@@ -139,7 +165,7 @@ async function pullOnce(ctx: EngineContext): Promise<void> {
   if (stale.length > 0) {
     // Longer offline than the deletion log is kept: load these households in full (AC-017).
     request = pullRequestFor(base, stale);
-    result = await transport.syncPull(request);
+    result = await withinStageLimit(transport.syncPull(request), serverStalled);
   }
   if (at !== ctx.epoch) return;
   if (!(result.small.profiles ?? []).some((row) => row.id === userId)) {
@@ -162,7 +188,13 @@ async function pullOnce(ctx: EngineContext): Promise<void> {
   ctx.queue = dropRejectedOutside(ctx.queue, next.householdIds);
   ctx.rebuild();
   updateChannels(ctx);
-  await persistCache(ctx, next);
+  try {
+    await withinStageLimit(persistCache(ctx, next), () => new DeviceWriteStalled());
+  } catch (error) {
+    // What reached the device is unknown: the next pull writes every household again (REQ-003).
+    for (const householdId of ctx.persisted.keys()) ctx.persisted.set(householdId, undefined);
+    throw error;
+  }
   // A household joined since the last pull is loaded in full right away (first start: 2 trips).
   if (memberOf.some((householdId) => !next.households[householdId]?.pulledAt)) {
     ctx.pullAgain = true;

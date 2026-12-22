@@ -32,6 +32,8 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 
+import { caretAtPoint } from './caret-at-point';
+import { installedApp, TAP_SLOP } from './dom-input';
 import { disguiseContactWords, fieldAutofill, isAppleTouchBrowser } from './field-autofill';
 import { mergeRefs, useHint } from './hint';
 import { HitArea } from './hit-area';
@@ -138,6 +140,16 @@ export interface ButtonProps {
    * main action carries the accent (spec 0054, REQ-008). Only with `variant="link"`.
    */
   quiet?: boolean;
+  /**
+   * Grey text: the way back beside a main action that deletes, so "Löschen" in ink stands out
+   * without red (spec 0171, REQ-007). Not with `variant="primary"`.
+   */
+  muted?: boolean;
+  /**
+   * The button ends the typing itself, e.g. "Ablehnen" under a draft (spec 0185): a finger leaves
+   * the cursor in the field (`KEEPS_FIELD`), so the press can let the keyboard go first.
+   */
+  keepsField?: boolean;
 }
 
 export function Button(props: ButtonProps) {
@@ -151,9 +163,11 @@ export function Button(props: ButtonProps) {
     ? 'text'
     : variant === 'primary'
       ? 'onAccent'
-      : variant === 'link' && !props.quiet
-        ? 'accent'
-        : 'text';
+      : props.muted
+        ? 'muted'
+        : variant === 'link' && !props.quiet
+          ? 'accent'
+          : 'text';
   const c = theme.colors;
   const hintRef = useHint(props.hint);
   return (
@@ -166,6 +180,7 @@ export function Button(props: ButtonProps) {
       accessibilityState={{ disabled: !!props.disabled }}
       disabled={props.disabled}
       onPress={props.onPress}
+      {...(props.keepsField ? KEEPS_FIELD : null)}
       style={(state) => {
         const { pressed, hovered, focused } = state as PressState;
         return [
@@ -197,6 +212,13 @@ export function Button(props: ButtonProps) {
   );
 }
 
+/**
+ * Spec 0173, REQ-002: a value control (a chip with a selection, a checkbox, a switch, stars, a
+ * counter's "+") pressed with a finger leaves the cursor in the field of its window, so the
+ * keyboard stays and nothing moves under the finger (`keyboard.web.ts`).
+ */
+export const KEEPS_FIELD = { dataSet: { keepsField: 'true' } } as object;
+
 export interface IconButtonProps {
   icon: IconName;
   /** Required: the accessible name of the button. */
@@ -214,6 +236,11 @@ export interface IconButtonProps {
   color?: ColorToken;
   /** Explains why the button is disabled or what it does (screen readers). */
   hint?: string;
+  /**
+   * A counter's "−" or "+" (spec 0173, REQ-002): a tap leaves the cursor in the field of the
+   * window, so the keyboard stays and the window does not move (`KEEPS_FIELD`).
+   */
+  keepsField?: boolean;
   testID?: string;
   /** E.g. to give the focus back to the button. */
   ref?: Ref<HostInstance>;
@@ -336,6 +363,7 @@ export function IconButton({ ref, ...props }: IconButtonProps) {
     <Pressable
       ref={mergeRefs(ref, hintRef, keepRef)}
       testID={props.testID}
+      {...(props.keepsField ? KEEPS_FIELD : null)}
       aria-pressed={variant === 'live' ? true : props.toggled}
       accessibilityRole="button"
       accessibilityLabel={props.label}
@@ -415,6 +443,12 @@ export interface ChipProps {
   onRemove?: () => void;
   /** Accessible name of that ✕; default "<label> entfernen". */
   removeLabel?: string;
+  /**
+   * Spec 0180, REQ-014 (S8-13): it opens a window ("Filter"), though it shows a selection: a
+   * field gives up the cursor, so it does not come back from the window with a focus ring and no
+   * keyboard.
+   */
+  opensWindow?: boolean;
   testID?: string;
 }
 
@@ -479,8 +513,9 @@ export function ChipView(props: ChipProps & { role: 'button' | 'radio' }) {
     paddingHorizontal: props.size === 'sm' ? 10 : 13,
     borderRadius: theme.shape.radius.chip,
     backgroundColor: background,
-    borderWidth: props.selected || tone ? 0 : 1,
-    // A filled chip keeps its border when chosen, in its own colour (see fillChipStyle).
+    // Spec 0170 (SP-17): a chosen chip keeps its border, in its own colour, so it keeps its width
+    // and a row of chips does not wrap anew when one is chosen.
+    borderWidth: tone ? 0 : 1,
     borderColor: props.selected || tone ? background : c.border,
     alignSelf: 'flex-start',
     ...(props.fill ? fillChipStyle() : null),
@@ -529,6 +564,8 @@ export function ChipView(props: ChipProps & { role: 'button' | 'radio' }) {
           </Text>
         </Pressable>
         <Pressable
+          // Removing is a change of value (spec 0176, REQ-003): the field keeps the cursor.
+          {...KEEPS_FIELD}
           accessibilityRole="button"
           accessibilityLabel={props.removeLabel ?? `${props.label} entfernen`}
           disabled={props.disabled}
@@ -552,6 +589,12 @@ export function ChipView(props: ChipProps & { role: 'button' | 'radio' }) {
     <Pressable
       ref={mergeRefs(hintRef, own)}
       testID={props.testID}
+      // A chip with a selection sets a value, a removable one takes one away (specs 0173, 0176);
+      // one without may open something.
+      {...((props.selected !== undefined || props.role === 'radio' || props.removable) &&
+      !props.opensWindow
+        ? KEEPS_FIELD
+        : null)}
       accessibilityRole={props.role}
       accessibilityLabel={
         props.accessibilityLabel ??
@@ -622,6 +665,7 @@ export function Checkbox(props: CheckboxProps) {
   return (
     <Pressable
       testID={props.testID}
+      {...KEEPS_FIELD}
       accessibilityRole="checkbox"
       accessibilityLabel={props.label}
       accessibilityState={{ checked: props.checked, disabled: !!props.disabled }}
@@ -741,6 +785,7 @@ export function SwitchRow(props: SwitchRowProps) {
       )}
       <RNSwitch
         testID={props.testID}
+        {...KEEPS_FIELD}
         accessibilityLabel={names.switchLabel}
         value={props.value}
         onValueChange={props.onValueChange}
@@ -867,6 +912,7 @@ export function Stars(props: StarsProps) {
     <View
       ref={hintRef}
       testID={props.testID}
+      {...(props.onChange ? KEEPS_FIELD : null)}
       accessible
       accessibilityRole={props.onChange ? 'adjustable' : 'image'}
       accessibilityLabel={props.onChange && props.label ? props.label : valueText}
@@ -901,7 +947,15 @@ export function Stars(props: StarsProps) {
         props.disabled ? { opacity: 0.45 } : null,
         interactive ? [keyboardFocusRing(theme, focused), STAR_PAN] : null,
       ]}
-      {...(interactive ? ({ onKeyDown } as object) : null)}
+      {...(interactive
+        ? ({
+            onKeyDown,
+            // Spec 0167, REQ-016: a window holds the focus itself; a mouse press that moved it to
+            // the stars blurred the window, and react-native-web ends every gesture inside a
+            // blurred element, so the click set nothing. The focus stays where it is.
+            onMouseDown: (event: { preventDefault: () => void }) => event.preventDefault(),
+          } as object)
+        : null)}
       // Spec 0104, REQ-002: on the web a press of a surrounding Pressable comes from the click,
       // which a tap on the stars sends too; the stars keep it to themselves.
       {...(props.onChange
@@ -1063,6 +1117,12 @@ export interface TextFieldProps extends Pick<
 /** Marks a text field with its label for the keyboard (`keyboard.web.ts`, `reveal`). */
 const FIELD_GROUP = { dataSet: { fieldGroup: 'true' } } as object;
 
+/**
+ * Spread on a `View` around a text field and its own buttons ("Abbrechen", "Speichern" under a
+ * comment): the keyboard reveals them together (spec 0167, REQ-008).
+ */
+export const FIELD_WITH_ACTIONS = { dataSet: { fieldActions: 'true' } } as object;
+
 function FieldRow(props: { framed: boolean; style: ViewStyle; children: ReactNode }) {
   return props.framed ? <View style={props.style}>{props.children}</View> : <>{props.children}</>;
 }
@@ -1080,11 +1140,8 @@ function onAppleTouch(): boolean {
 
 /** The app from the home screen of an iPhone or iPad (`standalone` is Safari's own property). */
 function installedOnAppleTouch(): boolean {
-  return onAppleTouch() && (navigator as Navigator & { standalone?: boolean }).standalone === true;
+  return onAppleTouch() && installedApp();
 }
-
-/** A finger that moved this far is scrolling, not tapping. */
-const TAP_SLOP = 10;
 
 /** A finger resting longer is iOS's long press that selects text, not a tap. */
 const LONG_PRESS_MS = 450;
@@ -1112,6 +1169,7 @@ function useTapFocusInPlace(
   active: boolean,
   holdStill: boolean,
   writable: boolean,
+  toTap: boolean,
 ) {
   useEffect(() => {
     const node = field.current;
@@ -1151,16 +1209,20 @@ function useTapFocusInPlace(
       // The long press selected: the selection stays, without a keyboard.
       if (resting && Date.now() - from.at > LONG_PRESS_MS) return;
       event.preventDefault();
+      // Spec 0183, REQ-002 (F9-04): in a window the cursor goes where the finger was, read before
+      // the field moves; the composer keeps it at the end, as a chat app does.
+      const end = node.value.length;
+      const at = toTap ? (caretAtPoint(node, touch.clientX, touch.clientY) ?? end) : end;
       settle();
       // iOS gave the read-only field its focus with the selection: only a new one brings the
       // keyboard.
       if (document.activeElement === node) node.blur();
       node.focus({ preventScroll: true });
-      const end = node.value.length;
       // Some kinds of input (e-mail, number) have no selection to set and throw.
-      if (node.selectionStart !== null) node.setSelectionRange(end, end);
-      // With `preventScroll` the field does not scroll to its cursor by itself.
-      node.scrollTop = node.scrollHeight;
+      if (node.selectionStart !== null) node.setSelectionRange(at, at);
+      // With `preventScroll` the field does not scroll to its cursor by itself; a tapped place is
+      // in sight already.
+      if (at === end) node.scrollTop = node.scrollHeight;
     };
     // A chip or menu row puts the cursor in the field with a focus of its own: it must find the
     // field writable, or iOS gives it the cursor without the keyboard.
@@ -1178,7 +1240,78 @@ function useTapFocusInPlace(
       document.removeEventListener('touchstart', onTouchElsewhere, { capture: true });
       settle();
     };
-  }, [field, active, holdStill, writable]);
+  }, [field, active, holdStill, writable, toTap]);
+}
+
+/** How long after its tap a field's focus still counts as the tap's (spec 0171, REQ-006). */
+const TAP_FOCUS_MS = 600;
+
+/**
+ * Spec 0171, REQ-006 (TF-11): in Safari a tapped field of a window places its caret natively, but
+ * the keyboard's shield (keyboard.web.ts) moves the field as it takes the focus, and iOS then puts
+ * the caret before the first character ("XR5 Notiz"). Left there by a tap, it goes to the end, as
+ * in the installed app; a caret iOS placed inside the text stays.
+ *
+ * Spec 0183, REQ-002 (F9-04): where the place of the finger can be read (before the field moves),
+ * a single caret goes there instead, wherever iOS or the step to the end left it: a tap into the
+ * middle of a long prompt wrote at its end. A selection iOS made stays.
+ */
+function useCaretNotAtStart(field: { current: unknown }, active: boolean) {
+  useEffect(() => {
+    const node = field.current;
+    if (!active) return;
+    if (!(node instanceof HTMLTextAreaElement || node instanceof HTMLInputElement)) return;
+    const target: HTMLElement = node;
+    let start: { x: number; y: number } | undefined;
+    let tappedAt = 0;
+    let tapped: number | undefined;
+    let frame: number | undefined;
+    const onStart = (event: TouchEvent) => {
+      const touch = event.touches[0];
+      start =
+        touch && event.touches.length === 1 && document.activeElement !== node
+          ? { x: touch.clientX, y: touch.clientY }
+          : undefined;
+    };
+    const onEnd = (event: TouchEvent) => {
+      const touch = event.changedTouches[0];
+      const from = start;
+      start = undefined;
+      if (!from || !touch) return;
+      if (Math.hypot(touch.clientX - from.x, touch.clientY - from.y) > TAP_SLOP) return;
+      tappedAt = Date.now();
+      tapped = caretAtPoint(node, touch.clientX, touch.clientY);
+    };
+    const onFocus = () => {
+      if (Date.now() - tappedAt > TAP_FOCUS_MS) return;
+      tappedAt = 0;
+      const place = tapped;
+      tapped = undefined;
+      frame = requestAnimationFrame(() => {
+        frame = requestAnimationFrame(() => {
+          frame = undefined;
+          if (document.activeElement !== node || node.selectionStart === null) return;
+          const end = node.value.length;
+          if (end === 0 || node.selectionStart !== node.selectionEnd) return;
+          if (place !== undefined) {
+            if (node.selectionStart !== place) node.setSelectionRange(place, place);
+            return;
+          }
+          if (node.selectionStart !== 0) return;
+          node.setSelectionRange(end, end);
+        });
+      });
+    };
+    target.addEventListener('touchstart', onStart, { passive: true });
+    target.addEventListener('touchend', onEnd, { passive: true });
+    target.addEventListener('focus', onFocus);
+    return () => {
+      target.removeEventListener('touchstart', onStart);
+      target.removeEventListener('touchend', onEnd);
+      target.removeEventListener('focus', onFocus);
+      if (frame !== undefined) cancelAnimationFrame(frame);
+    };
+  }, [field, active]);
 }
 
 export function TextField(props: TextFieldProps) {
@@ -1237,6 +1370,8 @@ export function TextField(props: TextFieldProps) {
     !props.multiline &&
     props.onSubmitEditing === undefined &&
     submitsWindow !== false;
+  // Spec 0168, AC-010 (TS-10): a search word is no word of the language; iOS made „Lasa“ „Lass“.
+  const search = props.returnKeyType === 'search';
   const own = useRef<ComponentRef<typeof TextInput> | null>(null);
   useEffect(() => {
     if (!autoFocus || !claimFocus || !own.current) return;
@@ -1257,7 +1392,9 @@ export function TextField(props: TextFieldProps) {
     composer === true || (inWindow && installedOnAppleTouch()),
     composer === true,
     input.editable !== false,
+    composer !== true,
   );
+  useCaretNotAtStart(own, inWindow && !composer && onAppleTouch() && !installedOnAppleTouch());
   useLayoutEffect(() => {
     const node = own.current as unknown;
     if (Platform.OS !== 'web' || !(node instanceof HTMLElement)) return;
@@ -1453,7 +1590,7 @@ export function TextField(props: TextFieldProps) {
             autoCapitalize={autofill.autoCapitalize}
             // A composer corrects like a chat app; off for shorthand (the Mitschrift „Dips 3x12“,
             // which iOS made „Duos“, spec 0149).
-            autoCorrect={autoCorrect ?? (composer ? true : autofill.autoCorrect)}
+            autoCorrect={autoCorrect ?? (composer ? true : search ? false : autofill.autoCorrect)}
             inputMode={autofill.inputMode}
             {...(composer
               ? {
@@ -1462,6 +1599,7 @@ export function TextField(props: TextFieldProps) {
                   importantForAutofill: 'no' as const,
                 }
               : {})}
+            {...(search ? { spellCheck: autoCorrect ?? false } : {})}
             {...input}
             // No autofill from contacts on titles, amounts and notes (spec 0032, AC-010; 0033).
             autoComplete={autofill.autoComplete as TextInputProps['autoComplete']}
@@ -1581,7 +1719,6 @@ export function InlineField(props: {
   placeholder?: string;
   maxLength?: number;
   editable?: boolean;
-  autoFocus?: boolean;
   /** Bold digits for values, normal text for a note. */
   strong?: boolean;
   testID?: string;
@@ -1618,7 +1755,6 @@ export function InlineField(props: {
       autoComplete={autofill.autoComplete as TextInputProps['autoComplete']}
       value={editing ?? props.value}
       editable={editable}
-      autoFocus={props.autoFocus}
       accessibilityLabel={words(props.accessibilityLabel)}
       placeholder={props.placeholder === undefined ? undefined : words(props.placeholder)}
       placeholderTextColor={placeholderColor}

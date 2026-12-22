@@ -22,6 +22,7 @@ import {
   similarArticleNames,
   sortArticles,
   validateArticleDraft,
+  withTypedSynonym,
   type StarterCatalogEntry,
 } from './article-catalog';
 import { editDistance } from './text';
@@ -1128,5 +1129,15 @@ describe('changedArticleName (AC-057): only a name the person changed is saved',
 
   it('a recased name is a change (AC-030 allows it)', () => {
     expect(changedArticleName('milchkokos', 'Milchkokos')).toBe('Milchkokos');
+  });
+});
+
+describe('withTypedSynonym (spec 0178, REQ-002)', () => {
+  it('AC-003: "Fertig" takes the typed synonym, its spaces collapsed', () => {
+    expect(withTypedSynonym(['Limo'], '  R7c   Brause ')).toEqual(['Limo', 'R7c Brause']);
+  });
+
+  it('AC-004: nothing typed leaves the synonyms as they are', () => {
+    expect(withTypedSynonym(['Limo'], '   ')).toEqual(['Limo']);
   });
 });

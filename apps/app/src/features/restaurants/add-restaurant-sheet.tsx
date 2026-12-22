@@ -1,6 +1,6 @@
 import { createRestaurant, updateRestaurant } from '@housekeeping/api';
 import type { DraftCreate, Id, Restaurant } from '@housekeeping/core';
-import { Sheet, Stack, Text, toast } from '@housekeeping/ui';
+import { Sheet, Stack, Text } from '@housekeeping/ui';
 import { useState, type ReactNode } from 'react';
 
 import { DraftProblems } from '@/features/ai-agent/draft-problems';
@@ -70,7 +70,6 @@ export function AddRestaurantSheet(props: AddRestaurantSheetProps) {
         props.onClose();
         // Review 0004, N-09: a new one is "angelegt", like the window and its button say. Before
         // onCreated: the Übersicht says it with "Öffnen" instead (spec 0076, REQ-001).
-        toast.show({ message: 'Restaurant angelegt' });
         props.onCreated(id);
         saveRestaurantPhoto(id, form.photo);
       } catch (caught) {
@@ -149,7 +148,6 @@ export function EditRestaurantSheet(props: {
     }
     props.onClose();
     saveRestaurantPhoto(restaurant.id, form.photo);
-    toast.show({ message: 'Restaurant gespeichert' });
     props.proposal?.onSaved();
   };
 

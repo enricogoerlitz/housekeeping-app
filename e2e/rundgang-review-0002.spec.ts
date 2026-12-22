@@ -9,7 +9,6 @@ import {
   open,
   test,
   tid,
-  toastMessage,
   TODAY,
   tripRow,
 } from './helpers';
@@ -71,7 +70,8 @@ test.describe('REQ-003: "Reisen" by month', () => {
     await tid(page, `trips-period-year-${mallorcaMonth.slice(0, 4)}-toggle`).click();
     await tid(page, `trips-period-month-${mallorcaMonth}`).click();
     await expect(page).toHaveURL(new RegExp(`zeitraum=${mallorcaMonth}`));
-    await tid(page, 'trips-period-done').click();
+    // On the phone the window "Zeitraum" closes with ✕, no "Fertig" (spec 0187, AC-012).
+    await tid(page, 'trips-period-panel-close').click();
     await expect(tid(page, `trip-${MALLORCA}`)).toBeVisible();
     await open(page, '/reisen?zeitraum=2030');
     await expect(tid(page, 'trips-period-empty')).toContainText('Nichts in diesem Zeitraum.');
@@ -90,14 +90,12 @@ test.describe('REQ-004: a trip as a draft', () => {
     await tid(page, 'trip-note').fill('Skiurlaub');
     await tid(page, 'trip-draft').click();
     await tid(page, 'trip-save').click();
-    await expect(toastMessage(page)).toHaveText('Entwurf gespeichert');
     const row = tripRow(page, 'Skiurlaub');
     await expect(row).toContainText('Entwurf');
     await row.click();
     await expect(tid(page, 'trip-draft-badge')).toBeVisible();
     await tid(page, 'trip-draft').click();
     await tid(page, 'trip-save').click();
-    await expect(toastMessage(page)).toHaveText(/^Reise bestätigt/);
     await expect(tid(page, 'trip-draft-badge')).toHaveCount(0);
   });
 
@@ -109,7 +107,7 @@ test.describe('REQ-004: a trip as a draft', () => {
     await tid(page, 'trip-note').fill('Kurztrip');
     await tid(page, 'trip-draft').click();
     await tid(page, 'trip-save').click();
-    await expect(toastMessage(page)).toHaveText('Entwurf gespeichert');
+    await expect(tid(page, 'trip-sheet')).toHaveCount(0);
     await open(page, '/');
     const label = tid(page, 'today-week').locator('[data-testid$="-draft"]');
     await expect(label.first()).toHaveText('Entwurf');
@@ -306,7 +304,6 @@ test.describe('REQ-008: trips act only on chores', () => {
     await open(page, '/reisen?fenster=neu-reise');
     await expect(tid(page, 'trip-effect-note')).not.toContainText('Wer isst mit');
     await tid(page, 'trip-save').click();
-    await expect(toastMessage(page)).toHaveText(/^Reise eingetragen/);
     await expect(tid(page, 'trip-sheet')).toHaveCount(0);
   });
 });

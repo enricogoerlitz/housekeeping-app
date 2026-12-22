@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  choreDraftChanged,
   choreDraftErrors,
   choreDraftFrom,
   choreFieldsOf,
@@ -301,5 +302,32 @@ describe('spec 0026, REQ-002 to REQ-004: the form', () => {
       nextDueOn: '2027-01-23',
     });
     expect(choreDraftFrom(stored, sunday, enrico.id).onceDate).toBe('2027-01-23');
+  });
+});
+
+describe('choreDraftChanged (spec 0174, REQ-001)', () => {
+  const opened = choreDraftFrom(chore(), today, enrico.id);
+
+  it('AC-001: a changed title counts', () => {
+    expect(choreDraftChanged({ ...opened, title: 'Bad gründlich putzen' }, opened)).toBe(true);
+  });
+
+  it('AC-001: another rhythm or weekday counts', () => {
+    expect(choreDraftChanged({ ...opened, weekdays: [1, 4] }, opened)).toBe(true);
+    expect(choreDraftChanged({ ...opened, rhythm: 'monthly' }, opened)).toBe(true);
+  });
+
+  it('AC-002: unchanged, or only marked as touched, nothing counts', () => {
+    expect(choreDraftChanged({ ...opened }, opened)).toBe(false);
+    expect(
+      choreDraftChanged(
+        { ...opened, weekdays: [...opened.weekdays], touched: { ...opened.touched, rhythm: true } },
+        opened,
+      ),
+    ).toBe(false);
+  });
+
+  it('AC-002: spaces around the title do not count', () => {
+    expect(choreDraftChanged({ ...opened, title: ` ${opened.title} ` }, opened)).toBe(false);
   });
 });

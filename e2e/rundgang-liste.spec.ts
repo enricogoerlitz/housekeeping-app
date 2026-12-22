@@ -543,7 +543,9 @@ test('AC-049 / AC-053 (0006), AC-004 (0025): step 1 picks entries of a week, a r
   await expect(tid(page, 'pick-without-day')).toContainText('Portionen');
   await expect(tidPrefix(page, `pick-recipe-${seedIds['rec-shakshuka']}-variant-`)).toHaveCount(0);
   await expect(tid(page, 'pc-next')).toHaveText(/^Weiter: \d+ Gerichte?$/);
+  // A chosen recipe is a change: closing asks first (spec 0180, AC-001/AC-002).
   await page.keyboard.press('Escape');
+  await tid(page, 'confirm-discard-confirm').click();
   await expect(sheet).toBeHidden();
 
   // Spec 0025, AC-004 (replaces 0006 AC-054): from a past week in the calendar the window opens
@@ -578,7 +580,7 @@ test('AC-055 / AC-056 / AC-057 (0006): the pantry check of a planned Mango-Curry
   await expect(tid(page, 'pc-next')).toHaveText('Weiter: 1 Gericht');
   await tid(page, 'pc-next').click();
 
-  await expect(tid(page, 'pantry-check-sheet')).toContainText('Was brauchst du wirklich?');
+  await expect(tid(page, 'pantry-check-sheet')).toContainText('Was brauchst du?');
   await expect(tid(page, 'pc-zone-needed')).toHaveText('Kommt auf die Liste');
   for (const key of ['mango', 'kokosmilch']) {
     await expect(tid(page, `pc-row-${article(key)}-open`), key).toHaveAttribute(
@@ -653,7 +655,7 @@ test('AC-058 (0006): "Auf die Liste" on the recipe page skips step 1 and scales 
   await tid(page, 'servings-plus').click();
   await expect(tid(page, 'servings-value')).toHaveText('6');
   await tid(page, 'recipe-to-list').click();
-  await expect(tid(page, 'pantry-check-sheet')).toContainText('Was brauchst du wirklich?');
+  await expect(tid(page, 'pantry-check-sheet')).toContainText('Was brauchst du?');
   await expect(page.locator(`[data-testid="pc-back"]${ACTIVE}`)).toHaveCount(0);
   await expect(tid(page, `pc-row-${article('kokosmilch')}`)).toContainText('600 ml');
   await tid(page, 'pc-apply').click();
