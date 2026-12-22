@@ -320,16 +320,18 @@ export function ShoppingModeScreen() {
         >
           Einkaufen
         </Text>
-        {/* Ending is a choice of its own, beside the way out (spec 0119, REQ-010). */}
-        <Menu<'end'>
-          trigger="icon"
-          icon="ellipsis"
-          label="Mehr"
-          accessibilityLabel="Mehr zum Einkauf"
-          options={[{ value: 'end', label: 'Einkauf beenden …' }]}
-          onChange={askToEnd}
-          testID="shopping-more"
-        />
+        {/* Ending is a choice of its own, beside the way out (spec 0119, REQ-010); a button, not a
+            menu of one entry (spec 0196, AC-017), and none when "Fertig" ends it anyway. */}
+        {endsRun ? null : (
+          <Button
+            label="Einkauf beenden"
+            variant="link"
+            size="sm"
+            hint="Beendet den Einkauf für alle"
+            onPress={askToEnd}
+            testID="shopping-end-run"
+          />
+        )}
         {/* Full screen on phones, so this is the way out (spec 0005, D5): "Zur Liste" while the
             Einkaufsgang goes on, "Fertig" when it ends it (spec 0171, REQ-008). */}
         <Button

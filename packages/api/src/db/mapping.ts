@@ -1709,6 +1709,7 @@ function toChoreEvent(row: Row): ChoreEvent {
     doneOn: r.done_on ?? '',
     doneBy: r.done_by ?? '',
     createdAt: opt(r.created_at),
+    ...(r.kind === 'done' && r.prev_chore_id ? { onceDone: true as const } : {}),
     previous: r.prev_recorded
       ? {
           nextDueOn: opt(r.prev_next_due_on),

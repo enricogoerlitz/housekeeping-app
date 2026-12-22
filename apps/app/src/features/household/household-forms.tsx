@@ -139,7 +139,10 @@ export function InviteForm() {
   const input = useRef<ComponentRef<typeof TextInput>>(null);
   const me = useCurrentMemberId();
   const ownerId = useHouseholdOwnerId();
-  const owner = useMembers().find((member) => member.id === ownerId);
+  const members = useMembers();
+  const owner = members.find((member) => member.id === ownerId);
+  // Spec 0196, REQ-013: "musst du" for the one who enters Google test users.
+  const myName = members.find((member) => member.id === me)?.name;
 
   if (ownerId !== me) {
     return (
@@ -165,7 +168,7 @@ export function InviteForm() {
     const invited = await run(() => inviteMember(email), setError);
     if (invited) {
       setEmail('');
-      toast.show({ message: invitedNotice(address) });
+      toast.show({ message: invitedNotice(address, myName) });
     }
   };
 
@@ -186,7 +189,7 @@ export function InviteForm() {
         returnKeyType="send"
         error={error}
         // Spec 0027, AC-006/AC-007: the Google hint stays, also offline (Decision 11).
-        hint={invitationHint(online.hint)}
+        hint={invitationHint(online.hint, myName)}
         editable={!online.disabled}
         inputRef={input}
         testID="household-invite-input"

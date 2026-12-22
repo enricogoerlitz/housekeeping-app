@@ -94,7 +94,9 @@ export function tripReason(
   away: ChoreAway,
 ): ChoreReason | undefined {
   if (from !== undefined && from >= shown) return undefined;
-  const last = addDays(shown, -1);
+  // The last day of waiting: before the first free day, also when a fixed weekday then waits for
+  // its next day (spec 0196, REQ-007).
+  const last = addDays(from === undefined ? shown : firstFreeDay(chore, from, away), -1);
   if (canDoChoreOn(chore, last, away)) return undefined;
   const people = choreWaitsFor(chore, away).filter(
     (id) => tripsAway(id, last, away.trips).length > 0,

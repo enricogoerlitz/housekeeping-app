@@ -483,7 +483,8 @@ export function ListScreen() {
     runShown ? (
       <Notice
         icon="shopping-basket"
-        text={shopper?.label ?? `Einkauf läuft · ${progress.done} von ${progress.total}`}
+        // Spec 0196, AC-016: says what the numbers count, beside "25 offen" of the head.
+        text={shopper?.label ?? `Einkauf läuft · ${progress.done} von ${progress.total} im Korb`}
         testID={shopper ? 'list-active-shopper' : 'list-run'}
         action={
           <Button

@@ -20,6 +20,7 @@ import {
   syncRow,
   withdrawnNotice,
   type ProfileDraft,
+  inviteFieldHint,
 } from './account';
 import type { FeedbackEntry, Member } from './types';
 
@@ -248,5 +249,23 @@ describe('Jetzt abgleichen (REQ-010)', () => {
     expect(
       syncRow({ lastSyncedAt: '2026-11-20T08:30:00Z', syncing: false, now, timeZone: zone }).status,
     ).toBe('Zuletzt abgeglichen: 20.11., 9:30');
+  });
+});
+
+describe('spec 0196, REQ-013: inviting speaks to the right person', () => {
+  it('AC-018: Enrico reads "musst du", the others "muss Enrico"', () => {
+    expect(inviteFieldHint('Enrico')).toBe(
+      'Ist die Adresse neu, musst du sie zusätzlich bei Google als Testnutzer eintragen. Sonst zeigt Google beim Anmelden „Zugriff blockiert“.',
+    );
+    expect(inviteFieldHint('Enrico (Test)')).toBe(inviteFieldHint('Enrico'));
+    expect(inviteFieldHint('Nadja')).toBe(INVITE_FIELD_HINT);
+    expect(inviteFieldHint('Enrico-Maria')).toBe(INVITE_FIELD_HINT);
+    expect(invitationHint('Offline', 'Enrico')).toBe(`Offline\n${inviteFieldHint('Enrico')}`);
+    expect(invitedNotice('oma@example.com', 'Enrico')).toBe(
+      'oma@example.com ist eingeladen. Ist die Adresse neu, musst du sie bei Google eintragen.',
+    );
+    expect(invitedNotice('oma@example.com', 'Nadja')).toBe(
+      'oma@example.com ist eingeladen. Ist die Adresse neu, muss Enrico sie bei Google eintragen.',
+    );
   });
 });

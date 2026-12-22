@@ -577,6 +577,11 @@ export interface ChoreEvent {
    * Removing the latest booked entry restores it (spec 0011, Offene Frage 3).
    */
   previous?: ChoreEventPrevious;
+  /**
+   * This entry finished a one-off chore, which is gone with it (`prev_chore_id`, read-only): the
+   * history says so instead of "Aufgabe gelöscht" (spec 0196, REQ-010).
+   */
+  onceDone?: true;
 }
 
 export interface ChoreEventPrevious {

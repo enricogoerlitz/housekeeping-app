@@ -216,21 +216,21 @@ describe('scaleAmount', () => {
     expect(scaleAmount(some, 2)).toBe(some);
   });
 
-  it('rounds countable units and plain numbers to quarters', () => {
+  it('rounds countable units and plain numbers to halves (spec 0196, REQ-004)', () => {
     expect(scaleAmount({ text: '1 Dose', qty: 1, unit: 'Dose' }, 1.37)).toEqual({
-      text: '1,25 Dosen',
-      qty: 1.25,
+      text: '1½ Dosen',
+      qty: 1.5,
       unit: 'Dose',
     });
     expect(scaleAmount({ text: '1', qty: 1 }, 1.6).qty).toBe(1.5);
   });
 
-  it('keeps two decimals when quarter rounding would give zero', () => {
+  it('keeps two decimals when half and quarter rounding would give zero', () => {
     expect(scaleAmount({ text: '1', qty: 1 }, 0.1).qty).toBe(0.1);
   });
 
-  it('rounds measured units to two decimals', () => {
-    expect(scaleAmount({ text: '250 g', qty: 250, unit: 'g' }, 1 / 3).qty).toBe(83.33);
+  it('rounds other measured units to two decimals', () => {
+    expect(scaleAmount({ text: '1 kg', qty: 1, unit: 'kg' }, 1 / 3).qty).toBe(0.33);
   });
 });
 
@@ -269,7 +269,7 @@ describe('parseAmount', () => {
     });
     // Measure nouns: "2 Sack", "2 Kasten", like "2 Bund"; scaled like other countable units.
     expect(formatAmount(2, 'Sack')).toBe('2 Sack');
-    expect(scaleAmount({ text: '1 Kasten', qty: 1, unit: 'Kasten' }, 1.37).qty).toBe(1.25);
+    expect(scaleAmount({ text: '1 Kasten', qty: 1, unit: 'Kasten' }, 1.37).qty).toBe(1.5);
   });
 
   it('blank is no amount', () => {
@@ -372,5 +372,33 @@ describe('KNOWN_UNITS (spec 0036, REQ-006)', () => {
 
   it('AC-013: every listed unit is understood after a number ("400 ml")', () => {
     for (const unit of KNOWN_UNITS) expect(parseAmount(`2 ${unit}`)?.unit).toBe(unit);
+  });
+});
+
+describe('spec 0196, REQ-004: kitchen amounts when scaling', () => {
+  const lasagne = (text: string, qty: number, unit?: string) =>
+    scaleAmount({ text, qty, ...(unit ? { unit } : {}) }, 5 / 4).text;
+
+  it('AC-007: Lasagne for 5 instead of 4', () => {
+    expect(lasagne('150 g', 150, 'g')).toBe('190 g');
+    expect(lasagne('1', 1)).toBe('1½');
+    expect(lasagne('2 Zehen', 2, 'Zehe')).toBe('2½ Zehen');
+    expect(lasagne('2 Dosen', 2, 'Dose')).toBe('2½ Dosen');
+    expect(lasagne('250 ml', 250, 'ml')).toBe('310 ml');
+  });
+
+  it('g and ml: whole below 10, steps of 5 below 250, of 10 above', () => {
+    expect(scaleAmount({ text: '150 g', qty: 150, unit: 'g' }, 1.5).text).toBe('225 g');
+    expect(scaleAmount({ text: '5 g', qty: 5, unit: 'g' }, 1.5).text).toBe('8 g');
+    expect(scaleAmount({ text: '250 g', qty: 250, unit: 'g' }, 1 / 3).text).toBe('85 g');
+    expect(scaleAmount({ text: '1 g', qty: 1, unit: 'g' }, 0.25).qty).toBe(0.25);
+  });
+
+  it('pieces and spoons by the half, "½" with the singular up to 1', () => {
+    expect(scaleAmount({ text: '1 Dose', qty: 1, unit: 'Dose' }, 0.5).text).toBe('½ Dose');
+    expect(scaleAmount({ text: '1 EL', qty: 1, unit: 'EL' }, 1.37).text).toBe('1½ EL');
+    expect(scaleAmount({ text: '1 TL', qty: 1, unit: 'TL' }, 0.2).text).toBe('¼ TL');
+    expect(scaleAmount({ text: '1 Zehe', qty: 1, unit: 'Zehe' }, 0.5).text).toBe('½ Zehe');
+    expect(scaleAmount({ text: '1 kg', qty: 1, unit: 'kg' }, 1.125).text).toBe('1,13 kg');
   });
 });

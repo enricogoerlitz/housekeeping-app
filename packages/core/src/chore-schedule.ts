@@ -120,12 +120,44 @@ export function storedDueOn(chore: Chore): ISODate | undefined {
 }
 
 /**
- * "Termin nach REQ-011" and the day overdue days are counted from ("Zähltag"): the first free day
- * from the stored date on. A date before a trip stays (AC-036).
+ * Where a scheduled date lands when nobody who can do the chore is at home (REQ-011): the first
+ * free day; a weekly chore with fixed weekdays waits for its next weekday in its rhythm instead
+ * (spec 0196, REQ-007: the bin is not collected on Sunday). A date moved by hand ("Später") waits
+ * for the first free day.
+ */
+export function scheduledDayAfterTrips(chore: Chore, scheduled: ISODate, away: ChoreAway): ISODate {
+  const { recurrence } = chore;
+  if (
+    recurrence.type !== 'weekly' ||
+    recurrence.weekdays.length === 0 ||
+    chore.postponed !== undefined ||
+    canDoChoreOn(chore, scheduled, away)
+  ) {
+    return firstFreeDay(chore, scheduled, away);
+  }
+  const every = Math.max(1, Math.floor(recurrence.every));
+  const week = startOfWeek(scheduled);
+  for (let step = 1; step < MAX_WAIT_DAYS; step++) {
+    const candidate = addDays(scheduled, step);
+    const inRhythm = (daysBetween(week, startOfWeek(candidate)) / 7) % every === 0;
+    if (
+      inRhythm &&
+      recurrence.weekdays.includes(isoWeekday(candidate)) &&
+      canDoChoreOn(chore, candidate, away)
+    ) {
+      return candidate;
+    }
+  }
+  return firstFreeDay(chore, scheduled, away);
+}
+
+/**
+ * "Termin nach REQ-011" and the day overdue days are counted from ("Zähltag"): the stored date,
+ * moved past trips (scheduledDayAfterTrips). A date before a trip stays (AC-036).
  */
 export function choreDueOn(chore: Chore, away: ChoreAway): ISODate | undefined {
   const stored = storedDueOn(chore);
-  return stored === undefined ? undefined : firstFreeDay(chore, stored, away);
+  return stored === undefined ? undefined : scheduledDayAfterTrips(chore, stored, away);
 }
 
 function isPaused(chore: Chore, day: ISODate): boolean {
@@ -443,10 +475,20 @@ export function duePoints(chores: readonly Chore[], today: ISODate, away: ChoreA
   return dueChores(chores, today, away).reduce((sum, chore) => sum + chore.effort, 0);
 }
 
-/** "ca. 5 Punkte", "ca. 1 Punkt"; undefined for none (AC-031, AC-032). */
-export function pointsLabel(points: number): string | undefined {
-  if (points <= 0) return undefined;
-  return `ca. ${points} ${points === 1 ? 'Punkt' : 'Punkte'}`;
+/**
+ * "Zu tun heute": "3 Aufgaben · mittlerer Aufwand" (spec 0196, REQ-009, replaces "ca. 5 Punkte"):
+ * the efforts added up, up to 3 little, from 7 a lot. Undefined when nothing is due.
+ */
+export function dueLoadLabel(
+  chores: readonly Chore[],
+  today: ISODate,
+  away: ChoreAway,
+): string | undefined {
+  const due = dueChores(chores, today, away);
+  if (due.length === 0) return undefined;
+  const points = duePoints(chores, today, away);
+  const load = points <= 3 ? 'wenig' : points <= 6 ? 'mittlerer' : 'viel';
+  return `${due.length} ${due.length === 1 ? 'Aufgabe' : 'Aufgaben'} · ${load} Aufwand`;
 }
 
 export interface PostponeOption {

@@ -3,10 +3,9 @@ import {
   choreBucket,
   choreShownOn,
   dueChores,
-  duePoints,
+  dueLoadLabel,
   householdAwayNotice,
   isoWeekday,
-  pointsLabel,
   type Chore,
   type ChoreAway,
   type ChoreBucket,
@@ -384,7 +383,8 @@ function UpcomingChores(props: {
   const { isWide } = useBreakpoint();
   const buckets = useMemo(() => bucketsOf(props.chores, today, away), [props.chores, today, away]);
   const awayNotice = householdAwayNotice(today, today, away);
-  const points = pointsLabel(duePoints(props.chores, today, away));
+  // Spec 0196, REQ-009: "3 Aufgaben · mittlerer Aufwand" instead of points.
+  const points = dueLoadLabel(props.chores, today, away);
   const upcoming = useMemo(() => UPCOMING_ORDER.flatMap((bucket) => buckets[bucket]), [buckets]);
   const check = useChoreCheckWindow(upcoming);
   // The rows the window still shows; booked ones keep their section until it closes.

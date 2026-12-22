@@ -3,11 +3,15 @@ import {
   OfflineError,
   planSuggested,
   snapshot,
+  useMembers,
   useShoppingItems,
+  useTrips,
 } from '@housekeeping/api';
 import {
   addDays,
   assignmentPrepNote,
+  awayEvenings,
+  type ChoreAway,
   distributeWeek,
   entriesNotOnList,
   formatShortDate,
@@ -62,6 +66,13 @@ import { OFFLINE_EDIT_HINT, undoAction, useOnlineOnly } from '@/features/shell/o
 /** The Tageszeit the Wochenkarte fills: the household's last one ("Abend"). */
 function lastSlotOf(slots: readonly { id: Id; sort: number; name: string }[]) {
   return [...slots].sort((a, b) => a.sort - b.sort)[slots.length - 1];
+}
+
+/** Who is away when: an evening the whole household is on a trip is not free (spec 0196, REQ-001). */
+function useAway(): ChoreAway {
+  const members = useMembers();
+  const trips = useTrips();
+  return useMemo(() => ({ members, trips }), [members, trips]);
 }
 
 function eveningsOf(dates: readonly ISODate[], slotId: Id): Evening[] {
@@ -127,10 +138,13 @@ export function WeekMenuLine(props: {
   const slot = lastSlotOf(input.slots);
   // Spec 0070, AC-015: a Termin of a recipe or restaurant series takes its evening too.
   const weekEntries = usePlanEntriesWithSeries(props.weekStart, addDays(props.weekStart, 6));
+  const away = useAway();
   const free = useMemo(
-    () => (slot ? freeEvenings(weekEntries, weekDates(props.weekStart), slot.id, input.today) : []),
-    [weekEntries, input.today, props.weekStart, slot],
+    () =>
+      slot ? freeEvenings(weekEntries, weekDates(props.weekStart), slot.id, input.today, away) : [],
+    [weekEntries, input.today, props.weekStart, slot, away],
   );
+  const awayCount = awayEvenings(weekDates(props.weekStart), input.today, away).length;
   const offered = useMemo(
     () => (slot && free.length >= 2 ? weekMenu(input, eveningsOf(free, slot.id)) : undefined),
     [input, free, slot],
@@ -154,7 +168,7 @@ export function WeekMenuLine(props: {
   return (
     <WeekLine
       icon="lightbulb"
-      text={weekLineLabel(free.length)}
+      text={weekLineLabel(free.length, awayCount)}
       action="Was kochen wir?"
       onPress={props.onOpen}
       testID="week-menu-open"
@@ -185,7 +199,9 @@ export function WeekMenuSheet(props: {
   const slotId = slot?.id ?? '';
   const week = weekDates(props.weekStart);
   const weekEntries = usePlanEntriesWithSeries(props.weekStart, addDays(props.weekStart, 6));
-  const free = freeEvenings(weekEntries, week, slotId, input.today);
+  const away = useAway();
+  const free = freeEvenings(weekEntries, week, slotId, input.today, away);
+  const awayCount = awayEvenings(week, input.today, away).length;
   // Taken meanwhile on another device: the chip goes and a sentence says so (REQ-009).
   const [atOpen] = useState(free);
   const gone = atOpen.filter((date) => !free.includes(date));
@@ -360,7 +376,8 @@ export function WeekMenuSheet(props: {
       header={
         <View style={{ gap: 8, paddingTop: 2 }}>
           <Text variant="small" color="muted">
-            {`${weekLineLabel(free.length)} · antippen, was ihr essen wollt`}
+            {/* Spec 0196, AC-019: says what to tap, the dishes below. */}
+            {`${weekLineLabel(free.length, awayCount)} · Gerichte antippen, die ihr essen wollt`}
           </Text>
           <View
             style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}

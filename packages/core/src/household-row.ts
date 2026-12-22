@@ -11,6 +11,7 @@ import {
   choreMemberIds,
   choreTurn,
   firstFreeDay,
+  scheduledDayAfterTrips,
   storedDueOn,
   type ChoreAway,
 } from './chore-schedule';
@@ -102,7 +103,12 @@ function futureDates(chore: Chore, today: ISODate, to: ISODate, away: ChoreAway)
   // Due or overdue and done today: the rhythm goes on from today (OFFEN in spec 0010's plan).
   if (date <= today && isOpenToday(chore, today, away)) advance(today);
   for (let step = 0; step < MAX_STEPS && date !== undefined; step++) {
-    const shown = firstFreeDay(current, date > today ? date : addDays(today, 1), away);
+    // A future date moves past trips like the Zähltag (spec 0196, REQ-007); an overdue one waits
+    // for the first free day from tomorrow on.
+    const shown =
+      date > today
+        ? scheduledDayAfterTrips(current, date, away)
+        : firstFreeDay(current, addDays(today, 1), away);
     if (shown > to) break;
     result.push({
       date: shown,

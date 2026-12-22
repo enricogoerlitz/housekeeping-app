@@ -3,6 +3,7 @@ import { dishFitsPreference, type RecipeBook } from './collections';
 import { createdTime, daysBetween } from './dates';
 import { fuzzyIncludes, normalizeText } from './text';
 import type {
+  Amount,
   Article,
   Course,
   DietPreference,
@@ -202,8 +203,33 @@ export function ingredientLine(
   articleName: string,
   factor = 1,
 ): string {
-  const amount = ingredient.amount ? scaleAmount(ingredient.amount, factor).text : '';
-  const line = [amount, articleName].filter((part) => part !== '').join(' ');
+  const scaled = ingredient.amount ? scaleAmount(ingredient.amount, factor) : undefined;
+  const line = [scaled?.text ?? '', ingredientArticleName(articleName, scaled)]
+    .filter((part) => part !== '')
+    .join(' ');
   const prepNote = ingredient.prepNote?.trim() ?? '';
   return prepNote === '' ? line : `${line} · ${prepNote}`;
+}
+
+// Singular nouns that end like a plural: "-chen" diminutives and a few others.
+const SINGULAR_ALREADY = /(chen|lein|kuchen|schinken|rücken|braten|samen|kern)$/i;
+
+/** "Zwiebeln" → "Zwiebel", "Tomaten" → "Tomate", "Eier" → "Ei"; unknown endings stay. */
+function singularWord(word: string): string {
+  if (SINGULAR_ALREADY.test(word)) return word;
+  if (/eier$/i.test(word)) return word.slice(0, -2);
+  if (/eln$/i.test(word)) return word.slice(0, -1);
+  if (/[^aeiouäöü]en$/i.test(word)) return word.slice(0, -1);
+  return word;
+}
+
+/**
+ * The article as it stands after its amount (spec 0196, REQ-004): up to one piece in the singular
+ * ("1 Zwiebel", "½ Tomate"); with a unit ("1 Dose Gehackte Tomaten") or more it stays as named.
+ * A careful rule for the last word only; anything it does not know stays as it is.
+ */
+export function ingredientArticleName(articleName: string, amount: Amount | undefined): string {
+  if (amount?.qty === undefined || amount.unit !== undefined || amount.qty > 1) return articleName;
+  const at = articleName.lastIndexOf(' ') + 1;
+  return articleName.slice(0, at) + singularWord(articleName.slice(at));
 }

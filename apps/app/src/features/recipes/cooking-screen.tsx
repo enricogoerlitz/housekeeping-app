@@ -16,9 +16,11 @@ import {
   defaultPlanChoice,
   flatGroups,
   groupIngredients,
+  ingredientArticleName,
   ingredientLine,
   isTimerFinished,
   isTimerRunning,
+  leaveCookingPrompt,
   otherStepTimers,
   pauseStepTimer,
   resetStepTimer,
@@ -61,7 +63,7 @@ import { Redirect, useIsFocused, useRouter } from 'expo-router';
 import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from 'react';
 import { Platform, Pressable, View } from 'react-native';
 
-import { ConfirmDialog } from '@/features/shell/confirm-dialog';
+import { ConfirmDialog, confirmFirst } from '@/features/shell/confirm-dialog';
 import { errorMessage, FAILED_MESSAGE } from '@/features/shell/error-message';
 import { useOnlineOnly } from '@/features/shell/offline';
 import { ringChime, unlockChime } from '@/lib/chime';
@@ -168,6 +170,23 @@ function Cooking(props: {
   const videos = recipe.videos;
   useTimerChime(timers, now);
   const cooked = useCookedToday(recipe, variant?.id, props.servings, props.onLeave);
+  // Spec 0196, REQ-002: the timers end with the cooking mode, so "Fertig" asks while one runs.
+  const unlessTimerRuns = (leave: () => void) => () => {
+    const prompt = leaveCookingPrompt(timers, Date.now());
+    if (!prompt) {
+      leave();
+      return;
+    }
+    confirmFirst({
+      ...prompt,
+      confirmLabel: 'Beenden',
+      cancelLabel: 'Weiterkochen',
+      needsNetwork: false,
+      destructive: false,
+      onConfirm: leave,
+      testID: 'cook-leave-timer',
+    });
+  };
 
   // One step's page; the steps beside it stand next to it while a finger moves it (spec 0116,
   // REQ-012, R-07).
@@ -260,7 +279,7 @@ function Cooking(props: {
                     label="Fertig"
                     icon="check"
                     full
-                    onPress={cooked.finish}
+                    onPress={unlessTimerRuns(cooked.finish)}
                     testID="cook-done"
                   />
                 ) : (
@@ -318,7 +337,7 @@ function Cooking(props: {
             variant="secondary"
             size="sm"
             hint="Kochmodus beenden"
-            onPress={props.onLeave}
+            onPress={unlessTimerRuns(props.onLeave)}
             testID="cook-close"
           />
         </Row>
@@ -423,7 +442,11 @@ function CookingIngredients(props: { ingredients: RecipeIngredient[] }) {
           // The Hinweis after "·" ("Zwiebeln · fein gehackt"); the amount stands in front.
           title={ingredientLine(
             { prepNote: ingredient.prepNote },
-            articlesById[ingredient.articleId]?.name ?? '',
+            // Spec 0196, AC-008: "1 Zwiebel"; the amount is already scaled.
+            ingredientArticleName(
+              articlesById[ingredient.articleId]?.name ?? '',
+              ingredient.amount,
+            ),
           )}
           testID={`cook-ingredient-${ingredient.id}`}
           leading={

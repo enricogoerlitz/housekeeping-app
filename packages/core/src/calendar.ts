@@ -379,7 +379,8 @@ export function periodNavLabel(
   const first = periodStart(view, start);
   const label =
     view === 'week'
-      ? dateRangeLabel(first, addDays(first, 6))
+      ? // Spec 0196, AC-020: with its KW like on wide screens and in "Aus Kalender".
+        weekRangeLabel(first)
       : view === 'month'
         ? monthTitle(first)
         : first.slice(0, 4);
