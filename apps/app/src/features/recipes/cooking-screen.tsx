@@ -215,17 +215,21 @@ function Cooking(props: {
       </Stack>
     );
   };
-  // A swipe on the step pages like "Zurück" and "Weiter" (code review 03.12.; spec 0016, REQ-006).
-  const stepPart = step ? (
+  // A swipe on the step pages like "Zurück" and "Weiter" (code review 03.12.; spec 0016, REQ-006);
+  // in one column also on the ingredients below the step (spec 0197, REQ-013).
+  const swipeStep = (page: (at: number) => ReactNode) => (
     <SwipeArea
       onSwipe={(direction) => setIndex(Math.min(steps.length - 1, Math.max(0, index + direction)))}
       // Before the first and after the last step the page only gives a little (spec 0090).
       canSwipe={(direction) => index + direction >= 0 && index + direction < steps.length}
-      neighbours={{ page: index, render: (direction) => stepPage(index + direction) }}
+      neighbours={{ page: index, render: (direction) => page(index + direction) }}
       testID="cook-step-swipe"
     >
-      {stepPage(index)}
+      {page(index)}
     </SwipeArea>
+  );
+  const stepPart = step ? (
+    swipeStep(stepPage)
   ) : (
     <EmptyState
       icon="chef-hat"
@@ -241,6 +245,32 @@ function Cooking(props: {
     ingredients.length > 0 ? <CookingIngredients ingredients={ingredients} /> : null;
   // Spec 0095, REQ-006: the stepper of the recipe page; amounts and "Heute gekocht" follow it.
   const stepper = <ServingsStepper value={props.servings} onChange={props.onServings} />;
+  // One column: the ingredients fold under the step.
+  const ingredientsColumn = (
+    <View>
+      <Row justify="space-between" gap={8} wrap>
+        <Pressable
+          accessibilityRole="button"
+          {...expandableA11y(ingredientsTitle, ingredientsOpen, Platform.OS, {
+            expanded: 'aufgeklappt',
+            collapsed: 'zugeklappt',
+          })}
+          onPress={() => setIngredientsOpen(!ingredientsOpen)}
+          style={{ flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44 }}
+          testID="cook-ingredients-toggle"
+        >
+          <Text variant="bodyStrong">{ingredientsTitle}</Text>
+          <Icon name={ingredientsOpen ? 'chevron-up' : 'chevron-down'} size={18} color="muted" />
+        </Pressable>
+        {stepper}
+      </Row>
+      <Unfold open={ingredientsOpen}>
+        <View style={{ marginTop: 4 }} testID="cook-ingredients">
+          {ingredientList}
+        </View>
+      </Unfold>
+    </View>
+  );
 
   return (
     <Screen
@@ -384,38 +414,18 @@ function Cooking(props: {
             </View>
           ) : null}
         </Row>
+      ) : step && ingredientList ? (
+        // The ingredients are the same on every step: they move along with it.
+        swipeStep((at) => (
+          <Stack gap={32}>
+            {stepPage(at)}
+            {ingredientsColumn}
+          </Stack>
+        ))
       ) : (
         <Stack gap={32}>
           {stepPart}
-          {ingredientList ? (
-            <View>
-              <Row justify="space-between" gap={8} wrap>
-                <Pressable
-                  accessibilityRole="button"
-                  {...expandableA11y(ingredientsTitle, ingredientsOpen, Platform.OS, {
-                    expanded: 'aufgeklappt',
-                    collapsed: 'zugeklappt',
-                  })}
-                  onPress={() => setIngredientsOpen(!ingredientsOpen)}
-                  style={{ flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44 }}
-                  testID="cook-ingredients-toggle"
-                >
-                  <Text variant="bodyStrong">{ingredientsTitle}</Text>
-                  <Icon
-                    name={ingredientsOpen ? 'chevron-up' : 'chevron-down'}
-                    size={18}
-                    color="muted"
-                  />
-                </Pressable>
-                {stepper}
-              </Row>
-              <Unfold open={ingredientsOpen}>
-                <View style={{ marginTop: 4 }} testID="cook-ingredients">
-                  {ingredientList}
-                </View>
-              </Unfold>
-            </View>
-          ) : null}
+          {ingredientList ? ingredientsColumn : null}
         </Stack>
       )}
     </Screen>

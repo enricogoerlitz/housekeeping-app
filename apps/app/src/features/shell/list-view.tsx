@@ -39,7 +39,8 @@ const VIEWS = [
  */
 export function useListView(area: ListViewArea, addressed?: string) {
   const settings = useSettings();
-  const { isWide } = useBreakpoint();
+  // Spec 0197, REQ-001: beside the list only from the split width; below it the page opens.
+  const { split: isWide } = useBreakpoint();
   const view = listViewOf(settings.listViews, area);
   const selectedId = isWide ? addressed : undefined;
   const setView = (next: ListView) =>

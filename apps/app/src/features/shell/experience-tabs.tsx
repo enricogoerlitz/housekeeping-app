@@ -1,7 +1,7 @@
 import { useSyncState } from '@housekeeping/api';
-import { highlightedTab, type Origin } from '@housekeeping/core';
+import { highlightedTab, SECTION_START, type Origin } from '@housekeeping/core';
 import {
-  KEYBOARD_HIDES,
+  TAB_BAR_ROOM,
   NotesArea,
   OfflineBanner,
   TAB_BAR_HEIGHT,
@@ -54,6 +54,8 @@ export interface ExperienceSidebarProps {
   items: NavItem[];
   activeKey: string;
   onSelect: (key: string) => void;
+  /** The start page of an area, for its link (spec 0197, REQ-010). */
+  itemHref: (key: string) => string | undefined;
   /** Tab route that is open, to highlight an entry outside the bar (none while a tab is). */
   activeRoute: string;
 }
@@ -247,7 +249,7 @@ function BarRoom(props: { route: { name: string }; children: ReactNode }) {
       {/* Spec 0091: a keyboard only expected leaves the bar its room until it comes. Spec 0168,
           AC-002: on the web the room goes and comes back with the page height, as the bar does. */}
       {(Platform.OS === 'web' || !keyboard.open || keyboard.expected) && !covers ? (
-        <View style={{ height: TAB_BAR_HEIGHT + bottom }} {...KEYBOARD_HIDES} />
+        <View style={{ height: TAB_BAR_HEIGHT + bottom }} {...TAB_BAR_ROOM} />
       ) : null}
       {barLeaves ? <TabBarCopy /> : null}
     </View>
@@ -302,6 +304,10 @@ function Navigation(props: BottomTabBarProps & { config: ExperienceTabsProps }) 
       items: nav,
       activeKey,
       onSelect: select,
+      itemHref: (key) => {
+        const section = config.sectionOfKey[key];
+        return section ? SECTION_START[section] : undefined;
+      },
       // One mark only: an entry under "Verwalten" only while no tab is highlighted (spec 0057,
       // AC-017; spec 0035, K-04).
       activeRoute: activeKey ? '' : activeRoute,

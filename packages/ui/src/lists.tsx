@@ -1,11 +1,11 @@
-import { Children, createContext, isValidElement, useContext, type ReactNode } from 'react';
-import { Pressable, View, type ViewStyle } from 'react-native';
+import { Children, createContext, isValidElement, useContext, useRef, type ReactNode } from 'react';
+import { Platform, Pressable, View, type ViewStyle } from 'react-native';
 
 import { Checkbox, CheckboxMark, IconButton, KEEPS_FIELD, keyboardFocusRing } from './controls';
 import { useHover } from './pointer';
 import { Surface, Text } from './primitives';
 import { ToneContext, useTheme } from './theme-context';
-import { ariaRef } from './hint';
+import { ariaRef, mergeRefs } from './hint';
 
 export interface SectionProps {
   title?: string;
@@ -31,6 +31,9 @@ export function Section(props: SectionProps) {
           // the title's middle, else it hangs below the line (spec 0156, REQ-004, R-23).
           alignItems: props.action ? 'center' : 'baseline',
           justifyContent: 'space-between',
+          // Spec 0197, REQ-002: at 360 px with a large font "– 4 + Portionen" goes below "Zutaten"
+          // instead of running off the screen.
+          flexWrap: 'wrap',
           gap: 12,
           marginBottom: section === 'grouped' ? 7 : 10,
           paddingHorizontal: section === 'grouped' ? 14 : 0,
@@ -145,10 +148,51 @@ export interface ListRowProps {
   hint?: string;
   /** Accessible name when the title is not a plain string. */
   accessibilityLabel?: string;
+  /**
+   * Its text can be marked and copied with the mouse, e.g. an ingredient (spec 0197, REQ-011): on
+   * the web the press area is no `<button>` element (Safari marks nothing in one), and a press that
+   * leaves a selection in the row opens nothing.
+   */
+  selectable?: boolean;
   testID?: string;
 }
 
+/**
+ * Spec 0197, REQ-002 (A11-03): a name beside buttons is at least as wide as its longest word, at
+ * most the whole row, so it never breaks inside a word; a row that wraps (`flexWrap`) moves its
+ * buttons to a second line instead. `minWidth: 'auto'` restores the browser's flex minimum (the
+ * longest word), which `maxWidth` caps at the row — CSS clamps that minimum by the maximum, and
+ * `min(min-content, 100%)` is no valid value. Native apps break words themselves.
+ */
+export const NAME_MIN_WIDTH: ViewStyle =
+  Platform.OS === 'web'
+    ? ({ minWidth: 'auto', maxWidth: '100%' } as unknown as ViewStyle)
+    : { minWidth: 0 };
+
+/** Buttons beside a name that wrap to a second line stand at its right end. */
+const WRAPPED_CONTROLS: ViewStyle = { marginLeft: 'auto' };
+
+/** A text selection inside `node`, made by marking with the mouse. */
+function selectionInside(node: unknown): boolean {
+  if (typeof window === 'undefined' || !(node instanceof Node)) return false;
+  const selection = window.getSelection();
+  if (!selection || selection.isCollapsed || selection.toString().trim() === '') return false;
+  return node.contains(selection.anchorNode) || node.contains(selection.focusNode);
+}
+
 export function ListRow(props: ListRowProps) {
+  const pressArea = useRef<unknown>(null);
+  // Spec 0197, REQ-011: a role the browser reads, on an element that is no `<button>`.
+  const copyable = props.selectable === true && Platform.OS === 'web';
+  const pressUnlessMarked = (onPress: () => void) =>
+    copyable
+      ? () => {
+          if (!selectionInside(pressArea.current)) onPress();
+        }
+      : onPress;
+  const keepNode = (node: unknown) => {
+    pressArea.current = node;
+  };
   const hover = useHover();
   const theme = useTheme();
   const index = useContext(RowIndexContext);
@@ -244,14 +288,14 @@ export function ListRow(props: ListRowProps) {
         style={[
           outer,
           frame,
-          { paddingRight: paddingHorizontal },
+          { paddingRight: paddingHorizontal, flexWrap: 'wrap' },
           props.disabled ? { opacity: 0.45 } : null,
         ]}
       >
         <Pressable
           testID={props.testID ? `${props.testID}-open` : undefined}
           {...(checkable ? KEEPS_FIELD : null)}
-          accessibilityRole={checkable ? 'checkbox' : 'button'}
+          accessibilityRole={checkable ? 'checkbox' : copyable ? undefined : 'button'}
           accessibilityLabel={
             props.accessibilityLabel ?? (typeof props.title === 'string' ? props.title : undefined)
           }
@@ -261,15 +305,21 @@ export function ListRow(props: ListRowProps) {
               ? { disabled: !!props.disabled, checked: props.checked }
               : { disabled: !!props.disabled }
           }
-          ref={ariaRef({ 'aria-description': props.hint })}
+          ref={mergeRefs(
+            ariaRef({
+              'aria-description': props.hint,
+              ...(copyable && !checkable ? { role: 'button' } : {}),
+            }),
+            keepNode,
+          )}
           aria-checked={checkable ? props.checked : undefined}
           disabled={props.disabled}
-          onPress={props.onPress}
+          onPress={pressUnlessMarked(props.onPress)}
           {...checkboxKeys(props.onPress)}
           style={(state) => [
             {
               flex: 1,
-              minWidth: 0,
+              ...NAME_MIN_WIDTH,
               alignSelf: 'stretch',
               flexDirection: 'row',
               alignItems: 'center',
@@ -286,7 +336,7 @@ export function ListRow(props: ListRowProps) {
         >
           {content}
         </Pressable>
-        {props.controls}
+        <View style={WRAPPED_CONTROLS}>{props.controls}</View>
       </View>,
     );
   }

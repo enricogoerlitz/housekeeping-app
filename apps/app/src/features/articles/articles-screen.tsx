@@ -79,13 +79,14 @@ export function ArticlesScreen() {
   const recipes = useRecipes();
   const items = useShoppingItems();
   const online = useOnlineOnly();
-  const { isPhone } = useBreakpoint();
+  // Spec 0197, REQ-001: below the split width an article opens as a window, as on phones.
+  const { isPhone, split } = useBreakpoint();
   // Filter, search, sort, the chosen article and "Neuer Artikel" stand in the address (spec 0019,
   // REQ-011, REQ-014); "Ohne Bereich ›" on "Bereiche" opens `/artikel?filter=ohne-bereich`.
   const address = usePageParams('artikel');
   const { params } = address;
   // "‹ Liste" from the list's ⋯ (`von=liste`), otherwise "‹ Verwalten" (AC-021, E12).
-  const { label: backLabel, back } = useOriginBack(params.von, 'verwalten');
+  const { header: backHeader } = useOriginBack(params.von, 'verwalten');
 
   const filter: ArticleFilter = filterFromParam(params.filter);
   // "Bereich: Obst & Gemüse ✕" from a row on "Bereiche" or "Bereich ▾" (spec 0025, AC-045).
@@ -104,7 +105,7 @@ export function ArticlesScreen() {
   const setQuery = (next: string) => address.replace({ suche: next });
   // On phones the article opens as a window (a history entry); on wide screens it is selected.
   const setSelectedId = (id: Id | undefined) => {
-    if (!isPhone) address.replace({ artikel: id });
+    if (split) address.replace({ artikel: id });
     else if (id) address.open({ artikel: id });
     else address.close({ artikel: undefined });
   };
@@ -168,13 +169,7 @@ export function ArticlesScreen() {
     />
   );
   const header = (
-    <ScreenHeader
-      title="Artikel"
-      backLabel={backLabel}
-      onBack={back}
-      right={addButton}
-      testID="articles-title"
-    />
+    <ScreenHeader title="Artikel" {...backHeader} right={addButton} testID="articles-title" />
   );
 
   const toolbar = (
@@ -325,10 +320,10 @@ export function ArticlesScreen() {
                   </View>
                 ) : null}
                 {article.isPantry ? <Badge label="Vorrat" /> : null}
-                {isPhone ? <Icon name="chevron-right" size={18} color="muted" /> : null}
+                {!split ? <Icon name="chevron-right" size={18} color="muted" /> : null}
               </View>
             }
-            selected={!isPhone && article.id === selectedId}
+            selected={split && article.id === selectedId}
             onPress={() => setSelectedId(article.id)}
             testID={`article-${article.id}`}
           />
@@ -392,7 +387,7 @@ export function ArticlesScreen() {
         }}
         testID="articles-split"
       />
-      {isPhone && selected ? (
+      {!split && selected ? (
         <ArticleSheet
           key={selected.id}
           visible={merging === undefined}

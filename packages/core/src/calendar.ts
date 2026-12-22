@@ -116,6 +116,16 @@ export function monthGrid(iso: ISODate): ISODate[][] {
   return weeks;
 }
 
+/**
+ * Months a row in the year view by the window's width: four from the desktop width (1100 px),
+ * three from 400 px, two below, where three left a day about 12 px and its two digits ran into
+ * the next day's (spec 0197, REQ-003).
+ */
+export function yearColumns(windowWidth: number): number {
+  if (windowWidth >= 1100) return 4;
+  return windowWidth >= 400 ? 3 : 2;
+}
+
 /** The first days of the twelve months of a year. */
 export function yearMonths(year: number): ISODate[] {
   return Array.from({ length: 12 }, (_, index) => toISODate(new Date(year, index, 1, 12)));

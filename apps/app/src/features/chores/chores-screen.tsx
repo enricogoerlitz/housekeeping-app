@@ -111,7 +111,8 @@ export function ChoresScreen() {
   const chores = useChores();
   const events = useChoreEvents();
   const online = useOnlineOnly();
-  const { isPhone } = useBreakpoint();
+  // Spec 0197, REQ-001: beside the list only from the split width; below it a window opens.
+  const { split: wide } = useBreakpoint();
 
   const address = usePageParams('haushalt');
   const { params } = address;
@@ -137,7 +138,7 @@ export function ChoresScreen() {
     'Diesen Eintrag gibt es nicht mehr',
     () => address.replace({ verlauf: undefined }),
   );
-  const split = !isPhone && tab !== 'upcoming';
+  const split = wide && tab !== 'upcoming';
   const creating = params.fenster === 'neu-aufgabe';
   const logging = params.fenster === 'erledigt';
 
@@ -458,7 +459,7 @@ function AllChores(props: {
 }) {
   const away = useChoreAway();
   const today = useToday();
-  const { isPhone } = useBreakpoint();
+  const { split } = useBreakpoint();
   const sorted = useMemo(
     () => [...props.chores].sort((a, b) => a.title.localeCompare(b.title, 'de')),
     [props.chores],
@@ -476,7 +477,7 @@ function AllChores(props: {
               away={away}
               detailed
               paused={choreBucket(chore, today, away) === 'paused'}
-              selected={!isPhone && chore.id === props.selectedId}
+              selected={split && chore.id === props.selectedId}
               onOpen={() => props.onOpen(chore.id)}
             />
           </List>

@@ -146,7 +146,8 @@ const QUICK_VIEW_CLEARED: FoodParams = {
 // The common chips carry the same symbols in every list of "Erleben" (spec 0070, REQ-009).
 const QUICK_CHIP_ICONS: Partial<Record<QuickFilter, IconName>> = {
   favorites: 'heart',
-  selection: 'circle-plus',
+  // Spec 0197, REQ-005: ✓ as on what is picked; ⊕ belongs to the "Auswahlmodus".
+  selection: 'circle-check',
 };
 
 /**
@@ -191,7 +192,8 @@ function ErlebenView() {
   const openRecipe = useOpenRecipe();
   const workOut = useWorkOut();
   const preview = useTabPreview();
-  const { isPhone, isWide } = useBreakpoint();
+  // Spec 0197, REQ-001: beside the list only from the split width.
+  const { isPhone, split: wide } = useBreakpoint();
   // "Kacheln" or "Liste", chosen on this device (spec 0038, REQ-001).
   const listView = useListView('recipes', params.rezept);
   const { selectedId } = listView;
@@ -200,10 +202,10 @@ function ErlebenView() {
   const replace = address.replace;
   const router = useRouter();
   useEffect(() => {
-    if (isWide || !addressed) return;
+    if (wide || !addressed) return;
     replace(QUICK_VIEW_CLEARED);
     router.push({ pathname: '/rezept/[id]', params: { id: addressed } }, { withAnchor: true });
-  }, [isWide, addressed, replace, router]);
+  }, [wide, addressed, replace, router]);
 
   // The window "Neu" with the kind chosen in "+" preselected (spec 0009, AC-001, AC-002); the
   // window stands in the address (`fenster=neu`), the kind only here.

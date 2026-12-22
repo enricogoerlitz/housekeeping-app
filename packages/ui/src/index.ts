@@ -21,7 +21,7 @@ export {
 } from './controls';
 export { CreateButton } from './create-button';
 export { Stepper } from './stepper';
-export { Section, GroupLabel, List, ListRow, CheckRow, GhostRow } from './lists';
+export { Section, GroupLabel, List, ListRow, CheckRow, GhostRow, NAME_MIN_WIDTH } from './lists';
 export {
   Avatar,
   AvatarStack,
@@ -138,6 +138,7 @@ export {
   ComposerBar,
   TAB_BAR_HEIGHT,
   KEYBOARD_HIDES,
+  TAB_BAR_ROOM,
   useBottomInset,
   useLargeTitle,
   useStickyTop,

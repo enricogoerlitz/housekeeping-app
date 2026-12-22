@@ -634,8 +634,7 @@ function AgentPage(props: { chatId: Id | undefined }) {
             : undefined
         }
         subtitleStays
-        backLabel={showBack && !isPhone ? origin.label : undefined}
-        onBack={showBack && !isPhone ? origin.back : undefined}
+        {...(showBack && !isPhone ? origin.header : null)}
         right={right}
         testID="agent-title"
       />

@@ -1580,6 +1580,55 @@ describe('Sidebar (spec 0005, REQ-010)', () => {
     expect(screen.getByText('Profil')).toBeTruthy();
   });
 
+  it('spec 0197 AC-017, AC-018: areas and entries are real links; ⌘-click leaves them to the browser', () => {
+    const onSelect = vi.fn();
+    const onShops = vi.fn();
+    render(
+      <Sidebar
+        brand="WG"
+        brandLabel="WG"
+        items={items}
+        itemHref={(key) => `/${key}`}
+        activeKey="today"
+        onSelect={onSelect}
+        groupsTestID="sidebar-groups"
+        groups={[
+          {
+            key: 'manage',
+            title: 'Verwalten',
+            blocks: [
+              [
+                {
+                  key: 'shops',
+                  label: 'Märkte',
+                  icon: 'store',
+                  href: '/maerkte',
+                  onPress: onShops,
+                },
+              ],
+            ],
+          },
+        ]}
+      />,
+    );
+    const recipes = screen.getByRole('tab', { name: 'Rezepte' });
+    expect(recipes.tagName).toBe('A');
+    expect(recipes.getAttribute('href')).toBe('/recipes');
+    fireEvent.click(recipes, { metaKey: true });
+    expect(onSelect).not.toHaveBeenCalled();
+    fireEvent.click(recipes);
+    expect(onSelect).toHaveBeenCalledWith('recipes');
+
+    const shops = within(screen.getByTestId('sidebar-groups')).getByRole('link', {
+      name: 'Märkte',
+    });
+    expect(shops.getAttribute('href')).toBe('/maerkte');
+    fireEvent.click(shops, { ctrlKey: true });
+    expect(onShops).not.toHaveBeenCalled();
+    fireEvent.click(shops);
+    expect(onShops).toHaveBeenCalledTimes(1);
+  });
+
   // As in the TabBar: `aria-selected`, since `accessibilityState` does not reach the browser.
   it('the active area is announced as selected on the web', () => {
     render(

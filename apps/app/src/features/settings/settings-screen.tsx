@@ -85,7 +85,8 @@ export function SettingsScreen(props: { experience?: 'home' | 'sport' }) {
   // nothing of Zuhause (view, theme, AI) and no content pages.
   const sport = props.experience === 'sport';
   const withAi = hasAiSection && !sport;
-  const { isPhone } = useBreakpoint();
+  // Spec 0197, REQ-001: the sections side by side only from the split width.
+  const { split } = useBreakpoint();
   const address = usePageParams('einstellungen');
   const slug = address.params.abschnitt;
   const chosen: SettingsSection = slug ? SECTION_OF_SLUG[slug] : 'profile';
@@ -94,9 +95,9 @@ export function SettingsScreen(props: { experience?: 'home' | 'sport' }) {
 
   // Named like every other page, back where it was opened from (review 03.12., finding 44).
   const back = useOpenerBack(sport ? 'sport' : 'verwalten');
-  const header = <ScreenHeader title="Einstellungen" onBack={back.back} backLabel={back.label} />;
+  const header = <ScreenHeader title="Einstellungen" {...back.header} />;
 
-  if (isPhone) {
+  if (!split) {
     return (
       <Screen testID="settings" clearFab={false} header={header}>
         <ProfileSection withSignOut sport={sport} />

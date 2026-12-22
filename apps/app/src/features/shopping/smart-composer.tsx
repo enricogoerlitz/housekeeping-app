@@ -221,7 +221,7 @@ export function SmartComposer(props: {
               setError(undefined);
               setBrake(undefined);
             }}
-            placeholder={props.placeholder ?? 'Was fehlt? z. B. 2 Käse (Gouda)'}
+            placeholder={props.placeholder ?? 'Was fehlt? z. B. 2 Käse'}
             accessibilityLabel={props.label ?? 'Artikel hinzufügen'}
             returnKeyType="done"
             blurOnSubmit={false}

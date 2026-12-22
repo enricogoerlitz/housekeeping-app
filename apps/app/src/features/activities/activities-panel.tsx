@@ -103,7 +103,8 @@ const CARD_MIN_WIDTH = 320;
  */
 export function ActivitiesScreen(props: { switcher: ReactNode; swipe: TabSwipe }) {
   const searchInput = useRef<ComponentRef<typeof TextInput>>(null);
-  const { isPhone, isWide, bp } = useBreakpoint();
+  // Spec 0197, REQ-001: beside the list only from the split width.
+  const { isPhone, split: wide, bp } = useBreakpoint();
   const router = useRouter();
   const online = useOnlineOnly();
   const activities = useActivities();
@@ -175,10 +176,10 @@ export function ActivitiesScreen(props: { switcher: ReactNode; swipe: TabSwipe }
   const addressed = params.aktivitaet;
   const replace = address.replace;
   useEffect(() => {
-    if (isWide || !addressed) return;
+    if (wide || !addressed) return;
     replace({ aktivitaet: undefined });
     router.push({ pathname: '/aktivitaet/[id]', params: { id: addressed } }, { withAnchor: true });
-  }, [isWide, addressed, replace, router]);
+  }, [wide, addressed, replace, router]);
   const openBeside = (activityId: Id) =>
     address.replace({ fenster: undefined, aktivitaet: activityId });
   // From a new activity on to it: the window leaves the address first.
@@ -399,8 +400,8 @@ export function ActivitiesScreen(props: { switcher: ReactNode; swipe: TabSwipe }
             testID="afilter-favorites"
           />
           <Chip
-            label="Auswahl"
-            icon="circle-plus"
+            label="In der Auswahl"
+            icon="circle-check"
             selected={filter.selection}
             onPress={() => list.setFilter({ ...filter, selection: !filter.selection })}
             testID="afilter-selection"

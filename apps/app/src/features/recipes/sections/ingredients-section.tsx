@@ -311,6 +311,8 @@ function IngredientsRead(props: {
                     key={ingredient.id}
                     testID={`ingredient-${ingredient.id}`}
                     onPress={() => edit(ingredient)}
+                    // Spec 0197, REQ-011: amount and name can be marked and copied.
+                    selectable
                     hint={online.hint}
                     title={<IngredientTitle ingredient={ingredient} factor={factor} />}
                     accessibilityLabel={[

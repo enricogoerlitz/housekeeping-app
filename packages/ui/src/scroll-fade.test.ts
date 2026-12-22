@@ -32,6 +32,12 @@ describe('scrollFade (review 0003: chips cut hard at the end of the filter row)'
       'linear-gradient(to right, transparent 0px, #000 28px, #000 calc(100% - 0px), #000 100%)',
     );
   });
+
+  it('spec 0197 AC-013: a column fades downwards (the sidebar\'s "Verwalten")', () => {
+    expect(scrollFadeMask({ start: false, end: true }, 'to bottom')).toBe(
+      'linear-gradient(to bottom, transparent 0px, #000 0px, #000 calc(100% - 28px), transparent 100%)',
+    );
+  });
 });
 
 describe('revealOffset (iPhone click-through, review 0004, iN-08)', () => {

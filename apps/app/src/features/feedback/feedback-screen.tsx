@@ -101,7 +101,8 @@ function similarEntries(text: string, entries: FeedbackEntry[]): FeedbackEntry[]
 
 /** "Verwalten" → "Feedback" (spec 0005, AC-054). */
 export function FeedbackScreen() {
-  const { isWide } = useBreakpoint();
+  // Spec 0197, REQ-001: two columns only from the split width.
+  const { split: isWide } = useBreakpoint();
   const entries = useFeedback();
   // The status filter stands in the address, `?filter=neu` (spec 0019, REQ-011).
   const address = usePageParams('feedback');
@@ -165,8 +166,7 @@ export function FeedbackScreen() {
         <ScreenHeader
           title="Feedback"
           subtitle="Ideen, Probleme und Lob für die App"
-          backLabel={back.label}
-          onBack={back.back}
+          {...back.header}
         />
       }
     >

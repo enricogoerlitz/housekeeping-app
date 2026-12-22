@@ -28,14 +28,15 @@ export interface ListDetailProps {
 /**
  * The layout "Liste und Detail" (spec 0005, concept 2.11) for tablets and desktops: the list on the
  * left, what is chosen in it on the right; both columns scroll on their own, so the list keeps its
- * place while the detail changes. On phones only the list shows: the detail opens there as a
+ * place while the detail changes. On phones and below `SPLIT_MIN_WIDTH` only the list shows: the detail opens there as a
  * window or a page of its own, which the caller decides. Use it in a Screen with `scroll={false}`
  * and `style={{ flex: 1 }}`.
  */
 export function ListDetail(props: ListDetailProps) {
-  const { isPhone } = useBreakpoint();
+  const { split } = useBreakpoint();
   const id = (part: string) => (props.testID ? `${props.testID}-${part}` : undefined);
-  if (isPhone) return <View style={{ flex: 1 }}>{props.list}</View>;
+  // Spec 0197, REQ-001: below the split width the detail opens as on phones.
+  if (!split) return <View style={{ flex: 1 }}>{props.list}</View>;
   return (
     <View testID={props.testID} style={{ flex: 1, flexDirection: 'row', gap: 32 }}>
       <View testID={id('list')} style={{ width: '40%', maxWidth: props.listWidth ?? 400 }}>

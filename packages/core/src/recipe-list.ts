@@ -71,7 +71,7 @@ export const EMPTY_RECIPE_LIST_FILTER: RecipeListFilter = {
 };
 
 /**
- * The quick chips in the filter row, in this order (REQ-002); "Auswahl" after "Favoriten" (spec
+ * The quick chips in the filter row, in this order (REQ-002); "In der Auswahl" after "Favoriten" (spec
  * 0070), "Unfertig" last (spec 0061).
  */
 export type QuickFilter =
@@ -79,7 +79,7 @@ export type QuickFilter =
 
 export const QUICK_FILTERS: readonly { value: QuickFilter; label: string }[] = [
   { value: 'favorites', label: 'Favoriten' },
-  { value: 'selection', label: 'Auswahl' },
+  { value: 'selection', label: 'In der Auswahl' },
   { value: 'fast', label: '< 30 Min' },
   { value: 'vegetarian', label: 'Vegetarisch' },
   { value: 'vegan', label: 'Vegan' },

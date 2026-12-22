@@ -57,6 +57,7 @@ import { NotesSection } from './sections/notes-section';
 import { DraftBackupNotice, EditControls, EditError } from './sections/edit-controls';
 import { StepsSection } from './sections/steps-section';
 import { usePageEditor } from './sections/use-page-editor';
+import { RecipePrint } from './recipe-print';
 import { useRecipePdf } from './use-recipe-pdf';
 import { RecipePhoto } from './recipe-cover';
 import { RecipeFrame, STACKED_PHOTO_MAX_WIDTH } from './recipe-frame';
@@ -306,6 +307,9 @@ function RecipeDetailBody(props: {
           : {})}
       />
       {deleteDialog}
+      {editing ? null : (
+        <RecipePrint recipe={recipe} variantId={activeVariantId} servings={shownServings} />
+      )}
     </>
   );
 

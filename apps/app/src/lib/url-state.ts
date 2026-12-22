@@ -14,6 +14,7 @@ import {
   keptOpener,
   manageEntryHref,
   originBackPlan,
+  backLeadsToHub,
   originFor as originForPlace,
   pageTransition,
   pageParamsBefore,
@@ -58,6 +59,7 @@ import {
   openBackLayers,
   scrollShownToTop,
   subscribeBackLayers,
+  useBreakpoint,
   type BackLayer,
 } from '@housekeeping/ui';
 import { leaveToStartPage } from '@/features/shell/stack-transition';
@@ -765,6 +767,11 @@ export interface OriginBack {
    * an entry, the page's own entry is replaced, so the browser's Back never shows it again.
    */
   leave: () => void;
+  /**
+   * For the page's header: on wide screens nothing where "Zurück" would only lead to the page
+   * "Verwalten", which repeats the sidebar (spec 0197, REQ-006).
+   */
+  header: { backLabel?: string; onBack?: () => void };
 }
 
 /**
@@ -791,6 +798,8 @@ export function useOriginBack(
   const openerTitle = opener ? titleOf?.(opener.href.split('?')[0] ?? opener.href) : undefined;
   const plan = originBackPlan({ von, own, opener, place, home, openerTitle });
   const { historyBack: backInHistory, href } = plan;
+  const toHub = backLeadsToHub(plan);
+  const { isWide } = useBreakpoint();
   const back = useCallback(() => {
     // Also where it opens the origin anew: still a way back (spec 0082, REQ-004). The page left
     // slides out as a copy, frame by frame, also inside its own section (spec 0186, REQ-004,
@@ -812,7 +821,8 @@ export function useOriginBack(
     else if (isWeb) historyBack();
     else router.back();
   }, [backInHistory, href, router]);
-  return { section: plan.section, label: plan.label, back, leave };
+  const header = isWide && toHub ? {} : { backLabel: plan.label, onBack: back };
+  return { section: plan.section, label: plan.label, back, leave, header };
 }
 
 /**
