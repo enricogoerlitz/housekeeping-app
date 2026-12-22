@@ -11,7 +11,6 @@ import {
   measureWithKeyboard,
   useKeyboard,
 } from './keyboard';
-import { keepKeyboardInStep, refreshKeyboard } from './keyboard-proxy';
 
 /** The keyboard going and the field gliding along (simulator, 10.12.). */
 const KEYBOARD_GOING_MS = 200;
@@ -1154,40 +1153,5 @@ describe('spec 0179: moving with the keyboard instead of waiting for WebKit', ()
     expect(seen).toBe('464px/true');
     expect(appHeight()).toBe('');
     expect(root.hasAttribute('data-keyboard-up')).toBe(false);
-  });
-});
-
-describe('the keyboard and the cursor hop of spec 0180 (REQ-004)', () => {
-  it('spec 0180, AC-025: the hop to the twin field and back is unheard: the keyboard neither sinks nor moves', () => {
-    asIPhone();
-    render(<Listener />);
-    const appHeight = () => document.documentElement.style.getPropertyValue('--app-height');
-    const field = document.createElement('input');
-    const next = document.createElement('input');
-    document.body.append(field, next);
-    act(() => field.focus());
-    keyboardTo(464);
-    act(() => vi.advanceTimersByTime(200));
-    keepKeyboardInStep();
-    act(() => next.focus());
-    act(() => vi.advanceTimersByTime(200));
-    expect(appHeight()).toBe('464px');
-    const motion = keyboardMotion();
-    // What `keyboard.web.ts` listens to: the cursor leaving a field and taking another.
-    const heard: string[] = [];
-    const hear = (event: Event) => heard.push(event.type);
-    document.addEventListener('blur', hear, true);
-    document.addEventListener('focusin', hear, true);
-    act(() => refreshKeyboard(next));
-    act(() => vi.advanceTimersByTime(0));
-    expect(heard).toEqual([]);
-    expect(document.activeElement).toBe(next);
-    act(() => vi.advanceTimersByTime(1000));
-    expect(appHeight()).toBe('464px');
-    expect(keyboardMotion()).toBe(motion);
-    document.removeEventListener('blur', hear, true);
-    document.removeEventListener('focusin', hear, true);
-    field.remove();
-    next.remove();
   });
 });

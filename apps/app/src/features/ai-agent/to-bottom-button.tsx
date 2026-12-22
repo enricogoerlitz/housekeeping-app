@@ -92,6 +92,8 @@ export function ToBottomButton(props: { shown: boolean; onPress: () => void }) {
           icon="arrow-down"
           label="Nach unten"
           onPress={props.onPress}
+          // Spec 0181, REQ-004 (S9-14): it only scrolls; the cursor and the keyboard stay.
+          keepsField
           testID="agent-to-bottom"
         />
       </View>
