@@ -6,6 +6,9 @@ import {
   finishEndsRun,
   finishSummary,
   inShoppingRun,
+  MAX_RUN_STARTS,
+  restartRun,
+  runJoinStep,
   runProgress,
   shoppingModeGroups,
   splitLater,
@@ -306,5 +309,71 @@ describe('Ein andermal einkaufen (spec 0102; spec 0108)', () => {
     const rows = postponed(...names);
     expect(splitLater(gang, rows).today).toEqual([]);
     expect(runProgress(gang, rows)).toMatchObject({ done: 0, total: 0 });
+  });
+});
+
+// Spec 0191, REQ-001 (Z11-01): an open "Einkaufen" never starts a gang by itself after someone
+// else ended it; it starts only when opened (or with "Neu starten").
+describe('runJoinStep (spec 0191, REQ-001)', () => {
+  const run: ShoppingRun = { id: 'run-1', startedAt: '2026-12-22T10:00:00.000Z' };
+  const start = { finished: false, starts: 0 };
+
+  it('AC-003: opening "Einkaufen" without a gang starts one', () => {
+    const step = runJoinStep(start, { focused: true, householdId: 'home', run: undefined });
+    expect(step.action).toBe('start');
+    expect(step.endedElsewhere).toBe(false);
+  });
+
+  it('AC-001: the gang seen on this screen ended elsewhere → no start, the hint', () => {
+    const seen = runJoinStep(start, { focused: true, householdId: 'home', run }).state;
+    const step = runJoinStep(seen, { focused: true, householdId: 'home', run: undefined });
+    expect(step.action).toBe('none');
+    expect(step.endedElsewhere).toBe(true);
+  });
+
+  it('AC-002: "Neu starten" starts again and the hint goes', () => {
+    const seen = runJoinStep(start, { focused: true, householdId: 'home', run }).state;
+    runJoinStep(seen, { focused: true, householdId: 'home', run: undefined });
+    const step = runJoinStep(restartRun(), {
+      focused: true,
+      householdId: 'home',
+      run: undefined,
+    });
+    expect(step.action).toBe('start');
+    expect(step.endedElsewhere).toBe(false);
+  });
+
+  it('AC-004: another household without a gang → starts, as opening does', () => {
+    const seen = runJoinStep(start, { focused: true, householdId: 'home', run }).state;
+    const step = runJoinStep(seen, { focused: true, householdId: 'test', run: undefined });
+    expect(step.action).toBe('start');
+  });
+
+  it('leaving the screen forgets the gang: opening again starts one', () => {
+    const seen = runJoinStep(start, { focused: true, householdId: 'home', run }).state;
+    const left = runJoinStep(seen, { focused: false, householdId: 'home', run: undefined }).state;
+    expect(runJoinStep(left, { focused: true, householdId: 'home', run: undefined }).action).toBe(
+      'start',
+    );
+  });
+
+  it('ended on this device ("Fertig") → neither a start nor the hint', () => {
+    const seen = runJoinStep(start, { focused: true, householdId: 'home', run }).state;
+    const step = runJoinStep(
+      { ...seen, finished: true },
+      { focused: true, householdId: 'home', run: undefined },
+    );
+    expect(step).toMatchObject({ action: 'none', endedElsewhere: false });
+  });
+
+  it('a start the server keeps refusing does not loop (spec 0108, Risiken)', () => {
+    let state = start;
+    let starts = 0;
+    for (let round = 0; round < 10; round += 1) {
+      const step = runJoinStep(state, { focused: true, householdId: 'home', run: undefined });
+      if (step.action === 'start') starts += 1;
+      state = step.state;
+    }
+    expect(starts).toBe(MAX_RUN_STARTS);
   });
 });

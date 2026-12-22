@@ -228,7 +228,7 @@ select tests.rate('e_recipe', 2.5);
 select tests.rate('e_mario2', 5);
 select tests.authenticate_as(tests.fx('enrico'));
 insert into kept
-  select to_jsonb(e) - 'created_at' - 'updated_at' from public.meal_plan_entries e where id = tests.fx('e_termin');
+  select to_jsonb(e) - 'created_at' - 'updated_at' - 'updated_by' from public.meal_plan_entries e where id = tests.fx('e_termin');
 delete from public.meal_plan_entries where id = tests.fx('e_termin');
 select is(coalesce(tests.at_visit('e_termin'), '-') || ' / ' || tests.at_item('restaurant', tests.fx('pho'), 'enrico'),
   '- / 4.5', 'AC-011: the entry gone, its stars go, the restaurant keeps the rating as an own one');

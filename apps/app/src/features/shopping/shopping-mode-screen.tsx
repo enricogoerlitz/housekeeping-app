@@ -27,6 +27,7 @@ import {
   Icon,
   IconButton,
   Menu,
+  Notice,
   ProgressBar,
   RowExitsContext,
   RowTransition,
@@ -236,7 +237,14 @@ export function ShoppingModeScreen() {
 
   // Progress and "Im Wagen" count this Einkaufsgang only (spec 0025, REQ-013); it is the
   // household's, shared by every member and kept until it is ended (spec 0108; spec 0119).
-  const { run, postpone, bringBack, finish: endRun } = useJoinedShoppingRun(focused);
+  const {
+    run,
+    postpone,
+    bringBack,
+    finish: endRun,
+    endedElsewhere,
+    restart,
+  } = useJoinedShoppingRun(focused);
   const progress = runProgress(run, items);
   const shownIds = new Set(check.rows.map((item) => item.id));
   // "Ein andermal" leaves this trip's areas and waits quietly at the end (spec 0102).
@@ -363,6 +371,24 @@ export function ShoppingModeScreen() {
           {`${progress.done}/${progress.total}`}
         </Text>
       </View>
+      {/* Spec 0191, REQ-001: ended by someone else, it stays ended until someone starts one. */}
+      {endedElsewhere ? (
+        <Notice
+          icon="shopping-basket"
+          text="Der Einkauf wurde beendet."
+          testID="shopping-run-ended"
+          action={
+            <Button
+              label="Neu starten"
+              size="sm"
+              variant="link"
+              accessibilityLabel="Einkauf neu starten"
+              testID="shopping-run-restart"
+              onPress={restart}
+            />
+          }
+        />
+      ) : null}
       {shopper ? (
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
           <Icon name="shopping-basket" size={15} color="muted" />

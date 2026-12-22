@@ -18,6 +18,8 @@ export interface ChangeProposal {
   destructive: boolean;
   /** After the dialog saved through its own way. */
   onSaved: () => void;
+  /** Spec 0191, REQ-008 (K11-11): the "Rückgängig" of what the dialog saved took it back. */
+  onUndone?: () => void;
 }
 
 export function ChangeProposalNotice(props: { proposal: ChangeProposal; testID?: string }) {

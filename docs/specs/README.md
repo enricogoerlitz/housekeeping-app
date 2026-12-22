@@ -197,6 +197,7 @@ Ablauf und Regeln: siehe `AGENTS.md`, Abschnitt „Workflow per feature“.
 | [0188](0188-abgleich-haengt-nicht/spec.md)                  | Abgleich bleibt nicht hängen                                                | umgesetzt   |
 | [0189](0189-tastatur-wisch-reste/spec.md)                   | Tastatur- und Wisch-Reste (Triage nach Review 10)                           | umgesetzt   |
 | [0190](0190-zurueck-schliesst-fenster/spec.md)              | Zurück schließt erst das Fenster und fragt vor dem Verwerfen                | umgesetzt   |
+| [0191](0191-zwei-geraete/spec.md)                           | Zwei Geräte: keine Geister, kein stilles Überschreiben                      | umgesetzt   |
 | [0192](0192-abgleich-offline-ehrlich/spec.md)               | Abgleich und Offline: ehrlich und sparsam                                   | umgesetzt   |
 | [0193](0193-ki-agent-haushalt-suche-entwuerfe/spec.md)      | KI-Agent: richtiger Haushalt, bessere Suche, klare Entwürfe                 | entwurf     |
 | [0196](0196-alltagslogik-und-texte/spec.md)                 | Alltagslogik und Texte (Review 11)                                          | freigegeben |

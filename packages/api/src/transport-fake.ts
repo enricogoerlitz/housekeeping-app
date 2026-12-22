@@ -1546,8 +1546,12 @@ export function createFakeServer(): FakeServer {
    * Stores the outcome of a transaction: new or changed rows get their timestamps, removed rows a
    * tombstone. Rows are compared by identity, as every change creates a new row object.
    */
+  /** The caller of the running RPC: the trigger of spec 0191 stamps plan entries with her. */
+  let actor: string | undefined;
+
   function commit(householdId: string, before: TableRows, after: TableRows): void {
     const time = now();
+    const editor = actor !== undefined && isMember(actor, householdId) ? actor : undefined;
     const next: TableRows = {};
     for (const table of new Set([...Object.keys(before), ...Object.keys(after)])) {
       const old = before[table] ?? {};
@@ -1560,6 +1564,7 @@ export function createFakeServer(): FakeServer {
             household_id: householdId,
             created_at: old[id]?.created_at ?? row.created_at ?? time,
             updated_at: time,
+            ...(table === 'meal_plan_entries' && editor ? { updated_by: editor } : {}),
           };
       }
       for (const id of Object.keys(old)) {
@@ -1606,7 +1611,13 @@ export function createFakeServer(): FakeServer {
     await Promise.resolve();
     const rule = failure(fn);
     if (rule && !rule.afterApply) throw rule.error;
-    const result = body();
+    actor = userId;
+    let result: T;
+    try {
+      result = body();
+    } finally {
+      actor = undefined;
+    }
     if (rule) throw rule.error;
     return result;
   }
@@ -3808,7 +3819,7 @@ export function createFakeServer(): FakeServer {
             if (taken) throw new TransportError('permanent', 'run_id_taken', 409);
             const time = now();
             return [
-              withRow(tables, 'shopping_runs', { id: runId, created_at: time }),
+              withRow(tables, 'shopping_runs', { id: runId, created_at: time, started_by: userId }),
               { run_id: runId, started_at: time },
             ];
           });

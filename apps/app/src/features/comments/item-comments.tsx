@@ -286,8 +286,9 @@ function CommentRow(props: {
     ...(own ? [{ value: 'edit' as const, label: 'Bearbeiten' }] : []),
     ...(deletable ? [{ value: 'delete' as const, label: 'Löschen' }] : []),
   ];
+  // Spec 0191, AC-025: "Du" as beside the own stars.
   const author =
-    line.authorId === me.id ? me.name : (membersById[line.authorId]?.name ?? 'Ehemaliges Mitglied');
+    line.authorId === me.id ? 'Du' : (membersById[line.authorId]?.name ?? 'Ehemaliges Mitglied');
   const meta = [
     line.when,
     line.stars === undefined ? undefined : `★ ${formatStars(line.stars)}`,

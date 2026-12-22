@@ -1,4 +1,10 @@
-import { useChoreEvents, useChores, useMembersById } from '@housekeeping/api';
+import {
+  useChoreEvents,
+  useChores,
+  useCurrentMemberId,
+  useMembers,
+  useMembersById,
+} from '@housekeeping/api';
 import {
   choreDueLabel,
   choreDueState,
@@ -6,6 +12,7 @@ import {
   choreReasons,
   choreTurnLabel,
   choresOfDay,
+  doneByLabel,
   dueLoadLabel,
   flexibleProgress,
   recurrenceLabel,
@@ -311,9 +318,13 @@ function ChoresToLookAt(props: { items: HouseholdRowItem[]; kind: 'planned' | 'd
 function ChoreToLookAt(props: { item: HouseholdRowItem }) {
   const { item } = props;
   const membersById = useMembersById();
+  const members = useMembers();
+  const me = useCurrentMemberId();
   const [doneOpen, setDoneOpen] = useState(false);
   const people = item.memberIds.flatMap((id) => membersById[id] ?? []);
   const title = householdItemTitle(item);
+  // Spec 0191, AC-027: done by someone else says who.
+  const doneBy = item.status === 'done' ? doneByLabel(item.memberIds[0], me, members) : undefined;
   const eventId = item.eventId;
   return (
     <>
@@ -326,6 +337,13 @@ function ChoreToLookAt(props: { item: HouseholdRowItem }) {
           </View>
         }
         title={title}
+        subtitle={
+          doneBy ? (
+            <Text variant="small" color="muted" testID={`today-chore-${item.key}-by`}>
+              {doneBy}
+            </Text>
+          ) : undefined
+        }
         trailing={people.length > 0 ? <AvatarStack members={people} /> : undefined}
         onPress={eventId === undefined ? undefined : () => setDoneOpen(true)}
       />

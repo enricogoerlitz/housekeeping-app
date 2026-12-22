@@ -274,7 +274,8 @@ export interface BackendHooks {
   enqueueStoreAction(action: StoreAction): void;
   /** "Verwerfen" (spec 0111, AC-026): drops the refused queue entry of the training. */
   discardRejectedWorkout(workoutId: string): void;
-  undoable(): () => void;
+  /** The restore returns false when it took nothing back (spec 0191, REQ-003). */
+  undoable(): () => boolean;
   setSimulatedOffline(offline: boolean): void;
   /** Keeps the household chosen on this device for the next start. */
   rememberActiveHousehold(householdId: string): void;
@@ -515,9 +516,10 @@ export function useDataSelector<T>(select: (data: HouseholdData) => T): T {
 
 /**
  * "Rückgängig": take a snapshot, run the command, offer the returned restore in a toast. The
- * restore sends the inverse of the changes made since (`undoable`).
+ * restore sends the inverse of the changes made since (`undoable`); it returns false and takes
+ * nothing back when someone changed one of their rows meanwhile (spec 0191, REQ-003).
  */
-export function snapshot(): () => void {
+export function snapshot(): () => boolean {
   return requireBackend().undoable();
 }
 

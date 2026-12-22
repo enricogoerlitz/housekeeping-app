@@ -1304,7 +1304,7 @@ function toAiChat(row: Row): AiChat | undefined {
 
 function toShoppingRun(row: Row): ShoppingRun {
   const r = row as Cached<'shopping_runs'>;
-  return { id: r.id, startedAt: r.created_at ?? '' };
+  return { id: r.id, startedAt: r.created_at ?? '', startedBy: opt(r.started_by) };
 }
 
 const bodyPartsOf = (values: readonly string[] | null | undefined): BodyPart[] =>
@@ -1651,6 +1651,9 @@ function toPlanEntry(row: Row, ratings: Row[]): MealPlanEntry {
     reminder: toReminder(r),
     ratings: ratings.length === 0 ? undefined : starsOf(ratings),
     comments: commentsOf(ratings),
+    // Spec 0191: read only, never written back (not in planEntryRow).
+    createdAt: opt(r.created_at),
+    updatedBy: opt(r.updated_by),
   };
 }
 

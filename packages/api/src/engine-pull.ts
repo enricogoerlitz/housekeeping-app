@@ -8,6 +8,7 @@ import {
   dropSettled,
   needsFullLoad,
   pullRequestFor,
+  settledRows,
   type HouseholdCache,
   type SmallRow,
   type SyncCache,
@@ -134,8 +135,11 @@ function settle(ctx: EngineContext): void {
   );
   let lost = false;
   for (const entry of ctx.commits) {
-    if (kept.has(entry.changeset.id) || !entry.unknownOutcome) continue;
+    if (kept.has(entry.changeset.id)) continue;
     const base = ctx.baseTables(entry.changeset.householdId);
+    // Spec 0191, REQ-003: the rows as this change left them, for a later "Rückgängig".
+    if (base) entry.settled = settledRows(entry.changeset.ops, base);
+    if (!entry.unknownOutcome) continue;
     if (!base || !isReflected(base, entry.changeset.ops)) {
       entry.rejected = true;
       lost = true;

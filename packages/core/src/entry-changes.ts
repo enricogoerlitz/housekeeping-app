@@ -85,3 +85,80 @@ export function changedEntryFields(
   }
   return changes;
 }
+
+// Spec 0191, REQ-004 (Z11-03): "Wer isst mit?", guests, portions and variants change each other,
+// so they count as one field; every other field stands alone.
+type EntryGroup = 'text' | 'note' | 'notes' | 'startsAt' | 'endsAt' | 'portions' | 'reminderText';
+const GROUP_OF: Record<keyof EntryChanges, EntryGroup> = {
+  text: 'text',
+  note: 'note',
+  notes: 'notes',
+  startsAt: 'startsAt',
+  endsAt: 'endsAt',
+  eaterIds: 'portions',
+  guests: 'portions',
+  portions: 'portions',
+  variants: 'portions',
+  reminderText: 'reminderText',
+};
+
+function changedGroups(
+  kind: MealPlanEntry['kind'],
+  from: EntryDraft,
+  to: EntryDraft,
+): Set<EntryGroup> {
+  return new Set(
+    (Object.keys(changedEntryFields(kind, from, to)) as (keyof EntryChanges)[]).map(
+      (field) => GROUP_OF[field],
+    ),
+  );
+}
+
+/**
+ * The open window after the server brought a newer entry (AC-013 to AC-016): every field the
+ * person has not touched takes the server's value, in the draft and in what closing compares with,
+ * so closing sends only her own fields; one she touched that the server now has counts as saved.
+ * The reminder text never follows; it is saved its own way.
+ */
+export function followEntryDraft(
+  kind: MealPlanEntry['kind'],
+  opened: EntryDraft,
+  draft: EntryDraft,
+  server: EntryDraft,
+): { opened: EntryDraft; draft: EntryDraft } {
+  const touched = changedGroups(kind, opened, draft);
+  // A touched field the server already has (saved from here) is no change any more.
+  const differs = changedGroups(kind, server, draft);
+  const pick = (base: EntryDraft, take: (group: EntryGroup) => boolean): EntryDraft => ({
+    ...base,
+    ...(take('text') ? { text: server.text } : {}),
+    ...(take('note') ? { note: server.note } : {}),
+    ...(take('notes') ? { notes: server.notes } : {}),
+    ...(take('startsAt') ? { startsAt: server.startsAt } : {}),
+    ...(take('endsAt') ? { endsAt: server.endsAt } : {}),
+    ...(take('portions')
+      ? {
+          eaterIds: server.eaterIds,
+          guests: server.guests,
+          portions: server.portions,
+          variants: server.variants,
+        }
+      : {}),
+  });
+  const follows = (group: EntryGroup) => group !== 'reminderText';
+  return {
+    opened: pick(opened, (group) => follows(group) && (!touched.has(group) || !differs.has(group))),
+    draft: pick(draft, (group) => follows(group) && !touched.has(group)),
+  };
+}
+
+/** Whether someone else changed a field meanwhile that the person changed too (AC-015). */
+export function entryConflicts(
+  kind: MealPlanEntry['kind'],
+  opened: EntryDraft,
+  draft: EntryDraft,
+  server: EntryDraft,
+): boolean {
+  const mine = changedGroups(kind, opened, draft);
+  return [...changedGroups(kind, opened, server)].some((group) => mine.has(group));
+}

@@ -87,6 +87,8 @@ export interface OutboxCommit {
   rejected?: boolean;
   /** Told once whether the server took the change (commitConfirmed). */
   onOutcome?: CommitOutcome;
+  /** Spec 0191: `updated_at` of its rows once a pull contained it (undo-guard `settledRows`). */
+  settled?: Record<string, string | null>;
   rejectedMessage?: (error: unknown) => string | undefined;
 }
 

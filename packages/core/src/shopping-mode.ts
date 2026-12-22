@@ -46,6 +46,49 @@ export function currentShoppingRun(runs: readonly ShoppingRun[]): ShoppingRun | 
   return first;
 }
 
+/** A start the server keeps refusing must not loop (spec 0108, Risiken). */
+export const MAX_RUN_STARTS = 3;
+
+/** What the open "Einkaufen" remembers between renders (spec 0191, REQ-001). */
+export interface RunJoinState {
+  /** The household in which this screen saw a running gang since it was opened. */
+  seenIn?: Id;
+  /** This device ended the gang ("Fertig"): no new one until the screen is left. */
+  finished: boolean;
+  starts: number;
+}
+
+/**
+ * The open "Einkaufen" (spec 0108, REQ-001; spec 0191, REQ-001): without a gang it starts one,
+ * as opening the screen is the action; a gang this screen saw that ended elsewhere is not started
+ * again by itself (`endedElsewhere`, AC-001); "Neu starten" (`restartRun`) does that. Leaving the
+ * screen forgets everything; another household counts as opening.
+ */
+export function runJoinStep(
+  state: RunJoinState,
+  input: { focused: boolean; householdId: Id; run: ShoppingRun | undefined },
+): { state: RunJoinState; action: 'start' | 'none'; endedElsewhere: boolean } {
+  if (!input.focused) {
+    return { state: { finished: false, starts: 0 }, action: 'none', endedElsewhere: false };
+  }
+  if (input.run) {
+    return {
+      state: { ...state, seenIn: input.householdId },
+      action: 'none',
+      endedElsewhere: false,
+    };
+  }
+  if (state.finished) return { state, action: 'none', endedElsewhere: false };
+  if (state.seenIn === input.householdId) return { state, action: 'none', endedElsewhere: true };
+  if (state.starts >= MAX_RUN_STARTS) return { state, action: 'none', endedElsewhere: false };
+  return { state: { ...state, starts: state.starts + 1 }, action: 'start', endedElsewhere: false };
+}
+
+/** "Neu starten" after the gang ended elsewhere (spec 0191, AC-002). */
+export function restartRun(): RunJoinState {
+  return { finished: false, starts: 0 };
+}
+
 /**
  * Whether an item counts in the Einkaufsgang (AC-042; spec 0108, Entscheidung 2): open, or checked
  * since it started. A check not yet at the server has no time and counts (it happened now). No

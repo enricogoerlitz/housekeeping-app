@@ -4,6 +4,7 @@ import { useEffect, type ReactNode } from 'react';
 import { View } from 'react-native';
 
 import { clearRecentPlaces } from '@/features/ai-agent/device-place';
+import { DuplicatePlanHint } from '@/features/calendar/duplicate-plan-hint';
 import { forgetAllUnsavedRecipes } from '@/features/recipes/ai-draft';
 import { closeConfirm } from '@/features/shell/confirm-dialog';
 import { closeKnownEntries } from '@/features/shell/known-entries';
@@ -72,7 +73,12 @@ export function AuthGate(props: { children: ReactNode }) {
     // offline without a cache, or the load failed.
     return sync.loading ? <Splash /> : <NoHouseholdScreen />;
   }
-  return <>{props.children}</>;
+  return (
+    <>
+      <DuplicatePlanHint />
+      {props.children}
+    </>
+  );
 }
 
 /** The app's own "Wird geladen" (e.g. after a sign-out); under the static splash only its colour. */
