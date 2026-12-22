@@ -2,6 +2,7 @@ import {
   adjustItemCount as countAdjustment,
   AMOUNT_NOT_RECOGNIZED,
   applyContributionChanges,
+  collapseSpaces,
   itemCount,
   collectionContributions,
   contentsInBook,
@@ -102,7 +103,7 @@ function putOnList<T>(run: () => { result: T; entries: AddEntry[] }): T {
  */
 function queueAdd(name: string, contribution: ShoppingContribution): AddedItem {
   const data = getData();
-  const trimmed = name.trim().replace(/\s+/g, ' ');
+  const trimmed = collapseSpaces(name);
   const existing = findArticleByName(trimmed, data.articles);
   const articleName = existing?.name ?? trimmed;
   const clientItemId = newId();

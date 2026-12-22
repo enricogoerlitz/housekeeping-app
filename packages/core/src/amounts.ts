@@ -1,4 +1,5 @@
 import { listQty } from './list-amount';
+import { collapseSpaces } from './text';
 import type { Amount } from './types';
 
 // Lower-case spelling → the singular spelling stored as the unit; matched without regard to case
@@ -147,10 +148,6 @@ const TRAILING_MULTIPLIER = /^(.+?) (\d+) ?[x×]$/i;
 const PARENTHESES = /\(([^()]*)(?:\)|$)/g;
 const BULLET = /^\s*[-–•*·](?:\s+|$)/;
 
-function collapseWhitespace(text: string): string {
-  return text.replace(/\s+/g, ' ').trim();
-}
-
 function findUnit(token: string): string | undefined {
   return UNIT_BY_SPELLING.get(token.normalize('NFC').toLowerCase());
 }
@@ -294,7 +291,7 @@ export interface SmartInput {
  * Text without a name next to the amount or note ("2", "(Gouda)") is taken as the name as typed.
  */
 export function parseSmartInput(text: string): SmartInput | null {
-  const typed = collapseWhitespace(text);
+  const typed = collapseSpaces(text);
   if (typed === '') return null;
   const input = leadingNumberWordToDigits(typed);
 
@@ -311,7 +308,7 @@ export function parseSmartInput(text: string): SmartInput | null {
   const commaAt = withoutParentheses.indexOf(',');
   if (commaAt >= 0) notes.push(withoutParentheses.slice(commaAt + 1));
 
-  let name = collapseWhitespace(
+  let name = collapseSpaces(
     commaAt >= 0 ? withoutParentheses.slice(0, commaAt) : withoutParentheses,
   );
   let count = leading && leading.unit === undefined ? leading.qty : undefined;
@@ -329,7 +326,7 @@ export function parseSmartInput(text: string): SmartInput | null {
     result.unit = leading.unit;
   }
   const note = notes
-    .map(collapseWhitespace)
+    .map(collapseSpaces)
     .filter((part) => part !== '')
     .join(', ');
   if (note !== '') result.note = note;
@@ -352,7 +349,7 @@ export interface ParsedIngredient {
  * ("2 Dosen Mais" → unit "Dose"); amount.text keeps what was written. Blank line → null.
  */
 export function parseIngredientLine(line: string): ParsedIngredient | null {
-  const input = collapseWhitespace(line);
+  const input = collapseSpaces(line);
   if (input === '') return null;
 
   const leading = splitLeadingAmount(input);
@@ -369,7 +366,7 @@ export function parseIngredientLine(line: string): ParsedIngredient | null {
  * ("etwas", "2 große"). Blank → undefined.
  */
 export function parseAmount(text: string): Amount | undefined {
-  const input = collapseWhitespace(text);
+  const input = collapseSpaces(text);
   if (input === '') return undefined;
   const match = LEADING_NUMBER.exec(input);
   const qty = match ? parseNumber(match[2] ?? match[1] ?? '') : undefined;
@@ -531,8 +528,8 @@ export function scaleAmount(amount: Amount, factor: number): Amount {
 
 /** The size word of an amount text ("1 kleine Dose" → "kleine"), if any. */
 function sizeOf(text: string): string | undefined {
-  const match = LEADING_NUMBER.exec(collapseWhitespace(text));
+  const match = LEADING_NUMBER.exec(collapseSpaces(text));
   if (!match) return undefined;
-  const first = collapseWhitespace(text).slice(match[0].length).trim().split(' ')[0] ?? '';
+  const first = collapseSpaces(text).slice(match[0].length).trim().split(' ')[0] ?? '';
   return isSize(first) ? first : undefined;
 }

@@ -24,6 +24,7 @@ import { PortraitHint } from '@/features/shell/portrait-hint';
 import { APP_VARIANT, IS_SPORT, WEB_ORIGINS } from '@/lib/app-variant';
 import { AssistantProvider } from '@/lib/assistant';
 import { features } from '@/lib/features';
+import { installedWebApp } from '@/lib/installed-web-app';
 import { SettingsProvider, useSettings } from '@/lib/settings';
 import { PlaceTracker } from '@/lib/url-state';
 
@@ -97,10 +98,7 @@ function paintBrowserChrome(color: string, mode: 'light' | 'dark') {
   });
 }
 
-const HOME_SCREEN_APP =
-  Platform.OS === 'web' &&
-  typeof window !== 'undefined' &&
-  window.matchMedia?.('(display-mode: standalone)').matches === true;
+const HOME_SCREEN_APP = installedWebApp();
 
 /**
  * The home-screen app: iOS 26 and later blurs and fades the page below the status bar (its scroll

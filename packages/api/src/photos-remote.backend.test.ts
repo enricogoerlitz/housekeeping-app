@@ -3,7 +3,7 @@
 // loaded are kept in the device storage (bound to the user) and shown offline.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { resetLocalData, startBackend, type Engine } from './backend';
+import { resetLocalData, startBackend, stopBackend, type Engine } from './backend';
 import { H, withBackend } from './backend-test-helpers';
 import { switchHousehold } from './commands-household';
 import { evictMedia } from './media-cache';
@@ -942,6 +942,35 @@ describe('throttled loading (spec 0071, REQ-002)', () => {
     expect(photoView(seventh, 'full').uri).toMatch(/^blob:/);
     again();
     for (const done of releases.slice(0, 6)) done();
+  });
+
+  it('spec 0198, AC-005: downloads that hang in an ended session hold no slot of the next one', async () => {
+    const inner = fx.server.transport(ENRICO);
+    const hung = await startBackend({
+      // A wire that never answers and ignores the cancel: the six slots stay taken.
+      transport: { ...inner, downloadMedia: () => new Promise<Blob>(() => undefined) },
+      storage: fx.storage,
+      userId: ENRICO,
+      environment: fx.environment,
+    });
+    await fx.settle(hung);
+    const wire = fx.server.transport(NADJA);
+    const paths: string[] = [];
+    for (let index = 0; index < 7; index += 1) {
+      const path = `${H}/recipes/r${index}/${crypto.randomUUID()}.jpg`;
+      await wire.uploadMedia(path, photo(index));
+      paths.push(path);
+    }
+    const hanging = paths.slice(0, 6).map((path) => showPhoto(path, 'full'));
+    await vi.advanceTimersByTimeAsync(0);
+    await stopBackend();
+    await fx.startEnrico();
+    const next = paths[6] as string;
+    const done = showPhoto(next, 'full');
+    await fx.settle();
+    expect(photoView(next, 'full').uri).toMatch(/^blob:/);
+    done();
+    for (const release of hanging) release();
   });
 
   it('REQ-002: at most 6 downloads at a time; a photo scrolled away before its turn is not loaded', async () => {

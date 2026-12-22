@@ -2,6 +2,7 @@ import { PROMPT_WEB_QUERY_MAX, type DraftIngredient, type RecipeDraft } from './
 import type { PageDraft } from './page-editor';
 import type { IngredientRow } from './recipe-editor';
 import { draftLinks } from './recipe-draft';
+import { collapseSpaces } from './text';
 
 // "Mit KI ausfüllen" v3 (spec 0055): which tab and photo switch a window starts with, what the
 // web search of "Prompt" looks for, and the recipe of the edit mode as the AI's `current`.
@@ -25,8 +26,6 @@ export function aiFillDefaults(recipe: {
   };
 }
 
-const collapse = (text: string) => text.replace(/\s+/g, ' ').trim();
-
 /**
  * REQ-007, AC-021: the one web search of "Prompt" — title and wish, without the links (those are
  * read as links), at most 200 characters cut at a word; undefined when nothing is left.
@@ -34,7 +33,7 @@ const collapse = (text: string) => text.replace(/\s+/g, ' ').trim();
 export function promptWebQuery(title: string, wish: string): string | undefined {
   let rest = wish;
   for (const link of draftLinks(wish)) rest = rest.split(link).join(' ');
-  const query = collapse(`${title} ${rest}`);
+  const query = collapseSpaces(`${title} ${rest}`);
   if (query === '') return undefined;
   if (query.length <= PROMPT_WEB_QUERY_MAX) return query;
   const cut = query.slice(0, PROMPT_WEB_QUERY_MAX + 1);
@@ -42,7 +41,7 @@ export function promptWebQuery(title: string, wish: string): string | undefined 
   return (space > 0 ? cut.slice(0, space) : cut.slice(0, PROMPT_WEB_QUERY_MAX)).trim();
 }
 
-const cut = (text: string, max: number) => collapse(text).slice(0, max).trim();
+const cut = (text: string, max: number) => collapseSpaces(text).slice(0, max).trim();
 
 function whole(text: string, min: number, max: number): number | undefined {
   const value = Number(text.trim());

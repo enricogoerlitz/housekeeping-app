@@ -6,7 +6,7 @@ import {
   type SearchOrCreateMatch,
   type SearchOrCreateResult,
 } from './search-or-create';
-import { normalizeText } from './text';
+import { collapseSpaces, normalizeText } from './text';
 import type {
   Amount,
   Area,
@@ -72,10 +72,6 @@ export interface ArticleDraft {
   needsReview: boolean;
 }
 
-function collapse(text: string): string {
-  return text.replace(/\s+/g, ' ').trim();
-}
-
 /**
  * The name "Artikel bearbeiten" saves (spec 0007, AC-057): the typed name, spaces collapsed, when it
  * differs from the name the window opened with (or saved last); undefined when it does not. The
@@ -83,8 +79,8 @@ function collapse(text: string): string {
  * delta sync brought while the window was open must not be overwritten by an untouched field.
  */
 export function changedArticleName(opened: string, typed: string): string | undefined {
-  const name = collapse(typed);
-  return name === collapse(opened) ? undefined : name;
+  const name = collapseSpaces(typed);
+  return name === collapseSpaces(opened) ? undefined : name;
 }
 
 function keysOf(article: { name: string; synonyms?: readonly string[] }): string[] {
@@ -226,7 +222,7 @@ export function resolveIngredientArticle<T extends NamedArticle>(
   catalog: readonly StarterCatalogEntry[],
   areas: readonly Area[],
 ): IngredientArticleResolution<T> {
-  const typed = collapse(name);
+  const typed = collapseSpaces(name);
   if (typed === '') throw new Error('Name fehlt');
   const cut = cutName(typed);
 
@@ -389,7 +385,7 @@ export function cleanSynonyms(name: string, synonyms: readonly string[]): string
   const seen = new Set([normalizeText(name)]);
   const cleaned: string[] = [];
   for (const synonym of synonyms) {
-    const shown = collapse(synonym);
+    const shown = collapseSpaces(synonym);
     const key = normalizeText(shown);
     if (key === '' || seen.has(key)) continue;
     seen.add(key);
@@ -422,7 +418,7 @@ export function validateArticleDraft<T extends Article>(
   const others = articles.filter((article) => article.id !== draft.id);
   const problems: ArticleDraftProblem<T>[] = [];
 
-  const name = collapse(draft.name);
+  const name = collapseSpaces(draft.name);
   if (name === '') {
     problems.push({ field: 'name', kind: 'missing', message: 'Name fehlt' });
   } else if (!fits(name)) {
@@ -885,6 +881,6 @@ export function applyArticleMerge<T extends Article>(
  * it), its spaces collapsed; nothing typed adds nothing.
  */
 export function withTypedSynonym(synonyms: readonly string[], typed: string): string[] {
-  const text = typed.replace(/\s+/g, ' ').trim();
+  const text = collapseSpaces(typed);
   return text === '' ? [...synonyms] : [...synonyms, text];
 }

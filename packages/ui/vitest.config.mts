@@ -4,6 +4,10 @@ import { defineConfig } from 'vitest/config';
 
 const mock = (name: string) => fileURLToPath(new URL(`./test/mocks/${name}`, import.meta.url));
 
+// Limits that only catch a hang (spec 0198, C11-04): 5 s, the default, failed sound tests while
+// several agents ran tests at once. Projects do not inherit the root's, so each sets them.
+const LIMITS = { testTimeout: 20_000, hookTimeout: 30_000 } as const;
+
 export default defineConfig({
   test: {
     // Coverage (spec 0031, REQ-005): `pnpm test` measures every source file of both projects, also
@@ -21,7 +25,7 @@ export default defineConfig({
     projects: [
       {
         // Pure logic next to the components: plain Node.
-        test: { name: 'logic', include: ['src/**/*.test.ts'], environment: 'node' },
+        test: { name: 'logic', include: ['src/**/*.test.ts'], environment: 'node', ...LIMITS },
       },
       {
         // Components (spec 0031, REQ-010): rendered with react-native-web in jsdom, as on the web.
@@ -50,6 +54,7 @@ export default defineConfig({
         test: {
           name: 'components',
           include: ['src/**/*.test.tsx'],
+          ...LIMITS,
           environment: 'jsdom',
           setupFiles: ['test/idle.ts', 'test/setup.ts'],
           server: { deps: { inline: ['lucide-react-native', 'react-native-svg'] } },

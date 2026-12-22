@@ -8,6 +8,8 @@ import {
 import { openExternalLink } from '@housekeeping/ui';
 import { Linking, Platform } from 'react-native';
 
+import { installedWebApp } from './installed-web-app';
+
 /** Google Maps not installed: the website opens after this long (spec 0029, AC-017). */
 const FALLBACK_MS = 1500;
 
@@ -29,9 +31,7 @@ export function installedIosApp(view: WebWindow): boolean {
   return isInstalledIosApp({
     userAgent: view.navigator.userAgent,
     maxTouchPoints: view.navigator.maxTouchPoints ?? 0,
-    standalone:
-      view.navigator.standalone === true ||
-      view.matchMedia?.('(display-mode: standalone)').matches === true,
+    standalone: installedWebApp(view),
   });
 }
 

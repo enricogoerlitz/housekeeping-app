@@ -10,6 +10,7 @@ import {
 } from '@housekeeping/api';
 import {
   articleUsage,
+  collapseSpaces,
   seriesRuleLabel,
   mergeTargets,
   changedArticleName,
@@ -60,7 +61,6 @@ import { errorMessage } from '@/features/shell/error-message';
 const EDIT_TITLE = 'Artikel bearbeiten';
 
 const FAILED = 'Das hat nicht geklappt.';
-const collapse = (text: string) => text.replace(/\s+/g, ' ').trim();
 const messageOf = (error: unknown) => errorMessage(error, FAILED);
 
 export interface ArticleEditorProps {
@@ -248,7 +248,7 @@ export function useArticleEditor(props: ArticleEditorProps): {
   };
   /** Adds the typed synonym; false when it cannot be (the field says why). Nothing typed: true. */
   const addSynonym = (): boolean => {
-    if (!collapse(synonym)) return true;
+    if (!collapseSpaces(synonym)) return true;
     const synonyms = withTypedSynonym(shown.synonyms, synonym);
     const [problem] = validateArticleDraft(
       { id: article.id, name: article.name, synonyms },
@@ -347,7 +347,7 @@ export function useArticleEditor(props: ArticleEditorProps): {
   const offlineGrey = online.disabled ? { opacity: 0.45 } : undefined;
   const rule: RuleChoice = shown.defaultShoppingRule ?? 'unset';
 
-  const typed = collapse(synonym) !== '';
+  const typed = collapseSpaces(synonym) !== '';
   // A step's head says "‹ Zurück" top left, as every window's head does (spec 0090, REQ-008).
   const stepBack: SheetAction = {
     label: 'Zurück',

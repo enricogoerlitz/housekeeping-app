@@ -3,6 +3,7 @@ import {
   addIngredientRows,
   amountScalingHint,
   chooseRowArticle,
+  collapseSpaces,
   defaultShoppingRuleFor,
   groupKey,
   groupProblem,
@@ -53,8 +54,7 @@ const BASE = 'base';
 const CHOOSE_ARTICLE = 'Artikel wählen';
 /** Wherever a group's whole name is typed (spec 0077, REQ-001). */
 export const GROUP_HINT = '„/“ macht Untergruppen, z. B. Desserts/Waffeln';
-const collapse = (text: string) => text.replace(/\s+/g, ' ').trim();
-const length = (text: string) => Array.from(collapse(text)).length;
+const length = (text: string) => Array.from(collapseSpaces(text)).length;
 
 type InputRef = ComponentRef<typeof TextInput>;
 
@@ -121,7 +121,7 @@ export function IngredientSheet(props: {
   const search = useArticleSearch(query);
 
   const amount = parseAmount(amountText);
-  const name = collapse(query);
+  const name = collapseSpaces(query);
   // AC-005: until the person picks a rule, the article's Standard-Einkaufsregel (or the rule of
   // its amount) is preselected; only a picked rule becomes the article's rule (E7).
   const preselected: ShoppingRule | undefined = !chosen
@@ -173,7 +173,7 @@ export function IngredientSheet(props: {
     const key = row?.key ?? newRowKey();
     let next = row ? draft : addIngredientRows(draft, [newIngredientRow(key)]);
     next = updateIngredientRow(next, key, {
-      amountText: collapse(amountText),
+      amountText: collapseSpaces(amountText),
       shoppingNote,
       prepNote,
       variantId: variant === BASE ? undefined : variant,

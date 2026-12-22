@@ -3,6 +3,7 @@ import {
   articleDraftFromStarter,
   articleUsage,
   cleanSynonyms,
+  collapseSpaces,
   findArticleByName,
   mergeArticlesPreview,
   validateArticleDraft,
@@ -21,8 +22,6 @@ import { DeletedArticleSchema, TransportError } from './transport';
 // The article catalog of the household (spec 0007, REQ-005 to REQ-007). Rules live in core
 // (article-catalog.ts); here each action becomes one change: apply_changes for creating and
 // editing, delete_article and merge_articles for what touches recipes and items.
-
-const collapse = (text: string) => text.replace(/\s+/g, ' ').trim();
 
 function findArticle(articleId: Id): Article | undefined {
   return getData().articles.find((article) => article.id === articleId);
@@ -47,7 +46,7 @@ function assertValid(draft: { id?: Id; name: string; synonyms: readonly string[]
 export function insertArticles(drafts: readonly (ArticleDraft & { id?: Id })[]): Article[] {
   const createdAt = nowISO();
   const articles = drafts.map((draft): Article => {
-    const name = collapse(draft.name);
+    const name = collapseSpaces(draft.name);
     const article: Article = {
       id: draft.id ?? newId(),
       name,
@@ -72,7 +71,7 @@ export function insertArticles(drafts: readonly (ArticleDraft & { id?: Id })[]):
  * the calling command, so a new article is part of that command's change.
  */
 export function resolveArticle(name: string): { article: Article; created: boolean } {
-  const trimmed = collapse(name);
+  const trimmed = collapseSpaces(name);
   const existing = findArticleByName(trimmed, getData().articles);
   if (existing) return { article: existing, created: false };
   const [article] = insertArticles([
@@ -152,7 +151,7 @@ function patchArticle(articleId: Id, patch: ArticlePatch & { needsReview?: boole
  */
 export function updateArticle(articleId: Id, patch: ArticlePatch): void {
   const article = requireArticle(articleId);
-  const name = patch.name === undefined ? article.name : collapse(patch.name);
+  const name = patch.name === undefined ? article.name : collapseSpaces(patch.name);
   const synonyms = cleanSynonyms(name, patch.synonyms ?? article.synonyms);
   assertValid({ id: articleId, name, synonyms });
   commit({ path: 'diff' }, () =>

@@ -100,9 +100,41 @@ describe('recipePdfContent (spec 0164, REQ-003)', () => {
       ],
     });
     expect(content(recipe).ingredients[0]?.lines).toEqual([
-      { amount: '1', text: 'Möhren · fein gehackt (rot)' },
+      { amount: '1', text: 'Möhre · fein gehackt (rot)' },
       { amount: '', text: 'Salz' },
     ]);
+  });
+
+  it('spec 0198, AC-001: „1 Zwiebel“ as on the page; more, or with a unit, stays as named', () => {
+    const names: Record<Id, string> = { z: 'Zwiebeln', t: 'Gehackte Tomaten' };
+    const recipe = makeRecipe({
+      id: 'r',
+      title: 'Suppe',
+      servings: 2,
+      ingredients: [
+        { id: 'i', articleId: 'z', shoppingRule: 'count', amount: { text: '1', qty: 1 } },
+        {
+          id: 'j',
+          articleId: 't',
+          shoppingRule: 'count',
+          amount: { text: '1 Dose', qty: 1, unit: 'Dose' },
+        },
+      ],
+    });
+    const lines = (servings: number) =>
+      recipePdfContent({
+        recipe,
+        articleName: (id) => names[id] ?? '',
+        today: TODAY,
+        servings,
+      }).ingredients.flatMap((group) => group.lines);
+    expect(lines(2)).toEqual([
+      { amount: '1', text: 'Zwiebel' },
+      { amount: '1 Dose', text: 'Gehackte Tomaten' },
+    ]);
+    // The singular follows the scaled amount: ½ on one portion, 2 on four.
+    expect(lines(1)[0]).toEqual({ amount: '½', text: 'Zwiebel' });
+    expect(lines(4)[0]).toEqual({ amount: '2', text: 'Zwiebeln' });
   });
 
   it('AC-010: Vorlauf before the steps, notes and links as text', () => {

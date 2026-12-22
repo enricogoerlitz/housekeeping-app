@@ -1,4 +1,5 @@
 import { useStores } from '@housekeeping/api';
+import { collapseSpaces } from '@housekeeping/core';
 import { toast } from '@housekeeping/ui';
 import { useRouter } from 'expo-router';
 
@@ -13,7 +14,7 @@ export function useNewAreaHint(): (name: string) => void {
   const stores = useStores();
   const router = useRouter();
   return (name) => {
-    const trimmed = name.trim().replace(/\s+/g, ' ');
+    const trimmed = collapseSpaces(name);
     toast.show(
       stores.length > 0
         ? {

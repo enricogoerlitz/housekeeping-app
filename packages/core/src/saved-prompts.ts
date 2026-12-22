@@ -1,4 +1,5 @@
 import { compareTimestamps } from './sync-delta';
+import { collapseSpaces } from './text';
 import type { Id, SavedPrompt } from './types';
 
 // Spec 0101: prompts of the AI Agent saved under a title, for the whole household.
@@ -53,7 +54,7 @@ export function savedPromptErrors(draft: SavedPromptDraft): { title?: string; pr
 
 /** REQ-002: the start of the prompt on one line, under its title. */
 export function savedPromptPreview(prompt: string): string {
-  return [...prompt.replace(/\s+/g, ' ').trim()].slice(0, PREVIEW_MAX).join('');
+  return [...collapseSpaces(prompt)].slice(0, PREVIEW_MAX).join('');
 }
 
 /** Spec 0146: whether `member` pinned the prompt (pins are per person). */

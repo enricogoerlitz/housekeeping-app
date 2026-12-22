@@ -54,6 +54,19 @@ describe('coverage gate', () => {
     });
   }
 
+  // Spec 0198, AC-006 (C11-04): every test runs on fake clocks, so its time limit says nothing about
+  // behaviour; under the load of parallel agents the 5 s default failed tests that were sound.
+  for (const name of ['api', 'ui']) {
+    test(`spec 0198, AC-006: ${name} gives each test 20 s and each hook 30 s, in every project`, () => {
+      const config = readFileSync(path.join(root, PACKAGES[name]), 'utf8');
+      assert.match(config, /testTimeout:\s*20_000/);
+      assert.match(config, /hookTimeout:\s*30_000/);
+      // Projects do not inherit the root's test options: each takes the limits itself.
+      const projects = config.match(/name:\s*'[a-z]+'/g)?.length ?? 0;
+      assert.equal(config.match(/\.\.\.LIMITS\b/g)?.length ?? 0, projects);
+    });
+  }
+
   test('an exclusion without the comment above it is found', () => {
     const config = "exclude: [\n  // The tests.\n  'src/**/*.test.ts',\n\n  'src/app.ts',\n]";
     assert.deepEqual(exclusions(config), [

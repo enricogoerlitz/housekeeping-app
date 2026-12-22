@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
-import { editDistance, fuzzyIncludes, hasExactName, normalizeText, similarity } from './text';
+import {
+  collapseSpaces,
+  editDistance,
+  fuzzyIncludes,
+  hasExactName,
+  normalizeText,
+  similarity,
+} from './text';
 
 describe('normalizeText', () => {
   it('lower-cases, trims, collapses whitespace and folds umlauts', () => {
@@ -81,5 +88,28 @@ describe('hasExactName (spec 0018, REQ-007)', () => {
   it('negative: an empty query never is a hit, nor is an empty list', () => {
     expect(hasExactName('  ', ['', ' '])).toBe(false);
     expect(hasExactName('Lasagne', [])).toBe(false);
+  });
+});
+
+describe('collapseSpaces (spec 0198, REQ-002)', () => {
+  // Every kind of space JavaScript knows: the copies used `\s` and `trim()`, which agree on it.
+  const SAMPLES = [
+    '',
+    ' ',
+    'Rote Zwiebeln',
+    '  Rote   Zwiebeln  ',
+    '\tRote\n\nZwiebeln\r\n',
+    'Rote\u00a0Zwiebeln\u202f',
+    '\u3000Rote\u2003\u2009Zwiebeln\ufeff',
+    '\u2028Gehackte\u2029Tomaten\v\f',
+    'Ä  ö\u1680ü',
+  ];
+
+  it('AC-002: the same as both copies it replaces, for every kind of space', () => {
+    for (const text of SAMPLES) {
+      expect(collapseSpaces(text)).toBe(text.replace(/\s+/g, ' ').trim());
+      expect(collapseSpaces(text)).toBe(text.trim().replace(/\s+/g, ' '));
+    }
+    expect(collapseSpaces('  Rote \n\u00a0Zwiebeln ')).toBe('Rote Zwiebeln');
   });
 });

@@ -1,6 +1,7 @@
 import { isMapsLink } from '@housekeeping/core';
 import { openByLink, openExternalLink } from '@housekeeping/ui';
 
+import { installedWebApp } from './installed-web-app';
 import { installedIosApp, openMaps, webWindow } from './open-route';
 
 /**
@@ -35,9 +36,6 @@ export function openLink(url: string): void {
  */
 export function openOtherApp(url: string): void {
   const view = webWindow();
-  const installed =
-    view?.navigator.standalone === true ||
-    view?.matchMedia?.('(display-mode: standalone)').matches === true;
-  if (view && !installed) view.location.href = url;
+  if (view && !installedWebApp(view)) view.location.href = url;
   else openLink(url);
 }

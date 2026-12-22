@@ -2,6 +2,15 @@
 const COMBINING_MARKS = /[̀-ͯ]/g;
 
 /**
+ * "  Rote \n Zwiebeln " → "Rote Zwiebeln": every run of spaces, tabs and line breaks becomes one
+ * space, none at the edges. The one place for it (spec 0198, C11-07): names cleaned here and
+ * compared elsewhere must be cleaned alike. Files `pnpm gen:edge` copies keep their own copy.
+ */
+export function collapseSpaces(text: string): string {
+  return text.replace(/\s+/g, ' ').trim();
+}
+
+/**
  * Normalises a name for comparison: lower case, trimmed, inner whitespace collapsed,
  * ä→ae, ö→oe, ü→ue, ß→ss, other accents dropped. "  Möhren " → "moehren", "Crème" → "creme".
  */

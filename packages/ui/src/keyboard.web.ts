@@ -53,7 +53,11 @@ function windowHeight(): number {
  */
 const SAFARI_BAR_ROOM = 24;
 
-/** Safari on a phone, not the app from the home screen (`standalone` is Safari's own property). */
+/**
+ * Safari on a phone, not the app from the home screen (`standalone` is Safari's own property).
+ * Deliberately not `!installedApp()`: only a browser that says `standalone === false` has the bar;
+ * one without the property gets no room (spec 0198, C11-06).
+ */
 function barRoom(): number {
   if (!isAppleTouchBrowser(navigator)) return 0;
   if ((navigator as Navigator & { standalone?: boolean }).standalone !== false) return 0;
