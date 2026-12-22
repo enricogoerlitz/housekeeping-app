@@ -28,6 +28,14 @@ export function addSheetTitle(
 }
 
 /**
+ * Title of an agent's draft in the add window (spec 0193, REQ-009): the day it lands on, "Vorschlag
+ * prüfen · Do 24. Dez", "· ohne Tag" when it is parked.
+ */
+export function draftSheetTitle(date: ISODate | null): string {
+  return `Vorschlag prüfen · ${date === null ? 'ohne Tag' : dayMonthLabel(date)}`;
+}
+
+/**
  * The examples in "Zusatz" (in brackets behind the name) and "Notiz" (beside it), fitting the kind
  * of entry (review 0003; review 03.12., finding 15).
  */

@@ -261,6 +261,8 @@ export function contextBlock(input: {
   searches?: z.infer<typeof AgentSearchNotesSchema>;
   /** Spec 0069, AC-087: the household's Tageszeiten in their order, the only names `slot` takes. */
   mealSlots?: readonly string[];
+  /** Spec 0193, REQ-001: the chat's household, the only one the agent sees. */
+  householdName?: string;
 }): string {
   const { place } = input;
   const time = localTime(input.now, input.timeZone);
@@ -289,6 +291,9 @@ export function contextBlock(input: {
           `Umkreis: ${RADIUS_TEXT[place.radius]}`,
         ]),
     `Lokale Zeit: ${time.text} (${time.zone})`,
+    ...(input.householdName && contextText(input.householdName)
+      ? [`Haushalt: ${contextText(input.householdName)} (nur diesen siehst du)`]
+      : []),
     ...(input.householdTimeZone !== undefined
       ? [householdDayLine(input.now, input.householdTimeZone)]
       : []),

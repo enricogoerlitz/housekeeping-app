@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { chatMarkdown, messageMarkdown } from './agent-markdown';
+import { chatMarkdown, messageMarkdown, messagePlainText } from './agent-markdown';
 
 // Spec 0069, REQ-007 (AC-011): a chat as Markdown, for the clipboard or the share menu.
 
@@ -51,5 +51,11 @@ describe('chatMarkdown', () => {
 describe('messageMarkdown', () => {
   it('AC-011: one message without a heading, for "Kopieren"', () => {
     expect(messageMarkdown(['Hier:', ['Mango-Curry']])).toBe('Hier:\n\n- Mango-Curry');
+  });
+
+  it('spec 0193, AC-019: "Kopieren" gives the message as plain text, cards as bullets', () => {
+    expect(messagePlainText(['Ich schlage **R11K Klopapier** vor.', ['Mango-Curry']])).toBe(
+      'Ich schlage R11K Klopapier vor.\n\n• Mango-Curry',
+    );
   });
 });

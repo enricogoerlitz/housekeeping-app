@@ -134,7 +134,16 @@ const copies = [
     source: 'packages/core/src/agent-tools.ts',
     target: 'supabase/functions/_shared/agent-tools.gen.ts',
     allowedImports: ['zod'],
-    siblings: { './agent-rhythm': './agent-rhythm.gen.ts' },
+    siblings: {
+      './agent-rhythm': './agent-rhythm.gen.ts',
+      './list-amount': './list-amount.gen.ts',
+    },
+  },
+  {
+    // Spec 0193: the list's summed amounts, as the agent reads them.
+    source: 'packages/core/src/list-amount.ts',
+    target: 'supabase/functions/_shared/list-amount.gen.ts',
+    allowedImports: [],
   },
   {
     source: 'packages/core/src/agent-household-search.ts',

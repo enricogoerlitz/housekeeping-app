@@ -835,6 +835,7 @@ async function streamTurn(
                 badges: input.badges,
                 searches: input.searches,
                 householdTimeZone: base.timeZone,
+                householdName: base.name,
                 mealSlots: [...base.mealSlots]
                   .sort((a, b) => a.sort - b.sort)
                   .map((slot) => slot.name),

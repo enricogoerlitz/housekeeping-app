@@ -83,6 +83,25 @@ describe('sendAgentMessage', () => {
     expect((failed as AiError).message).toBe(AI_CHAT_TOO_LONG_MESSAGE);
   });
 
+  it('spec 0193, AC-021: an unreachable agent says „KI-Agent“, in the stream and before it', async () => {
+    await fx.startEnrico();
+    fx.server.setAi({});
+    const lost = await sendAgentMessage(
+      { message: 'x', place },
+      () => undefined,
+      new AbortController().signal,
+    ).catch((error: unknown) => error);
+    expect((lost as AiError).reason).toBe('unavailable');
+    expect((lost as AiError).message).toBe('Der KI-Agent ist gerade nicht erreichbar');
+    fx.server.setAi({ agent: () => [{ type: 'error', error: 'ai_unavailable' }] });
+    const streamed = await sendAgentMessage(
+      { message: 'x', place },
+      () => undefined,
+      new AbortController().signal,
+    ).catch((error: unknown) => error);
+    expect((streamed as AiError).message).toBe('Der KI-Agent ist gerade nicht erreichbar');
+  });
+
   it('an error event in the stream is an AiError after the events before it', async () => {
     await fx.startEnrico();
     fx.server.setAi({
