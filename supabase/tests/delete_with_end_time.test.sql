@@ -4,7 +4,7 @@
 -- deletion fails ("Hat nicht geklappt"). Undo gives the end time back.
 begin;
 \ir _helpers.psql
-select plan(10);
+select plan(12);
 
 create temp table fx (key text primary key, id uuid not null default gen_random_uuid()) on commit drop;
 grant select on fx to anon, authenticated;
@@ -71,7 +71,16 @@ select throws_ok(
 select tests.authenticate_as(tests.fx('ben'));
 select throws_ok(
   format('select public.delete_activity(%L, current_date)', tests.fx('act')),
-  null, null, 'a member of no household of it cannot delete the activity');
+  'P0002', 'activity_not_found', 'a member of no household of it cannot delete the activity');
+select throws_ok(
+  format('select public.delete_restaurant(%L, current_date)', tests.fx('rest')),
+  'P0002', 'restaurant_not_found', 'a member of no household of it cannot delete the restaurant');
+select tests.authenticate_as(tests.fx('anna'));
+select public.delete_activity(tests.fx('act'), current_date);
+select tests.authenticate_as(tests.fx('ben'));
+select throws_ok(
+  format('select public.restore_activity(%L)', tests.fx('act')),
+  'P0002', 'activity_not_restorable', 'a member of no household of it cannot undo the deletion');
 
 select * from finish();
 rollback;
