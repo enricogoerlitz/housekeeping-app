@@ -91,3 +91,17 @@ export function durationMinutesError(text: string): string | undefined {
   if (minutes > 1440) return 'Höchstens 1440 Minuten';
   return undefined;
 }
+
+/**
+ * Spec 0201, REQ-001 (SA11-02): what the device says when a training that waited for the network
+ * was not taken — deleted or changed newer meanwhile, or refused.
+ */
+export function workoutNotSavedMessage(
+  workout: Pick<Workout, 'name' | 'sportKey'>,
+  reason: 'deleted' | 'stale' | 'rejected',
+): string {
+  const title = `„${workout.name ?? sportTypeOf(workout.sportKey, []).name}“`;
+  if (reason === 'rejected') return `${title} wurde nicht gespeichert.`;
+  const what = reason === 'deleted' ? 'gelöscht' : 'anders geändert';
+  return `${title} wurde inzwischen ${what} – deine Änderung ist nicht gespeichert.`;
+}

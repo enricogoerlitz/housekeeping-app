@@ -353,3 +353,13 @@ export function recentSportKeys(workouts: readonly Workout[], limit = 3): SportK
   }
   return keys;
 }
+
+/**
+ * Spec 0201, REQ-004 (SC11-06): the editedAt of a change built on the state `seen` — the device's
+ * clock, or 1 ms after `seen` when the clock is not after it (another device's clock ran ahead),
+ * so the server never takes the change for an older one (ADR-0024, 3).
+ */
+export function laterEditedAt(now: string, seen: string | undefined): string {
+  if (seen === undefined || compareTimestamps(now, seen) > 0) return now;
+  return new Date(Math.floor(Date.parse(seen)) + 1).toISOString();
+}

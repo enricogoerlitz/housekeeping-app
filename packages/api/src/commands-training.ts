@@ -6,6 +6,7 @@
 import {
   followPlan,
   isSportKey,
+  laterEditedAt,
   moveWorkoutTo,
   newWorkout,
   planDateProblem,
@@ -95,7 +96,11 @@ export function changeTraining(
   const changed = change(current);
   if (changed === current) return undefined;
   // Spec 0148, REQ-001: the status follows the content.
-  const workout = WorkoutSchema.parse({ ...settleStatus(changed), editedAt: nowISO() });
+  // Spec 0201, REQ-004 (SC11-06): never before the state it builds on.
+  const workout = WorkoutSchema.parse({
+    ...settleStatus(changed),
+    editedAt: laterEditedAt(nowISO(), current.editedAt),
+  });
   // Spec 0143, REQ-005: the plans planned along with mine follow my change (each checked before
   // anything is queued, so a refused follower stops nothing halfway).
   const followers = getData().workouts.flatMap((follower) => {
@@ -106,7 +111,14 @@ export function changeTraining(
       workouts: getData().workouts,
       newId,
     });
-    return followed ? [WorkoutSchema.parse({ ...followed, editedAt: workout.editedAt })] : [];
+    return followed
+      ? [
+          WorkoutSchema.parse({
+            ...followed,
+            editedAt: laterEditedAt(workout.editedAt, follower.editedAt),
+          }),
+        ]
+      : [];
   });
   queueStoreAction({ kind: 'saveWorkout', householdId: workout.householdId, workout });
   for (const follower of followers) queueWorkout(follower);

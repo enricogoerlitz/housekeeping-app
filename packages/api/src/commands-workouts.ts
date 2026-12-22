@@ -4,6 +4,7 @@
 // is changed again or discarded.
 import {
   isSportKey,
+  laterEditedAt,
   NO_LINK,
   planDateProblem,
   sortWorkouts,
@@ -102,7 +103,8 @@ export function saveWorkout(input: WorkoutInput): Workout {
       note: input.note,
       capture: existing?.capture ?? null,
       exercises: existing?.exercises ?? [],
-      editedAt: nowISO(),
+      // Spec 0201, REQ-004: never before the state it builds on.
+      editedAt: laterEditedAt(nowISO(), existing?.editedAt),
       // As the device shows it until the server's answer sets it (spec 0132, Entscheidung 19).
       updatedBy: existing?.updatedBy ?? null,
       ...(input.link ??
@@ -140,13 +142,24 @@ export function deleteWorkout(id: string): Workout | undefined {
   const householdId = getState().activeHouseholdId;
   const workout = getData().workouts.find((candidate) => candidate.id === id);
   if (!workout) return undefined;
-  queueStoreAction({ kind: 'deleteWorkout', householdId, id, editedAt: nowISO() });
+  queueStoreAction({
+    kind: 'deleteWorkout',
+    householdId,
+    id,
+    editedAt: laterEditedAt(nowISO(), workout.editedAt),
+  });
   return workout;
 }
 
-/** „Rückgängig“: saveWorkout with restore = true and a fresh editedAt. */
+/**
+ * „Rückgängig“: saveWorkout with restore = true and a fresh editedAt; the pictures of the
+ * Mitschrift go along when it is sent (spec 0201, REQ-003).
+ */
 export function restoreWorkout(workout: Workout): void {
-  const restored = WorkoutSchema.parse({ ...workout, editedAt: nowISO() });
+  const restored = WorkoutSchema.parse({
+    ...workout,
+    editedAt: laterEditedAt(nowISO(), workout.editedAt),
+  });
   queueStoreAction({
     kind: 'saveWorkout',
     householdId: restored.householdId,
