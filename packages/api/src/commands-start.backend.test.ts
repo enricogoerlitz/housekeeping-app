@@ -8,7 +8,7 @@ import type { Engine } from './backend';
 import { withBackend } from './backend-test-helpers';
 import { createWorkoutTemplate } from './commands-templates';
 import { addEveryoneToTraining } from './commands-together';
-import { changeTraining, moveTraining, planTraining } from './commands-training';
+import { moveTraining, planTraining } from './commands-training';
 import { deleteWorkout } from './commands-workouts';
 import { getData, getState, OfflineError } from './store';
 
