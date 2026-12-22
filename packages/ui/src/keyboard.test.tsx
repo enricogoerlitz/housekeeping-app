@@ -991,6 +991,105 @@ describe('spec 0173: a tap with the keyboard open lands', () => {
   });
 });
 
+describe('spec 0184: room below the content (C10-01)', () => {
+  it('AC-010: room made twice before the first is taken away leaves none behind', () => {
+    asIPhone();
+    render(<Listener />);
+    /** A page area whose content scrolls 56 at most: a field at 700 needs room below it. */
+    function short() {
+      const { area, field } = scrollArea(100, 700);
+      Object.defineProperty(area, 'clientHeight', { configurable: true, value: 744 });
+      Object.defineProperty(area, 'scrollHeight', { configurable: true, value: 800 });
+      const content = document.createElement('div');
+      area.prepend(content);
+      return { field, content };
+    }
+    const one = short();
+    const two = short();
+    // Tapped while the keyboard only comes: room in the first area, then in the second.
+    act(() => one.field.focus());
+    expect(one.content.style.marginBottom).not.toBe('');
+    act(() => two.field.focus());
+    frames();
+    expect(two.content.style.marginBottom).not.toBe('');
+    act(() => vi.advanceTimersByTime(3000));
+    expect(one.content.style.marginBottom).toBe('');
+    expect(two.content.style.marginBottom).toBe('');
+  });
+});
+
+describe('spec 0184: switching fields in a window with the keyboard open (F10-01)', () => {
+  /** A window's scroll area from 100 down, scrolled by 200, with fields at these content tops. */
+  function windowFields(tops: number[]) {
+    asIPhone();
+    render(<Listener />);
+    const panel = document.createElement('div');
+    panel.dataset.sheetPart = 'panel';
+    panel.dataset.keyboardTopGap = '12';
+    panel.getBoundingClientRect = () => ({ top: 12, bottom: 464 }) as DOMRect;
+    document.body.append(panel);
+    const area = document.createElement('div');
+    area.style.overflowY = 'auto';
+    Object.defineProperty(area, 'clientHeight', { configurable: true, value: 364 });
+    Object.defineProperty(area, 'scrollHeight', { configurable: true, value: 3000 });
+    area.getBoundingClientRect = () => ({ top: 100, bottom: 464 }) as DOMRect;
+    const content = document.createElement('div');
+    area.append(content);
+    const fields = tops.map((top) => {
+      const field = document.createElement('input');
+      field.getBoundingClientRect = () => {
+        const at = top - area.scrollTop;
+        return { top: at, bottom: at + 44 } as DOMRect;
+      };
+      content.append(field);
+      return field;
+    });
+    panel.append(area);
+    area.scrollTop = 200;
+    keyboardTo(464);
+    act(() => fields[0]?.focus());
+    act(() => vi.advanceTimersByTime(1000));
+    area.scrollTop = 200;
+    glides.length = 0;
+    return { area, fields };
+  }
+
+  it('AC-006: a field that shows whole stays where it is, also when its neighbours do not show', () => {
+    // On screen: the previous field half under the head (240 → 40), this one at 130, the next
+    // one 50 pt below the keyboard's edge (670 → 470).
+    const { area, fields } = windowFields([240, 330, 670]);
+    act(() => fields[1]?.focus());
+    act(() => vi.advanceTimersByTime(1000));
+    expect(area.scrollTop).toBe(200);
+  });
+
+  it('AC-007: a field under the keyboard is in place before it takes the focus and glides there by frames', () => {
+    const { area, fields } = windowFields([330, 900]);
+    act(() => fields[1]?.focus());
+    // 100 + 16 + (332 − 44) / 3 = 212 from the top: scrolled by 900 − 200 − 212.
+    expect(area.scrollTop).toBe(900 - 212);
+    expect(glides).toContainEqual(expect.objectContaining({ distance: 900 - 212 - 200 }));
+    act(() => vi.advanceTimersByTime(1000));
+    expect(area.scrollTop).toBe(900 - 212);
+  });
+
+  it('AC-008: a field that shows whole stays as the keyboard grows by its suggestions, also in the margin', () => {
+    // On screen at 380–424, above the keyboard at 464.
+    const { area } = windowFields([580]);
+    // "Adresse" after "Name": the keyboard brings its suggestions, 27 pt taller.
+    keyboardTo(437);
+    act(() => vi.advanceTimersByTime(1000));
+    expect(area.scrollTop).toBe(200);
+  });
+
+  it('AC-008: a field the grown keyboard covers still comes into view', () => {
+    const { area } = windowFields([620]);
+    keyboardTo(437);
+    act(() => vi.advanceTimersByTime(1000));
+    expect(area.scrollTop).toBeGreaterThan(200);
+  });
+});
+
 describe('spec 0179: moving with the keyboard instead of waiting for WebKit', () => {
   const appHeight = () => document.documentElement.style.getPropertyValue('--app-height');
   let clock = 0;
@@ -1141,6 +1240,50 @@ describe('spec 0179: moving with the keyboard instead of waiting for WebKit', ()
     act(() => button.focus());
     act(() => vi.advanceTimersByTime(0));
     expect(keyboardMotion()).toMatchObject({ rising: false, start: 9036, duration: 120 });
+  });
+
+  it('spec 0184, AC-002 (F10-03, E10-01): a field at the end of a tall window rides into place with the foreseen keyboard on the compositor, not by frames after it', () => {
+    asIPhone();
+    function Foreseen() {
+      return <span data-testid="kb">{String(useKeyboard().foreseen === true)}</span>;
+    }
+    const view = render(<Foreseen />);
+    const warm = document.createElement('input');
+    document.body.append(warm);
+    tapAndReport(warm, 184);
+    closeKeyboard(warm);
+    tapAndReport(warm, 110);
+    closeKeyboard(warm);
+    clock = 5000;
+    const panel = document.createElement('div');
+    panel.dataset.sheetPart = 'panel';
+    panel.dataset.keyboardTopGap = '12';
+    // 744 high: taller than the 452 above the coming keyboard.
+    panel.getBoundingClientRect = () => ({ top: 100, bottom: 844 }) as DOMRect;
+    document.body.append(panel);
+    const { area, field } = scrollArea(160, 0, panel);
+    Object.defineProperty(area, 'scrollHeight', { configurable: true, value: 2000 });
+    area.scrollTop = 1316;
+    const content = document.createElement('div');
+    area.prepend(content);
+    const rides: string[][] = [];
+    content.animate = ((keyframes: Keyframe[]) => {
+      rides.push(keyframes.map((frame) => String(frame.transform)));
+      return { cancel: () => undefined, onfinish: null } as unknown as Animation;
+    }) as HTMLElement['animate'];
+    field.getBoundingClientRect = () => {
+      const at = 1900 - area.scrollTop;
+      return { top: at, bottom: at + 44 } as DOMRect;
+    };
+    glides.length = 0;
+    act(() => field.focus());
+    expect(view.getByTestId('kb').textContent).toBe('true');
+    // In place at once for the window on the keyboard (452 high), drawn where it was and riding
+    // with the keyboard, held until it starts.
+    expect(area.scrollTop).toBe(2000 - (684 - 292));
+    expect(rides).toEqual([['translateY(292px)', 'translateY(292px)', 'translateY(0px)']]);
+    act(() => vi.advanceTimersByTime(16));
+    expect(glides).toEqual([]);
   });
 
   it('AC-007: the layout the keyboard will give is measured ahead and put back', () => {

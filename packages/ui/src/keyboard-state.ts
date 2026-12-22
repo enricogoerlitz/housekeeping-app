@@ -12,6 +12,11 @@ export interface KeyboardState {
   visibleHeight: number;
   /** Not measured yet: a tap asked for the keyboard and it is on its way (spec 0044, REQ-002). */
   expected?: boolean;
+  /**
+   * Expected, and its motion foreseen from the tap with a height and a delay learnt before (spec
+   * 0179): a window taller than the room above it rides up with it at once (spec 0184, REQ-001).
+   */
+  foreseen?: boolean;
   /** Taken as gone while Safari still reports it (B-03); `visibleHeight` is the whole window. */
   leaving?: boolean;
 }

@@ -26,6 +26,11 @@ export function fieldBox(field: HTMLElement): DOMRect {
   return field.getBoundingClientRect();
 }
 
+/** The field the keyboard is up for (web only, spec 0184); natively none is tracked. */
+export function typedField(): HTMLElement | null {
+  return null;
+}
+
 /** The keyboard's movement (web only, spec 0179); natively there is none to follow. */
 export function keyboardMotion(): KeyboardMotion | undefined {
   return undefined;

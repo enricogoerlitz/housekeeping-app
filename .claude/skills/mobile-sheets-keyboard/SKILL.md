@@ -17,7 +17,8 @@ something is missing, extend `packages/ui` first (`40-ui.md`). The general skill
    Questions: `confirmFirst` / `discardFirst` (`features/shell/confirm-dialog.tsx`), never an own
    `ConfirmDialog` with its own state unless it needs a separate cancel action. They work over an
    open keyboard, and "Weiter bearbeiten" gives the window below its field back
-   (`focusFieldBelow`).
+   (`focusFieldBelow`), or the page's field when the question opened over a page (spec 0184);
+   never track the last field yourself.
 2. **Keyboard with the tap.** A window that opens with a focused field (`TextField autoFocus`,
    `SearchOrCreate autoFocus`) must be opened by a handler that calls `openKeyboardNow()`
    **synchronously, first line**, in the tap: buttons, ⋯ menu actions and list rows alike. A window

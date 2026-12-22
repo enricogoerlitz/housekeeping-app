@@ -548,6 +548,33 @@ describe('Sheet with the keyboard on iPhone (spec 0044, REQ-002, REQ-003)', () =
     expect(layer()).toBe('380px');
   });
 
+  it('spec 0184, AC-001 (F10-03, E10-01): with the keyboard foreseen from the tap, a tall window rides up with it at once instead of waiting', () => {
+    setWindow(390, 844);
+    openSheet();
+    const panel = screen.getByTestId('sheet') as HTMLElement & {
+      __reactLayoutHandler?: (event: {
+        nativeEvent: { layout: { x: number; y: number; width: number; height: number } };
+      }) => void;
+    };
+    // One keyboard since the page loaded, its height and delays known (spec 0179).
+    act(() => expectKeyboard(1500));
+    report(464);
+    report(undefined);
+    act(() => vi.advanceTimersByTime(1500));
+    window.localStorage.setItem(
+      'housekeeping.keyboard-timing.v1',
+      JSON.stringify({ 'safari-tall': [110, 110, 110] }),
+    );
+    act(() => {
+      panel.__reactLayoutHandler?.({
+        nativeEvent: { layout: { x: 0, y: 144, width: 390, height: 700 } },
+      });
+    });
+    act(() => vi.advanceTimersByTime(300));
+    act(() => expectKeyboard(1500));
+    expect(layer()).toBe('380px');
+  });
+
   it('spec 0117, AC-007 (V-15), replaced by spec 0167 AC-012: a tall window rides onto the reported keyboard by frames, with no CSS glide that a stalled frame lets jump', () => {
     setWindow(390, 844);
     openSheet();

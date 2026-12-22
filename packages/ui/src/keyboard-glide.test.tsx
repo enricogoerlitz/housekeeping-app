@@ -181,6 +181,32 @@ describe('useKeyboardGlide', () => {
       view.unmount();
     });
 
+    it('spec 0184, AC-011 (C10-04): unmounted while it is drawn away from its place, it stops and gives its ancestors their clip back', () => {
+      vi.spyOn(performance, 'now').mockReturnValue(1000);
+      function Clipped() {
+        const glide = useKeyboardGlide();
+        return (
+          <View testID="clip" style={{ overflow: 'hidden' }}>
+            <View ref={glide} testID="footer">
+              <input data-testid="field" />
+            </View>
+          </View>
+        );
+      }
+      const view = render(<Clipped />);
+      const clip = view.getByTestId('clip');
+      (view.getByTestId('field') as HTMLInputElement).focus();
+      motion = PREDICTED;
+      keyboard = EXPECTED;
+      layoutListener?.(EXPECTED);
+      expect(clip.style.overflow).toBe('visible');
+      const glide = animate.mock.results.at(-1)?.value as { cancel: ReturnType<typeof vi.fn> };
+      // Back from the agent's chat with the keyboard up.
+      view.unmount();
+      expect(glide.cancel).toHaveBeenCalled();
+      expect(clip.style.overflow).not.toBe('visible');
+    });
+
     it('AC-008: once the keyboard has arrived the page takes it in the same task, the field stays where it glided', () => {
       vi.spyOn(performance, 'now').mockReturnValue(1000);
       const view = render(<WithField />);

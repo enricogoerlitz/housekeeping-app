@@ -9,6 +9,7 @@ import { glides } from '../test/mocks/glide';
 import { heldAnimations } from '../test/mocks/reanimated';
 import { pointer } from '../test/setup';
 import { TextField } from './controls';
+import { expectKeyboard } from './keyboard';
 import { openKeyboardNow } from './keyboard-proxy';
 import { HANDOVER_MS } from './sheet-timing';
 import { focusFieldBelow, Sheet, ToastHost, toast } from './overlay';
@@ -202,6 +203,95 @@ describe('"Weiter bearbeiten" gives the field back (REQ-003)', () => {
     act(() => vi.advanceTimersByTime(400));
     act(() => focusFieldBelow());
     expect(document.activeElement).not.toBe(screen.getByTestId('title'));
+  });
+});
+
+describe('"Weiter bearbeiten" in a tall window (spec 0184, REQ-002)', () => {
+  // The windows closing here mark the time they leave by the clock: from 0, so the clock of the
+  // tests after these (the real time) is past it.
+  beforeEach(() => {
+    vi.setSystemTime(0);
+  });
+
+  it('AC-004 (F10-02, E10-03): the window stays on the keyboard while the keyboard comes back, it does not sag and climb again', () => {
+    asIPhone();
+    setWindow(390, 844);
+    const view = render(<Draft asking={false} />);
+    act(() => vi.advanceTimersByTime(400));
+    // One keyboard since the page loaded, its height and delays known (spec 0179).
+    act(() => expectKeyboard(1500));
+    report(464);
+    report(undefined);
+    act(() => vi.advanceTimersByTime(1500));
+    window.localStorage.setItem(
+      'housekeeping.keyboard-timing.v1',
+      JSON.stringify({ 'safari-tall': [110, 110, 110] }),
+    );
+    // 700 high at rest: taller than the 452 above the keyboard.
+    const panel = screen.getByTestId('sheet') as HTMLElement & {
+      __reactLayoutHandler?: (event: {
+        nativeEvent: { layout: { x: number; y: number; width: number; height: number } };
+      }) => void;
+    };
+    act(() => {
+      panel.__reactLayoutHandler?.({
+        nativeEvent: { layout: { x: 0, y: 144, width: 390, height: 700 } },
+      });
+    });
+    act(() => screen.getByTestId('title').focus());
+    report(464);
+    act(() => vi.advanceTimersByTime(600));
+    expect(layer()).toBe('380px');
+    // "Abbrechen" asks first: the question takes the focus, the keyboard goes.
+    act(() => view.rerender(<Draft asking />));
+    act(() => screen.getByTestId('keep').focus());
+    act(() => vi.advanceTimersByTime(10));
+    report(undefined);
+    act(() => vi.advanceTimersByTime(600));
+    // "Weiter bearbeiten": the field and the keyboard come back, the question goes.
+    act(() => focusFieldBelow());
+    act(() => view.rerender(<Draft asking={false} />));
+    expect(layer()).toBe('380px');
+    report(464);
+    expect(layer()).toBe('380px');
+  });
+
+  it('AC-005 (C10-05): a field of the page typed in as the question came gets the cursor back', () => {
+    asIPhone();
+    setWindow(390, 844);
+    function Page(props: { asking: boolean }) {
+      return (
+        <>
+          <TextField label="Notiz" testID="note" />
+          <Sheet
+            visible={props.asking}
+            onClose={() => undefined}
+            title="Löschen?"
+            size="s"
+            testID="question"
+          >
+            <Pressable accessibilityRole="button" testID="keep">
+              <Text>Abbrechen</Text>
+            </Pressable>
+          </Sheet>
+        </>
+      );
+    }
+    const view = render(<Page asking={false} />);
+    act(() => screen.getByTestId('note').focus());
+    report(464);
+    act(() => vi.advanceTimersByTime(600));
+    // A button of the page asks; its tap takes the cursor.
+    act(() => {
+      screen.getByTestId('note').blur();
+      view.rerender(<Page asking />);
+    });
+    act(() => screen.getByTestId('keep').focus());
+    act(() => vi.advanceTimersByTime(400));
+    act(() => focusFieldBelow());
+    act(() => view.rerender(<Page asking={false} />));
+    act(() => vi.advanceTimersByTime(HANDOVER_MS));
+    expect(document.activeElement).toBe(screen.getByTestId('note'));
   });
 });
 
