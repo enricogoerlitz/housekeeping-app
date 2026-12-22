@@ -327,20 +327,16 @@ function TurnsField(props: {
     <Field label="Wie oft hintereinander">
       <Stack gap={8}>
         {props.members.map((member) => (
-          <Row key={member.id} gap={12} align="center" justify="space-between">
-            <Text variant="body" style={{ flexShrink: 1 }}>
-              {member.name}
-            </Text>
-            <Stepper
-              label={`Durchgänge ${member.name}`}
-              value={rotationTurns(rotation, member.id)}
-              min={1}
-              max={MAX_TURNS}
-              onChange={(count) => props.set({ turns: { ...draft.turns, [member.id]: count } })}
-              format={(value) => `${value}×`}
-              testID={`${props.prefix ?? ''}turns-${member.id}`}
-            />
-          </Row>
+          <Stepper
+            key={member.id}
+            label={`Durchgänge ${member.name}`}
+            value={rotationTurns(rotation, member.id)}
+            min={1}
+            max={MAX_TURNS}
+            onChange={(count) => props.set({ turns: { ...draft.turns, [member.id]: count } })}
+            format={(value) => `${member.name} ${value}×`}
+            testID={`${props.prefix ?? ''}turns-${member.id}`}
+          />
         ))}
       </Stack>
     </Field>

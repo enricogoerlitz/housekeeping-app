@@ -1,5 +1,5 @@
 ---
-status: freigegeben
+status: umgesetzt
 datum: 2026-12-22
 ---
 
@@ -94,8 +94,9 @@ Enrico (1 von 2)“. Quelle: Enrico 22.12. Offline: offline vollständig (aus de
 
 ## Entscheidungen
 
-1. Durchgänge je Person der Reihenfolge, Standard 1, 1–9, mit dem Stepper neben dem Namen; die
-   Zusammenfassung „Enrico 2×, dann Nadja 1×“ steht darunter. Gilt für beliebig viele Personen.
+1. Durchgänge je Person der Reihenfolge, Standard 1, 1–9, unter „Wie oft hintereinander“ je Person
+   ein Stepper „− Enrico 2× +“ (wie „jede Woche“); darunter „Enrico 2×, dann Nadja 1×, dann wieder
+   von vorn.“ statt des alten Hinweises. Gilt für beliebig viele Personen.
 2. Gespeichert in `chores.assignment` (Typ `rotating`) als `turns: {"<memberId>": 2}`; fehlt eine
    Person, gilt 1, Einträge mit 1 werden nicht gespeichert. Die Prüfung `chores_assignment_valid`
    erlaubt weitere Schlüssel (≤ 2000 Byte reichen für 20 Personen), der Server liest nur `type`
@@ -124,13 +125,25 @@ Gelesen: `chores`, `chore_events` (Cache). Geschrieben: `chores.assignment` mit 
 
 ## Umsetzung
 
-- [ ] 1. core: `Assignment.turns`, `rotationTurns`, `rotationSummary`, `choreDoneRun`,
+- [x] 1. core: `Assignment.turns`, `rotationTurns`, `turnsSummary`, `choreDoneRun`,
       `nextAssignee` mit Serie, `completionOutcome`/`reassignOutcome` mit Verlauf (AC-004 bis AC-013)
-- [ ] 2. core: Vorschau in `householdRow` (AC-014), `choreTurnPosition`, `choreTurnText` und
-      `choreTurnLabel` mit Stelle (AC-015 bis AC-018)
-- [ ] 3. core: Formular `ChoreDraft.turns`, `choreFieldsOf` (AC-001, AC-002, AC-005)
-- [ ] 4. api: `bookLocally` und `reassignChoreEvent` geben den Verlauf mit
-- [ ] 5. app: Stepper je Person in „Abwechselnd“ (AC-001 bis AC-003), „1 von 2“ in Zeilen und
+- [x] 2. core: Vorschau in `householdRow` (AC-014), `choreTurnPosition`, `choreTurnText` und
+      `choreTurnLabel` mit Stelle, `choreTurnPlace` für die Zeilen (AC-015 bis AC-018)
+- [x] 3. core: Formular `ChoreDraft.turns`, `choreFieldsOf` (AC-001, AC-002, AC-005)
+- [x] 4. api: `bookLocally` gibt den Verlauf mit; `reassignChoreEvent` hatte ihn schon
+- [x] 5. app: Stepper je Person in „Abwechselnd“ (AC-001 bis AC-003), „1 von 2“ in Zeilen und
       Fenster (AC-015, AC-016)
-- [ ] 6. Selbst geprüft: Handy (iPhone 15 WebKit, Pixel 7) und Desktop, hell und dunkel
-- [ ] Nachweis: `pnpm format:check && pnpm check` grün
+- [x] 6. Selbst geprüft: Handy (iPhone 15 WebKit, Pixel 7) und Desktop, hell und dunkel
+- [x] Nachweis: `pnpm format:check && pnpm check` grün
+
+### Nachweis
+
+- Rot zuerst: `tmp/feature-0206/red/core-chore-turns.log` (14 von 23 rot),
+  `core-turn-place.log`, `api-commands-chores.log` (Buchung ohne Verlauf: Enrico statt Nadja).
+- Grün: `packages/core/src/chore-turns.test.ts` (24 Tests, AC-001 bis AC-018),
+  `packages/api/src/commands-chores.backend.test.ts` („spec 0206“), `pnpm format:check && pnpm check`.
+- Selbst geklickt (Dev-Server, Playwright, 22.12.): Desktop 1440 hell/dunkel, iPhone 15 (WebKit)
+  und Pixel 7 hell/dunkel. Aufgabe „F0206 Bad putzen“ angelegt, Nadja 3×: Zeile „1 von 3“, Fenster
+  „dran: Nadja (1 von 3)“; nach „Erledigt“ von Nadja „2 von 3“ (Liste „Alle“, Fenster,
+  Vorlesetext); Eintrag entfernt → Übersicht „Zu tun“ wieder „1 von 3“ (AC-011); bei Vertretung
+  keine Stelle (AC-017). Testaufgabe danach gelöscht.
