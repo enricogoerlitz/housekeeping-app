@@ -980,3 +980,49 @@ describe('spec 0026: dates, Später, Nachtragen', () => {
     expect(changeChoreEventDay('ev-unknown', '2026-11-12')).toBe(false);
   });
 });
+
+describe('spec 0206: Durchgänge', () => {
+  it('AC-002, AC-007: Enrico 2× is stored with the chore; his second time in a row hands on to Nadja', async () => {
+    await fx.startEnrico();
+    const nadja = await fx.startNadja();
+    const bath = choreById('chore-bad');
+    if (!bath) throw new Error('fixture');
+    const assignment = {
+      type: 'rotating' as const,
+      memberIds: [ENRICO, NADJA],
+      turns: { [ENRICO]: 2 },
+    };
+    // The seed's history: Enrico did "Bad putzen" a week ago.
+    updateChore('chore-bad', { ...bath, assignment, nextAssigneeId: ENRICO });
+    await fx.settle(nadja);
+    expect(fx.server.row(H, 'chores', 'chore-bad')).toMatchObject({ assignment });
+    expect(fx.nadjaData(nadja).chores.find((chore) => chore.id === 'chore-bad')).toMatchObject({
+      assignment,
+    });
+
+    completeChore('chore-bad');
+    expect(choreById('chore-bad')?.nextAssigneeId).toBe(NADJA);
+    await fx.settle();
+    expect(rejected).toEqual([]);
+    expect(fx.server.row(H, 'chores', 'chore-bad')).toMatchObject({ next_assignee_id: NADJA });
+  });
+
+  it('AC-012: „Erledigt von“ counts the run without the changed entry', async () => {
+    await fx.startEnrico();
+    const bath = choreById('chore-bad');
+    if (!bath) throw new Error('fixture');
+    updateChore('chore-bad', {
+      ...bath,
+      assignment: { type: 'rotating', memberIds: [ENRICO, NADJA], turns: { [ENRICO]: 2 } },
+      nextAssigneeId: ENRICO,
+    });
+    await fx.settle();
+    const eventId = completeChore('chore-bad');
+    if (!eventId) throw new Error('no event');
+    await fx.settle();
+    reassignChoreEvent(eventId, NADJA);
+    expect(choreById('chore-bad')?.nextAssigneeId).toBe(ENRICO);
+    await fx.settle();
+    expect(rejected).toEqual([]);
+  });
+});

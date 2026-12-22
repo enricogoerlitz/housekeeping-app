@@ -528,7 +528,11 @@ export type Recurrence =
 
 export type Assignment =
   | { type: 'fixed'; memberId: Id }
-  | { type: 'rotating'; memberIds: Id[] }
+  /**
+   * `turns`: Durchgänge, how often a person is up in a row (spec 0206); missing = 1, read with
+   * `rotationTurns`.
+   */
+  | { type: 'rotating'; memberIds: Id[]; turns?: Record<Id, number> }
   | { type: 'anyone' }
   | { type: 'together' };
 

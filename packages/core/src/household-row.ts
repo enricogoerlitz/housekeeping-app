@@ -15,7 +15,7 @@ import {
   storedDueOn,
   type ChoreAway,
 } from './chore-schedule';
-import { nextAssignee, nextDueAfter } from './chores';
+import { choreDoneRun, nextAssignee, nextDueAfter } from './chores';
 import { addDays } from './dates';
 import { withTime } from './notifications';
 import type { Chore, ChoreEvent, Id, ISODate, Member, Trip } from './types';
@@ -81,18 +81,30 @@ const withReasons = (reasons: ChoreReason[]) =>
  * does it. The rhythm goes on as if it was done on that day by that person, so dates of a trip
  * that land on the same day show once (AC-034, AC-048).
  */
-function futureDates(chore: Chore, today: ISODate, to: ISODate, away: ChoreAway): FutureDate[] {
+function futureDates(
+  chore: Chore,
+  today: ISODate,
+  to: ISODate,
+  away: ChoreAway,
+  events: readonly ChoreEvent[],
+): FutureDate[] {
   const result: FutureDate[] = [];
   let date = storedDueOn(chore);
   if (date === undefined) return result;
   let current: Chore = chore;
+  // Who did it last how often in a row, so Durchgänge go on from the history (spec 0206, REQ-003).
+  let run = choreDoneRun(chore, events);
   const advance = (doneOn: ISODate) => {
     const doer = choreTurn(current, doneOn, away).actingId;
     const scheduled: Chore = { ...current, nextDueOn: date };
-    const nextAssigneeId =
-      doer !== undefined
-        ? (nextAssignee(scheduled, doer) ?? current.nextAssigneeId)
-        : current.nextAssigneeId;
+    let nextAssigneeId = current.nextAssigneeId;
+    if (doer !== undefined) {
+      const counts =
+        chore.assignment.type === 'rotating' && chore.assignment.memberIds.includes(doer);
+      const inARow = run?.memberId === doer ? run.count + 1 : 1;
+      nextAssigneeId = nextAssignee(scheduled, doer, inARow) ?? current.nextAssigneeId;
+      if (counts) run = { memberId: doer, count: inARow };
+    }
     date =
       chore.recurrence.type === 'flexible'
         ? addDays(doneOn, Math.max(1, Math.floor(chore.recurrence.everyDays)))
@@ -188,7 +200,13 @@ export function householdRow(input: {
     for (const chore of chores) {
       if (chore.recurrence.type === 'asNeeded') continue;
       const approximate = chore.recurrence.type === 'flexible';
-      for (const { date, scheduled, memberIds, reasons } of futureDates(chore, today, to, away)) {
+      for (const { date, scheduled, memberIds, reasons } of futureDates(
+        chore,
+        today,
+        to,
+        away,
+        events,
+      )) {
         if (date < from || choreIsPaused(chore, date)) continue;
         planned.push({
           date,

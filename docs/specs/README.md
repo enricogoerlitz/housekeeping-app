@@ -212,6 +212,7 @@ Ablauf und Regeln: siehe `AGENTS.md`, Abschnitt „Workflow per feature“.
 | [0203](0203-zurueck-kochen-laden/spec.md)                   | Zurück, Fenster, Kochen, Laden (Review 12)                                  | umgesetzt   |
 | [0204](0204-ki-agent-reste/spec.md)                         | KI-Agent: Reste aus Review 12                                               | umgesetzt   |
 | [0205](0205-barrierefreiheit-desktop-reste/spec.md)         | Barrierefreiheit, Desktop, Layout-Reste (Review 12)                         | umgesetzt   |
+| [0206](0206-gewichtetes-abwechseln/spec.md)                 | Abwechseln mit Gewicht (Durchgänge je Person)                               | freigegeben |
 
 ## Welle 2 (0019–0028): Bau-Reihenfolge und Regeln
 

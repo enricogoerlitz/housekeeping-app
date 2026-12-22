@@ -307,7 +307,7 @@ function useChoreDetail(props: ChoreDetailProps): {
     body: (
       <Stack gap={16}>
         <Stack gap={4}>
-          <Text testID="chore-facts">{choreFacts(chore, today, away)}</Text>
+          <Text testID="chore-facts">{choreFacts(chore, today, away, events)}</Text>
           {extra ? (
             <Text variant="small" color="muted" testID="chore-extra">
               {extra}

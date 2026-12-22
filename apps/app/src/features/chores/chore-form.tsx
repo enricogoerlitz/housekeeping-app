@@ -4,12 +4,15 @@ import {
   draftNextAssignee,
   draftNextDueOn,
   hasNextDueField,
+  MAX_TURNS,
   monthName,
   offersChoreNotice,
   rhythmPatch,
+  rotationTurns,
   seasonLabel,
   seasonMonths,
   TIME_FIELD_WORDS,
+  turnsSummary,
   weekdayShortName,
   type Assignment,
   type ChoreDraft,
@@ -275,6 +278,9 @@ export function AssignmentField(props: {
           </Row>
         </Field>
       ) : null}
+      {draft.assignment === 'rotating' ? (
+        <TurnsField draft={draft} members={props.members} set={set} prefix={props.prefix} />
+      ) : null}
       {draft.assignment === 'fixed' ? (
         <Row wrap gap={8}>
           {props.members.map((member) => (
@@ -291,12 +297,48 @@ export function AssignmentField(props: {
       ) : (
         <Text variant="small" color="muted">
           {draft.assignment === 'rotating'
-            ? 'Dran ist, wer nach der Person kommt, die zuletzt erledigt hat.'
+            ? `${turnsSummary(props.members, draft.turns)}, dann wieder von vorn.`
             : draft.assignment === 'anyone'
               ? 'Wer es zuerst macht.'
               : 'Braucht euch beide und zählt für beide.'}
         </Text>
       )}
+    </Field>
+  );
+}
+
+/**
+ * „Wie oft hintereinander“ (spec 0206, REQ-001): per person of the rotation how often she is up
+ * in a row before the next one, 1–9.
+ */
+function TurnsField(props: {
+  draft: ChoreDraft;
+  members: Member[];
+  set: (patch: Partial<ChoreDraft>) => void;
+  prefix?: string;
+}) {
+  const { draft } = props;
+  const rotation: Assignment = {
+    type: 'rotating',
+    memberIds: props.members.map((member) => member.id),
+    turns: draft.turns,
+  };
+  return (
+    <Field label="Wie oft hintereinander">
+      <Stack gap={8}>
+        {props.members.map((member) => (
+          <Stepper
+            key={member.id}
+            label={`Durchgänge ${member.name}`}
+            value={rotationTurns(rotation, member.id)}
+            min={1}
+            max={MAX_TURNS}
+            onChange={(count) => props.set({ turns: { ...draft.turns, [member.id]: count } })}
+            format={(value) => `${member.name} ${value}×`}
+            testID={`${props.prefix ?? ''}turns-${member.id}`}
+          />
+        ))}
+      </Stack>
     </Field>
   );
 }
