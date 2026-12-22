@@ -73,6 +73,13 @@ export function bubbleCorners(theme: Theme): ViewStyle | undefined {
 
 export type Breakpoint = 'phone' | 'tablet' | 'desktop';
 
+/**
+ * From this window width a list and the entry chosen in it stand side by side (spec 0197,
+ * REQ-001): below it the room beside the sidebar is too narrow for two columns (an iPad upright,
+ * half a laptop window), and an entry opens as on phones.
+ */
+const SPLIT_MIN_WIDTH = 900;
+
 /** Layout decisions come from the window width, never from the platform. */
 export function useBreakpoint(): {
   width: number;
@@ -80,10 +87,19 @@ export function useBreakpoint(): {
   bp: Breakpoint;
   isPhone: boolean;
   isWide: boolean;
+  /** List and detail side by side ("Liste und Detail"). */
+  split: boolean;
 } {
   const { width, height } = useWindowDimensions();
   const bp: Breakpoint = width < PHONE_MAX_WIDTH ? 'phone' : width < 1100 ? 'tablet' : 'desktop';
-  return { width, height, bp, isPhone: bp === 'phone', isWide: bp !== 'phone' };
+  return {
+    width,
+    height,
+    bp,
+    isPhone: bp === 'phone',
+    isWide: bp !== 'phone',
+    split: width >= SPLIT_MIN_WIDTH,
+  };
 }
 
 /** Spacing scale in points. Use these instead of ad-hoc numbers. */

@@ -31,12 +31,18 @@ export function pageOffset(
   return Math.max(0, Math.min(next, row.content - row.view));
 }
 
-/** The CSS mask for those edges; undefined when nothing fades. */
-export function scrollFadeMask(fade: ScrollFade): string | undefined {
+/**
+ * The CSS mask for those edges; undefined when nothing fades. A row fades to the right, a column
+ * (the sidebar's "Verwalten", spec 0197, REQ-007) to the bottom.
+ */
+export function scrollFadeMask(
+  fade: ScrollFade,
+  direction: 'to right' | 'to bottom' = 'to right',
+): string | undefined {
   if (!fade.start && !fade.end) return undefined;
   const start = fade.start ? FADE : 0;
   const end = fade.end ? FADE : 0;
-  return `linear-gradient(to right, transparent 0px, #000 ${start}px, #000 calc(100% - ${end}px), ${fade.end ? 'transparent' : '#000'} 100%)`;
+  return `linear-gradient(${direction}, transparent 0px, #000 ${start}px, #000 calc(100% - ${end}px), ${fade.end ? 'transparent' : '#000'} 100%)`;
 }
 
 /**

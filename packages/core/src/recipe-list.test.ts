@@ -532,9 +532,9 @@ describe('quick filter "Auswahl" (spec 0070, AC-033)', () => {
     );
   });
 
-  it('AC-033: the chip says "Auswahl" and stands right after "Favoriten"', () => {
+  it('AC-033, spec 0197 AC-010: the chip says "In der Auswahl" and stands right after "Favoriten"', () => {
     const shown = shownQuickFilters(EMPTY_RECIPE_LIST_FILTER, 0).map((chip) => chip.label);
-    expect(shown.slice(0, 2)).toEqual(['Favoriten', 'Auswahl']);
+    expect(shown.slice(0, 2)).toEqual(['Favoriten', 'In der Auswahl']);
   });
 });
 

@@ -10,6 +10,7 @@ import {
   keptOpener,
   openerOf,
   originBackPlan,
+  backLeadsToHub,
   originFor,
   pageTransition,
   paramsWhileClosing,
@@ -661,5 +662,39 @@ describe('openedFromTab (spec 0187, REQ-005, B10-04)', () => {
   it('AC-006: back from a page under it, or without an opener, it keeps its place', () => {
     expect(openedFromTab({ href: '/artikel', section: 'verwalten' })).toBe(false);
     expect(openedFromTab(undefined)).toBe(false);
+  });
+});
+
+describe('backLeadsToHub (spec 0197, REQ-006)', () => {
+  const at = (href: string) => placeAfter(EMPTY_PLACE, href, {});
+
+  it('AC-011: a page under "Verwalten" opened from the sidebar leads back to the hub', () => {
+    const calendar = at('/kalender');
+    const articles = placeAfter(calendar, '/artikel', {});
+    const opener = openerOf(articles, '/artikel');
+    expect(
+      backLeadsToHub(originBackPlan({ von: undefined, own: 'verwalten', opener, place: articles })),
+    ).toBe(true);
+  });
+
+  it('AC-012: back to a section ("‹ Liste") or to the own list ("‹ Märkte") is no hub', () => {
+    const list = at('/liste');
+    const articles = placeAfter(list, '/artikel', { von: 'liste' });
+    const opener = openerOf(articles, '/artikel');
+    expect(
+      backLeadsToHub(originBackPlan({ von: 'liste', own: 'verwalten', opener, place: articles })),
+    ).toBe(false);
+    const store = at('/markt/1');
+    expect(
+      backLeadsToHub(
+        originBackPlan({
+          von: undefined,
+          own: 'verwalten',
+          opener: undefined,
+          place: store,
+          home: { label: 'Märkte', href: '/maerkte' },
+        }),
+      ),
+    ).toBe(false);
   });
 });

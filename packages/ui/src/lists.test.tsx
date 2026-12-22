@@ -2,7 +2,16 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 import { IconButton } from './controls';
-import { CheckRow, GhostRow, GroupLabel, List, ListRow, Section, SelectRow } from './lists';
+import {
+  CheckRow,
+  GhostRow,
+  GroupLabel,
+  List,
+  ListRow,
+  NAME_MIN_WIDTH,
+  Section,
+  SelectRow,
+} from './lists';
 import { Text } from './primitives';
 import { ThemeProvider } from './theme-context';
 import { getTheme, type ThemeId } from './themes';
@@ -29,6 +38,37 @@ describe('ListRow', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Milch' }));
     expect(open).toHaveBeenCalledTimes(1);
     expect(screen.getByTestId('item-open')).toBeTruthy();
+  });
+
+  it('spec 0197 REQ-002: a name keeps its longest word and stays within the row (valid CSS, no min())', () => {
+    // `min(min-content, 100%)` was dropped by the browser; the flex minimum `auto` capped by
+    // `max-width` is the valid way to say the same.
+    expect(NAME_MIN_WIDTH).toEqual({ minWidth: 'auto', maxWidth: '100%' });
+  });
+
+  it('spec 0197 AC-019, AC-020: a row with text to copy is a button for readers but no <button> element, and a press that leaves a selection in it opens nothing', () => {
+    const open = vi.fn();
+    render(
+      <ListRow
+        title={<Text selectable>Rote Linsen</Text>}
+        accessibilityLabel="150 g Rote Linsen"
+        selectable
+        testID="ingredient"
+        onPress={open}
+        controls={<IconButton icon="ellipsis" label="Mehr" />}
+      />,
+    );
+    const row = screen.getByRole('button', { name: '150 g Rote Linsen' });
+    expect(row.tagName).not.toBe('BUTTON');
+    fireEvent.click(row);
+    expect(open).toHaveBeenCalledTimes(1);
+    const range = document.createRange();
+    range.selectNodeContents(screen.getByText('Rote Linsen'));
+    window.getSelection()?.removeAllRanges();
+    window.getSelection()?.addRange(range);
+    fireEvent.click(row);
+    expect(open).toHaveBeenCalledTimes(1);
+    window.getSelection()?.removeAllRanges();
   });
 
   it('AC-028: a checkable row with controls is one checkbox beside its buttons', () => {
@@ -65,6 +105,14 @@ describe('Section', () => {
     expect(screen.getByRole('heading', { name: 'Zutaten' })).toBeTruthy();
     expect(screen.getByText('ca. 4 Punkte')).toBeTruthy();
     expect(screen.getByTestId('section').textContent).toContain('Mehl');
+  });
+
+  it('spec 0197 REQ-002: with a large font the action moves below the title instead of being cut off', () => {
+    render(
+      <Section title="Zutaten" action={<IconButton icon="plus" label="Eine Portion mehr" />} />,
+    );
+    const header = screen.getByRole('heading', { name: 'Zutaten' }).parentElement;
+    expect(header && getComputedStyle(header).flexWrap).toBe('wrap');
   });
 
   it('an action takes the place of meta', () => {

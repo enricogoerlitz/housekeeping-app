@@ -49,6 +49,21 @@ describe('ListDetail (spec 0005, concept 2.11)', () => {
     expect(screen.queryByTestId('ld-placeholder')).toBeNull();
   });
 
+  it('spec 0197 AC-001: at 820 points (iPad upright) only the list shows, like on phones', () => {
+    setWindowWidth(820);
+    render(
+      <ListDetail
+        testID="ld"
+        list={<Text>Liste</Text>}
+        detail={<Text>Detail</Text>}
+        placeholder={placeholder}
+      />,
+    );
+    expect(screen.getByText('Liste')).toBeTruthy();
+    expect(screen.queryByTestId('ld-detail')).toBeNull();
+    expect(screen.queryByText('Wähl eine Aufgabe aus')).toBeNull();
+  });
+
   it('desktop: nothing chosen shows the placeholder as a heading with its text', () => {
     setWindowWidth(1280);
     render(<ListDetail testID="ld" list={<Text>Liste</Text>} placeholder={placeholder} />);

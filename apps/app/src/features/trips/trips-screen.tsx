@@ -143,8 +143,7 @@ export function TripsScreen() {
       header={
         <ScreenHeader
           title="Urlaub & Reisen"
-          backLabel={back.label}
-          onBack={back.back}
+          {...back.header}
           right={
             <CreateButton
               label="Eintragen"

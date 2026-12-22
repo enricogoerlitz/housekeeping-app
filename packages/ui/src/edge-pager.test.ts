@@ -38,9 +38,9 @@ describe('autoScrollSpeed', () => {
 });
 
 describe('edgeZoneAt', () => {
-  it('the zones are 32 px wide and start 20 px from the screen edge, clear of the back gesture', () => {
-    expect(edgeZoneAt(19, viewport)).toBeNull();
-    expect(edgeZoneAt(0, viewport)).toBeNull();
+  it('spec 0197 AC-014: the zones reach the screen edge, where the handle is drawn (52 px)', () => {
+    expect(edgeZoneAt(19, viewport)).toBe('previous');
+    expect(edgeZoneAt(0, viewport)).toBe('previous');
     expect(edgeZoneAt(20, viewport)).toBe('previous');
     expect(edgeZoneAt(51, viewport)).toBe('previous');
     expect(edgeZoneAt(52, viewport)).toBeNull();
@@ -48,7 +48,8 @@ describe('edgeZoneAt', () => {
     expect(edgeZoneAt(348, viewport)).toBeNull();
     expect(edgeZoneAt(349, viewport)).toBe('next');
     expect(edgeZoneAt(380, viewport)).toBe('next');
-    expect(edgeZoneAt(381, viewport)).toBeNull();
+    expect(edgeZoneAt(381, viewport)).toBe('next');
+    expect(edgeZoneAt(399, viewport)).toBe('next');
   });
 
   it('AC-009: over a day of a phone grid the zone ends at the middle of that day', () => {
@@ -153,14 +154,14 @@ describe('edgePagerStep', () => {
     ).toEqual([0, 1, 0, 0, -1]);
   });
 
-  it('never pages at the outermost 20 px', () => {
+  it('spec 0197 AC-014: holding on the handle in the outermost 20 px pages too', () => {
     expect(
       pages([
-        [5, 0],
-        [5, 5000],
-        [395, 6000],
-        [395, 9000],
+        [395, 0],
+        [395, 1000],
+        [5, 1100],
+        [5, 2100],
       ]),
-    ).toEqual([0, 0, 0, 0]);
+    ).toEqual([0, 1, 0, -1]);
   });
 });

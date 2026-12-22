@@ -44,7 +44,7 @@ function StoresList(props: {
   const stores = useStores();
   const household = useHousehold();
   const online = useOnlineOnly();
-  const { isPhone } = useBreakpoint();
+  const { isPhone, split } = useBreakpoint();
   const { creating } = props;
   const setCreating = props.onCreatingChange;
   // "Reihenfolge übernehmen von …" (spec 0025, AC-050); '' = "Wie die Bereiche" (AC-051).
@@ -82,10 +82,10 @@ function StoresList(props: {
                   {household.defaultStoreId === store.id ? (
                     <Badge label="Standard" tone="accent" />
                   ) : null}
-                  {isPhone ? <Icon name="chevron-right" color="muted" /> : null}
+                  {!split ? <Icon name="chevron-right" color="muted" /> : null}
                 </View>
               }
-              selected={!isPhone && store.id === props.selectedId}
+              selected={split && store.id === props.selectedId}
               onPress={() => props.onSelect(store.id)}
               testID={`store-${store.id}`}
             />
@@ -144,7 +144,8 @@ export function StoresScreen() {
   const stores = useStores();
   const household = useHousehold();
   const router = useRouter();
-  const { isPhone } = useBreakpoint();
+  // Spec 0197, REQ-001: below the split width a store opens its page, as on phones.
+  const { split: wide } = useBreakpoint();
   // View and the chosen store stand in the address (spec 0019, REQ-011, REQ-014); on phones the
   // same `markt` opens the store's page.
   const address = usePageParams('maerkte');
@@ -155,10 +156,10 @@ export function StoresScreen() {
   const chosenId = params.markt;
   const replace = address.replace;
   useEffect(() => {
-    if (!isPhone || !chosenId) return;
+    if (wide || !chosenId) return;
     replace({ markt: undefined });
     router.push({ pathname: '/markt/[id]', params: { id: chosenId } });
-  }, [isPhone, chosenId, replace, router]);
+  }, [wide, chosenId, replace, router]);
 
   // On wide screens a store is always shown: the chosen one, else the default, else the first.
   const selected =
@@ -167,7 +168,7 @@ export function StoresScreen() {
     stores[0];
 
   const select = (storeId: Id) => {
-    if (isPhone) router.push({ pathname: '/markt/[id]', params: { id: storeId } });
+    if (!wide) router.push({ pathname: '/markt/[id]', params: { id: storeId } });
     else address.replace({ markt: storeId });
   };
   const setView = (next: StoresView) =>
@@ -178,7 +179,7 @@ export function StoresScreen() {
   const creatingChange = (kind: 'store' | 'area') => (open: boolean) =>
     setCreating(open ? kind : undefined);
 
-  const split = view === 'maerkte' && !isPhone;
+  const split = view === 'maerkte' && wide;
   return (
     <Screen
       testID="stores-screen"
@@ -186,8 +187,7 @@ export function StoresScreen() {
       header={
         <ScreenHeader
           title="Märkte & Bereiche"
-          backLabel={back.label}
-          onBack={back.back}
+          {...back.header}
           right={
             // One "+" for the tab shown (spec 0054, AC-004).
             view === 'bereiche' ? (

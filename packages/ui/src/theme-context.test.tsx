@@ -69,6 +69,23 @@ describe('useBreakpoint', () => {
     act(() => setWindowWidth(1280));
     expect(screen.getByTestId('bp').textContent).toBe('desktop 1280 phone:false wide:true');
   });
+
+  function SplitProbe() {
+    return <span data-testid="split">{String(useBreakpoint().split)}</span>;
+  }
+
+  it.each([
+    [390, false],
+    [800, false],
+    [820, false],
+    [899, false],
+    [900, true],
+    [1440, true],
+  ])('spec 0197 AC-001, AC-003: list and detail side by side at %i points: %s', (width, split) => {
+    setWindowWidth(width);
+    render(<SplitProbe />);
+    expect(screen.getByTestId('split').textContent).toBe(String(split));
+  });
 });
 
 describe('useAreaColors (spec 0005, D4)', () => {

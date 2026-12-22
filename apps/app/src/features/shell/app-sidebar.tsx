@@ -19,7 +19,7 @@ import {
   type NavItem,
   type SidebarGroup,
 } from '@housekeeping/ui';
-import { useRouter } from 'expo-router';
+import { useRouter, type Href } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 
@@ -38,10 +38,20 @@ import { features } from '@/lib/features';
 // "Entwicklung", and the avatar for the personal settings at the bottom, the bell of the
 // notices beside it (spec 0051).
 
+/** An entry's address as text, for its link (spec 0197, REQ-010). */
+function linkOf(href: Href): string {
+  if (typeof href === 'string') return href;
+  const params = Object.entries(href.params ?? {}).map(([name, value]) => [name, String(value)]);
+  const query = new URLSearchParams(params).toString();
+  return query ? `${href.pathname}?${query}` : href.pathname;
+}
+
 export interface AppSidebarProps {
   items: NavItem[];
   activeKey: string;
   onSelect: (key: string) => void;
+  /** The start page of an area, for its link (spec 0197, REQ-010). */
+  itemHref: (key: string) => string | undefined;
   /** Tab route that is open, to highlight its "Verwalten" entry and the avatar. */
   activeRoute: string;
 }
@@ -71,6 +81,7 @@ export function AppSidebar(props: AppSidebarProps) {
           icon: entry.icon,
           active: entry.route !== undefined && entry.route === props.activeRoute,
           onPress: () => open(entry.href),
+          href: linkOf(entry.href),
           testID: `nav-manage-${entry.key}`,
         })),
       ),
@@ -111,6 +122,7 @@ export function AppSidebar(props: AppSidebarProps) {
         items={props.items}
         activeKey={props.activeKey}
         onSelect={props.onSelect}
+        itemHref={props.itemHref}
         brand={household.name}
         brandLabel={`${household.name}, Haushalt wechseln`}
         onBrandPress={() => setSwitching(true)}

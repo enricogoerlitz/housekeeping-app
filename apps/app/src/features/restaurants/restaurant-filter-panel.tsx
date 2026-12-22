@@ -57,7 +57,7 @@ export function RestaurantFilterPanel(props: {
           testID="restaurant-filter-quick-favorites"
         />
         <Chip
-          label="Auswahl"
+          label="In der Auswahl"
           selected={filter.selection}
           onPress={() => onChange(toggleRestaurantSelection(filter))}
           testID="restaurant-filter-quick-selection"

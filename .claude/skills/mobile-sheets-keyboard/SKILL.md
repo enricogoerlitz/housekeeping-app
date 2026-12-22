@@ -97,6 +97,13 @@ something is missing, extend `packages/ui` first (`40-ui.md`). The general skill
    routes Back (button, swipe, mouse) to `back`. Never an own `popstate` listener, `pushState` or
    `history.back()` in a feature; the in-app "‹" goes through `useOriginBack`.
 
+10. **Android's keyboard** (spec 0197, REQ-012). Chrome on Android makes the page itself lower
+    (`interactive-widget=resizes-content`), so `useKeyboard()` stays closed there and windows move
+    as before. Only the tab bar and its room go while a field has the cursor (`useLayoutKeyboard`
+    in the `TabBar`, attribute `data-layout-keyboard`): mark a tab bar's room under a page with
+    `TAB_BAR_ROOM`, not `KEYBOARD_HIDES`. Swiping in the cooking mode covers the step and the
+    ingredients under it in one column (`SwipeArea` with the whole column as `neighbours`).
+
 ## Before you call it done
 
 - `rg -n "autoFocus" <changed files>`: for each, name the handler that opens the window and confirm

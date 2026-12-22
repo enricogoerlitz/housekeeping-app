@@ -173,6 +173,31 @@
           background-color: #1b1613;
         }
       }
+      /* Spec 0197, REQ-014: a pull at the top of a list is never handed to the browser, so Chrome
+         in a tab does not reload the app (pull to refresh). */
+      html,
+      body {
+        overscroll-behavior-y: contain;
+      }
+      /* Spec 0197, REQ-009: a page that can be printed (a recipe) puts its print copy into
+         #print-root; printing then shows that copy alone, over as many pages as it needs. */
+      #print-root {
+        display: none;
+      }
+      @media print {
+        html,
+        body {
+          height: auto !important;
+          overflow: visible !important;
+          background: #fff !important;
+        }
+        body:has(> #print-root) > :not(#print-root) {
+          display: none !important;
+        }
+        body:has(> #print-root) > #print-root {
+          display: block;
+        }
+      }
       /* Controls and labels are not selectable; content opts in (Text with selectable). */
       body {
         -webkit-user-select: none;

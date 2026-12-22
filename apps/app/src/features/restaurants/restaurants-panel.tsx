@@ -97,7 +97,8 @@ export function RestaurantsPanel(props: { switcher: ReactNode; swipe: TabSwipe }
   const router = useRouter();
   const address = usePageParams('rezepte');
   const { params } = address;
-  const { isPhone, isWide } = useBreakpoint();
+  // Spec 0197, REQ-001: beside the list only from the split width.
+  const { isPhone, split: wide } = useBreakpoint();
   const online = useOnlineOnly();
   const restaurants = useRestaurants();
   const entries = usePlanEntries();
@@ -125,10 +126,10 @@ export function RestaurantsPanel(props: { switcher: ReactNode; swipe: TabSwipe }
   const addressed = params.restaurant;
   const replace = address.replace;
   useEffect(() => {
-    if (isWide || !addressed) return;
+    if (wide || !addressed) return;
     replace({ restaurant: undefined });
     router.push({ pathname: '/restaurant/[id]', params: { id: addressed } }, { withAnchor: true });
-  }, [isWide, addressed, replace, router]);
+  }, [wide, addressed, replace, router]);
   // "+ → Restaurant", the empty state and the share target open the window through the address,
   // so a reload keeps it open (spec 0002, AC-008); a shared link fills it.
   const shared = params.link !== undefined || params.name !== undefined;
@@ -353,8 +354,8 @@ export function RestaurantsPanel(props: { switcher: ReactNode; swipe: TabSwipe }
             testID="restaurant-quick-favorites"
           />
           <Chip
-            label="Auswahl"
-            icon="circle-plus"
+            label="In der Auswahl"
+            icon="circle-check"
             selected={filter.selection}
             onPress={() => list.setFilter(toggleRestaurantSelection(filter))}
             testID="restaurant-quick-selection"

@@ -45,6 +45,7 @@ import {
   useListDragDismiss,
   useWakeLock,
   Unfold,
+  NAME_MIN_WIDTH,
 } from '@housekeeping/ui';
 import { useIsFocused, useRouter } from 'expo-router';
 import { useState } from 'react';
@@ -92,6 +93,9 @@ function SmRow(props: {
       testID={`sm-item-${item.id}`}
       style={{
         flexDirection: 'row',
+        // Spec 0197, REQ-002: with a large font amount and buttons go to a second line before a
+        // name breaks inside a word.
+        flexWrap: 'wrap',
         alignItems: 'center',
         gap: 12,
         minHeight: 64,
@@ -110,7 +114,7 @@ function SmRow(props: {
         onChange={props.onToggle}
         testID={`sm-item-${item.id}-check`}
       />
-      <View style={{ flex: 1, minWidth: 0 }}>
+      <View style={[{ flex: 1 }, NAME_MIN_WIDTH]}>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={checked ? `${name} wieder offen` : `${name} abhaken`}
@@ -140,49 +144,51 @@ function SmRow(props: {
           />
         ) : null}
       </View>
-      {summary.amount ? (
-        <Text variant="bodyStrong" color="muted">
-          {summary.amount}
-        </Text>
-      ) : null}
-      {props.onNotHere ? (
-        <IconButton
-          icon="ban"
-          label={`${name} nicht da`}
-          testID={`sm-not-here-${item.id}`}
-          onPress={props.onNotHere}
-        />
-      ) : null}
-      {props.onBackHere ? (
-        <IconButton
-          icon="undo"
-          label={`${name} doch da`}
-          testID={`sm-back-here-${item.id}`}
-          onPress={props.onBackHere}
-        />
-      ) : null}
-      {props.onToday ? (
-        <IconButton
-          icon="undo"
-          label={`${name} doch heute einkaufen`}
-          testID={`sm-today-${item.id}`}
-          onPress={props.onToday}
-        />
-      ) : null}
-      {props.onElsewhere && props.onLater ? (
-        <Menu<'elsewhere' | 'later'>
-          trigger="icon"
-          icon="ellipsis"
-          label="Mehr"
-          accessibilityLabel={`Mehr zu ${name}`}
-          options={[
-            { value: 'elsewhere', label: 'Liegt woanders …' },
-            { value: 'later', label: 'Ein andermal einkaufen' },
-          ]}
-          onChange={(value) => (value === 'later' ? props.onLater?.() : props.onElsewhere?.())}
-          testID={`sm-more-${item.id}`}
-        />
-      ) : null}
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginLeft: 'auto' }}>
+        {summary.amount ? (
+          <Text variant="bodyStrong" color="muted">
+            {summary.amount}
+          </Text>
+        ) : null}
+        {props.onNotHere ? (
+          <IconButton
+            icon="ban"
+            label={`${name} nicht da`}
+            testID={`sm-not-here-${item.id}`}
+            onPress={props.onNotHere}
+          />
+        ) : null}
+        {props.onBackHere ? (
+          <IconButton
+            icon="undo"
+            label={`${name} doch da`}
+            testID={`sm-back-here-${item.id}`}
+            onPress={props.onBackHere}
+          />
+        ) : null}
+        {props.onToday ? (
+          <IconButton
+            icon="undo"
+            label={`${name} doch heute einkaufen`}
+            testID={`sm-today-${item.id}`}
+            onPress={props.onToday}
+          />
+        ) : null}
+        {props.onElsewhere && props.onLater ? (
+          <Menu<'elsewhere' | 'later'>
+            trigger="icon"
+            icon="ellipsis"
+            label="Mehr"
+            accessibilityLabel={`Mehr zu ${name}`}
+            options={[
+              { value: 'elsewhere', label: 'Liegt woanders …' },
+              { value: 'later', label: 'Ein andermal einkaufen' },
+            ]}
+            onChange={(value) => (value === 'later' ? props.onLater?.() : props.onElsewhere?.())}
+            testID={`sm-more-${item.id}`}
+          />
+        ) : null}
+      </View>
     </View>
   );
 }

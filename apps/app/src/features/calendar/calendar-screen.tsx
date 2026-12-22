@@ -23,6 +23,7 @@ import {
   type Id,
   type ISODate,
   type MealPlanEntry,
+  yearColumns,
 } from '@housekeeping/core';
 import {
   Button,
@@ -695,7 +696,7 @@ export function CalendarScreen() {
       <YearView
         data={data}
         year={Number(from.slice(0, 4))}
-        columns={isPhone ? 3 : bp === 'desktop' ? 4 : 3}
+        columns={yearColumns(width)}
         selected={shown ? selected : undefined}
         onOpenDay={openDay}
         registerDay={shown ? registerDay : noDayCell}

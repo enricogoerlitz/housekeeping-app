@@ -46,8 +46,11 @@ import { RowExitGate } from './check';
 import { IconButton, keyboardFocusRing } from './controls';
 import { CountBadge } from './count-badge';
 import { useKeyboard } from './keyboard';
+import { useLayoutKeyboard } from './use-layout-keyboard';
 import { useKeyboardGlide } from './keyboard-glide';
+import { linkPress } from './link-press';
 import { useHover } from './pointer';
+import { scrollFade, scrollFadeMask } from './scroll-fade';
 import { scrollableNode, useTopScroller } from './scroll-top';
 import { tabSwipeTouchAction, type TabSwipe } from './tab-swipe';
 import { TabPreviewContext } from './tab-preview';
@@ -1657,6 +1660,14 @@ export const KEYBOARD_HIDES = (
 ) as object;
 
 /**
+ * The room of the tab bar under a page: gives way to the keyboard like `KEYBOARD_HIDES`, and to
+ * Android's keyboard with the tab bar (spec 0197, REQ-012, `layout-keyboard.ts`).
+ */
+export const TAB_BAR_ROOM = (
+  Platform.OS === 'web' ? { dataSet: { keyboardHides: '', barRoom: '' } } : {}
+) as object;
+
+/**
  * The tab bar hides with the keyboard; a page leaving as a copy ends above it (spec 0186, REQ-003,
  * `holdPageCopy`), so the bar stays one and still.
  */
@@ -1677,8 +1688,10 @@ export interface TabBarProps {
 export function TabBar(props: TabBarProps) {
   const theme = useTheme();
   const bottom = useBottomInset();
-  // While typing the tab bar gives its room to the page (spec 0032, AC-001).
+  // While typing the tab bar gives its room to the page (spec 0032, AC-001), on Android too
+  // (spec 0197, REQ-012).
   const keyboard = useKeyboard();
+  useLayoutKeyboard();
   const c = theme.colors;
   // Spec 0091, AC-004: a keyboard only expected leaves it, until the keyboard comes (U-09).
   // Spec 0168, AC-002: on the web it stays mounted and goes and comes back with the page height
@@ -1803,6 +1816,8 @@ export interface SidebarEntry {
   icon: IconName;
   active?: boolean;
   onPress: () => void;
+  /** Its page: on the web the entry is a real link, ⌘-click opens a new tab (spec 0197, REQ-010). */
+  href?: string;
   testID?: string;
 }
 
@@ -1834,6 +1849,8 @@ export interface SidebarProps extends TabBarProps {
   groups?: SidebarGroup[];
   /** testID of the scrolling part. */
   groupsTestID?: string;
+  /** The page of an area, so its entry is a real link (spec 0197, REQ-010). */
+  itemHref?: (key: string) => string | undefined;
   /** Bottom area, e.g. the profile entry. */
   footer?: ReactNode;
 }
@@ -1848,6 +1865,11 @@ export function Sidebar(props: SidebarProps) {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   const c = theme.colors;
+  // Spec 0197, REQ-007 (D11-06): the groups fade where more follows, so a low window shows that
+  // they scroll (macOS draws no scroll bar).
+  const [groupsScroll, setGroupsScroll] = useState({ offset: 0, content: 0, view: 0 });
+  const groupsMask =
+    Platform.OS === 'web' ? scrollFadeMask(scrollFade(groupsScroll), 'to bottom') : undefined;
   return (
     <View
       style={{
@@ -1914,6 +1936,7 @@ export function Sidebar(props: SidebarProps) {
                   icon: item.icon,
                   active: item.key === props.activeKey,
                   onPress: () => props.onSelect(item.key),
+                  href: props.itemHref?.(item.key),
                   testID: `nav-${item.key}`,
                 }}
               />
@@ -1923,9 +1946,26 @@ export function Sidebar(props: SidebarProps) {
       </View>
 
       <ScrollView
-        style={{ flex: 1, marginTop: 20 }}
+        style={[
+          { flex: 1, marginTop: 20 },
+          groupsMask
+            ? ({ maskImage: groupsMask, WebkitMaskImage: groupsMask } as unknown as ViewStyle)
+            : null,
+        ]}
         contentContainerStyle={{ paddingHorizontal: 14, paddingBottom: 12, gap: 20 }}
         showsVerticalScrollIndicator={false}
+        scrollEventThrottle={16}
+        onLayout={(event) => {
+          const view = event.nativeEvent.layout.height;
+          setGroupsScroll((now) => (now.view === view ? now : { ...now, view }));
+        }}
+        onContentSizeChange={(_, content) =>
+          setGroupsScroll((now) => (now.content === content ? now : { ...now, content }))
+        }
+        onScroll={(event) => {
+          const offset = event.nativeEvent.contentOffset.y;
+          setGroupsScroll((now) => (now.offset === offset ? now : { ...now, offset }));
+        }}
         testID={props.groupsTestID}
       >
         {props.groups?.map((group) => (
@@ -1974,12 +2014,13 @@ function SidebarRow(props: { entry: SidebarEntry; tab?: boolean }) {
   return (
     <Pressable
       testID={entry.testID}
+      // A real link on the web (spec 0197, REQ-010); an area stays a tab of the tab list.
+      {...(entry.href ? linkPress(entry.href, entry.onPress) : { onPress: entry.onPress })}
       accessibilityRole={props.tab ? 'tab' : 'link'}
       accessibilityLabel={entry.label}
       accessibilityState={props.tab ? { selected: active } : undefined}
       aria-selected={props.tab ? active : undefined}
       aria-current={!props.tab && active ? 'page' : undefined}
-      onPress={entry.onPress}
       style={(state) => {
         const { hovered, focused } = state as { hovered?: boolean; focused?: boolean };
         return [

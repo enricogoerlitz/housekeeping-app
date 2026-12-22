@@ -304,6 +304,14 @@ export function originBackPlan(input: {
   };
 }
 
+/**
+ * Spec 0197, REQ-006 (D11-05): "Zurück" leads to the page "Verwalten", which on wide screens only
+ * repeats the sidebar; there the page shows no "‹ Verwalten".
+ */
+export function backLeadsToHub(plan: OriginBackPlan): boolean {
+  return plan.href.split('?')[0] === SECTION_START.verwalten;
+}
+
 /** The start pages of the tab bar: changing between them never slides (spec 0088). */
 const TAB_START_PATHS = new Set([...TAB_SECTIONS].map((section) => SECTION_START[section]));
 
