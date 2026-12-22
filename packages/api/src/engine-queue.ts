@@ -23,6 +23,28 @@ import { isTransient } from './transport';
 
 const HISTORY_LIMIT = 100;
 
+/**
+ * Drops a refused change and the ones built on it, telling each caller. True when one of the
+ * dropped changes has no window of its own to say it (only the toast tells).
+ */
+function takeBack(ctx: EngineContext, entry: OutboxCommit, error: unknown): boolean {
+  const { dropped } = rejectFrom(
+    ctx.commits.map((candidate) => candidate.changeset),
+    entry.changeset.id,
+  );
+  const droppedIds = new Set(dropped.map((changeset) => changeset.id));
+  let unheld = false;
+  for (const candidate of ctx.commits) {
+    if (!droppedIds.has(candidate.changeset.id)) continue;
+    candidate.rejected = true;
+    if (!candidate.held) unheld = true;
+    report(candidate, error);
+  }
+  ctx.commits = ctx.commits.filter((candidate) => !droppedIds.has(candidate.changeset.id));
+  ctx.rebuild();
+  return unheld;
+}
+
 async function sendCommit(ctx: EngineContext, entry: OutboxCommit): Promise<void> {
   entry.changeset = { ...entry.changeset, status: 'sent' };
   try {
@@ -35,7 +57,13 @@ async function sendCommit(ctx: EngineContext, entry: OutboxCommit): Promise<void
     };
     report(entry);
   } catch (error) {
-    if (isTransient(error)) {
+    if (isTransient(error) && entry.held) {
+      // Spec 0192, REQ-005: the window keeps what was typed; if the call did arrive, the next
+      // pull brings it (upsert), and sending it again sets the same value.
+      noteFailure(ctx, error);
+      const announce = takeBack(ctx, entry, error);
+      if (announce) ctx.options.onWriteRejected?.(WRITE_REJECTED_MESSAGE);
+    } else if (isTransient(error)) {
       noteFailure(ctx, error);
       entry.unknownOutcome = true;
       entry.changeset = {
@@ -44,18 +72,7 @@ async function sendCommit(ctx: EngineContext, entry: OutboxCommit): Promise<void
         confirmedAt: ctx.startedGeneration,
       };
     } else {
-      const { dropped } = rejectFrom(
-        ctx.commits.map((candidate) => candidate.changeset),
-        entry.changeset.id,
-      );
-      const droppedIds = new Set(dropped.map((changeset) => changeset.id));
-      for (const candidate of ctx.commits) {
-        if (!droppedIds.has(candidate.changeset.id)) continue;
-        candidate.rejected = true;
-        report(candidate, error);
-      }
-      ctx.commits = ctx.commits.filter((candidate) => !droppedIds.has(candidate.changeset.id));
-      ctx.rebuild();
+      takeBack(ctx, entry, error);
       ctx.options.onWriteRejected?.(entry.rejectedMessage?.(error) ?? WRITE_REJECTED_MESSAGE);
       return;
     }
@@ -139,6 +156,7 @@ export function recordChange<T>(
   const entry: OutboxCommit = {
     seq,
     onOutcome,
+    held: spec.held,
     rejectedMessage: spec.rejectedMessage,
     changeset: { id: `changeset-${seq}`, householdId, ops: change.ops, status: 'pending' },
     send:

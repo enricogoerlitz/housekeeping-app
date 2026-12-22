@@ -4,10 +4,20 @@ import {
   TEST_ACCOUNTS,
   type TestAccountKey,
 } from '@housekeeping/api';
-import { Button, Notice, Screen, Stack, Surface, Text, useBreakpoint } from '@housekeeping/ui';
+import {
+  Button,
+  Notice,
+  OfflineBanner,
+  Screen,
+  Stack,
+  Surface,
+  Text,
+  useBreakpoint,
+} from '@housekeeping/ui';
 import { useState, type ReactNode } from 'react';
 import { Platform, View } from 'react-native';
 
+import { useDeviceOnline } from '@/features/shell/offline';
 import { IS_SPORT } from '@/lib/app-variant';
 import { authConfig } from '@/lib/auth-config';
 
@@ -30,6 +40,8 @@ const INTRO = IS_SPORT
       note: undefined,
     };
 
+const OFFLINE_SIGN_IN = 'Keine Verbindung – zum Anmelden brauchst du Netz';
+
 const DEV_LABELS: Record<TestAccountKey, string> = {
   enrico: 'Als Test-Enrico anmelden',
   nadja: 'Als Test-Nadja anmelden',
@@ -39,6 +51,8 @@ const DEV_LABELS: Record<TestAccountKey, string> = {
 export function LoginScreen(props: { error?: string }) {
   const { isPhone } = useBreakpoint();
   const [busy, setBusy] = useState(false);
+  // Spec 0192, REQ-011 (O11-08): signing in needs the network; say so instead of failing.
+  const offline = !useDeviceOnline();
 
   const run = (action: () => Promise<void>) => {
     setBusy(true);
@@ -54,14 +68,15 @@ export function LoginScreen(props: { error?: string }) {
         </Text>
         <Text color="muted">{INTRO.text}</Text>
       </Stack>
-      {props.error ? <Notice text={props.error} testID="login-error" /> : null}
+      {offline ? <OfflineBanner text={OFFLINE_SIGN_IN} testID="login-offline" /> : null}
+      {props.error && !offline ? <Notice text={props.error} testID="login-error" /> : null}
       <Stack gap={10}>
         <Button
           label="Mit Google anmelden"
           full
           // Spec 0003 covers the web app only; native Google sign-in comes with the native app.
-          disabled={busy || !GOOGLE_SIGN_IN_AVAILABLE}
-          hint={GOOGLE_SIGN_IN_AVAILABLE ? undefined : NATIVE_HINT}
+          disabled={busy || offline || !GOOGLE_SIGN_IN_AVAILABLE}
+          hint={GOOGLE_SIGN_IN_AVAILABLE ? (offline ? OFFLINE_SIGN_IN : undefined) : NATIVE_HINT}
           onPress={() => {
             rememberReturnPath();
             run(signInWithGoogle);
@@ -86,7 +101,8 @@ export function LoginScreen(props: { error?: string }) {
               label={DEV_LABELS[account.key]}
               variant="secondary"
               full
-              disabled={busy}
+              disabled={busy || offline}
+              hint={offline ? OFFLINE_SIGN_IN : undefined}
               onPress={() => run(() => signInWithTestAccount(account.key))}
               testID={`login-dev-${account.key}`}
             />

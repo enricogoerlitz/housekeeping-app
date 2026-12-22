@@ -35,6 +35,13 @@ export interface SyncState {
    * not known (spec 0092, REQ-001). False after it, also when it failed or found none.
    */
   loading: boolean;
+  /** Spec 0192, REQ-010: offline changes not sent yet (as the sign-out warning counts them). */
+  unsent: number;
+  /**
+   * A pull of this start was applied. `lastSyncedAt` may come from the device (spec 0192, REQ-003),
+   * so it says nothing about this start (security check 0071, photos).
+   */
+  pulled: boolean;
 }
 
 export interface EngineOptions {
@@ -75,6 +82,8 @@ export interface OutboxCommit {
   response?: unknown;
   /** The answer got lost: the next pull shows whether it arrived. */
   unknownOutcome?: boolean;
+  /** Spec 0192, REQ-005: a window waits for it; a failed connection takes it back at once. */
+  held?: boolean;
   rejected?: boolean;
   /** Told once whether the server took the change (commitConfirmed). */
   onOutcome?: CommitOutcome;
@@ -129,6 +138,8 @@ export interface EngineContext {
   networkFailed: boolean;
   lastPullFailed: boolean;
   lastSyncedAt: string | undefined;
+  /** The `lastSyncedAt` whose data is on the device (written with it, spec 0192). */
+  persistedSyncedAt: string | undefined;
   /** The first pull loop of this engine has ended (spec 0092, REQ-001). */
   firstPullDone: boolean;
   appState: AppState | undefined;
@@ -140,6 +151,9 @@ export interface EngineContext {
   drainScheduled: boolean;
   retryTimer: ReturnType<typeof setTimeout> | undefined;
   retryAttempt: number;
+  /** Spec 0192, REQ-006: the next pull after one that failed on the network. */
+  pullRetryTimer: ReturnType<typeof setTimeout> | undefined;
+  pullRetryAttempt: number;
   debounceTimer: ReturnType<typeof setTimeout> | undefined;
   intervalTimer: ReturnType<typeof setInterval> | undefined;
   readonly channels: Map<string, () => void>;

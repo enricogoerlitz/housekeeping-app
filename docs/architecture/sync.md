@@ -700,3 +700,21 @@ p_edited_at)` immer `deleted`. Beide `security invoker`, RLS prüft. Im Gerät
   Haushalte neu, Schreiben bleibt möglich.
 - Jeder RPC-Aufruf endet nach 15 s, auch wenn seine Anfrage nie startet (supabase-js wartet vor dem
   `fetch` auf die Sitzung). Sein Signal ist dann abgebrochen, er wird nie später gesendet.
+
+## Nachtrag Spec 0192 — Fenster am letzten Pull, ehrliche Zustände
+
+- Jede Delta-Abfrage überlappt weiter um das Sicherheitsfenster, gemessen aber am späteren von
+  Tabellen-Cursor und `serverTime` des letzten Pulls: `since = max(Cursor, pulledAt) − 2 min`.
+  Was der letzte Pull nicht sehen konnte, committet nach seinem Snapshot; dessen `updated_at`
+  liegt also nach `serverTime − 2 min` (keine Transaktion länger als 2 min, wie bisher). Vorher
+  lieferte eine ruhige Tabelle bei jedem Pull ihre letzten zwei Minuten erneut (bei Sammel-Inserts
+  wie den Starter-Katalogen: alles). Der Horizont der Grabsteine bleibt am Cursor.
+- `lastSyncedAt` steht in `meta` und überlebt den Neustart (keine neue Cache-Version).
+- Ein Pull mit Netzfehler bei „online“ gemeldetem Browser wird nach 1, 2, 5, 10, dann alle 30 s
+  wiederholt; `syncNow` („Erneut versuchen“, „Jetzt abgleichen“) läuft auch nach so einem Fehler.
+- `commitHeld`: ein Fenster wartet auf die Antwort; ein Netzfehler nimmt die Änderung sofort zurück
+  (wie eine Ablehnung, ohne Toast). Kam sie doch an, bringt sie der nächste Pull.
+- `SyncState.unsent` zählt die wartenden Offline-Änderungen (Zeile unter dem Offline-Banner).
+- Die Annahme „keine Transaktion länger als 2 min“ trägt das Fenster jetzt allein. Sie gilt auch
+  für Server-Schreiber (Cron, Edge Functions, `service_role`): lange Läufe in kurze Transaktionen
+  teilen.

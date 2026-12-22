@@ -82,7 +82,7 @@ function PendingDot(props: { itemId: string }) {
     <View
       testID={`item-${props.itemId}-pending`}
       accessible
-      accessibilityLabel="Wird synchronisiert"
+      accessibilityLabel="Wartet auf Netz"
       style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: theme.colors.accent }}
     />
   );

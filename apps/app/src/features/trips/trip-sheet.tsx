@@ -113,6 +113,12 @@ export function TripFields(props: {
 
   return (
     <Stack gap={18}>
+      {/* Spec 0192, REQ-009 (O11-06): why everything below is grey, at the top. */}
+      {props.disabled && props.hint ? (
+        <Text variant="small" color="warn" testID="trip-fields-hint">
+          {props.hint}
+        </Text>
+      ) : null}
       <ChoiceChips<TripKind>
         label="Art"
         options={KIND_OPTIONS}
@@ -130,7 +136,9 @@ export function TripFields(props: {
               key={member.id}
               label={member.name}
               selected={who.includes(member.id)}
-              onPress={props.disabled ? undefined : () => toggle(member.id)}
+              disabled={props.disabled}
+              hint={props.hint}
+              onPress={() => toggle(member.id)}
               testID={`trip-member-${member.id}`}
             />
           ))}
@@ -149,6 +157,7 @@ export function TripFields(props: {
           label="Von"
           value={range.from}
           open={range.editing === 'from'}
+          disabled={props.disabled}
           onPress={() => openField('from')}
           testID="trip-from"
         />
@@ -156,6 +165,7 @@ export function TripFields(props: {
           label="Bis"
           value={range.to}
           open={range.editing === 'to'}
+          disabled={props.disabled}
           onPress={() => openField('to')}
           error={showToError ? '„Bis“ liegt vor „Von“' : undefined}
           testID="trip-to"
@@ -177,7 +187,6 @@ export function TripFields(props: {
         onChangeText={(value) => set({ note: value })}
         autoFocus={props.focusNote}
         editable={!props.disabled}
-        hint={props.hint}
         testID="trip-note"
       />
       <SwitchRow
@@ -326,6 +335,7 @@ function DateField(props: {
   value: ISODate;
   open: boolean;
   onPress: () => void;
+  disabled?: boolean;
   error?: string;
   testID: string;
 }) {
@@ -341,6 +351,8 @@ function DateField(props: {
           Platform.OS,
         )}
         onPress={props.onPress}
+        disabled={props.disabled}
+        accessibilityState={{ disabled: !!props.disabled }}
         style={(state) => {
           const { pressed, focused } = state as { pressed: boolean; focused?: boolean };
           return [
@@ -358,7 +370,7 @@ function DateField(props: {
                   ? theme.colors.accent
                   : theme.colors.border,
               backgroundColor: theme.colors.surface,
-              opacity: pressed ? 0.7 : 1,
+              opacity: props.disabled ? 0.45 : pressed ? 0.7 : 1,
             },
             focused ? { borderColor: theme.colors.text } : null,
           ];

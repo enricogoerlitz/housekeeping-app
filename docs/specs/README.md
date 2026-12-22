@@ -196,6 +196,7 @@ Ablauf und Regeln: siehe `AGENTS.md`, Abschnitt „Workflow per feature“.
 | [0187](0187-blaetter-kopf-logik-code/spec.md)               | Blätter, Kopf, Logik und Code (Review 10)                                   | umgesetzt   |
 | [0188](0188-abgleich-haengt-nicht/spec.md)                  | Abgleich bleibt nicht hängen                                                | umgesetzt   |
 | [0189](0189-tastatur-wisch-reste/spec.md)                   | Tastatur- und Wisch-Reste (Triage nach Review 10)                           | umgesetzt   |
+| [0192](0192-abgleich-offline-ehrlich/spec.md)               | Abgleich und Offline: ehrlich und sparsam                                   | umgesetzt   |
 | [0193](0193-ki-agent-haushalt-suche-entwuerfe/spec.md)      | KI-Agent: richtiger Haushalt, bessere Suche, klare Entwürfe                 | entwurf     |
 
 ## Welle 2 (0019–0028): Bau-Reihenfolge und Regeln

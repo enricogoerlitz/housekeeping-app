@@ -110,6 +110,13 @@ describe('SwitchRow (AC-029)', () => {
     expect(toggle.disabled).toBe(true);
   });
 
+  it('spec 0192, REQ-009: disabled looks greyed out like other disabled controls', () => {
+    render(<SwitchRow label="Entwurf" value onValueChange={() => undefined} disabled />);
+    let element: HTMLElement | null = screen.getByRole('switch', { name: 'Entwurf' });
+    while (element && element.style.opacity === '') element = element.parentElement;
+    expect(element?.style.opacity).toBe('0.45');
+  });
+
   it('with details: the text is a button of its own beside the switch', () => {
     const onDetail = vi.fn();
     render(
