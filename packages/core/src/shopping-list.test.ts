@@ -335,6 +335,17 @@ describe('activeShopper', () => {
     expect(activeShopper([open('brot'), open('eier')], members, enrico.id, NOW)).toBeUndefined();
   });
 
+  it('AC-026 (spec 0191): Nadja started the gang and checked nothing yet → her name, 0 von 2', () => {
+    const run = { id: 'run', startedAt: '2026-11-20T17:58:00.000Z', startedBy: nadja.id };
+    expect(activeShopper([open('brot'), open('eier')], members, enrico.id, NOW, run)?.label).toBe(
+      'Nadja kauft gerade ein · 0 von 2',
+    );
+    // Started by myself: no hint about me.
+    expect(
+      activeShopper([open('brot')], members, enrico.id, NOW, { ...run, startedBy: enrico.id }),
+    ).toBeUndefined();
+  });
+
   it('never shows the current member', () => {
     const items = [checkedBy('milch', enrico.id, '2026-11-20T17:59:00.000Z'), open('brot')];
     expect(activeShopper(items, members, enrico.id, NOW)).toBeUndefined();

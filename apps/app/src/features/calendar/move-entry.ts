@@ -39,14 +39,22 @@ export function useEntryTitle(): (entry: MealPlanEntry) => string {
  * springs back and the general hint "Hat nicht geklappt – bitte noch einmal versuchen" comes from
  * onWriteRejected (AC-018).
  */
-export function useMoveEntry(): (entry: MealPlanEntry, target: DropTarget) => MoveEntryResult {
+export function useMoveEntry(): (
+  entry: MealPlanEntry,
+  target: DropTarget,
+  /**
+   * Spec 0191, REQ-008: "Rückgängig" takes back from `restore` (a snapshot taken before more than
+   * the move) and tells `onUndone` when it did.
+   */
+  undo?: { restore: () => boolean; onUndone?: () => void },
+) => MoveEntryResult {
   const entries = usePlanEntries();
   const household = useHousehold();
   const today = useToday();
   const clock = useHouseholdClock();
   const titleOf = useEntryTitle();
 
-  return (entry, target) => {
+  return (entry, target, undo) => {
     const move = planMove({
       entry,
       target,
@@ -64,7 +72,7 @@ export function useMoveEntry(): (entry: MealPlanEntry, target: DropTarget) => Mo
       announce(move.message);
       return 'blocked';
     }
-    const restore = snapshot();
+    const restore = undo?.restore ?? snapshot();
     try {
       movePlanEntry(entry.id, move.date, move.slotId);
     } catch (error) {
@@ -74,7 +82,9 @@ export function useMoveEntry(): (entry: MealPlanEntry, target: DropTarget) => Mo
     toast.show({
       message: move.message,
       actionLabel: 'Rückgängig',
-      onAction: undoAction(restore),
+      onAction: undoAction(() => {
+        if (restore()) undo?.onUndone?.();
+      }),
     });
     announce(move.message);
     return 'moved';

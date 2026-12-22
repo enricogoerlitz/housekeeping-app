@@ -5,6 +5,7 @@ import {
   repeatPlanEntry,
   saveEntry,
   setVisitComment,
+  snapshot,
   updatePlanEntry,
   useActivitiesById,
   useCurrentMember,
@@ -28,6 +29,8 @@ import {
   canMarkNotDone,
   canPutRecipeOnList,
   changedEntryFields,
+  entryConflicts,
+  followEntryDraft,
   checkComment,
   checkEntryNote,
   checkEntryNotes,
@@ -214,8 +217,9 @@ export function EntrySheet(props: {
   const entry = current ?? last;
   const recipe = entry?.recipeId ? recipesById[entry.recipeId] : undefined;
 
-  // What the window opened with: closing sends only what differs from it (AC-049).
-  const [opened] = useState<EntryDraft>(() => draftOf(entry, recipe));
+  // What the window opened with: closing sends only what differs from it (AC-049). Fields not
+  // touched here follow the server (spec 0191, REQ-004), so it moves with them.
+  const [opened, setOpened] = useState<EntryDraft>(() => draftOf(entry, recipe));
   const { proposal } = props;
   // Spec 0128, REQ-003: the fields start with the proposal, so the same diff carries it.
   const [seeded] = useState<EntryDraft>(() => (proposal ? draftOf(proposal.row, recipe) : opened));
@@ -270,6 +274,33 @@ export function EntrySheet(props: {
     },
     [],
   );
+  /** The window's fields now; the reminder text as opened (it never follows, spec 0191). */
+  const draftNow = (): EntryDraft => ({
+    text,
+    note,
+    notes,
+    startsAt,
+    endsAt,
+    ...portions.state,
+    reminderText: opened.reminderText,
+  });
+  // Spec 0191, REQ-004 (Z11-03): someone else saved the entry meanwhile. Every field not touched
+  // here shows her value; closing sends only the touched ones.
+  const followed = useRef(current);
+  useEffect(() => {
+    if (!current || current === followed.current) return;
+    followed.current = current;
+    const next = followEntryDraft(current.kind, opened, draftNow(), draftOf(current, recipe));
+    setOpened(next.opened);
+    setText(next.draft.text);
+    setNote(next.draft.note);
+    setNotes(next.draft.notes);
+    setStartsAt(next.draft.startsAt);
+    setEndsAt(next.draft.endsAt);
+    const { eaterIds, guests, portions: count, variants } = next.draft;
+    portions.setState({ eaterIds, guests, portions: count, variants });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only a newer entry moves the fields
+  }, [current]);
   if (!entry) return null;
   const title = entryTitle(entry, recipesById, entries, restaurantsById, activitiesById);
   const activity =
@@ -406,6 +437,14 @@ export function EntrySheet(props: {
       setRefused(WRITE_REJECTED_MESSAGE);
       return;
     }
+    // Spec 0191, AC-015: someone else changed one of these fields meanwhile; mine wins, said once.
+    const overwrote =
+      current !== undefined &&
+      entryConflicts(entry.kind, opened, draftNow(), draftOf(current, recipe));
+    const otherName =
+      current?.updatedBy !== undefined && current.updatedBy !== me.id
+        ? members.find((member) => member.id === current.updatedBy)?.name
+        : undefined;
     try {
       saved = saveEntry(entry.id, fields);
     } catch (caught) {
@@ -418,7 +457,13 @@ export function EntrySheet(props: {
         if (!open.current) return;
         setSaving(false);
         after();
-        if (listLabel) toast.show({ message: `Einkaufsliste angepasst: ${listLabel}` });
+        const hints = [
+          overwrote
+            ? `${otherName ?? 'Jemand'} hatte das gerade auch geändert – deine Änderung gilt`
+            : undefined,
+          listLabel ? `Einkaufsliste angepasst: ${listLabel}` : undefined,
+        ].filter(Boolean);
+        if (hints.length > 0) toast.show({ message: hints.join(' · ') });
       },
       // The entry and the list sprang back; what was typed stays (AC-027).
       () => {
@@ -524,16 +569,18 @@ export function EntrySheet(props: {
       setErrors(invalid);
       return;
     }
+    // Spec 0191, REQ-008 (K11-11): the move's "Rückgängig" takes back all this "Speichern" wrote.
+    const undo = { restore: snapshot(), onUndone: proposal.onUndone };
     try {
       if (pending.date !== null) {
         if (pending.date !== entry.date || pending.slotId !== entry.slotId) {
           const target = { kind: 'slot', date: pending.date, slotId: pending.slotId } as const;
-          const moved = moveEntry(entry, target);
+          const moved = moveEntry(entry, target, undo);
           if (moved === 'blocked' || moved === 'failed') return;
         }
       } else {
         if (entry.date !== null) {
-          const moved = moveEntry(entry, { kind: 'parked' });
+          const moved = moveEntry(entry, { kind: 'parked' }, undo);
           if (moved === 'blocked' || moved === 'failed') return;
         }
         // "Vorgemerkt" with another Tageszeit, as its chip moves it.

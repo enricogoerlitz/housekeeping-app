@@ -9,11 +9,14 @@ import {
   snapshot,
   useAreas,
   useArticlesById,
+  useCurrentMemberId,
+  useMembers,
   useShoppingItems,
   type ItemRemoval,
 } from '@housekeeping/api';
 import {
   AMOUNT_NOT_RECOGNIZED,
+  doneByLabel,
   itemCount,
   manualAmountText,
   noteChangeHint,
@@ -29,6 +32,7 @@ import {
   IconButton,
   List,
   ListRow,
+  Notice,
   Row,
   Sheet,
   Stack,
@@ -165,6 +169,8 @@ function ItemEditor(props: {
   const articlesById = useArticlesById();
   const areas = useAreas();
   const online = useOnlineOnly();
+  const members = useMembers();
+  const me = useCurrentMemberId();
   const initialNote = summarizeItem(item).notes.join(', ');
   const initialManual = manualAmountText(item);
   const [note, setNote] = useState(initialNote);
@@ -272,6 +278,12 @@ function ItemEditor(props: {
     props.onClose();
     checkOnList(item.id, name);
   };
+  // Spec 0191, REQ-002 (Z11-05): checked meanwhile (another device) — the window says so.
+  const reopen = () => {
+    props.onClose();
+    setItemChecked(item.id, false);
+  };
+  const doneBy = doneByLabel(item.checkedBy, me, members);
   const remove = () => removeAfterAsking(item.id, name, props.onClose);
 
   if (step === 'area') {
@@ -350,13 +362,23 @@ function ItemEditor(props: {
         onPress={remove}
         testID="item-sheet-remove"
       />
-      <Button
-        label="Als erledigt markieren"
-        icon="check"
-        variant="secondary"
-        onPress={markDone}
-        testID="item-sheet-check"
-      />
+      {item.checked ? (
+        <Button
+          label="Wieder auf die Liste"
+          icon="undo"
+          variant="secondary"
+          onPress={reopen}
+          testID="item-sheet-reopen"
+        />
+      ) : (
+        <Button
+          label="Als erledigt markieren"
+          icon="check"
+          variant="secondary"
+          onPress={markDone}
+          testID="item-sheet-check"
+        />
+      )}
     </Row>
   );
 
@@ -383,6 +405,13 @@ function ItemEditor(props: {
       testID="item-sheet"
     >
       <Stack gap={18}>
+        {item.checked ? (
+          <Notice
+            icon="check"
+            text={doneBy ? `Erledigt · ${doneBy}` : 'Erledigt'}
+            testID="item-sheet-checked"
+          />
+        ) : null}
         {/* Spec 0171, REQ-008 (BL-15): no empty "Menge" row. */}
         {count !== undefined || totalAmount ? (
           <List>

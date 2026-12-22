@@ -97,6 +97,8 @@ function normalised(data: HouseholdData): HouseholdData {
       ratedAt: ratedNow(activity.ratings),
     })),
     choreEvents: data.choreEvents.map((event) => ({ ...event, createdAt: SERVER_TIME })),
+    // Spec 0191: a plan entry carries the server's created_at (read only).
+    planEntries: data.planEntries.map((entry) => ({ ...entry, createdAt: SERVER_TIME })),
     feedback: [...data.feedback].sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
   };
 }

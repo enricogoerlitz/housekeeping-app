@@ -52,6 +52,7 @@ import {
 import { confirmFirst, ConfirmDialog, discardFirst } from '@/features/shell/confirm-dialog';
 import { TripSection } from '@/features/packing/trip-section';
 import { useOnlineOnly } from '@/features/shell/offline';
+import { useAddressedId } from '@/lib/addressed';
 import { usePageParams } from '@/lib/url-state';
 
 import { TripRatings } from './trip-ratings';
@@ -87,6 +88,10 @@ export function useTripWindow(page: TripWindowPage): {
  */
 export function TripWindowHost(props: { page: TripWindowPage; atPackingList?: boolean }) {
   const { tripId, close } = useTripWindow(props.page);
+  // Spec 0191, REQ-006 (Z11-07): a trip of another own household switches there first, as an
+  // entry of the calendar does (spec 0019, REQ-017).
+  const found = useAddressedId('trips', tripId);
+  if (found === 'switching') return null;
   return tripId ? (
     <TripWindow key={tripId} tripId={tripId} onClose={close} atPackingList={props.atPackingList} />
   ) : null;

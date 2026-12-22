@@ -28,7 +28,7 @@ as $$ select format('select public.apply_changes(%L, %L)', tests.fx('home_a'), j
   'kind', 'patch', 'table', p_table, 'id', tests.fx(p_key), 'changes', p_changes))) $$;
 -- One plan entry as comparable JSON, without the server timestamps.
 create function tests.entry(p_key text) returns jsonb language sql stable
-as $$ select to_jsonb(e) - 'created_at' - 'updated_at' from public.meal_plan_entries e where e.id = tests.fx(p_key) $$;
+as $$ select to_jsonb(e) - 'created_at' - 'updated_at' - 'updated_by' from public.meal_plan_entries e where e.id = tests.fx(p_key) $$;
 grant execute on all functions in schema tests to anon, authenticated;
 
 select set_config('storage.allow_delete_query', 'true', true);

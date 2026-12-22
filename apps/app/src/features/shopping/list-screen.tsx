@@ -8,6 +8,8 @@ import {
   splitItems,
   useAreas,
   useArticlesById,
+  useCurrentMemberId,
+  useMembers,
   useRecipesById,
   useShoppingItems,
   useShoppingRun,
@@ -16,6 +18,7 @@ import {
 } from '@housekeeping/api';
 import {
   dishLabel,
+  doneByLabel,
   groupItems,
   itemCount,
   listHeadline,
@@ -160,11 +163,17 @@ function ItemRow(props: {
 /** A checked item under "Erledigt": taking the check out reopens it at once (AC-010). */
 function DoneRow(props: { item: ShoppingItem; article: Article | undefined }) {
   const { item } = props;
+  const members = useMembers();
+  const me = useCurrentMemberId();
   const reopen = () => setItemChecked(item.id, false);
+  // Spec 0191, AC-023: who else checked it, after the Zusatz.
+  const note = [summarizeItem(item).notes.join(', '), doneByLabel(item.checkedBy, me, members)]
+    .filter(Boolean)
+    .join(' · ');
   return (
     <CheckRow
       title={props.article?.name ?? 'Unbekannter Artikel'}
-      note={summarizeItem(item).notes.join(', ') || undefined}
+      note={note || undefined}
       checked
       onToggle={reopen}
       onPress={reopen}

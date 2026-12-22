@@ -30,10 +30,14 @@ function withoutTimestamps(value: unknown): unknown {
     return Object.fromEntries(
       Object.entries(value)
         // ratedAt (spec 0011) is the server's updated_at of the rating row; updatedAt (spec 0037)
-        // is the recipe row's, read for the edit-mode conflict hint.
+        // is the recipe row's, read for the edit-mode conflict hint. updatedBy (spec 0191) is
+        // stamped by the server on every write, so another integration test that saved a plan
+        // entry before this one changes it.
         .filter(
           ([field]) =>
-            !['createdAt', 'checkedAt', 'ratedAt', 'packedAt', 'updatedAt'].includes(field),
+            !['createdAt', 'checkedAt', 'ratedAt', 'packedAt', 'updatedAt', 'updatedBy'].includes(
+              field,
+            ),
         )
         .map(([field, item]) => [field, withoutTimestamps(item)]),
     );

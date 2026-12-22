@@ -56,6 +56,8 @@ export * from './dictation-device';
 export * from './prompt-send';
 export * from './sync-delta';
 export * from './sync-overlay';
+export * from './undo-guard';
+export * from './plan-duplicates';
 export * from './sync-diff';
 export * from './offline-queue';
 export * from './ai-contract';

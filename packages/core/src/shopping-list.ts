@@ -360,6 +360,15 @@ export function activeShopper(
     const member = members.find((candidate) => candidate.id === item.checkedBy);
     if (member && (latest === undefined || time > latest.time)) latest = { member, time };
   }
+  // Spec 0191, AC-026: starting the gang counts like a check, so the name stands from the start.
+  const starter =
+    run?.startedBy !== undefined && run.startedBy !== currentMemberId
+      ? members.find((candidate) => candidate.id === run.startedBy)
+      : undefined;
+  const started = run ? Date.parse(run.startedAt) : Number.NaN;
+  if (starter && started > since && (latest === undefined || started > latest.time)) {
+    latest = { member: starter, time: started };
+  }
   if (latest === undefined) return undefined;
 
   const { done, total } = run ? runProgress(run, items) : listProgress([...items]);

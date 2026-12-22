@@ -1352,3 +1352,96 @@ describe('spec 0016, REQ-004: moving an entry', () => {
     stop();
   });
 });
+
+// Spec 0191, REQ-003 (Z11-02): "Rückgängig" takes nothing back that someone changed since.
+describe('Rückgängig after a change by someone else (spec 0191)', () => {
+  const plan = () =>
+    addPlanEntry({
+      date: addDays(TODAY, 2),
+      slotId: SLOT_DINNER,
+      kind: 'recipe',
+      recipeId: 'rec-mango-curry',
+      eaterIds: [ENRICO],
+    });
+  /** Nadja moves the entry on her device (the server stamps her as its editor). */
+  const nadjaMoves = (id: string, date: string) =>
+    fx.server
+      .transport(NADJA)
+      .applyChanges(H, [{ kind: 'patch', table: 'meal_plan_entries', id, changes: { date } }]);
+
+  it('AC-007: Nadja moved it after me → nothing taken back, her name in the hint', async () => {
+    const enrico = await fx.startEnrico();
+    const id = plan();
+    await fx.settle(enrico);
+    const messages: string[] = [];
+    const stop = onWriteRejected((message) => messages.push(message));
+    const restore = snapshot();
+    movePlanEntry(id, addDays(TODAY, 4));
+    await fx.settle(enrico);
+    await nadjaMoves(id, addDays(TODAY, 6));
+    await fx.settle(enrico);
+    expect(entryById(id)?.updatedBy).toBe(NADJA);
+
+    expect(restore()).toBe(false);
+    await fx.settle(enrico);
+    stop();
+    expect(entryById(id)?.date).toBe(addDays(TODAY, 6));
+    expect(messages).toEqual(['Inzwischen von Nadja geändert – nichts rückgängig gemacht']);
+  });
+
+  it('AC-008, AC-009: nobody else changed it → the move and the later cook go back', async () => {
+    const enrico = await fx.startEnrico();
+    const id = plan();
+    await fx.settle(enrico);
+    const restore = snapshot();
+    movePlanEntry(id, addDays(TODAY, 4));
+    await fx.settle(enrico);
+    updatePlanEntry(id, { cookId: NADJA });
+    await fx.settle(enrico);
+    expect(restore()).toBe(true);
+    await fx.settle(enrico);
+    expect(entryById(id)?.date).toBe(addDays(TODAY, 2));
+    expect(entryById(id)?.cookId).toBeUndefined();
+  });
+
+  it('AC-010: deleted on her device meanwhile → "Inzwischen gelöscht"', async () => {
+    const enrico = await fx.startEnrico();
+    const id = plan();
+    await fx.settle(enrico);
+    const messages: string[] = [];
+    const stop = onWriteRejected((message) => messages.push(message));
+    const restore = snapshot();
+    movePlanEntry(id, addDays(TODAY, 4));
+    await fx.settle(enrico);
+    await fx.server
+      .transport(NADJA)
+      .applyChanges(H, [{ kind: 'delete', table: 'meal_plan_entries', id }]);
+    await fx.settle(enrico);
+    expect(restore()).toBe(false);
+    stop();
+    expect(entryById(id)).toBeUndefined();
+    expect(messages).toEqual(['Inzwischen gelöscht – nichts rückgängig gemacht']);
+  });
+
+  it('AC-011: undo before the server answered → taken back as before', async () => {
+    const enrico = await fx.startEnrico();
+    const id = plan();
+    await fx.settle(enrico);
+    const restore = snapshot();
+    movePlanEntry(id, addDays(TODAY, 4));
+    expect(restore()).toBe(true);
+    await fx.settle(enrico);
+    expect(entryById(id)?.date).toBe(addDays(TODAY, 2));
+  });
+
+  it('offline: refused as before, with the offline error', async () => {
+    const enrico = await fx.startEnrico();
+    const id = plan();
+    await fx.settle(enrico);
+    const restore = snapshot();
+    movePlanEntry(id, addDays(TODAY, 4));
+    await fx.settle(enrico);
+    fx.environment.setOnline(false);
+    expect(() => restore()).toThrow(OfflineError);
+  });
+});

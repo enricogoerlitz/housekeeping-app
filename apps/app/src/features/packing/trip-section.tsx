@@ -3,10 +3,13 @@ import {
   removeBagFromPackingList,
   removePackingItem,
   setPacked,
+  useCurrentMemberId,
+  useMembers,
   useMembersById,
 } from '@housekeeping/api';
 import {
   bagSummary,
+  doneByLabel,
   packingItemLabel,
   shownGroups,
   type PackingItem,
@@ -61,6 +64,8 @@ export function TripSection(props: { section: PackingSection }) {
   const online = useOnlineOnly();
   const { isPhone } = useBreakpoint();
   const membersById = useMembersById();
+  const members = useMembers();
+  const me = useCurrentMemberId();
   const owner = listBag.memberId ? membersById[listBag.memberId] : undefined;
   const [adding, setAdding] = useState(false);
   const [editingId, setEditingId] = useState<string | undefined>();
@@ -155,6 +160,8 @@ export function TripSection(props: { section: PackingSection }) {
         >
           <CheckRow
             title={label}
+            // Spec 0191, AC-024: who else packed it.
+            note={item.packed ? doneByLabel(item.packedBy, me, members) : undefined}
             checked={check.isChecked(item)}
             onToggle={() => check.toggle(item)}
             onPress={() => setEditingId(item.id)}

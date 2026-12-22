@@ -618,6 +618,8 @@ export function AgentProposalCard(props: {
           seed={dialog.seed}
           data={data}
           onSaved={() => savedChange(dialog.index, dialog.seed)}
+          // Spec 0191, REQ-008 (K11-11): its toast's "Rückgängig" took the saved change back.
+          onUndone={() => setState(dialog.index, { phase: 'undone' })}
           onClose={() => setDialog(undefined)}
         />
       ) : null}

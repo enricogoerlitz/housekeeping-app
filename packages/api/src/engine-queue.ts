@@ -4,6 +4,8 @@ import {
   packBatch,
   rejectFrom,
   sendableEntries,
+  undoConflict,
+  undoRefusedMessage,
   type RowOp,
   type OfflineQueueEntry,
 } from '@housekeeping/core';
@@ -191,12 +193,32 @@ export function recordChange<T>(
   void drain(ctx);
 }
 
-/** "Rückgängig": sends the inverse of every own change since now, newest first. */
-export function undoable(ctx: EngineContext): () => void {
+/**
+ * "Rückgängig": sends the inverse of every own change since now, newest first. True when it did;
+ * false when someone changed or deleted one of their rows since (spec 0191, REQ-003): then nothing
+ * is taken back and onWriteRejected says why.
+ */
+export function undoable(ctx: EngineContext): () => boolean {
   const mark = ctx.seq;
   return () => {
     if (writesDisabled(ctx)) throw new OfflineError();
     const own = ctx.history.filter((entry) => entry.seq > mark && !entry.rejected).reverse();
+    // Per household, newest first: a row's newest own change is the one that counts (AC-009).
+    const conflict = [...new Set(own.map((entry) => entry.changeset.householdId))]
+      .map((householdId) => {
+        const base = ctx.baseTables(householdId);
+        const entries = own
+          .filter((entry) => entry.changeset.householdId === householdId)
+          .map((entry) => ({ ops: entry.changeset.ops, settled: entry.settled }));
+        return base ? undoConflict(entries, base) : undefined;
+      })
+      .find((found) => found !== undefined);
+    if (conflict) {
+      ctx.options.onWriteRejected?.(
+        undoRefusedMessage(conflict, ctx.userId, ctx.appState?.members ?? []),
+      );
+      return false;
+    }
     const now = new Date();
     for (const entry of own) {
       const { inverse } = entry;
@@ -224,5 +246,6 @@ export function undoable(ctx: EngineContext): () => void {
     }
     ctx.rebuild();
     void drain(ctx);
+    return true;
   };
 }
