@@ -64,22 +64,31 @@ export function withOriginDates(
   dateOf: (entryId: Id) => ISODate | null | undefined,
   today: ISODate,
 ): ShoppingItem {
-  const from = startOfWeek(today);
-  const to = addDays(from, 6);
   let changed = false;
   const contributions = item.contributions.map((contribution) => {
     const { source } = contribution;
     if (source.kind !== 'recipe' || source.entryId === undefined) return contribution;
-    const date = dateOf(source.entryId);
-    if (!date || (date >= from && date <= to)) return contribution;
+    const label = datedOriginLabel(source.label, dateOf(source.entryId), today);
+    if (label === source.label) return contribution;
     changed = true;
-    const label = source.label.replace(
-      / \([^()]*\)$/,
-      ` (${weekdayShort(date)} ${formatShortDate(date)})`,
-    );
     return { ...contribution, source: { ...source, label } };
   });
   return changed ? { ...item, contributions } : item;
+}
+
+/**
+ * One dish's label as the list shows it (spec 0202, REQ-003): "Chili (Di)" this week, "Chili (Di
+ * 29.12.)" on a `date` outside it; without a date as it is. Spec 0207, REQ-016 (L13-04): the pantry
+ * check and the question on removing a dish say it the same way.
+ */
+export function datedOriginLabel(
+  label: string,
+  date: ISODate | null | undefined,
+  today: ISODate,
+): string {
+  const from = startOfWeek(today);
+  if (!date || (date >= from && date <= addDays(from, 6))) return label;
+  return label.replace(/ \([^()]*\)$/, ` (${weekdayShort(date)} ${formatShortDate(date)})`);
 }
 
 /**
@@ -154,6 +163,10 @@ export interface ListDish {
   title: string;
   /** Open items with a contribution from it. */
   items: number;
+  /** "Do", "Sa 2.1.": the days of its contributions as their labels say (spec 0207, REQ-017). */
+  days: string[];
+  /** Its earliest planned date, for the order; undefined without one. */
+  first?: ISODate;
 }
 
 export interface ListHeadline {
@@ -177,8 +190,12 @@ function dishTitleFromLabel(label: string): string {
 export function listHeadline(
   items: readonly ShoppingItem[],
   recipesById: Readonly<Record<Id, Recipe>>,
-  /** `count: false` while the Einkaufsgang's banner counts (spec 0202, REQ-004): dishes only. */
-  options: { count?: boolean } = {},
+  options: {
+    /** `false` while the Einkaufsgang's banner counts (spec 0202, REQ-004): dishes only. */
+    count?: boolean;
+    /** The date of a plan entry, for the order of the dishes (spec 0207, REQ-017). */
+    dateOf?: (entryId: Id) => ISODate | null | undefined;
+  } = {},
 ): ListHeadline {
   const openItems = items
     .filter((item) => !item.checked)
@@ -187,17 +204,29 @@ export function listHeadline(
   for (const item of openItems) {
     const seen = new Set<Id>();
     for (const { source } of item.contributions) {
-      if (source.kind !== 'recipe' || seen.has(source.recipeId)) continue;
-      seen.add(source.recipeId);
+      if (source.kind !== 'recipe') continue;
       const dish = dishes.get(source.recipeId) ?? {
         recipeId: source.recipeId,
         title: recipesById[source.recipeId]?.title ?? dishTitleFromLabel(source.label),
         items: 0,
+        days: [],
       };
-      dishes.set(source.recipeId, { ...dish, items: dish.items + 1 });
+      const day = / \(([^()]*)\)$/.exec(source.label)?.[1];
+      const date = source.entryId ? (options.dateOf?.(source.entryId) ?? undefined) : undefined;
+      dishes.set(source.recipeId, {
+        ...dish,
+        items: dish.items + (seen.has(source.recipeId) ? 0 : 1),
+        days: day && !dish.days.includes(day) ? [...dish.days, day] : dish.days,
+        ...(date && (!dish.first || date < dish.first) ? { first: date } : {}),
+      });
+      seen.add(source.recipeId);
     }
   }
-  const list = [...dishes.values()];
+  // Spec 0207, REQ-017 (L13-04): by date like the calendar; dishes without one keep the order they
+  // were added in, after them.
+  const list = [...dishes.values()].sort((a, b) =>
+    a.first && b.first ? a.first.localeCompare(b.first) : a.first ? -1 : b.first ? 1 : 0,
+  );
   const parts = [
     options.count === false ? '' : `${openItems.length} offen`,
     list.length === 0 ? '' : `aus ${list.length} ${list.length === 1 ? 'Gericht' : 'Gerichten'}`,
@@ -210,6 +239,17 @@ export function listHeadline(
  * The banner of the running Einkaufsgang on the list (spec 0202, REQ-004, L12-08): the glossary's
  * "Im Wagen" and what the gang still has open, so both numbers add up.
  */
+/**
+ * The hint when an item went from the list while its window was open (spec 0025, AC-027). Spec
+ * 0207, REQ-014 (Z13-04): a typed Zusatz or amount went with it; the hint names it so it can be
+ * typed again.
+ */
+export function itemGoneMessage(name: string, typed: string | undefined): string {
+  const gone = `${name} steht nicht mehr auf der Liste`;
+  const kept = typed?.trim();
+  return kept ? `${gone}. Nicht gespeichert: „${kept}“` : gone;
+}
+
 export function runBannerText(progress: { done: number; total: number }): string {
   return `Einkauf läuft · ${progress.done} im Wagen, ${progress.total - progress.done} offen`;
 }
@@ -233,9 +273,10 @@ export function pantrySourceLine(row: {
   return row.recipeAmount ? `Rezepte: ${row.recipeAmount} · ${list}` : list;
 }
 
-/** A row of "Aus diesen Gerichten": "Grillabend · 6 Posten". */
+/** A row of "Aus diesen Gerichten": "Grillabend (Sa 2.1.) · 6 Posten" (spec 0207, REQ-017). */
 export function dishLabel(dish: ListDish): string {
-  return `${dish.title} · ${dish.items} Posten`;
+  const days = dish.days.length > 0 ? ` (${dish.days.join(', ')})` : '';
+  return `${dish.title}${days} · ${dish.items} Posten`;
 }
 
 /**
@@ -415,7 +456,8 @@ export function activeShopper(
     member: latest.member,
     done,
     total,
-    label: `${latest.member.name} kauft gerade ein · ${done} von ${total}`,
+    // Spec 0207, REQ-012 (A13-05): "7 von 14" stays on one line (no-break spaces).
+    label: `${latest.member.name} kauft gerade ein · ${done}\u00a0von\u00a0${total}`,
   };
 }
 

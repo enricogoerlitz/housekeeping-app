@@ -21,6 +21,7 @@ import {
   type EntryFields,
 } from '@housekeeping/api';
 import {
+  datedOriginLabel,
   shownActivityIcon,
   untilHint,
   defaultRepeat,
@@ -1187,7 +1188,8 @@ export function EntrySheet(props: {
         >
           <Text testID="entry-remove-message">
             {[
-              `Für ${share.label} stehen ${ingredientCountLabel(share.articles)} auf der Einkaufsliste.`,
+              // Spec 0207, REQ-016 (L13-04): the dish as the list names it, dated outside this week.
+              `Für ${datedOriginLabel(share.label, entry.date, today)} stehen ${ingredientCountLabel(share.articles)} auf der Einkaufsliste.`,
               lostStarsText(entry),
             ]
               .filter(Boolean)

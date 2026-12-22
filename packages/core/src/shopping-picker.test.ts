@@ -5,6 +5,7 @@ import {
   canPutRecipeOnList,
   entryIdsOnList,
   listPickerContinueLabel,
+  listPickerElsewhere,
   listPickEdited,
   listPickKey,
   pantryCheckEdited,
@@ -478,5 +479,22 @@ describe('the pantry check keeps what was set (spec 0180, REQ-001)', () => {
     expect(pantryCheckEdited(opened, { ...opened, kept: ['zwiebeln'], people: 4 })).toBe(false);
     // Not yet in step 2: nothing there to lose.
     expect(pantryCheckEdited(undefined, opened)).toBe(false);
+  });
+});
+
+describe('listPickerElsewhere (spec 0207, REQ-018)', () => {
+  it('AC-018 (L13-08): dishes chosen on another page are named under "Weiter", "Vorgemerkt" is on every page', () => {
+    const chosen = ['plan-curry', 'plan-kuerbis', 'plan-halloumi'];
+    const later = listPickerPage(input({ start: '2026-11-27' }));
+    expect(listPickerElsewhere(later, chosen)).toBe('Davon 2 Gerichte außerhalb 27. Nov – 3. Dez');
+    expect(listPickerElsewhere(later, ['plan-curry'])).toBe(
+      'Davon 1 Gericht außerhalb 27. Nov – 3. Dez',
+    );
+  });
+
+  it('AC-018: everything chosen is on the page shown: no line', () => {
+    expect(listPickerElsewhere(listPickerPage(input()), ['plan-curry', 'plan-halloumi'])).toBe(
+      undefined,
+    );
   });
 });

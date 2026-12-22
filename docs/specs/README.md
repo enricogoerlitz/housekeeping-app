@@ -213,6 +213,7 @@ Ablauf und Regeln: siehe `AGENTS.md`, Abschnitt „Workflow per feature“.
 | [0204](0204-ki-agent-reste/spec.md)                         | KI-Agent: Reste aus Review 12                                               | umgesetzt   |
 | [0205](0205-barrierefreiheit-desktop-reste/spec.md)         | Barrierefreiheit, Desktop, Layout-Reste (Review 12)                         | umgesetzt   |
 | [0206](0206-gewichtetes-abwechseln/spec.md)                 | Abwechseln mit Gewicht (Durchgänge je Person)                               | freigegeben |
+| [0207](0207-was-fehlt-einkauf/spec.md)                      | „Was fehlt?“ und Einkauf (Review 13)                                        | umgesetzt   |
 | [0208](0208-haushalt-kalender-desktop/spec.md)              | Haushalt, Kalender, Desktop (Review 13)                                     | umgesetzt   |
 | [0210](0210-ki-agent-review-13/spec.md)                     | KI-Agent: Befunde aus Review 13                                             | umgesetzt   |
 | [0211](0211-aufgaben-review-13/spec.md)                     | Aufgaben aus Review 13 (Buchung inzwischen, Reisen, Saison)                 | freigegeben |

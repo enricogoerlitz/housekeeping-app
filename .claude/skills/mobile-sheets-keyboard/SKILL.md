@@ -66,7 +66,10 @@ something is missing, extend `packages/ui` first (`40-ui.md`). The general skill
    (`chat-keyboard-follow.ts`, spec 0182). The page height
    (`--app-height`) follows only once a predicted keyboard has arrived. The first keyboard after
    loading (a cold start of the installed app) is slower; it is learnt and predicted on its own
-   (spec 0185). When the app itself sends the keyboard away and then changes the screen ("Senden",
+   (spec 0185). Reported before its predicted start (a delay learnt under load), the engine moves
+   the rise to the report and tells `onKeyboardRetimed`; a held glide starts anew to the target it
+   measured at the tap, never measured again at the report (Safari scrolls the page for a frame;
+   spec 0207, REQ-001). When the app itself sends the keyboard away and then changes the screen ("Senden",
    a menu entry, a window, "Ablehnen"), call `keyboardAwayFirst(change)`: the keyboard goes with
    the next frame and the change renders after it, so nothing stands over an empty area; mark a
    button that does this `keepsField` so a finger does not take the cursor first. The engine reveals the field with the cursor and
@@ -90,6 +93,9 @@ something is missing, extend `packages/ui` first (`40-ui.md`). The general skill
    `checked`, `Stars`, both buttons of a `Stepper` and the days and arrows of a `MonthCalendar`
    (spec 0183) are marked (`KEEPS_FIELD`) in `packages/ui`.
    A feature `Pressable` that only fills values ("übernehmen") spreads `{...KEEPS_FIELD}` (spec 0200).
+   A button or chip that takes what the field holds and leaves it for the next entry ("+" and the
+   suggestions of "Was fehlt?") gets `keepsField` too (`Chip keepsField`, spec 0207, REQ-006);
+   without it Android's keyboard goes with the touch and the click lands beside the moved button.
    Every counter "− value +" is a `Stepper`, never two own `IconButton`s. Another single button
    that only changes a value gets `IconButton keepsField`; one that opens a step with its own
    field (⇆ in the pantry check) gets it too and opens the step with
@@ -119,7 +125,8 @@ something is missing, extend `packages/ui` first (`40-ui.md`). The general skill
     (`interactive-widget=resizes-content`), so `useKeyboard()` stays closed there and windows move
     as before. Only the tab bar and its room go while a field has the cursor (`useLayoutKeyboard`
     in the `TabBar`, attribute `data-layout-keyboard`): mark a tab bar's room under a page with
-    `TAB_BAR_ROOM`, not `KEYBOARD_HIDES`. Swiping in the cooking mode covers the step and the
+    `TAB_BAR_ROOM`, not `KEYBOARD_HIDES`. They come back only when the page is high again, not when
+    the cursor leaves for a button (spec 0207, REQ-005): the button's click would miss. Swiping in the cooking mode covers the step and the
     ingredients under it in one column (`SwipeArea` with the whole column as `neighbours`).
 
 11. **No layout switch by the height with a keyboard** (spec 0202, REQ-001). `useWindowDimensions`

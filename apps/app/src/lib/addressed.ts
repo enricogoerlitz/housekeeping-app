@@ -69,8 +69,11 @@ export function useMissingObject(
   present: boolean,
   message: string,
   clear: () => void,
-  /** Said instead of nothing when the shown object went away, e.g. "Milch steht nicht mehr …". */
-  goneMessage?: string,
+  /**
+   * Said instead of nothing when the shown object went away, e.g. "Milch steht nicht mehr …"; a
+   * function is asked at that moment (what was typed in its window, spec 0207, REQ-014).
+   */
+  goneMessage?: string | (() => string),
 ): void {
   const seen = useRef<Id | undefined>(undefined);
   useEffect(() => {
@@ -80,7 +83,9 @@ export function useMissingObject(
   useEffect(() => {
     if (!missing) return;
     if (seen.current !== id) toast.show({ message });
-    else if (goneMessage) toast.show({ message: goneMessage });
+    else if (goneMessage) {
+      toast.show({ message: typeof goneMessage === 'function' ? goneMessage() : goneMessage });
+    }
     clear();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once per missing id
   }, [missing, id]);

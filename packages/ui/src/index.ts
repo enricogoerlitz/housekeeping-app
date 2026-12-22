@@ -186,7 +186,7 @@ export { openExternalLink } from './external-link';
 export { openByLink } from './open-in-new-tab';
 export { hatchStyle, withAlpha } from './hatch';
 export { stickyBottomStyle, stickyTopStyle } from './sticky';
-export { revealInScrollParent, scrollPlaceOf } from './scroll-reveal';
+export { revealInScrollParent, scrollPlaceOf, scrollToTopOf } from './scroll-reveal';
 export { scrollShownToTop } from './scroll-top';
 export { SuggestionPanel } from './suggestion-panel';
 export { useListDragDismiss } from './list-drag-dismiss';

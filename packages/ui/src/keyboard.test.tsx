@@ -10,6 +10,7 @@ import {
   fieldBox,
   keyboardMotion,
   measureWithKeyboard,
+  onKeyboardRetimed,
   useKeyboard,
 } from './keyboard';
 
@@ -1239,6 +1240,52 @@ describe('spec 0179: moving with the keyboard instead of waiting for WebKit', ()
     keyboardTo(491);
     expect(view.getByTestId('kb').textContent).toBe('353/true');
     expect(appHeight()).toBe('');
+  });
+
+  it('spec 0207, AC-001 (T13-01): reported before its predicted start, the rise starts with the report and what glides is told', () => {
+    asIPhone();
+    render(<Listener />);
+    const field = document.createElement('input');
+    document.body.append(field);
+    tapAndReport(field, 184);
+    closeKeyboard(field);
+    // A slow keyboard was learnt (a loaded phone); this one comes quickly.
+    tapAndReport(field, 300);
+    closeKeyboard(field);
+    clock = 5000;
+    act(() => field.focus());
+    expect(keyboardMotion()).toMatchObject({ rising: true, start: 5000 + 300 + 20 });
+    const retimed = vi.fn();
+    const stop = onKeyboardRetimed(retimed);
+    clock = 5110;
+    keyboardTo(464);
+    // The keyboard starts with its report (±10 ms): waiting for the prediction left "Was fehlt?"
+    // under the rising keyboard for 90–400 ms.
+    expect(keyboardMotion()).toMatchObject({ rising: true, start: 5110 + 20, duration: 350 });
+    expect(retimed).toHaveBeenCalledTimes(1);
+    // The page still takes the keyboard once the first prediction would have arrived.
+    expect(appHeight()).toBe('');
+    stop();
+  });
+
+  it('spec 0207, AC-002: reported after its predicted start, the prediction stays and nothing is told', () => {
+    asIPhone();
+    render(<Listener />);
+    const field = document.createElement('input');
+    document.body.append(field);
+    tapAndReport(field, 184);
+    closeKeyboard(field);
+    tapAndReport(field, 110);
+    closeKeyboard(field);
+    clock = 5000;
+    act(() => field.focus());
+    const retimed = vi.fn();
+    const stop = onKeyboardRetimed(retimed);
+    clock = 5150;
+    keyboardTo(464);
+    expect(keyboardMotion()).toMatchObject({ rising: true, start: 5000 + 110 + 20 });
+    expect(retimed).not.toHaveBeenCalled();
+    stop();
   });
 
   it('AC-005: the cursor leaving before the keyboard arrived takes the reported keyboard at once', () => {

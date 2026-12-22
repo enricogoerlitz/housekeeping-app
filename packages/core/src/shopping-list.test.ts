@@ -19,6 +19,8 @@ import {
   SHOPPER_ACTIVE_MINUTES,
   pantrySourceLine,
   withOriginDates,
+  datedOriginLabel,
+  itemGoneMessage,
   runBannerText,
 } from './shopping-list';
 import { originLabel } from './shopping';
@@ -242,7 +244,7 @@ describe('listHeadline (spec 0025, REQ-005)', () => {
   };
   const at = (minute: number) => `2026-11-22T08:${String(minute).padStart(2, '0')}:00.000Z`;
 
-  it('AC-017: "14 offen · aus 4 Gerichten", the dishes in the order they were added', () => {
+  it('AC-017, spec 0207 AC-017: "14 offen · aus 4 Gerichten", without dates the dishes in the order they were added, with their days', () => {
     const items = [
       ...Array.from({ length: 6 }, (_, index) =>
         item([fromPlan(`g${index}`, 'Grillabend', 'Sa')], { id: `g${index}`, createdAt: at(1) }),
@@ -261,10 +263,10 @@ describe('listHeadline (spec 0025, REQ-005)', () => {
     const headline = listHeadline(items, recipesById);
     expect(headline.label).toBe('14 offen · aus 4 Gerichten');
     expect(headline.dishes.map((dish) => dishLabel(dish))).toEqual([
-      'Grillabend · 6 Posten',
-      'Lasagne · 6 Posten',
-      'Mango-Curry · 1 Posten',
-      'Shakshuka · 1 Posten',
+      'Grillabend (Sa) · 6 Posten',
+      'Lasagne (Mo) · 6 Posten',
+      'Mango-Curry (Mi) · 1 Posten',
+      'Shakshuka (So) · 1 Posten',
     ]);
   });
 
@@ -322,8 +324,15 @@ describe('activeShopper', () => {
       member: nadja,
       done: 1,
       total: 3,
-      label: 'Nadja kauft gerade ein · 1 von 3',
+      label: 'Nadja kauft gerade ein · 1\u00a0von\u00a03',
     });
+  });
+
+  it('spec 0207, AC-012 (A13-05): "1 von 3" stays together on a narrow phone', () => {
+    const items = [checkedBy('milch', nadja.id, '2026-11-20T17:59:30.000Z'), open('brot')];
+    expect(activeShopper(items, members, enrico.id, NOW)?.label).toBe(
+      'Nadja kauft gerade ein · 1\u00a0von\u00a02',
+    );
   });
 
   it(`AC-012: disappears ${SHOPPER_ACTIVE_MINUTES} minutes after her last check`, () => {
@@ -340,7 +349,7 @@ describe('activeShopper', () => {
   it('AC-026 (spec 0191): Nadja started the gang and checked nothing yet → her name, 0 von 2', () => {
     const run = { id: 'run', startedAt: '2026-11-20T17:58:00.000Z', startedBy: nadja.id };
     expect(activeShopper([open('brot'), open('eier')], members, enrico.id, NOW, run)?.label).toBe(
-      'Nadja kauft gerade ein · 0 von 2',
+      'Nadja kauft gerade ein · 0\u00a0von\u00a02',
     );
     // Started by myself: no hint about me.
     expect(
@@ -360,7 +369,7 @@ describe('activeShopper', () => {
       open('eier'),
     ];
     expect(activeShopper(items, members, enrico.id, NOW)?.label).toBe(
-      'Vera kauft gerade ein · 2 von 3',
+      'Vera kauft gerade ein · 2\u00a0von\u00a03',
     );
   });
 
@@ -403,7 +412,7 @@ describe('activeShopper', () => {
     expect(activeShopper(items, members, enrico.id, NOW, run)).toMatchObject({
       done: 1,
       total: 2,
-      label: 'Nadja kauft gerade ein · 1 von 2',
+      label: 'Nadja kauft gerade ein · 1\u00a0von\u00a02',
     });
   });
 });
@@ -604,6 +613,52 @@ describe('withOriginDates (spec 0202, REQ-003)', () => {
   });
 });
 
+describe('dates of the dishes (spec 0207, REQ-016, L13-04)', () => {
+  it('AC-016: a label gets the date outside the running week, as on the list', () => {
+    expect(datedOriginLabel('Halloumi-Bowl (Do)', '2026-12-31', '2026-12-22')).toBe(
+      'Halloumi-Bowl (Do 31.12.)',
+    );
+    expect(datedOriginLabel('Halloumi-Bowl (Do)', '2026-12-24', '2026-12-22')).toBe(
+      'Halloumi-Bowl (Do)',
+    );
+    expect(datedOriginLabel('Grillabend · Salat (Sa)', '2027-01-02', '2026-12-22')).toBe(
+      'Grillabend · Salat (Sa 2.1.)',
+    );
+    expect(datedOriginLabel('Suppe (vorgemerkt)', null, '2026-12-22')).toBe('Suppe (vorgemerkt)');
+  });
+
+  it('AC-017: "Aus diesen Gerichten" names the days and sorts by date, dishes without a day last', () => {
+    const recipesById: Record<Id, Recipe> = {
+      'rec-suppe': makeRecipe({ id: 'rec-suppe', title: 'Kartoffelsuppe' }),
+      'rec-bowl': makeRecipe({ id: 'rec-bowl', title: 'Halloumi-Bowl' }),
+      'rec-curry': makeRecipe({ id: 'rec-curry', title: 'Curry' }),
+    };
+    const dates: Record<string, string> = { 'e-suppe': '2027-01-02', 'e-bowl': '2026-12-24' };
+    const source = (recipeId: Id, label: string, entryId?: Id): ShoppingContribution => ({
+      id: `${recipeId}-${label}`,
+      source: { kind: 'recipe', recipeId, label, ...(entryId ? { entryId } : {}) },
+      count: 1,
+    });
+    const items = [
+      item([source('rec-curry', 'Curry')], { id: 'a', createdAt: '2026-12-20T08:00:00.000Z' }),
+      item([source('rec-suppe', 'Kartoffelsuppe (Sa 2.1.)', 'e-suppe')], {
+        id: 'b',
+        createdAt: '2026-12-20T08:01:00.000Z',
+      }),
+      item([source('rec-bowl', 'Halloumi-Bowl (Do)', 'e-bowl')], {
+        id: 'c',
+        createdAt: '2026-12-20T08:02:00.000Z',
+      }),
+    ];
+    const { dishes } = listHeadline(items, recipesById, { dateOf: (id) => dates[id] });
+    expect(dishes.map((dish) => dishLabel(dish))).toEqual([
+      'Halloumi-Bowl (Do) · 1 Posten',
+      'Kartoffelsuppe (Sa 2.1.) · 1 Posten',
+      'Curry · 1 Posten',
+    ]);
+  });
+});
+
 describe('the Einkaufsgang on the list (spec 0202, REQ-004)', () => {
   it('AC-008: the banner says "im Wagen" and what is still open in the gang', () => {
     expect(runBannerText({ done: 2, total: 43 })).toBe('Einkauf läuft · 2 im Wagen, 41 offen');
@@ -618,5 +673,18 @@ describe('the Einkaufsgang on the list (spec 0202, REQ-004)', () => {
     expect(listHeadline(items, recipesById, { count: false }).label).toBe('aus 1 Gericht');
     expect(listHeadline([item([manual('h', 1)])], {}, { count: false }).label).toBe('');
     expect(listHeadline(items, recipesById).label).toBe('2 offen · aus 1 Gericht');
+  });
+});
+
+describe('itemGoneMessage (spec 0207, REQ-014)', () => {
+  it('AC-014 (Z13-04): removed by the partner while a Zusatz was typed, the hint names what was not saved', () => {
+    expect(itemGoneMessage('Honig', 'fettarm')).toBe(
+      'Honig steht nicht mehr auf der Liste. Nicht gespeichert: „fettarm“',
+    );
+  });
+
+  it('AC-014: nothing typed, it says only that the item is gone', () => {
+    expect(itemGoneMessage('Honig', undefined)).toBe('Honig steht nicht mehr auf der Liste');
+    expect(itemGoneMessage('Honig', '  ')).toBe('Honig steht nicht mehr auf der Liste');
   });
 });

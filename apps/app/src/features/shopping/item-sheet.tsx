@@ -149,6 +149,8 @@ export function ItemSheet(props: {
   name: string;
   onClose: () => void;
   onGone: () => void;
+  /** What is typed and not saved yet, for the hint if the item goes (spec 0207, REQ-014). */
+  onTyped?: (typed: string | undefined) => void;
 }) {
   const items = useShoppingItems();
   const item = items.find((candidate) => candidate.id === props.itemId);
@@ -165,6 +167,7 @@ function ItemEditor(props: {
   name: string;
   onClose: () => void;
   onGone: () => void;
+  onTyped?: (typed: string | undefined) => void;
 }) {
   const { item } = props;
   const articlesById = useArticlesById();
@@ -197,6 +200,14 @@ function ItemEditor(props: {
 
   const noteChanged = note.trim() !== initialNote.trim();
   const manualChanged = count === undefined && manual.trim() !== initialManual.trim();
+  const typed = [noteChanged ? note : '', manualChanged ? manual : '']
+    .map((text) => text.trim())
+    .filter(Boolean)
+    .join(', ');
+  const { onTyped } = props;
+  useEffect(() => {
+    onTyped?.(typed || undefined);
+  }, [typed, onTyped]);
 
   const done = async () => {
     if (tooLong || manualError || saving || (online.disabled && (noteChanged || manualChanged))) {

@@ -11,7 +11,7 @@
     "build:web": "node scripts/build-web.mjs",
     "lint": "eslint . --max-warnings=0",
     "typecheck": "tsc --noEmit",
-    "test": "node --test scripts/app-config.test.mjs scripts/app-variant.test.mjs scripts/check-web-export.test.mjs scripts/theme-boot.test.mjs scripts/url-params-usage.test.mjs scripts/list-state.test.mjs scripts/stack-options.test.mjs scripts/startup-images.test.mjs scripts/sw.test.mjs scripts/font-preload.test.mjs scripts/speech-device.test.mjs scripts/text-inputs.test.mjs scripts/kept-drafts.test.mjs scripts/page-css.test.mjs scripts/keyboard-traits.test.mjs scripts/a11y-0194.test.mjs scripts/shared-helpers.test.mjs scripts/sport-0200.test.mjs scripts/a11y-0205.test.mjs scripts/agent-0204.test.mjs scripts/agent-0210.test.mjs scripts/fix-0208.test.mjs"
+    "test": "node --test scripts/app-config.test.mjs scripts/app-variant.test.mjs scripts/check-web-export.test.mjs scripts/theme-boot.test.mjs scripts/url-params-usage.test.mjs scripts/list-state.test.mjs scripts/stack-options.test.mjs scripts/startup-images.test.mjs scripts/sw.test.mjs scripts/font-preload.test.mjs scripts/speech-device.test.mjs scripts/text-inputs.test.mjs scripts/kept-drafts.test.mjs scripts/page-css.test.mjs scripts/keyboard-traits.test.mjs scripts/a11y-0194.test.mjs scripts/shared-helpers.test.mjs scripts/sport-0200.test.mjs scripts/a11y-0205.test.mjs scripts/agent-0204.test.mjs scripts/agent-0210.test.mjs scripts/fix-0208.test.mjs scripts/einkauf-0207.test.mjs"
   },
   "dependencies": {
     "@housekeeping/api": "workspace:*",

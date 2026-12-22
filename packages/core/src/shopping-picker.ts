@@ -255,6 +255,26 @@ export function listPickerDayLabel(day: Pick<ListPickerDay, 'date' | 'isToday'>)
   return day.isToday ? `${label} · heute` : label;
 }
 
+/**
+ * Spec 0207, REQ-018 (L13-08): the dishes chosen on another page of step 1 count in "Weiter: 4
+ * Gerichte" too; the line under the buttons says how many, "Davon 2 Gerichte außerhalb 27. Nov –
+ * 3. Dez". "Vorgemerkt" stands on every page. Undefined when every chosen dish is on the page.
+ */
+export function listPickerElsewhere(
+  page: ListPickerPage,
+  chosen: readonly Id[],
+): string | undefined {
+  const shown = new Set(
+    [
+      ...page.groups.flatMap((group) => group.days.flatMap((day) => day.entries)),
+      ...page.parked,
+    ].map((row) => row.entry.id),
+  );
+  const elsewhere = chosen.filter((id) => !shown.has(id)).length;
+  if (elsewhere === 0) return undefined;
+  return `Davon ${elsewhere} ${elsewhere === 1 ? 'Gericht' : 'Gerichte'} außerhalb ${page.title}`;
+}
+
 /** The button of step 1: "Weiter: 3 Gerichte", "Weiter: 1 Gericht", "Weiter" when none is chosen. */
 export function listPickerContinueLabel(dishes: number, recurring = 0): string {
   const parts = [

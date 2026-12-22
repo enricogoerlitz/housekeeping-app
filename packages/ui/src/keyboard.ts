@@ -26,6 +26,11 @@ export function onKeyboardLayout(_listener: (next: KeyboardState) => void): () =
   return () => undefined;
 }
 
+/** A predicted rise moved to the keyboard's report (web only, spec 0207); natively none. */
+export function onKeyboardRetimed(_listener: () => void): () => void {
+  return () => undefined;
+}
+
 /** Where a field stands (web only: see `keyboard.web.ts`). */
 export function fieldBox(field: HTMLElement): DOMRect {
   return field.getBoundingClientRect();

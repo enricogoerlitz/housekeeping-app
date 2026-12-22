@@ -28,16 +28,29 @@ describe('layoutKeyboard', () => {
     ).toEqual([false, false, true]);
   });
 
-  it('AC-021: the cursor gone or the page high again ends it', () => {
+  it('AC-021, spec 0207 AC-005: the page high again ends it, also with the cursor still in the field', () => {
+    expect(
+      run([
+        { width: 412, height: 839, typing: false },
+        { width: 412, height: 539, typing: true },
+        { width: 412, height: 839, typing: true },
+        { width: 412, height: 839, typing: false },
+      ]),
+    ).toEqual([false, true, false, false]);
+  });
+
+  it('spec 0207, AC-005 (A13-01): the cursor leaving for a button keeps it while the page is still low; the keyboard going ends it', () => {
+    // Chrome gives a tapped button the focus on `mousedown`: the tab bar came back before the
+    // click, the field rose by 62 px and the click missed "+", a suggestion or the basket.
     expect(
       run([
         { width: 412, height: 839, typing: false },
         { width: 412, height: 539, typing: true },
         { width: 412, height: 539, typing: false },
         { width: 412, height: 539, typing: true },
-        { width: 412, height: 839, typing: true },
+        { width: 412, height: 839, typing: false },
       ]),
-    ).toEqual([false, true, false, true, false]);
+    ).toEqual([false, true, true, true, false]);
   });
 
   it('AC-022: a lower page without a field, or one less than 150 px lower, is no keyboard', () => {
