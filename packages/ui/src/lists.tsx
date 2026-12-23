@@ -344,7 +344,8 @@ export function ListRow(props: ListRowProps) {
         style={[
           outer,
           frame,
-          { paddingRight: paddingHorizontal, flexWrap: 'wrap' },
+          // `stretch`: a wrapping row otherwise packs its line at the top, and the press area ends early.
+          { paddingRight: paddingHorizontal, flexWrap: 'wrap', alignContent: 'stretch' },
           props.disabled ? { opacity: 0.45 } : null,
         ]}
       >

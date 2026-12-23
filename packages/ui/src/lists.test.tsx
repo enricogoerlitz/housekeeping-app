@@ -47,6 +47,23 @@ describe('ListRow', () => {
     expect(NAME_MIN_WIDTH).toEqual({ minWidth: 'auto', maxWidth: '100%' });
   });
 
+  it('the press area of a row with controls fills the height of the row', () => {
+    render(
+      <ListRow
+        title="Rapsöl"
+        testID="row"
+        onPress={() => undefined}
+        controls={<IconButton icon="ellipsis" label="Mehr" />}
+      />,
+    );
+    // A wrapping row packs its lines at the top (react-native-web's default) unless they stretch:
+    // the hover ground and the press area then end above the lower edge of the row.
+    const row = getComputedStyle(screen.getByTestId('row'));
+    expect(row.flexWrap).toBe('wrap');
+    expect(row.alignContent).toBe('stretch');
+    expect(getComputedStyle(screen.getByTestId('row-open')).alignSelf).toBe('stretch');
+  });
+
   it('spec 0202 AC-004: a one-line text under the name fills the column without widening it', () => {
     render(
       <ListRow
