@@ -116,9 +116,9 @@ export function BodyPartsPart(props: {
                   {row.exercises.map((exercise) => {
                     const line = (
                       <Row gap={8} align="center">
-                        <Text style={{ flex: nameFlex, minWidth: 0, paddingLeft: 22 }}>
-                          {exercise.name}
-                        </Text>
+                        <View style={{ flex: nameFlex, minWidth: 0 }}>
+                          <Text style={{ paddingLeft: 22 }}>{exercise.name}</Text>
+                        </View>
                         {cells(exercise.members, false)}
                       </Row>
                     );
