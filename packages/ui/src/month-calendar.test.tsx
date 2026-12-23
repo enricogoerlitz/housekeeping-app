@@ -92,6 +92,25 @@ describe('MonthCalendar (spec 0016, REQ-005)', () => {
     ]);
   });
 
+  it('spec 0235, AC-002, AC-004: several single days are chosen, days with something have dots', () => {
+    render(
+      <Calendar
+        selected={['2026-11-02', '2026-11-06']}
+        dots={(date) => (date === '2026-11-06' ? [{}, { color: 'blue', hollow: true }] : [])}
+      />,
+    );
+    const pressed = screen
+      .getAllByRole('button', { name: /^Tag / })
+      .filter((button) => button.getAttribute('aria-pressed') === 'true');
+    expect(pressed.map((button) => button.getAttribute('aria-label'))).toEqual([
+      label('2026-11-02'),
+      label('2026-11-06'),
+    ]);
+    expect(pressed[0]?.getAttribute('tabindex')).toBe('0');
+    expect(screen.getByTestId('cal-dots-2026-11-06').childElementCount).toBe(2);
+    expect(screen.getByTestId('cal-dots-2026-11-05').childElementCount).toBe(0);
+  });
+
   describe('AC-021: keyboard (roving focus)', () => {
     const tabStops = () =>
       screen

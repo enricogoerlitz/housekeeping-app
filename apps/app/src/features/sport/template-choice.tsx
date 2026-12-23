@@ -70,18 +70,22 @@ export function useStartSources(input: {
   date: ISODate;
   sportKey: string | undefined;
   initial?: StartSource;
+  /** Spec 0235: for several days, so no plan of one day is offered. */
+  several?: boolean;
 }): StartSources {
   const workouts = useWorkouts();
   const all = useWorkoutTemplates();
   const sportTypes = useSportTypes();
   const today = useToday();
   const [picked, setPicked] = useState<StartSource | undefined>(input.initial);
-  const { memberId, date, sportKey } = input;
+  const { memberId, date, sportKey, several = false } = input;
   const lists = useMemo(() => {
     const exercises = sportKey !== undefined && sportUsesExercises(sportKey, sportTypes);
     return {
       // The plans of the chosen Sportart; another Sportart's plan stands under „An diesem Tag“.
-      plans: dayPlans(workouts, memberId, date, today).filter((plan) => plan.sportKey === sportKey),
+      plans: several
+        ? []
+        : dayPlans(workouts, memberId, date, today).filter((plan) => plan.sportKey === sportKey),
       earlier:
         exercises && sportKey !== undefined
           ? // Spec 0170, AC-014 (SP-16): nothing after the new training's day.
@@ -90,7 +94,7 @@ export function useStartSources(input: {
       templates:
         exercises && sportKey !== undefined ? templateChoices(all, sportKey, workouts) : [],
     };
-  }, [workouts, all, sportTypes, memberId, date, sportKey, today]);
+  }, [workouts, all, sportTypes, memberId, date, sportKey, today, several]);
   const offered = (source: StartSource) =>
     source.kind === 'empty' ||
     (source.kind === 'plan'
@@ -103,7 +107,7 @@ export function useStartSources(input: {
   // spec 0200, REQ-011 (SH11-11): held while person, day and Sportart stay, so a plan arriving from
   // another device stands as a row and does not take over the sheet while I type.
   const computed = defaultStartChoice(lists.plans, lists.earlier);
-  const held = useHeldDefault(`${memberId}|${date}|${sportKey}`, computed);
+  const held = useHeldDefault(`${memberId}|${date}|${sportKey}|${several}`, computed);
   const fallback: StartSource = offered(held) ? held : computed;
   const chosen = picked && offered(picked) ? picked : fallback;
   return {

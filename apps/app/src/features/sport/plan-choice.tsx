@@ -64,7 +64,13 @@ export interface EntryChoiceState {
   newSportKeys: string[];
   setNewSportKeys: (keys: string[]) => void;
   time: TimeOfDay | undefined;
+  /** The time was set by hand, not offered. */
+  timeTouched: boolean;
   setTime: (time: TimeOfDay | undefined) => void;
+  /** The activity of a new Termin, and why it cannot be used yet. */
+  newEntry: { activityId: Id } | { newActivity: { name: string; sportKeys: string[] } };
+  newEntryName: string;
+  newEntryProblem: string | undefined;
   /** Why the button is off (REQ-005); undefined when it can go. */
   problem: string | undefined;
   /** The link of the chosen Termin; a new one is written first (online, REQ-006). */
@@ -143,11 +149,17 @@ export function useEntryChoice(input: {
         : undefined
       : typedTime;
 
+  const newEntryProblem =
+    activity === NEW_ACTIVITY && newName.trim() === ''
+      ? 'Gib der Aktivität einen Namen'
+      : undefined;
   const problem =
     entryChoiceProblem(chosen, !online.disabled) ??
-    (chosen === NEW_ENTRY && activity === NEW_ACTIVITY && newName.trim() === ''
-      ? 'Gib der Aktivität einen Namen'
-      : undefined);
+    (chosen === NEW_ENTRY ? newEntryProblem : undefined);
+  const newEntry =
+    activity === NEW_ACTIVITY
+      ? { newActivity: { name: newName.trim(), sportKeys: newSportKeys } }
+      : { activityId: activity };
 
   const resolve = async (): Promise<WorkoutLinkFields> => {
     if (chosen === NO_ENTRY) return NO_LINK;
@@ -158,9 +170,8 @@ export function useEntryChoice(input: {
     }
     const { link } = await addTrainingEntry({
       date,
-      ...(activity === NEW_ACTIVITY
-        ? { newActivity: { name: newName.trim(), sportKeys: newSportKeys } }
-        : { activityId: activity, sportKey: sportKey ?? '' }),
+      ...newEntry,
+      ...('activityId' in newEntry ? { sportKey: sportKey ?? '' } : {}),
       ...(time === undefined ? {} : { startsAt: time }),
       eaterIds: input.people,
     });
@@ -192,7 +203,12 @@ export function useEntryChoice(input: {
     newSportKeys,
     setNewSportKeys,
     time,
+    timeTouched: typedTime !== null,
     setTime,
+    newEntry,
+    newEntryName:
+      activity === NEW_ACTIVITY ? newName.trim() : (activitiesById[activity]?.name ?? ''),
+    newEntryProblem,
     problem,
     resolve,
   };
@@ -229,53 +245,65 @@ export function EntryChoice(props: { choice: EntryChoiceState; testIDPrefix: str
           </Text>
         ) : null}
       </Stack>
-      {creating ? (
-        <Stack gap={12}>
-          <Stack gap={8}>
-            <GroupLabel>Aktivität</GroupLabel>
-            {choice.searchable ? (
-              <TextField
-                label="Aktivität suchen"
-                placeholder="z. B. McFit"
-                value={choice.activityQuery}
-                onChangeText={choice.setActivityQuery}
-                testID={`${testIDPrefix}-activity-search`}
-              />
-            ) : null}
-            <ChoiceChips
-              label="Aktivität"
-              value={choice.activity ?? ''}
-              onChange={choice.chooseActivity}
-              options={choice.activities}
-              testID={`${testIDPrefix}-activity`}
-            />
-          </Stack>
-          {choice.activity === NEW_ACTIVITY ? (
-            <>
-              <TextField
-                label="Name der Aktivität"
-                placeholder="z. B. John Reed"
-                value={choice.newName}
-                onChangeText={choice.setNewName}
-                maxLength={80}
-                testID={`${testIDPrefix}-activity-name`}
-              />
-              <ActivitySportField
-                sportKeys={choice.newSportKeys}
-                onChange={choice.setNewSportKeys}
-              />
-            </>
-          ) : null}
-          <TimeField
-            label="Uhrzeit"
-            {...TIME_FIELD_WORDS}
-            optional
-            value={choice.time}
-            onChange={(time) => choice.setTime(time as TimeOfDay | undefined)}
-            testID={`${testIDPrefix}-entry-time`}
+      {creating ? <NewEntryFields choice={choice} testIDPrefix={testIDPrefix} /> : null}
+    </Stack>
+  );
+}
+
+/**
+ * The activity (or a new one with its Sportarten) and the Uhrzeit of „Neuer Termin“; spec 0235:
+ * also of the new Termine of several days, which show their usual `time`.
+ */
+export function NewEntryFields(props: {
+  choice: EntryChoiceState;
+  testIDPrefix: string;
+  time?: TimeOfDay;
+  timeHint?: string;
+}) {
+  const { choice, testIDPrefix } = props;
+  return (
+    <Stack gap={12}>
+      <Stack gap={8}>
+        <GroupLabel>Aktivität</GroupLabel>
+        {choice.searchable ? (
+          <TextField
+            label="Aktivität suchen"
+            placeholder="z. B. McFit"
+            value={choice.activityQuery}
+            onChangeText={choice.setActivityQuery}
+            testID={`${testIDPrefix}-activity-search`}
           />
-        </Stack>
+        ) : null}
+        <ChoiceChips
+          label="Aktivität"
+          value={choice.activity ?? ''}
+          onChange={choice.chooseActivity}
+          options={choice.activities}
+          testID={`${testIDPrefix}-activity`}
+        />
+      </Stack>
+      {choice.activity === NEW_ACTIVITY ? (
+        <>
+          <TextField
+            label="Name der Aktivität"
+            placeholder="z. B. John Reed"
+            value={choice.newName}
+            onChangeText={choice.setNewName}
+            maxLength={80}
+            testID={`${testIDPrefix}-activity-name`}
+          />
+          <ActivitySportField sportKeys={choice.newSportKeys} onChange={choice.setNewSportKeys} />
+        </>
       ) : null}
+      <TimeField
+        label="Uhrzeit"
+        {...TIME_FIELD_WORDS}
+        optional
+        hint={props.timeHint}
+        value={'time' in props ? props.time : choice.time}
+        onChange={(time) => choice.setTime(time as TimeOfDay | undefined)}
+        testID={`${testIDPrefix}-entry-time`}
+      />
     </Stack>
   );
 }
