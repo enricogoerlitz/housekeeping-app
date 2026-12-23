@@ -114,7 +114,7 @@ function weightNotice(input: SportNoticeInput): Notice | undefined {
 
 /**
  * REQ-004 and REQ-005: the own and shared goals, reached (7 days from the day) or in their last 7
- * days without being reached. A period of a running goal reached is no notice (Entscheidung 4).
+ * days without being reached („Strecke in Zeit“ reminds of nothing, spec 0234). A period of a running goal reached is no notice (Entscheidung 4).
  */
 function goalNotices(input: SportNoticeInput): Notice[] {
   const { goals, today, me } = input;
@@ -137,7 +137,7 @@ function goalNotices(input: SportNoticeInput): Notice[] {
         target,
         since: `${on} ${START_OF_DAY}`,
       });
-    } else if (state === 'active' && goal.endsOn !== undefined) {
+    } else if (state === 'active' && goal.endsOn !== undefined && goal.kind !== 'distance') {
       const end = goal.endsOn;
       if (daysBetween(goal.startsOn, end) + 1 < GOAL_ENDING_MIN_DAYS) continue;
       const from = addDays(end, 1 - GOAL_ENDING_NOTICE_DAYS);

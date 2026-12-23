@@ -73,6 +73,18 @@ export type RestSource = z.infer<typeof RestSourceSchema>;
 export const SetSourceSchema = RestSourceSchema.extend({ setId: z.uuid() });
 export type SetSource = z.infer<typeof SetSourceSchema>;
 
+/** What a finished Zirkel wrote into its training, for „Rückgängig“ (spec 0234, REQ-006). */
+export const CircuitEntrySchema = z.object({
+  workoutId: z.uuid(),
+  line: z.string().optional(),
+  durationS: z.number().optional(),
+  /** The training was made for it („Als Training eintragen“). */
+  created: z.boolean().optional(),
+  /** Taken back: it is not entered by itself again. */
+  undone: z.boolean().optional(),
+});
+export type CircuitEntry = z.infer<typeof CircuitEntrySchema>;
+
 export const TimerRunSchema = z.discriminatedUnion('mode', [
   z.object({
     mode: z.literal('rest'),
@@ -88,6 +100,9 @@ export const TimerRunSchema = z.discriminatedUnion('mode', [
     name: z.string().max(CIRCUIT_NAME_MAX).optional(),
     /** A Satz-Countdown: the set it ticks off when it runs out (spec 0144, REQ-011). */
     set: SetSourceSchema.optional(),
+    /** The training it was started in; its time goes there at the end (spec 0234, REQ-006). */
+    workoutId: z.uuid().optional(),
+    entry: CircuitEntrySchema.optional(),
     ...moments,
   }),
 ]);
@@ -163,11 +178,18 @@ export function startRestTimer(
   };
 }
 
-export function startCircuit(config: CircuitConfig, now: number, id: string, name = ''): TimerRun {
+export function startCircuit(
+  config: CircuitConfig,
+  now: number,
+  id: string,
+  name = '',
+  workoutId?: string,
+): TimerRun {
   return {
     mode: 'circuit',
     config,
     ...(name.trim() ? { name: name.trim() } : {}),
+    ...(workoutId ? { workoutId } : {}),
     ...fresh(id, now),
   };
 }
@@ -409,6 +431,18 @@ export function tickTimedSet(
 export function setCountdownEndAt(run: TimerRun): number {
   const total = runPhases(run).reduce((sum, phase) => sum + phase.durationMs, 0);
   return run.startedAt + run.pausedMs + total;
+}
+
+/**
+ * Spec 0234, AC-024: the seconds of a Zirkel that ran to its end („Geschafft“); undefined while it
+ * runs, after „Beenden“, for a Satz-Countdown and when most of it was skipped.
+ */
+export function circuitTotal(run: TimerRun, now: number): number | undefined {
+  if (run.mode !== 'circuit' || run.set || run.endedAt !== undefined) return undefined;
+  const state = timerState(run, now);
+  if (!state.finished) return undefined;
+  const totalS = Math.round(state.totalTimeMs / 1000);
+  return totalS * 2 >= circuitDurationS(run.config) ? totalS : undefined;
 }
 
 export type TimerCue = 'tick' | 'work' | 'rest' | 'done';

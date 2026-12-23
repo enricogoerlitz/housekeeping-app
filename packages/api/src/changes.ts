@@ -75,6 +75,8 @@ const TABLE_ORDER = [
   'sport_goals',
   // Spec 0142.
   'workout_templates',
+  // Spec 0234.
+  'circuit_templates',
   ...Object.keys(COMPOSITE_TABLES),
   'household_members',
 ];

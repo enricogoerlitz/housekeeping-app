@@ -170,6 +170,7 @@ export * from './workouts';
 export * from './workout-labels';
 export * from './sport/interval-timer';
 export * from './sport/timer-templates';
+export * from './sport/circuit-training';
 export * from './body';
 export * from './sport/set-form';
 export * from './sport/set-cells';

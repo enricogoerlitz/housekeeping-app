@@ -104,6 +104,8 @@ export const useWeightEntries = () => useDataSelector((data) => data.weightEntri
 export const useSportGoals = () => useDataSelector((data) => data.sportGoals);
 /** Spec 0142: the household's Vorlagen (REQ-002). */
 export const useWorkoutTemplates = () => useDataSelector((data) => data.workoutTemplates);
+/** Spec 0234: the household's Timer-Vorlagen. */
+export const useCircuitTemplates = () => useDataSelector((data) => data.circuitTemplates);
 export const useShoppingItems = () => useDataSelector((data) => data.items);
 /** Spec 0108: the household's running Einkaufsgang, or undefined. */
 export const useShoppingRun = () =>

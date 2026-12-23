@@ -103,6 +103,7 @@ export * from './commands-sport-catalog';
 export * from './commands-body';
 export * from './commands-goals';
 export * from './commands-templates';
+export * from './commands-circuits';
 export { starterCatalogEntries } from './starter/entries';
 export * from './ai-recipes';
 export * from './capture';

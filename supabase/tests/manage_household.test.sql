@@ -342,6 +342,8 @@ insert into public.sport_goals (household_id, member_id, kind, period, target, s
 values (tests.fx('wg'), tests.fx('enrico'), 'frequency', 'week', 3, '2026-12-07');
 -- Spec 0142: templates go with the household.
 insert into public.workout_templates (household_id, name, sport_key) values (tests.fx('wg'), 'Oberkörper A', 'strength');
+insert into public.circuit_templates (household_id, name, rounds, stations, work_s, rest_s, round_rest_s, countdown_s)
+values (tests.fx('wg'), 'Bauch', 3, 6, 45, 15, 60, 10);
 insert into public.packing_bags (id, household_id, name, member_id) values (tests.fx('bag'), tests.fx('wg'), 'Kulturbeutel', tests.fx('enrico'));
 insert into public.packing_bag_items (id, household_id, bag_id, name) values (tests.fx('bag_item'), tests.fx('wg'), tests.fx('bag'), 'Zahnbürste');
 insert into public.packing_list_bags (id, household_id, trip_id, bag_id, name, member_id)

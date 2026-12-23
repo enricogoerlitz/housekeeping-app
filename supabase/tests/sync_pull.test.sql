@@ -81,7 +81,7 @@ select is(
 select is(
   (select array_agg(k order by k) from pulled, jsonb_object_keys(r -> 'households' -> tests.fx('home_a')::text -> 'rows') k),
   array['activities', 'activity_favorites', 'activity_kinds', 'activity_ratings', 'activity_series',
-        'activity_series_exceptions', 'activity_series_notes', 'ai_chats', 'areas', 'articles', 'body_profiles', 'chore_events', 'chores',
+        'activity_series_exceptions', 'activity_series_notes', 'ai_chats', 'areas', 'articles', 'body_profiles', 'chore_events', 'chores', 'circuit_templates',
         'collection_recipes', 'equipment', 'exercises', 'feedback', 'feedback_votes', 'item_comments',
         'meal_plan_entries',
         'notification_settings', 'packing_bag_items', 'packing_bags', 'packing_items', 'packing_list_bags',

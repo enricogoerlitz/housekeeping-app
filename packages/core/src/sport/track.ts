@@ -576,11 +576,37 @@ export const FASTEST_DISTANCES: {
   { kind: 'fastest10k', meters: 10_000, label: 'Schnellste 10 km' },
 ];
 
-/** Entscheidung 9: seconds for `meters` at the training's pace, when it was at least that long. */
+/**
+ * Entscheidung 9: seconds for `meters` at the training's pace, when it was at least that long. Spec
+ * 0234, Entscheidung 5: or the fastest full kilometres in a row that make exactly `meters`, when
+ * they were quicker; intervals prove no time.
+ */
 export function timeFor(workout: Workout, meters: number): number | undefined {
   const distanceM = workout.track?.distanceM;
-  if (!distanceM || !workout.durationS || distanceM < meters || hasLaps(workout)) return undefined;
-  return Math.round((workout.durationS * meters) / distanceM);
+  if (
+    !distanceM ||
+    !workout.durationS ||
+    distanceM < meters ||
+    hasLaps(workout) ||
+    workout.track?.intensity === 'intervals'
+  ) {
+    return undefined;
+  }
+  const average = Math.round((workout.durationS * meters) / distanceM);
+  return Math.min(average, fastestKilometres(workout.track?.splits ?? [], meters) ?? average);
+}
+
+function fastestKilometres(splits: readonly TrackSplit[], meters: number): number | undefined {
+  const count = meters / 1000;
+  if (!Number.isInteger(count)) return undefined;
+  let best: number | undefined;
+  for (let start = 0; start + count <= splits.length; start += 1) {
+    const row = splits.slice(start, start + count);
+    if (row.some((split) => split.distanceM !== 1000)) continue;
+    const time = Math.round(row.reduce((sum, split) => sum + split.durationS, 0));
+    if (best === undefined || time < best) best = time;
+  }
+  return best;
 }
 
 /** AC-035 – AC-037: the Bestwerte this training sets against the person's earlier ones. */
