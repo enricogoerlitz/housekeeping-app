@@ -137,9 +137,21 @@ können die Bilder noch unter der nächsten Anmeldung angehängt werden; der Ser
 
 ## Nachweis
 
-- Rot zuerst: core 3 Tests, Engine 12 von 30; danach alle grün.
-- Zufallsfolgen der Nachprüfung, je 3000 (NACHWEIS_ZAHLEN)
+- Rot zuerst: core 3 Tests, Engine 12 von 30; danach alle grün. Die eigene Variante fand
+  noch einen Fall (wieder gelöscht, während „Rückgängig“ wartet, nach einem Neuladen): core 1 Test rot, behoben.
+- Zufallsfolgen der Nachprüfung, je 3000 (Fehlschläge vorher → nachher):
+
+  | Folge                        | ein Gerät | 2–3 Geräte |
+  | ---------------------------- | --------- | ---------- |
+  | ohne Löschen                 | 7 → 7     | 1 → 1      |
+  | mit Löschen und „Rückgängig“ | 162 → 10  | 0 → 0      |
+
+  Jeder verbliebene Fehlschlag durchgesehen: Neuladen vor dem Abgleich, und einmal zwei gleiche
+  Zeiten bei vorgehender Uhr (Entscheidung 8). Eigene Variante mit lange scheiterndem Abgleich und
+  Einkauf dazwischen, je 3000: ohne Löschen 21 (ein Gerät) und 1 (2–3 Geräte), mit Löschen 22 und 0; kein Einkauf ging verloren oder wartete dahinter, alle
+  Fehlschläge aus derselben Grenze (Neuladen vor dem Abgleich).
+
 - Browser mit zwei Personen (Produktions-Build von `develop` vorher, eigener Stand nachher): „Rückgängig“
-  nach verlorener Antwort 0/1 → 2/2; zweites Training hinter einem blockierten 0/1 → 2/2, danach beide
+  nach verlorener Antwort 0/3 → 2/2; zweites Training hinter einem blockierten 0/1 → 2/2, danach beide
   Änderungen da 2/2; abgemeldet und sofort als andere Person angemeldet 0/1 (Nadjas Daten in Enricos
   Speicher) → 2/2. Nachher am Desktop hell und am Telefon dunkel (Chrome, nicht im iPhone-Simulator).
