@@ -548,6 +548,32 @@ describe('REQ-003: nothing is written after the sign-out', () => {
     expect(await nadja.storage.get('meta')).toBeUndefined();
   });
 
+  it('AC-014: a plan trained here that someone deleted is not made again after the sign-out', async () => {
+    seed();
+    fx.server.insertRows(SPORT, {
+      workouts: [{ ...ROW, id: NEXT, status: 'planned', name: 'F0228 Plan' }],
+    });
+    const session = shared(NADJA);
+    const nadja = await device(NADJA, { wrap: session.wrap });
+    const plan = shown(nadja, NEXT);
+    if (!plan) throw new Error('fixture');
+    await fx.server.transport(ENRICO).deleteWorkout(SPORT, NEXT, now());
+    const release = session.hold();
+    nadja.engine.enqueueStoreAction({
+      kind: 'saveWorkout',
+      householdId: SPORT,
+      workout: { ...plan, status: 'done', editedAt: laterEditedAt(now(), plan.editedAt) },
+    });
+    await vi.advanceTimersByTimeAsync(0);
+    await nadja.engine.resetLocalData();
+    session.signIn(ENRICO);
+    close(nadja);
+    release();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(nadja.calls.filter((call) => call.fn === 'saveWorkout')).toHaveLength(1);
+    expect(stored(NEXT)).toBeUndefined();
+  });
+
   it('AC-015: a sign-out out of what a pull just showed: this pull writes nothing any more', async () => {
     seed();
     const storage = createMemoryStorage();

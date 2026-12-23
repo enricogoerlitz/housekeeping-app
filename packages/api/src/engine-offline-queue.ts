@@ -179,6 +179,7 @@ export async function sendEntry(
         rewriteQueue(ctx, (entries) => confirmBase(entries, workout.id));
       }
       untaken = result !== 'saved';
+      stopAfterSignOut(ctx);
       if (entry.restore === true && result !== 'deleted') await restorePhotos(ctx, entry);
       if (lost.length > 0) tellLost(ctx, workout, lost);
       // Spec 0201, REQ-001 (SA11-02): a change that was not taken is said, so nothing claims
@@ -306,6 +307,7 @@ async function sendTraining(
   let restore = entry.restore === true;
   let mergeFirst = entry.baseUnconfirmed === true;
   for (let tries = 0; tries < MERGE_TRIES;) {
+    stopAfterSignOut(ctx);
     if (!mergeFirst) {
       tries += 1;
       const result = await ctx.transport.saveWorkout(
@@ -347,6 +349,14 @@ async function sendTraining(
     base = theirs;
   }
   throw new TransportError('permanent', 'merge_tries');
+}
+
+/**
+ * Spec 0228, REQ-003: the person signed out while a training was under way. The tabs of a browser
+ * share the session, so another round would go out as whoever is signed in now.
+ */
+function stopAfterSignOut(ctx: EngineContext): void {
+  if (ctx.cleared) throw new TransportError('transient', 'signed_out');
 }
 
 /** Spec 0228, Entscheidung 3: after so many failed pulls in a row a training holds up nothing. */

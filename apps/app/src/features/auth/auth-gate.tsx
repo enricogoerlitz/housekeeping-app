@@ -54,8 +54,9 @@ export function AuthGate(props: { children: ReactNode }) {
       appVersion: ownAppVersion,
       clearDevice: () => {
         clearDeviceStores();
-        // Names of ingredient groups are recipe text (spec 0077).
-        update({ foldedGroups: {} });
+        // Names of ingredient groups are recipe text (spec 0077). A running Zirkel knows its training
+        // and would enter itself there as the next person (spec 0234).
+        update({ foldedGroups: {}, timerRun: undefined, circuitUses: {} });
       },
     });
   }, [update]);

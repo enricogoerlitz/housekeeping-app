@@ -10,6 +10,11 @@ export function collapseSpaces(text: string): string {
   return text.replace(/\s+/g, ' ').trim();
 }
 
+/** „Nadjas“, „Klaus’“. */
+export function genitive(name: string): string {
+  return /[sßxz]$/i.test(name) ? `${name}’` : `${name}s`;
+}
+
 /**
  * Normalises a name for comparison: lower case, trimmed, inner whitespace collapsed,
  * ä→ae, ö→oe, ü→ue, ß→ss, other accents dropped. "  Möhren " → "moehren", "Crème" → "creme".

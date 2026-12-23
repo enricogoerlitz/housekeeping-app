@@ -155,3 +155,11 @@ können die Bilder noch unter der nächsten Anmeldung angehängt werden; der Ser
   nach verlorener Antwort 0/3 → 2/2; zweites Training hinter einem blockierten 0/1 → 2/2, danach beide
   Änderungen da 2/2; abgemeldet und sofort als andere Person angemeldet 0/1 (Nadjas Daten in Enricos
   Speicher) → 2/2. Nachher am Desktop hell und am Telefon dunkel (Chrome, nicht im iPhone-Simulator).
+
+## Nachtrag 23.12.2026 (Sicherheitsprüfung vor dem Release)
+
+- Nach dem Abmelden sendet die alte Engine auch keine weitere Runde mehr: nicht das erneute Anlegen
+  nach „deleted“ (0229, AC-033), nicht das Speichern nach dem Zusammenführen, nicht die Bilder von
+  „Rückgängig“.
+- Beim Abmelden gehen auch ein laufender Zirkel und die Nutzung der Vorlagen vom Gerät. Noch nicht
+  übernommene Zirkel-Vorlagen bleiben am Gerät (Spec 0234, Risiken).
