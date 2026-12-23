@@ -291,7 +291,9 @@ test('REQ-001 to REQ-008: entered, today, gemeinsam with her own values, one row
     'aria-pressed',
     'true',
   );
+  // Closed first: its step back in the history would take the next page's place (spec 0190).
   await page.keyboard.press('Escape');
+  await expect(tid(page, 'training-start-sheet')).toHaveCount(0);
 
   await removeLeftovers(page);
   await nadja.context.close();

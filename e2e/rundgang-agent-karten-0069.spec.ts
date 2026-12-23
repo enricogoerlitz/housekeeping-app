@@ -162,6 +162,7 @@ test('AC-070: cards or list, the choice stays on the device; the list keeps ever
   await tid(page, `${ROW}-2-more`).click();
   await expect(tid(page, `${ROW}-2-more-remember`)).toBeVisible();
   await page.keyboard.press('Escape');
+  await expect(tid(page, `${ROW}-2-more-remember`)).toHaveCount(0);
 
   await page.reload();
   await answer(page, { type: 'extra', extra: entities });
