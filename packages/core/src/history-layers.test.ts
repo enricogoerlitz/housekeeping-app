@@ -375,6 +375,35 @@ describe('createHistoryLayers (spec 0190, spec 0203 REQ-004)', () => {
     expect(browser.routerSaw).toEqual([]);
   });
 
+  it('spec 0214 AC-026 (C14-05, spec 0210 AC-012): „Neuer Chat“ out of a chat is an entry of its own; Back shows that chat again', () => {
+    const browser = fakeBrowser({
+      start: { entries: [{ key: 'k1', url: '/ki-agent?chat=A', state: { id: 'c1' } }], index: 0 },
+    });
+    let left = 0;
+    // agent-screen: `address.open({ chat: undefined })` while a chat is open.
+    browser.glue.openWindowEntry(
+      () => browser.glue.replaceState({ id: 'c1' }, '/ki-agent'),
+      () => (left += 1),
+      true,
+    );
+    expect(browser.entries.map((entry) => entry.url)).toEqual(['/ki-agent?chat=A', '/ki-agent']);
+    const freshKey = browser.entries[1]?.key ?? '';
+    browser.back();
+    expect(browser.url).toBe('/ki-agent?chat=A');
+    expect(left).toBe(1);
+    // The page restores the chat from the address; the router heard nothing.
+    expect(browser.routerSaw).toEqual([]);
+    // Forward does not open the new, empty chat again (ki-agent is in NO_FORWARD_INTO_WINDOWS).
+    let prevented = false;
+    browser.glue.onNavigate({
+      navigationType: 'traverse',
+      cancelable: true,
+      destination: { key: freshKey },
+      preventDefault: () => (prevented = true),
+    });
+    expect(prevented).toBe(true);
+  });
+
   it('AC-011 (C12-05): without the Navigation API everything stays as before (no layer entries)', () => {
     const browser = fakeBrowser({ navigation: false });
     browser.openLayer();

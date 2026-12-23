@@ -67,3 +67,26 @@ export function inlineSpans(text: string): AnswerSpan[] {
   if (block?.kind === 'paragraph' || block?.kind === 'heading') return block.spans;
   return [{ text: markdownPlainText(text) }];
 }
+
+/** At most this many characters of an answer are announced. */
+const ANNOUNCE_MAX = 400;
+
+interface AnnounceTurn {
+  role: 'user' | 'assistant';
+  text: string;
+  status: string;
+  loaded?: boolean;
+}
+
+/**
+ * What the hidden live region of the chat says (spec 0194, REQ-011, Y11-18): the last answer once
+ * it is complete – never token by token while it streams, and not for a chat just opened from
+ * "Verlauf". Spec 0214 (Z14-05): as plain text, so a screen reader never reads "Stern Stern".
+ */
+export function answerToAnnounce(turns: readonly AnnounceTurn[]): string | undefined {
+  const last = turns[turns.length - 1];
+  if (!last || last.role !== 'assistant' || last.status !== 'done' || last.loaded) return undefined;
+  const text = markdownPlainText(last.text);
+  if (!text) return undefined;
+  return text.length > ANNOUNCE_MAX ? `${text.slice(0, ANNOUNCE_MAX)}…` : text;
+}

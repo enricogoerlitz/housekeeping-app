@@ -1,5 +1,8 @@
 // Spec 0210 (review 13, KI-Agent): the cards, the chat and the prompts have no component tests,
-// so what each one does is read from the source.
+// so the wiring is read from the source. The logic is tested in core since spec 0214 (C14-05):
+// „Rückgängig“ (AC-010) in agent-card-rows.test.ts, what a declined line names (spec 0214, AC-022) there too, „Neuer
+// Chat“ and Back (AC-012) in history-layers.test.ts, the variant card (AC-007) in
+// recipe-variants.test.ts.
 //   node --test apps/app/scripts/agent-0210.test.mjs
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -19,23 +22,6 @@ function after(file, marker, length = 600) {
   return source.slice(at, at + length);
 }
 
-test('AC-010 (K13-03): „Rückgängig“ keeps the day the dialog saved, and the head stays „Termin“', () => {
-  const card = 'ai-agent/agent-draft-card.tsx';
-  assert.match(read(card), /\| \{ phase: 'undone'; detail\?: string \}/);
-  assert.match(
-    after(card, 'const undoAllRows = () => {'),
-    /state\.phase === 'done' \? \{ phase: 'undone', detail: state\.detail \} : state/,
-  );
-  assert.match(
-    after(card, 'const movedDay ='),
-    /\(state\.phase === 'done' \|\| state\.phase === 'undone'\)/,
-  );
-  assert.match(
-    read(card),
-    /\(state\.phase === 'done' \|\| state\.phase === 'undone'\) && state\.detail/,
-  );
-});
-
 test('AC-011 (K13-04): a loaded card no longer asks to ask again for what may be applied', () => {
   for (const file of ['ai-agent/agent-proposal-card.tsx', 'ai-agent/agent-draft-card.tsx']) {
     assert.doesNotMatch(read(file), /zum Übernehmen frag noch einmal/, file);
@@ -51,7 +37,8 @@ test('AC-011 (K13-04): a loaded card no longer asks to ask again for what may be
   );
 });
 
-test('AC-012 (K13-05): „Neuer Chat“ out of a chat is a history entry, Back returns to it', () => {
+test('AC-012 (K13-05): „Neuer Chat“ out of a chat opens like a window, the delete of it replaces', () => {
+  // What Back does then is tested in core: history-layers.test.ts, spec 0214 AC-026.
   const screen = 'ai-agent/agent-screen.tsx';
   const fresh = after(screen, 'const newChat = (', 700);
   assert.match(fresh, /if \(back\) address\.open\(\{ chat: undefined \}\);/);
@@ -60,11 +47,10 @@ test('AC-012 (K13-05): „Neuer Chat“ out of a chat is a history entry, Back r
     after(screen, 'const startNewChat ='),
     /newChat\(\{ back: chat\.chatId !== undefined \}\)/,
   );
-  // Deleting the open chat leaves no way back to it.
   assert.match(read(screen), /if \(chatId === chat\.chatId\) newChat\(\);/);
 });
 
-test('AC-013 (K13-07): only the title of a declined card is cut, never „Abgelehnt“', () => {
+test('AC-013 (K13-07): only the subject of a declined card is cut, never „Abgelehnt“', () => {
   const line = after('ai-agent/agent-decline.tsx', 'line: declined ?', 900);
   assert.match(line, /numberOfLines=\{1\}[^>]*>\s*\{title\}\s*<\/Text>/);
   assert.match(
@@ -90,8 +76,4 @@ test('AC-015 (Y13-05): each message says who speaks; card titles are headings', 
     'ai-agent/agent-recipe-change-card.tsx',
   ])
     assert.match(read(file), /<Text variant="bodyStrong" heading level=\{2\}/, file);
-});
-
-test('AC-007 (K13-06): a recipe card shows the variant the agent meant', () => {
-  assert.match(read('ai-agent/agent-entities.tsx'), /recipeInVariant\(entry, ref\.variant\)/);
 });

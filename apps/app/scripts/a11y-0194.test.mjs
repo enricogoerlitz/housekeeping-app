@@ -24,23 +24,7 @@ test('AC-020: the "alle" button is named by its action, not by a singular verb',
   assert.match(label, /Einkaufsliste/);
 });
 
-test('AC-022: only a complete answer is announced', async () => {
-  const { answerToAnnounce } = await load('features/ai-agent/live-announce.ts');
-  const user = { key: 'a', role: 'user', text: 'Hallo', status: 'done' };
-  const streaming = { key: 'b', role: 'assistant', text: 'Hal', status: 'streaming' };
-  assert.equal(answerToAnnounce([user, streaming]), undefined);
-  assert.equal(answerToAnnounce([user, { ...streaming, status: 'waiting', text: '' }]), undefined);
-  assert.equal(
-    answerToAnnounce([user, { ...streaming, status: 'done', text: 'Hallo!' }]),
-    'Hallo!',
-  );
-  // A chat opened from "Verlauf" is not news.
-  assert.equal(answerToAnnounce([user, { ...streaming, status: 'done', loaded: true }]), undefined);
-  assert.equal(answerToAnnounce([]), undefined);
-  assert.ok(
-    answerToAnnounce([{ ...streaming, status: 'done', text: 'x'.repeat(2000) }]).length <= 401,
-  );
-});
+// AC-022 (the live region of the chat) is tested in core: answer-plain.test.ts (spec 0214).
 
 test('AC-019: the label of a day starts with its visible text (form since spec 0205, REQ-005)', async () => {
   const { dayStripLabel } = await load('features/today/day-strip-label.ts');

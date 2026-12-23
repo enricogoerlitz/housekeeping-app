@@ -167,6 +167,7 @@ export { ScrollRow } from './scroll-row';
 export { useTooltip } from './tooltip';
 export { TextDetails } from './text-details';
 export { CODE_TEXT, CodeBlock, TextTable } from './text-table';
+export { TextList, type TextListItem, type TextListProps } from './text-list';
 export { useTextZoom } from './text-zoom';
 export { expandableA11y } from './expandable';
 export { PhotoCollage } from './display';
