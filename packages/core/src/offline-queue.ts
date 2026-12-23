@@ -43,6 +43,11 @@ const AddEntrySchema = z
 const MERGE_FIELDS = {
   /** The server's state before the first waiting change; null: no such training yet. */
   base: WorkoutSchema.nullable().optional().catch(undefined),
+  /**
+   * The base is a state this device was still sending: the server may never have had it (merged,
+   * refused), so it is pulled and merged first instead of naming that state (Entscheidung 16).
+   */
+  baseUnconfirmed: z.literal(true).optional(),
   /** States already sent whose answer got lost: one of them may be on the server. */
   maybeSent: z.array(WorkoutSchema).optional().catch(undefined),
   /** When this device changed which place (`changeTimes`). */
@@ -163,8 +168,14 @@ export function dispatched(entry: OfflineQueueEntry): OfflineQueueEntry {
  * base (an older app version) there is none either.
  */
 function inPlaceOf<T extends WorkoutEntry>(previous: WorkoutEntry, next: T): T {
-  const { base: _base, maybeSent: _maybeSent, times: _times, ...rest } = next;
-  const { base, maybeSent } = previous;
+  const {
+    base: _base,
+    baseUnconfirmed: _unconfirmed,
+    maybeSent: _maybeSent,
+    times: _times,
+    ...rest
+  } = next;
+  const { base, baseUnconfirmed, maybeSent } = previous;
   if (base === undefined) return rest as T;
   const times =
     previous.kind === 'saveWorkout'
@@ -175,7 +186,27 @@ function inPlaceOf<T extends WorkoutEntry>(previous: WorkoutEntry, next: T): T {
           after: next.kind === 'saveWorkout' ? next.workout : previous.workout,
         })
       : previous.times;
-  return { ...rest, base, ...(maybeSent && { maybeSent }), ...(times && { times }) } as T;
+  return {
+    ...rest,
+    base,
+    ...(baseUnconfirmed && { baseUnconfirmed }),
+    ...(maybeSent && { maybeSent }),
+    ...(times && { times }),
+  } as T;
+}
+
+/** The server took the training exactly as sent: a change waiting on top of it has its base there. */
+export function confirmBase(
+  queue: readonly OfflineQueueEntry[],
+  workoutId: string,
+): OfflineQueueEntry[] {
+  return queue.map((entry) => {
+    if (!isWorkoutEntry(entry) || workoutIdOf(entry) !== workoutId || !entry.baseUnconfirmed) {
+      return entry;
+    }
+    const { baseUnconfirmed: _confirmed, ...confirmed } = entry;
+    return confirmed;
+  });
 }
 
 /** At most this many changes go in one `set_packing_items_packed` call (ADR-0013). */
@@ -200,7 +231,18 @@ export function parseStoredQueue(stored: unknown): {
     const parsed = OfflineQueueEntrySchema.safeParse(candidate);
     if (parsed.success) entries.push(parsed.data);
   }
-  return { entries, dropped: stored.length - entries.length };
+  return { entries: onePerTraining(entries), dropped: stored.length - entries.length };
+}
+
+/**
+ * Spec 0223: stored while one entry of a training was under way and the next waited; read back
+ * they are one, as after a lost answer (`requeue`).
+ */
+function onePerTraining(entries: readonly OfflineQueueEntry[]): OfflineQueueEntry[] {
+  return entries.reduce<OfflineQueueEntry[]>((merged, entry) => {
+    if (!isWorkoutEntry(entry)) return [...merged, entry];
+    return enqueueWorkout(merged, entry, { id: workoutIdOf(entry) }, true);
+  }, []);
 }
 
 type ToggleEntry = Extract<
@@ -278,7 +320,8 @@ function enqueueWorkout(
       position === index ? inPlaceOf(previous, next) : candidate,
     );
   if (entry.kind === 'deleteWorkout') {
-    if (previous.kind === 'saveWorkout' && !baseState) {
+    // Perhaps there already (its answer got lost, or the app was closed meanwhile): it is sent.
+    if (previous.kind === 'saveWorkout' && !baseState && !previous.maybeSent) {
       return queue.filter((_, position) => position !== index);
     }
     return replaced(entry);

@@ -21,6 +21,7 @@ import { readableWorkout } from './db/mapping';
 import {
   canReachServer,
   report,
+  unsent,
   WRITE_REJECTED_MESSAGE,
   type EngineContext,
 } from './engine-context';
@@ -158,14 +159,12 @@ function settle(ctx: EngineContext): void {
 
 /**
  * Spec 0223, AC-007: another device merged a training, and its later version of a set replaced one
- * of this person's: said when the pull brings it. Not on the device that merged: its own save,
- * settling with this pull, has the same mark.
+ * of this person's: said when the pull brings it. Not where a change of this device, waiting or
+ * settling with this pull, has the same value: it merged that itself, or wants the same.
  */
 function tellOverridden(ctx: EngineContext, before: SyncCache, after: SyncCache): void {
-  const own = new Map(
-    ctx.settling.flatMap(({ entry }) =>
-      entry.kind === 'saveWorkout' ? [[entry.workout.id, entry.workout] as const] : [],
-    ),
+  const own = [...ctx.settling.map(({ entry }) => entry), ...unsent(ctx)].flatMap((entry) =>
+    entry.kind === 'saveWorkout' ? [entry.workout] : [],
   );
   for (const [householdId, household] of Object.entries(after.households)) {
     const old = before.households[householdId]?.tables.workouts;
@@ -175,8 +174,8 @@ function tellOverridden(ctx: EngineContext, before: SyncCache, after: SyncCache)
       if (old[id] === row) continue;
       const [was, is] = [readableWorkout(old[id]), readableWorkout(row)];
       if (!was || !is) continue;
-      const mine = overriddenLabels(ctx.userId, own.get(id) ?? was, is);
-      const labels = overriddenLabels(ctx.userId, was, is).filter((label) => mine.includes(label));
+      const mine = own.filter((workout) => workout.id === id);
+      const labels = overriddenLabels(ctx.userId, was, is, mine);
       if (labels.length > 0) tellLost(ctx, is, labels);
     }
   }

@@ -30,6 +30,8 @@ const SPORT = uuid(1);
 const ENRICO = uuid(21);
 const NADJA = uuid(22);
 const W = uuid(100);
+/** Of the random test; run 47 lost sets before the audit fix. More by hand (time limit). */
+const RUNS = 50;
 const set = (n: number, reps = 10): WorkoutSet => ({
   id: uuid(n),
   reps,
@@ -219,6 +221,147 @@ describe('REQ-001: independent changes all stay (SA11-01)', () => {
   });
 });
 
+// Audit of PR 558: a change made while the first one is being merged is built on a state the server
+// never had, so that state must not be named as the base.
+describe('REQ-001, AC-021: entering more while coming back online', () => {
+  /** Nadja's device; `run` happens once, after the n-th save was answered, before she hears it. */
+  async function busy() {
+    const plan: { at?: number; run?: () => void; hang?: boolean } = {};
+    let count = 0;
+    const nadja = await device(NADJA, {
+      wrap: (inner) => ({
+        ...inner,
+        saveWorkout: async (...args) => {
+          const answer = await inner.saveWorkout(...args);
+          count += 1;
+          if (count !== plan.at) return answer;
+          plan.run?.();
+          return plan.hang ? new Promise<never>(() => undefined) : answer;
+        },
+      }),
+    });
+    return { nadja, plan };
+  }
+
+  for (const at of [1, 2]) {
+    it(`Enrico first, Nadja later, her next set after answer ${at}: all of it stays`, async () => {
+      seed();
+      const enrico = await device(ENRICO);
+      const { nadja, plan } = await busy();
+      nadja.environment.setOnline(false);
+      change(enrico, reps(21, 12));
+      change(enrico, added(77));
+      await all();
+      clock('10:05');
+      change(nadja, reps(11, 11));
+      Object.assign(plan, { at, run: () => change(nadja, reps(12, 9)) });
+      clock('10:06');
+      await online(nadja);
+      expect(sets()).toEqual({ 11: 11, 12: 9, 21: 12, 77: 7 });
+      expect([...nadja.said, ...enrico.said]).toEqual([]);
+    });
+  }
+
+  it('also from a clock running behind, where the next change is 1 ms after the last', async () => {
+    seed();
+    const enrico = await device(ENRICO);
+    const { nadja, plan } = await busy();
+    nadja.environment.setOnline(false);
+    change(enrico, reps(21, 12));
+    change(enrico, added(77));
+    await all();
+    const behind = '2026-11-20T08:00:00.000Z';
+    clock('10:05');
+    change(nadja, reps(11, 11), '2026-11-20T10:05:00.000Z');
+    const more = () => {
+      change(nadja, reps(12, 9), behind);
+      change(nadja, (workout) => ({ ...workout, note: 'x' }), behind);
+    };
+    Object.assign(plan, { at: 1, run: more });
+    await online(nadja);
+    change(nadja, reps(12, 8), behind);
+    await all();
+    expect(sets()).toEqual({ 11: 11, 12: 8, 21: 12, 77: 7 });
+  });
+
+  it('reloaded while the first is under way and the second waits', async () => {
+    seed();
+    const enrico = await device(ENRICO);
+    const { nadja, plan } = await busy();
+    nadja.environment.setOnline(false);
+    change(enrico, added(77));
+    await all();
+    clock('10:05');
+    change(nadja, reps(11, 11));
+    Object.assign(plan, { at: 2, hang: true, run: () => change(nadja, reps(12, 9)) });
+    nadja.environment.setOnline(true);
+    await vi.advanceTimersByTimeAsync(3000);
+    nadja.engine.stop();
+    devices.splice(devices.indexOf(nadja), 1);
+    const again = await device(NADJA, { storage: nadja.storage, online: false });
+    // One more change before anything is sent: it takes the place of the newer entry.
+    clock('10:07');
+    change(again, reps(12, 8));
+    await online(again);
+    expect(sets()).toEqual({ 11: 11, 12: 8, 21: 10, 77: 7 });
+    expect(again.said).toEqual([]);
+  });
+
+  it('AC-005: random changes on three devices while sending, lost answers, clocks off', async () => {
+    const random = (seedOf: number) => {
+      let state = seedOf;
+      return (below: number) => {
+        state = (state * 48271) % 2147483647;
+        return state % below;
+      };
+    };
+    seed();
+    for (let run = 1; run <= RUNS; run += 1) {
+      for (const one of devices.splice(0)) one.engine.stop();
+      const at = new Date(Date.now()).toISOString();
+      const fresh = { ...ROW, edited_at: at, note: `run ${run}` };
+      fx.server.insertRows(SPORT, { workouts: [fresh] as never });
+      const below = random(run * 7919);
+      const skew = [0, (below(3) - 1) * 3_600_000, 0];
+      const three = [await device(NADJA), await device(ENRICO), await device(NADJA)];
+      const here = new Set<number>();
+      const gone = new Set<number>();
+      const log: string[] = [];
+      for (let step = 0; step < 25; step += 1) {
+        const which = below(3);
+        const one = three[which]!;
+        const stamp = new Date(Date.now() + skew[which]! + step).toISOString();
+        const op = below(10);
+        log.push(`${step}:${which}:${op}`);
+        if (op < 4) {
+          here.add(3000 + step);
+          change(one, added(3000 + step), stamp);
+        } else if (op === 4) {
+          const last = shown(one)!.exercises[0]!.sets.at(-1);
+          if (last) {
+            gone.add(Number(last.id.slice(-4)));
+            change(one, (workout) => removeSet(workout, uuid(1001), last.id), stamp);
+          }
+        } else if (op === 5) one.environment.setOnline(false);
+        else if (op < 8) one.environment.setOnline(true);
+        else if (op === 8) {
+          fx.server.failNext('save_workout', new TransportError('transient', 'network', 0), {
+            afterApply: below(2) === 0,
+          });
+        } else await vi.advanceTimersByTimeAsync([0, 1, 50, 1500][below(4)]!);
+        // Stop somewhere in the middle of a save, a pull or a merge.
+        for (let turns = below(12); turns > 0; turns -= 1) await Promise.resolve();
+      }
+      for (const one of three) one.environment.setOnline(true);
+      await vi.advanceTimersByTimeAsync(120_000);
+      await all();
+      const end = sets();
+      const missing = [...here].filter((id) => !gone.has(id) && !(id in end));
+      expect(missing, `run ${run}: ${log.join(' ')}`).toEqual([]);
+    }
+  }, 30_000);
+});
+
 describe('REQ-002: the same set', () => {
   it('AC-006: the later one counts, the other device says which place, the rest stays', async () => {
     seed();
@@ -266,6 +409,23 @@ describe('REQ-002: the same set', () => {
     clock('10:05');
     change(nadja, reps(21, 8));
     await all();
+    expect(sets()).toEqual({ 11: 10, 12: 10, 21: 8 });
+    expect([...nadja.said, ...enrico.said]).toEqual([]);
+  });
+
+  it('no notice when the own waiting value is the same as the one that counts', async () => {
+    seed();
+    const [nadja, enrico] = [await device(NADJA), await device(ENRICO)];
+    nadja.environment.setOnline(false);
+    change(enrico, reps(21, 12));
+    await all();
+    clock('10:05');
+    change(nadja, reps(21, 8));
+    enrico.environment.setOnline(false);
+    clock('10:06');
+    change(enrico, reps(21, 8));
+    await online(nadja);
+    await online(enrico);
     expect(sets()).toEqual({ 11: 10, 12: 10, 21: 8 });
     expect([...nadja.said, ...enrico.said]).toEqual([]);
   });
@@ -484,6 +644,34 @@ describe('REQ-004: „Training bearbeiten“', () => {
       note: 'Knie',
       duration_s: 3500,
     });
+  });
+});
+
+describe('REQ-004: a Strecke the partner entered meanwhile', () => {
+  it('AC-016: stays, unless the Sportart was changed in the form', async () => {
+    seed();
+    await fx.startAs(ENRICO);
+    const nadja = await device(NADJA);
+    const opened = getData().workouts.find((workout) => workout.id === W)!;
+    change(nadja, (workout) => ({
+      ...workout,
+      sportKey: 'running',
+      track: { distanceM: 5000 },
+    }));
+    await all();
+    const { sportKey, date, durationS, note } = opened;
+    // The form shows no Strecke at „Krafttraining“, so it sends none.
+    const form = { id: W, memberId: NADJA, sportKey, date, durationS, note, track: null, opened };
+    saveWorkout({ ...form, name: 'Beine' });
+    await all();
+    expect(fx.server.row(SPORT, 'workouts', W)).toMatchObject({
+      name: 'Beine',
+      sport_key: 'running',
+      track: { distanceM: 5000 },
+    });
+    saveWorkout({ ...form, name: 'Beine', sportKey: 'yoga' });
+    await all();
+    expect(fx.server.row(SPORT, 'workouts', W)).toMatchObject({ sport_key: 'yoga', track: null });
   });
 });
 

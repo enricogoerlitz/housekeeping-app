@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   applyQueue,
+  confirmBase,
   discardRejected,
   dispatched,
   dropRejectedOutside,
@@ -801,7 +802,8 @@ describe('trainings in the offline queue (spec 0111)', () => {
     entries.reduce<OfflineQueueEntry[]>((acc, entry) => enqueue(acc, entry, baseRow), []);
 
   it('AC-025: both entry kinds are read back from the stored queue', () => {
-    const stored = [save(W1), save(W2, {}, true), remove(W1), rejected(save(W3))];
+    const W4 = '00000000-0000-4000-8000-000000000014';
+    const stored = [save(W1), save(W2, {}, true), remove(W4), rejected(save(W3))];
     expect(parseStoredQueue(stored)).toEqual({ entries: stored, dropped: 0 });
   });
 
@@ -1065,12 +1067,35 @@ describe('trainings in the offline queue (spec 0111)', () => {
     ]);
   });
 
+  it('spec 0223, AC-021: a base the server never confirmed stays marked until the entry before it did', () => {
+    const first = based(save(W1, { exercises: sets(5, 1), editedAt: minute(0) }));
+    const next: WorkoutEntry = {
+      ...based(save(W1, { exercises: sets(5, 6), editedAt: minute(1) })),
+      baseUnconfirmed: true,
+    };
+    // In the place of the first one: built on what that was built on, which is confirmed.
+    expect(requeue([first], [next])[0]).not.toHaveProperty('baseUnconfirmed');
+    expect(confirmBase([next], W1)[0]).not.toHaveProperty('baseUnconfirmed');
+    expect(confirmBase([next], W2)).toEqual([next]);
+    expect(parseStoredQueue([next])).toEqual({ entries: [next], dropped: 0 });
+    // Read back after a reload, the one under way and the one waiting are one entry again.
+    const { entries, dropped } = parseStoredQueue([dispatched(first), next, check('i1', true)]);
+    expect(dropped).toBe(0);
+    expect(entries).toHaveLength(2);
+    expect(entries[0]).toMatchObject({ base, workout: { editedAt: minute(1) } });
+    expect(entries[0]).toMatchObject({ maybeSent: [{ editedAt: minute(0) }] });
+    expect(entries[0]).not.toHaveProperty('baseUnconfirmed');
+    // It may have arrived before the reload, so the deletion is sent although no row is known.
+    const under = dispatched(based(save(W1, { editedAt: minute(0) }), null));
+    expect(enqueue([under], remove(W1), undefined)).toMatchObject([{ kind: 'deleteWorkout' }]);
+  });
+
   it('spec 0223: a base the device cannot read is no lost change; the entry goes the old way', () => {
     const stored = { ...save(W1), base: { broken: true }, maybeSent: 3, times: { a: 'gestern' } };
     expect(parseStoredQueue([stored])).toEqual({ entries: [save(W1)], dropped: 0 });
     const good = dispatched(based(save(W1)));
-    expect(parseStoredQueue([good, based(remove(W1), null)])).toEqual({
-      entries: [good, based(remove(W1), null)],
+    expect(parseStoredQueue([good, based(remove(W2), null)])).toEqual({
+      entries: [good, based(remove(W2), null)],
       dropped: 0,
     });
   });

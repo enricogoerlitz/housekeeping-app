@@ -161,7 +161,7 @@ function EditSheet(props: {
             ? null
             : Number(minutes.trim()) * 60,
         note: note.trim() === '' ? null : note.trim(),
-        // AC-019 (0139): another Sportart without Strecke drops it.
+        // AC-019 (0139): another Sportart without Strecke drops it (saveWorkout: only another one).
         ...(!track && existing.track ? { track: null } : {}),
         opened,
       });

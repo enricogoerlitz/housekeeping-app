@@ -4,6 +4,7 @@
 // a refused training is kept, marked, instead of being dropped.
 import {
   applyQueue,
+  confirmBase,
   discardRejected,
   dispatched,
   enqueue,
@@ -132,6 +133,7 @@ export async function sendEntry(
   // Spec 0223, AC-013: a training on its way may arrive although its answer gets lost.
   const sent = [...leaving].map((leaves) => withSeq(ctx, dispatched(leaves), leaves));
   let done = sent;
+  let untaken = false;
   ctx.queue = ctx.queue.filter((candidate) => !leaving.has(candidate));
   ctx.inFlight = sent;
   void persistQueue(ctx);
@@ -172,6 +174,10 @@ export async function sendEntry(
       // saved, stale and deleted all complete the entry; the pull brings the valid state.
       const { result, workout, lost } = await sendTraining(ctx, entry);
       if (workout !== entry.workout) done = [{ ...entry, workout }];
+      else if (result === 'saved') {
+        rewriteQueue(ctx, (entries) => confirmBase(entries, workout.id));
+      }
+      untaken = result !== 'saved';
       if (entry.restore === true && result !== 'deleted') await restorePhotos(ctx, entry);
       if (lost.length > 0) tellLost(ctx, workout, lost);
       // Spec 0201, REQ-001 (SA11-02): a change that was not taken is said, so nothing claims
@@ -218,7 +224,7 @@ export async function sendEntry(
     noteSuccess(ctx);
     ctx.retryAttempt = 0;
     for (const settled of done) {
-      ctx.settling.push({ entry: settled, confirmedAt: ctx.startedGeneration });
+      ctx.settling.push({ entry: settled, confirmedAt: ctx.startedGeneration, untaken });
     }
     ctx.inFlight = [];
     void persistQueue(ctx);
@@ -275,9 +281,10 @@ const MERGE_TRIES = 5;
 /**
  * Spec 0223 (ADR-0024, Nachtrag 2026-12-23): saves a training on the state it was built on. When
  * the server has another one, that state is pulled, merged with this device's changes and saved
- * again. Throws a permanent error when it cannot be merged or the tries are used up: the entry then
- * stays „Nicht gespeichert“ as this device has it. An entry without a base (an older app version)
- * goes out once, and the later state wins as a whole.
+ * again; so is an entry whose base the server never confirmed, before anything is sent
+ * (Entscheidung 16). Throws a permanent error when it cannot be merged or the tries are used up: the
+ * entry then stays „Nicht gespeichert“ as this device has it. An entry without a base (an older app
+ * version) goes out once, and the later state wins as a whole.
  */
 async function sendTraining(
   ctx: EngineContext,
@@ -285,16 +292,21 @@ async function sendTraining(
 ): Promise<{ result: WorkoutSaveResult; workout: Workout; lost: string[] }> {
   let { workout, base } = entry;
   let lost: string[] = [];
-  for (let tries = 0; tries < MERGE_TRIES; tries += 1) {
-    const result = await ctx.transport.saveWorkout(
-      entry.householdId,
-      workout,
-      entry.restore === true,
-      base === undefined ? undefined : (base?.editedAt ?? null),
-    );
-    if (result !== 'stale' || base === undefined || entry.base === undefined) {
-      return { result, workout, lost: result === 'saved' ? lost : [] };
+  let mergeFirst = entry.baseUnconfirmed === true;
+  for (let tries = 0; tries < MERGE_TRIES;) {
+    if (!mergeFirst) {
+      tries += 1;
+      const result = await ctx.transport.saveWorkout(
+        entry.householdId,
+        workout,
+        entry.restore === true,
+        base === undefined ? undefined : (base?.editedAt ?? null),
+      );
+      if (result !== 'stale' || base === undefined) {
+        return { result, workout, lost: result === 'saved' ? lost : [] };
+      }
     }
+    mergeFirst = false;
     const row = await pulledWorkoutRow(ctx, entry);
     // Deleted between the answer and the pull: the next try hears it from the server.
     if (!row) continue;
@@ -303,7 +315,7 @@ async function sendTraining(
     const merged =
       theirs &&
       mergeWorkouts({
-        known: [entry.base, ...(entry.maybeSent ?? [])],
+        known: [entry.base ?? null, ...(entry.maybeSent ?? [])],
         mine: entry.workout,
         theirs,
         times: entry.times,
@@ -391,6 +403,14 @@ function baseOf(row: Row | undefined): Workout | null | undefined {
   return workout.success ? workout.data : undefined;
 }
 
+/** The training as shown is a state being sent, or one the server did not take. */
+function isUnderWay(ctx: EngineContext, workoutId: string): boolean {
+  return [
+    ...ctx.inFlight,
+    ...ctx.settling.flatMap(({ entry, untaken }) => (untaken ? [entry] : [])),
+  ].some((entry) => isWorkoutEntry(entry) && workoutIdOf(entry) === workoutId);
+}
+
 export function enqueueStoreAction(ctx: EngineContext, action: StoreAction): void {
   let entry: OfflineQueueEntry;
   let baseRow: Row | undefined;
@@ -412,7 +432,9 @@ export function enqueueStoreAction(ctx: EngineContext, action: StoreAction): voi
     // Known to the server, or on its way there: deleting it must be sent (ADR-0024, 2).
     baseRow = expectedRow(ctx, 'workouts', workoutIdOf(action)).expected;
     // Spec 0223: what this change was built on; an entry already waiting keeps its own (enqueue).
-    entry = { ...action, base: baseOf(baseRow) };
+    const base = baseOf(baseRow);
+    const unconfirmed = base !== undefined && isUnderWay(ctx, workoutIdOf(action));
+    entry = { ...action, base, ...(unconfirmed && { baseUnconfirmed: true as const }) };
   } else if (action.kind === 'pack') {
     // The counter the device last saw: the cached row, or a newer answer to its own pack entry.
     // The expected row includes the run in flight, so an unpack queued meanwhile ("Rückgängig")

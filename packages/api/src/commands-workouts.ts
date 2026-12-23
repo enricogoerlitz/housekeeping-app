@@ -130,7 +130,10 @@ function withUntouched(form: WorkoutInput, existing: Workout | undefined): Worko
     ...(form.name === opened.name ? { name: existing.name } : {}),
     ...(form.note === opened.note ? { note: existing.note } : {}),
     ...(form.date === opened.date ? { date: existing.date } : {}),
-    ...(form.sportKey === opened.sportKey ? { sportKey: existing.sportKey } : {}),
+    // „Keine Strecke“ comes with another Sportart (spec 0139, AC-019), not from the form as it was.
+    ...(form.sportKey === opened.sportKey
+      ? { sportKey: existing.sportKey, ...(form.track === null ? { track: undefined } : {}) }
+      : {}),
     ...(form.memberId === opened.memberId && existing.memberId !== null
       ? { memberId: existing.memberId }
       : {}),

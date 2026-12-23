@@ -147,7 +147,13 @@ export function mergeWorkouts(input: {
   theirs: Workout;
   times?: ChangeTimes;
 }): MergedWorkout | undefined {
-  const { mine, theirs, times } = input;
+  const { theirs, times } = input;
+  // A document without group or origin says nothing about them; the server keeps its own (spec 0143).
+  const mine: Workout = {
+    ...input.mine,
+    groupId: input.mine.groupId ?? theirs.groupId,
+    copiedFromId: input.mine.copiedFromId ?? theirs.copiedFromId,
+  };
   // It is on the server, so one of the states sent arrived: „did not exist“ says nothing any more.
   const sent = input.known.filter((state) => state !== null);
   const known = sent.length > 0 ? sent : input.known;
@@ -330,7 +336,8 @@ export function mergeWorkouts(input: {
     ...mergeRoutes(),
     exercises: exerciseOrder.flatMap((id) => exercises.get(id) ?? []),
     updatedBy: theirs.updatedBy,
-    editedAt: laterEditedAt(mine.editedAt, theirs.editedAt),
+    // Later than both: an editedAt names one state, and the server compares states by it.
+    editedAt: laterEditedAt(theirs.editedAt, laterEditedAt(mine.editedAt, theirs.editedAt)),
   };
   return { workout: settleStatus(merged), lost: [...new Set(lost)] };
 }
@@ -345,29 +352,47 @@ function sameOrder(a: readonly string[], b: readonly string[]): boolean {
 
 /**
  * AC-007: the places of `after` where another device's version newly replaced one of `userId`
- * (Entscheidung 7), compared with what this device had before.
+ * (Entscheidung 7), compared with what this device had before. Not where one of its `own` states,
+ * waiting or just saved, has the same value: then nothing of this person's was replaced.
  */
-export function overriddenLabels(userId: string, before: Workout, after: Workout): string[] {
-  const marks = (workout: Workout) => {
-    const found = new Map<string, { mark: string; label: string }>();
-    const note = (key: string, item: Record<string, unknown>, label: string) => {
-      const mark = item[OVERRODE];
-      if (typeof mark === 'string' && mark.startsWith(`${userId} `))
-        found.set(key, { mark, label });
-    };
-    for (const exercise of workout.exercises) {
-      note(exercise.id, exercise, exercise.name);
-      exercise.sets.forEach((set, index) =>
-        note(setKey(exercise.id, set.id), set, `${exercise.name}, Satz ${index + 1}`),
-      );
-    }
-    (workout.routes ?? []).forEach((route, index) =>
-      note(`route:${route.id}`, route, routeTitle(route, index)),
-    );
-    return found;
+export function overriddenLabels(
+  userId: string,
+  before: Workout,
+  after: Workout,
+  own: readonly Workout[] = [],
+): string[] {
+  const markOf = (item: MarkedItem | undefined) => {
+    const mark = item?.value[OVERRODE];
+    return typeof mark === 'string' && mark.startsWith(`${userId} `) ? mark : undefined;
   };
-  const had = marks(before);
-  return [...marks(after)].flatMap(([key, { mark, label }]) =>
-    had.get(key)?.mark === mark ? [] : [label],
+  const had = markedItems(before);
+  const mine = own.map(markedItems);
+  return [...markedItems(after)].flatMap(([key, item]) => {
+    const mark = markOf(item);
+    if (mark === undefined || mark === markOf(had.get(key))) return [];
+    return mine.some((state) => same(state.get(key)?.value, item.value)) ? [] : [item.label];
+  });
+}
+
+interface MarkedItem {
+  value: Record<string, unknown>;
+  label: string;
+}
+
+/** The items of a training that can carry the mark: sets, Routen, exercises without their sets. */
+function markedItems(workout: Workout): Map<string, MarkedItem> {
+  const items = new Map<string, MarkedItem>();
+  for (const { sets, ...exercise } of workout.exercises) {
+    items.set(`exercise:${exercise.id}`, { value: exercise, label: exercise.name });
+    sets.forEach((set, index) =>
+      items.set(setKey(exercise.id, set.id), {
+        value: set,
+        label: `${exercise.name}, Satz ${index + 1}`,
+      }),
+    );
+  }
+  (workout.routes ?? []).forEach((route, index) =>
+    items.set(`route:${route.id}`, { value: route, label: routeTitle(route, index) }),
   );
+  return items;
 }

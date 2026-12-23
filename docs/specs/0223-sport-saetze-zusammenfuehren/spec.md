@@ -46,6 +46,10 @@ Offline: offline vollständig (zusammengeführt wird beim Senden).
   und abgeglichen haben · Dann zeigen alle dasselbe Training Und nichts, was nur ein Gerät ergänzt
   oder geändert hat, fehlt
 
+- AC-021: Angenommen Nadja kommt wieder ins Netz und trägt sofort weitere Sätze ein, während die erste
+  Änderung noch gesendet oder zusammengeführt wird, auch mit einem Neuladen dazwischen · Wenn alles
+  gesendet ist · Dann stehen Enricos und alle ihre Sätze da, ohne Hinweis
+
 **REQ-002 — Derselbe Satz: der spätere gilt, und es wird gesagt.** Offline: offline vollständig.
 
 - AC-006: Angenommen Nadja hat um 10:00 ohne Netz Satz 1 geändert, Enrico denselben um 10:05 · Wenn
@@ -123,7 +127,8 @@ SA11-12).** Offline: offline vollständig.
    übersteht einen App-Neustart, alte Versionen behalten den Schlüssel. Ein normales Ändern des
    Partners (er sah meinen Wert) löst bewusst keinen Hinweis aus: das passiert beim gemeinsamen
    Eintragen ständig. Grenze: Bei Feldern des Trainings (Name, Notiz, Dauer, Tag, Strecke) und bei der
-   Reihenfolge gibt es den Hinweis nur auf dem zusammenführenden Gerät.
+   Reihenfolge gibt es den Hinweis nur auf dem zusammenführenden Gerät. Bei drei Geräten nennt der Vermerk die
+   Person, die zuletzt gespeichert hat; war der ersetzte Satz von jemand anderem, hört der es nicht.
 8. **Verlorene Antworten:** Der Eintrag merkt sich, welche Fassungen vielleicht schon angekommen sind
    (`maybeSent`, höchstens die letzten 10). Sie zählen wie die Basis, sonst käme ein selbst entfernter
    Satz nach einer verlorenen Antwort als „fremde Ergänzung“ zurück. Grenze: Haben beide Übungen verschoben,
@@ -143,6 +148,19 @@ SA11-12).** Offline: offline vollständig.
     Training haben beide dieselben Übungen.
 15. „Training bearbeiten“ vergleicht mit dem Stand beim Öffnen; unberührte Felder behalten den
     aktuellen Wert, auch die Sekunden einer Dauer, die das Feld nur in Minuten zeigt.
+16. **Als Basis zählt nur ein vom Server bestätigter Stand** (Audit zu PR 558). Eine Änderung während des
+    Sendens baut auf einem Stand auf, den der Server vielleicht nie so bekommt, weil er zusammengeführt
+    wird. Sie ist als `baseUnconfirmed` markiert: erst nach „genau so gespeichert“ gilt ihre Basis, sonst
+    wird vor dem Senden abgeglichen und zusammengeführt. Nur die Zeit zu verschieben reicht bei
+    nachgehender Uhr nicht (auch die nächste eigene Änderung liegt dann 1 ms später). Zusätzlich ist ein
+    zusammengeführter Stand immer später als beide, damit eine Zeit genau einen Stand meint. Kappt der
+    Server eine vorgehende Uhr, passt die Basis nicht, und es wird einmal mehr zusammengeführt.
+17. Ein nach dem Neuladen doppelt gespeicherter Eintrag (einer unterwegs, einer wartend) wird beim Lesen
+    zu einem. Ein vielleicht schon angekommenes neues Training wird beim Löschen auch auf dem Server
+    gelöscht.
+18. Ein Dokument ohne Gruppe oder Herkunft sagt darüber nichts (wie im Server); kein Hinweis, wenn der
+    geltende Wert der eigenen wartenden Eingabe gleicht. „Keine Strecke“ aus „Training bearbeiten“ gilt nur
+    mit einer geänderten Sportart.
 
 ## Daten
 
@@ -154,17 +172,18 @@ Rechte), keine Spalte, keine Policy. Der wartende Eintrag auf dem Gerät trägt 
 
 ## Risiken
 
-| Risiko                                                 | Gegenmaßnahme                                                       | Test                                                       |
-| ------------------------------------------------------ | ------------------------------------------------------------------- | ---------------------------------------------------------- |
-| Zusammenführen verliert oder verdoppelt etwas          | reine Funktion in core, Zufallsfolgen mit 2–3 Geräten               | `merge-workout.test.ts` AC-005                             |
-| Zwischen Lesen und Schreiben ändert jemand             | Vergleich mit der Basis im `update` selbst, erneutes Zusammenführen | pgTAP „Basis passt nicht“, `commands-workouts-0223` AC-019 |
-| Fremder Haushalt nutzt die Basis zum Lesen/Schreiben   | Mitgliedschaft vor allem anderen, `security invoker`, RLS           | pgTAP AC-020 (fremd, abgemeldet)                           |
-| Ungültige Basis oder ungültiges Dokument               | `invalid_workout`, Prüfung mit Zod vor dem Senden                   | pgTAP AC-020, `commands-workouts-0223` AC-018              |
-| Ausgetretene Person                                    | `workout_member_left` vor dem Vergleich                             | pgTAP AC-020, `commands-workouts-0223` AC-020              |
-| Alte App oder alter Eintrag ohne Basis                 | Schlüssel fehlt = bisherige Regel                                   | pgTAP AC-017, `commands-workouts-0223` AC-017              |
-| Endlosschleife hält die Warteschlange auf              | fünf Versuche, dann abgelehnt                                       | `commands-workouts-0223` AC-019                            |
-| Gelöschtes Training kommt zurück                       | Grabstein-Regel unverändert                                         | pgTAP AC-011, `commands-workouts-0223` AC-011              |
-| Kaputte gespeicherte Basis verwirft den ganzen Eintrag | `base`, `maybeSent`, `times` werden nachsichtig gelesen             | `offline-queue.test.ts`                                    |
+| Risiko                                                 | Gegenmaßnahme                                                       | Test                                                               |
+| ------------------------------------------------------ | ------------------------------------------------------------------- | ------------------------------------------------------------------ |
+| Zusammenführen verliert oder verdoppelt etwas          | reine Funktion in core, Zufallsfolgen mit 2–3 Geräten               | `merge-workout.test.ts` AC-005                                     |
+| Zwischen Lesen und Schreiben ändert jemand             | Vergleich mit der Basis im `update` selbst, erneutes Zusammenführen | pgTAP „Basis passt nicht“, `commands-workouts-0223` AC-019         |
+| Fremder Haushalt nutzt die Basis zum Lesen/Schreiben   | Mitgliedschaft vor allem anderen, `security invoker`, RLS           | pgTAP AC-020 (fremd, abgemeldet)                                   |
+| Ungültige Basis oder ungültiges Dokument               | `invalid_workout`, Prüfung mit Zod vor dem Senden                   | pgTAP AC-020, `commands-workouts-0223` AC-018                      |
+| Ausgetretene Person                                    | `workout_member_left` vor dem Vergleich                             | pgTAP AC-020, `commands-workouts-0223` AC-020                      |
+| Alte App oder alter Eintrag ohne Basis                 | Schlüssel fehlt = bisherige Regel                                   | pgTAP AC-017, `commands-workouts-0223` AC-017                      |
+| Eingabe während des Sendens ersetzt Fremdes            | Basis nur, wenn der Server sie bestätigt hat (16)                   | `commands-workouts-0223` AC-021, Zufallsfolgen während des Sendens |
+| Endlosschleife hält die Warteschlange auf              | fünf Versuche, dann abgelehnt                                       | `commands-workouts-0223` AC-019                                    |
+| Gelöschtes Training kommt zurück                       | Grabstein-Regel unverändert                                         | pgTAP AC-011, `commands-workouts-0223` AC-011                      |
+| Kaputte gespeicherte Basis verwirft den ganzen Eintrag | `base`, `maybeSent`, `times` werden nachsichtig gelesen             | `offline-queue.test.ts`                                            |
 
 **Sicherheits-Check (`/security-check`, 23.12.2026):** eigener Diff gegen Grundregeln und
 Zugriffsschutz geprüft, keine Befunde. Geprüft: Mitgliedschaft vor allem anderen, `security invoker` und
@@ -195,4 +214,11 @@ als HTML, neue Felder der Warteschlange gehen mit dem Abmelden. Hinweis: Ein Mit
   „Training bearbeiten“ (AC-016): Desktop 1/1, Telefon 1/1.
 - pgTAP: alle `workouts*`-Dateien grün. Die Migration wurde lokal einzeln eingespielt (geteilte
   Datenbank); von null an beweist sie CI.
+- Audit zu PR 558 (Eingabe während des Zusammenführens verlor fremde Sätze): rot 7 Engine- und 3
+  core-Tests, danach grün. Zufallsfolgen mit Eingaben während des Sendens, drei Geräten, verlorenen
+  Antworten und falschen Uhren: vorher Verlust in 15 von 1500, nachher in 0; Vorlage des Audits 3000 von
+  3000 grün. Einmal blieb ein Training „Nicht gespeichert“ (fünf Versuche, drei Geräte im selben
+  Augenblick, Entscheidung 9), ohne Verlust.
+- Zwei Browser nach dem Audit: alle acht Fälle und dreimal „trägt beim Zurückkommen weiter ein“ mit 1,2 s
+  Verzögerung je Anfrage: Desktop hell 11/11, Telefon dunkel 11/11; der letzte Fall vorher 0/3.
 - Nicht im Browser geprüft: alte App-Version gegen neue Datenbank (AC-017, nur Tests).

@@ -171,6 +171,27 @@ describe('REQ-001: independent changes all stay', () => {
     expect(lost).toEqual([]);
   });
 
+  it('a document without group or origin keeps the stored ones: no change, no notice', () => {
+    const grouped = { ...base, groupId: uuid(200), copiedFromId: uuid(201) };
+    const mine = edit(base, 9, { note: 'x' });
+    const { workout, lost } = merge(mine, edit(grouped, 5, { groupId: uuid(100) }), {
+      known: [grouped],
+    });
+    expect(workout).toMatchObject({ note: 'x', groupId: uuid(100), copiedFromId: uuid(201) });
+    expect(lost).toEqual([]);
+  });
+
+  it('a merged training is later than both, so its time never names another state', () => {
+    for (const [mine, theirs] of [
+      [5, 10],
+      [10, 5],
+      [5, 5],
+    ] as const) {
+      const { workout } = merge(edit(base, mine, { note: 'x' }), edit(base, theirs, { name: 'y' }));
+      expect(Date.parse(workout.editedAt)).toBeGreaterThan(Date.parse(at(Math.max(mine, theirs))));
+    }
+  });
+
   it('a Strecke or Routen this version cannot read stay unknown, so the server keeps them', () => {
     const { track: _track, routes: _routes, ...unread } = base;
     const { workout } = merge(edit(base, 5, { note: 'x' }), edit(unread as Workout, 10, {}));

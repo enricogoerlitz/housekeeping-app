@@ -670,7 +670,9 @@ p_edited_at)` immer `deleted`. Beide `security invoker`, RLS prüft. Im Gerät
 
 - Ein wartender Trainings-Eintrag trägt `base` (Stand vor der ersten wartenden Änderung, `null` = neu),
   `maybeSent` (gesendete Fassungen ohne Antwort) und `times` (wann das Gerät welche Stelle geändert hat).
-  Ersetzt ein Eintrag einen anderen desselben Trainings, bleibt die älteste Basis. Einträge ohne `base`
+  Ersetzt ein Eintrag einen anderen desselben Trainings, bleibt die älteste Basis. Eine Änderung während
+  des Sendens ist `baseUnconfirmed`: Ihre Basis wird erst genannt, wenn der Server sie genau so
+  gespeichert hat; sonst wird zuerst abgeglichen und zusammengeführt. Einträge ohne `base`
   (ältere Version) gehen nach der alten Regel raus.
 - `save_workout` liest `base_edited_at` im Dokument: Nur der Stand mit genau diesem `edited_at` wird
   ersetzt, sonst `stale` ohne Schreiben. Dann: Abgleich (`pullFresh`), `mergeWorkouts` (core), erneut

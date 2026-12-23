@@ -135,7 +135,8 @@ eingetreten: Im gemeinsamen Training trägt jeder auch für den anderen ein, und
 - **Basis:** Der Eintrag merkt sich den Stand, auf dem er aufbaut (`base`), und schickt dessen
   `edited_at` im Dokument mit (`base_edited_at`; `null` = noch kein Training erwartet). `save_workout`
   ersetzt nur genau diesen Stand, sonst antwortet es `stale` und schreibt nichts. Die Uhr des Geräts
-  spielt dabei keine Rolle; `edited_at` steigt trotzdem immer.
+  spielt dabei keine Rolle; `edited_at` steigt trotzdem immer. Als Basis zählt nur
+  ein vom Server bestätigter Stand; ein `edited_at` meint immer genau einen Stand.
 - **Zusammenführen auf dem Gerät:** Nach `stale` holt das Gerät den Stand mit dem normalen Abgleich,
   führt Basis, eigenen und fremden Stand je Übungs- und Satz-ID zusammen (`mergeWorkouts` in
   `packages/core`) und speichert erneut, höchstens fünfmal. Danach, oder wenn das Ergebnis ungültig ist,

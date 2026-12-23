@@ -190,7 +190,8 @@ describe('saving a training (REQ-001, REQ-005)', () => {
     expect(fx.server.row(SPORT, 'workouts', saved.id)).toMatchObject({
       duration_s: 3900,
       note: 'Notiz von Enrico',
-      edited_at: '2026-11-20T19:00:00.000Z',
+      // Merged: 1 ms after the later of the two.
+      edited_at: '2026-11-20T19:00:00.001Z',
     });
   });
 
