@@ -51,16 +51,16 @@ const workout = (n: number, values: Partial<Workout> = {}): Workout => ({
 describe('terminOnlyFor (spec 0201, REQ-006)', () => {
   it('AC-015: a single activity Termin with only this training and its person goes with it', () => {
     const mine = workout(1);
-    expect(terminOnlyFor(entry(), mine, [mine])).toBe(true);
-    expect(terminOnlyFor(entry({ eaterIds: [] }), mine, [mine])).toBe(true);
-    expect(terminOnlyFor(entry({ startsAt: '17:30' }), mine, [mine])).toBe(true);
+    expect(terminOnlyFor(entry(), [mine], [mine])).toBe(true);
+    expect(terminOnlyFor(entry({ eaterIds: [] }), [mine], [mine])).toBe(true);
+    expect(terminOnlyFor(entry({ startsAt: '17:30' }), [mine], [mine])).toBe(true);
   });
 
   it('AC-016: another training at the Termin keeps it', () => {
     const mine = workout(1);
     const hers = workout(2, { memberId: NADJA });
-    expect(terminOnlyFor(entry({ eaterIds: [ENRICO, NADJA] }), mine, [mine, hers])).toBe(false);
-    expect(terminOnlyFor(entry(), mine, [mine, hers])).toBe(false);
+    expect(terminOnlyFor(entry({ eaterIds: [ENRICO, NADJA] }), [mine], [mine, hers])).toBe(false);
+    expect(terminOnlyFor(entry(), [mine], [mine, hers])).toBe(false);
   });
 
   it('AC-017: a Termin of a series, with a note, Zusatz, reminder, stars, comments, guests or a second person stays', () => {
@@ -77,18 +77,18 @@ describe('terminOnlyFor (spec 0201, REQ-006)', () => {
       { eaterIds: [NADJA] },
       { kind: 'text', activityId: undefined, text: 'Kraft' },
     ];
-    for (const values of keeps) expect(terminOnlyFor(entry(values), mine, [mine])).toBe(false);
+    for (const values of keeps) expect(terminOnlyFor(entry(values), [mine], [mine])).toBe(false);
   });
 
   it('AC-017: empty stars and comments count as none', () => {
     const mine = workout(1);
-    expect(terminOnlyFor(entry({ ratings: {}, comments: {} }), mine, [mine])).toBe(true);
+    expect(terminOnlyFor(entry({ ratings: {}, comments: {} }), [mine], [mine])).toBe(true);
   });
 
   it('AC-017: a former member’s training never takes a Termin with someone dabei', () => {
     const gone = workout(1, { memberId: null });
-    expect(terminOnlyFor(entry(), gone, [gone])).toBe(false);
-    expect(terminOnlyFor(entry({ eaterIds: [] }), gone, [gone])).toBe(true);
+    expect(terminOnlyFor(entry(), [gone], [gone])).toBe(false);
+    expect(terminOnlyFor(entry({ eaterIds: [] }), [gone], [gone])).toBe(true);
   });
 });
 

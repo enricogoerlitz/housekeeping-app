@@ -8,6 +8,7 @@ import {
   defaultEntryActivity,
   entryChoiceDefault,
   NEW_ENTRY,
+  NO_ENTRY,
   trainingAtEntryLabel,
 } from './calendar-link';
 import { captureLines, readCaptureLocally } from './capture';
@@ -95,7 +96,7 @@ describe('REQ-004: a new training only at a fitting Termin (SP-05, SP-16)', () =
     ).toBe(NEW_ENTRY);
   });
 
-  it('AC-012: offline with only a foreign Termin nothing is chosen', () => {
+  it('AC-012: offline a foreign Termin is not chosen (spec 0229: „Ohne Termin“)', () => {
     expect(
       entryChoiceDefault({
         ...base,
@@ -103,7 +104,7 @@ describe('REQ-004: a new training only at a fitting Termin (SP-05, SP-16)', () =
         activitiesById: byId(ICE),
         online: false,
       }),
-    ).toBeUndefined();
+    ).toBe(NO_ENTRY);
   });
 
   it('AC-013: „Neue Aktivität“ unless an activity has the Sportart', () => {

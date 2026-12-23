@@ -59,6 +59,14 @@ function occurrenceExists(
   );
 }
 
+/**
+ * Spec 0229, REQ-002 (Entscheidung 5): a done training keeps its day when its Termin moves away; it
+ * keeps the link too, so moving back fits again, but a Termin on another day does not show it.
+ */
+function onItsDay(workout: Pick<Workout, 'status' | 'date'>, entry: MealPlanEntry): boolean {
+  return workout.status === 'planned' || workout.date === entry.date;
+}
+
 export interface SeriesContext {
   series: readonly ActivitySeries[];
   exceptions: readonly ActivitySeriesException[];
@@ -76,6 +84,7 @@ export function workoutsAtEntry<T extends Workout>(
 ): T[] {
   const seriesById = new Map(context.series.map((series) => [series.id, series]));
   const found = workouts.filter((workout) => {
+    if (!onItsDay(workout, entry)) return false;
     if (entry.series) {
       if (
         workout.seriesId === entry.series.seriesId &&
@@ -106,6 +115,14 @@ export function workoutsAtEntry<T extends Workout>(
  * new day); for a Termin that is gone the entry of its activity on that day (Entscheidung 9).
  */
 export function linkedEntry(
+  workout: WorkoutLinkFields & Pick<Workout, 'status' | 'date'>,
+  context: SeriesContext & { entries: readonly MealPlanEntry[] },
+): MealPlanEntry | undefined {
+  const entry = entryOfLink(workout, context);
+  return entry && onItsDay(workout, entry) ? entry : undefined;
+}
+
+function entryOfLink(
   workout: WorkoutLinkFields,
   context: SeriesContext & { entries: readonly MealPlanEntry[] },
 ): MealPlanEntry | undefined {
@@ -347,14 +364,16 @@ export function trainingIndex<T extends Workout>(
     }
   }
   return (entry) => {
-    const direct =
+    const direct = (
       byKey.get(entry.series ? `s:${entry.series.seriesId}|${entry.series.on}` : `e:${entry.id}`) ??
-      [];
+      []
+    ).filter((workout) => onItsDay(workout, entry));
     const adopted =
       entry.kind === 'activity'
         ? orphans.filter(
             (workout) =>
               workout.occurrenceDate === entry.date &&
+              onItsDay(workout, entry) &&
               seriesById.get(workout.seriesId ?? '')?.activityId === entry.activityId &&
               !direct.includes(workout),
           )
@@ -376,13 +395,17 @@ export function calendarTrainingLine(
 /** REQ-005: „Neuer Termin“ among the Termine of the day. */
 export const NEW_ENTRY = 'new';
 
-/** REQ-007: offline only an existing Termin. */
-export const OFFLINE_NEW_ENTRY = 'Offline – einen neuen Termin legst du mit Netz an';
+/** Spec 0229, REQ-006: „Ohne Termin“ in its place without network. */
+export const NO_ENTRY = 'none';
+
+/** Spec 0229, REQ-006: offline a training starts without a Termin (replaces spec 0158, REQ-007). */
+export const OFFLINE_NO_ENTRY = 'Offline – den Termin wählst du später auf der Trainingsseite.';
 
 /**
  * REQ-005, Entscheidung 7: the Termin chosen at first: the asked one, that of the series, the only
  * one with the Sportart (spec 0170: by its activity or its name), the only one of the day for a
- * training without a Sportart yet; else with one Termin or none „Neuer Termin“ (online only).
+ * training without a Sportart yet; else with one Termin or none „Neuer Termin“, offline „Ohne
+ * Termin“ (spec 0229, REQ-006).
  */
 export function entryChoiceDefault(input: {
   candidates: readonly MealPlanEntry[];
@@ -418,8 +441,9 @@ export function entryChoiceDefault(input: {
   if (only && sportKey === undefined) return only.id;
   // Spec 0200, REQ-012 (SA11-05): with a Sportart and no fitting Termin, also among several of other
   // sports, a new one (replaces spec 0170, Entscheidung 15); several fitting ones stay a choice.
-  if (input.online && (candidates.length <= 1 || (sportKey !== undefined && fitting.length === 0)))
-    return NEW_ENTRY;
+  if (candidates.length <= 1 || (sportKey !== undefined && fitting.length === 0)) {
+    return input.online ? NEW_ENTRY : NO_ENTRY;
+  }
   return undefined;
 }
 
@@ -513,32 +537,35 @@ export function defaultEntryActivity(
   return (fitting ?? activities.find((activity) => normalizeText(activity.name) === key))?.id;
 }
 
-/** REQ-005, REQ-007: why the button is off; undefined when the chosen Termin can be used. */
+/**
+ * REQ-005: why the button is off; undefined when the chosen Termin can be used: a new one only with
+ * network, none only without (spec 0229, REQ-006).
+ */
 export function entryChoiceProblem(
   chosen: string | undefined,
-  candidateCount: number,
   online: boolean,
 ): string | undefined {
-  if (chosen === NEW_ENTRY) return online ? undefined : OFFLINE_NEW_ENTRY;
-  if (chosen !== undefined) return undefined;
-  return candidateCount === 0 && !online ? OFFLINE_NEW_ENTRY : 'Wähl einen Termin';
+  return chosen === undefined || chosen === (online ? NO_ENTRY : NEW_ENTRY)
+    ? 'Wähl einen Termin'
+    : undefined;
 }
 
 /**
- * Spec 0201, REQ-006 (SA11-04, SH11-13): the Termin was there for this training only, so moving or
- * deleting the training takes it along: a single activity entry (no series) at which no other
- * training hangs, with at most the training's person „dabei“, no guests and nothing of its own (no
- * Notiz, Zusatz, Erinnerung, Sterne or Kommentare). A Termin someone made by hand with more on it
- * always stays (Entscheidung 4).
+ * Spec 0201, REQ-006 (SA11-04, SH11-13): the Termin was there for the trainings that go only, so
+ * moving or deleting them takes it along: a single activity entry (no series) at which no other
+ * training hangs, with at most their people „dabei“ (spec 0229, Entscheidung 7: of a shared plan
+ * several), no guests and nothing of its own (no Notiz, Zusatz, Erinnerung, Sterne or Kommentare). A
+ * Termin someone made by hand with more on it always stays (Entscheidung 4).
  */
 export function terminOnlyFor(
   entry: MealPlanEntry,
-  workout: Pick<Workout, 'id' | 'memberId'>,
+  going: readonly Pick<Workout, 'id' | 'memberId'>[],
   atEntry: readonly Pick<Workout, 'id'>[],
 ): boolean {
   if (entry.kind !== 'activity' || entry.series !== undefined) return false;
-  if (atEntry.some((other) => other.id !== workout.id)) return false;
-  if (entry.eaterIds.some((id) => id !== workout.memberId) || entry.guests > 0) return false;
+  if (atEntry.some((other) => !going.some((workout) => workout.id === other.id))) return false;
+  if (entry.eaterIds.some((id) => !going.some((workout) => workout.memberId === id))) return false;
+  if (entry.guests > 0) return false;
   const own = (record: Readonly<Record<string, unknown>> | undefined) =>
     Object.keys(record ?? {}).length > 0;
   return (

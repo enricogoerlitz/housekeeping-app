@@ -168,16 +168,16 @@ Signatur, kein `CACHE_VERSION`-Sprung.
 
 ## Risiken
 
-| Risiko                                                      | Gegenmaßnahme                                                              | Test                          |
-| ----------------------------------------------------------- | -------------------------------------------------------------------------- | ----------------------------- |
-| Wartende Sätze der Partnerin gehen beim Umzug verloren      | `edited_at` steigt, das Gerät führt zusammen (Entscheidung 2)              | `commands-0229` AC-012, AC-013 |
-| Gemachte Sätze landen auf einem künftigen Tag               | `status` im Trigger, Regel beim Zusammenführen                             | pgTAP AC-010, `merge-workout` AC-012 |
-| Fremder Haushalt oder abgemeldet verschiebt Trainings       | Trigger mit Rechten der aufrufenden Person, Haushalt im Filter, RLS        | pgTAP „foreign“, „signed out“ |
-| Jemand hängt über eine geratene Id Fremdes an               | gemerkt vom Server, nur für die löschende Person, eine Stunde, ihr Haushalt | pgTAP AC-017                  |
-| Trigger lässt das Verschieben eines Termins scheitern       | Tag außerhalb des Erlaubten wird übersprungen                              | pgTAP AC-006                  |
-| „Serie löschen“ schiebt Trainings zurück                    | Trigger wirkt nur, solange es die Serie gibt                               | pgTAP „series goes“           |
-| Trainings gelöscht, Termin nicht                            | Lehnt der Server ab, kommen sie zurück                                     | `commands-0229` AC-021        |
-| Alte App (v2026.12.19) mit wartenden Haken zieht mit um     | Akzeptiert: Sätze bleiben, nur der Tag ist der neue, bis die App neu lädt  | –                             |
+| Risiko                                                  | Gegenmaßnahme                                                               | Test                                 |
+| ------------------------------------------------------- | --------------------------------------------------------------------------- | ------------------------------------ |
+| Wartende Sätze der Partnerin gehen beim Umzug verloren  | `edited_at` steigt, das Gerät führt zusammen (Entscheidung 2)               | `commands-0229` AC-012, AC-013       |
+| Gemachte Sätze landen auf einem künftigen Tag           | `status` im Trigger, Regel beim Zusammenführen                              | pgTAP AC-010, `merge-workout` AC-012 |
+| Fremder Haushalt oder abgemeldet verschiebt Trainings   | Trigger mit Rechten der aufrufenden Person, Haushalt im Filter, RLS         | pgTAP „foreign“, „signed out“        |
+| Jemand hängt über eine geratene Id Fremdes an           | gemerkt vom Server, nur für die löschende Person, eine Stunde, ihr Haushalt | pgTAP AC-017                         |
+| Trigger lässt das Verschieben eines Termins scheitern   | Tag außerhalb des Erlaubten wird übersprungen                               | pgTAP AC-006                         |
+| „Serie löschen“ schiebt Trainings zurück                | Trigger wirkt nur, solange es die Serie gibt                                | pgTAP „series goes“                  |
+| Trainings gelöscht, Termin nicht                        | Lehnt der Server ab, kommen sie zurück                                      | `commands-0229` AC-021               |
+| Alte App (v2026.12.19) mit wartenden Haken zieht mit um | Akzeptiert: Sätze bleiben, nur der Tag ist der neue, bis die App neu lädt   | –                                    |
 
 ## Umsetzung
 
