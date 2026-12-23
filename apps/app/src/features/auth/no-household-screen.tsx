@@ -10,12 +10,14 @@ import {
   Text,
 } from '@housekeeping/ui';
 import { useState } from 'react';
+import { View } from 'react-native';
 
 import {
   CreateHouseholdForm,
   MyInvitations,
   useSignedInEmail,
 } from '@/features/household/household-forms';
+import { DeleteAccountButton } from '@/features/settings/delete-account';
 import { useSignOut } from '@/features/settings/sign-out';
 import { errorMessage } from '@/features/shell/error-message';
 import { useDeviceOnline } from '@/features/shell/offline';
@@ -112,14 +114,18 @@ export function NoHouseholdScreen() {
         <Section title="Haushalt anlegen">
           <CreateHouseholdForm />
         </Section>
-        <Button
-          label="Abmelden"
-          icon="log-out"
-          variant="ghost"
-          size="sm"
-          onPress={signOut.request}
-          testID="no-household-sign-out"
-        />
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 12 }}>
+          <Button
+            label="Abmelden"
+            icon="log-out"
+            variant="ghost"
+            size="sm"
+            onPress={signOut.request}
+            testID="no-household-sign-out"
+          />
+          {/* Spec 0222: whoever left every household still has an account. */}
+          <DeleteAccountButton />
+        </View>
       </Stack>
       {signOut.dialog}
     </Screen>

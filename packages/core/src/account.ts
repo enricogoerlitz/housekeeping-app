@@ -156,6 +156,14 @@ function listed(items: readonly string[]): string {
   return `${items.slice(0, -1).join(', ')} und ${items[items.length - 1]}`;
 }
 
+/** What becomes of the open invitations of households that go; undefined = there are none. */
+export function lapsingInvitations(emails: readonly string[]): string | undefined {
+  if (emails.length === 0) return undefined;
+  return emails.length === 1
+    ? `Die Einladung an ${emails[0]} verfällt.`
+    : `Die Einladungen an ${listed(emails)} verfallen.`;
+}
+
 /** The question before deleting (AC-018). */
 export function deleteHouseholdPrompt(
   name: string,
@@ -164,12 +172,7 @@ export function deleteHouseholdPrompt(
   return {
     title: `„${name}“ endgültig löschen?`,
     message: `Alles aus „${name}“ wird gelöscht: Rezepte, Kalender, Einkaufsliste, Artikel und Märkte, Aufgaben, Urlaub & Reisen, Reisetaschen, Restaurants, Aktivitäten, Feedback und alle Fotos. Das lässt sich nicht rückgängig machen.`,
-    invitations:
-      invitationEmails.length === 0
-        ? undefined
-        : invitationEmails.length === 1
-          ? `Die Einladung an ${invitationEmails[0]} verfällt.`
-          : `Die Einladungen an ${listed(invitationEmails)} verfallen.`,
+    invitations: lapsingInvitations(invitationEmails),
   };
 }
 

@@ -5,6 +5,7 @@ import {
   type TestAccountKey,
 } from '@housekeeping/api';
 import {
+  announce,
   Button,
   Notice,
   OfflineBanner,
@@ -14,7 +15,7 @@ import {
   Text,
   useBreakpoint,
 } from '@housekeeping/ui';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Platform, View } from 'react-native';
 
 import { useDeviceOnline } from '@/features/shell/offline';
@@ -48,11 +49,15 @@ const DEV_LABELS: Record<TestAccountKey, string> = {
 };
 
 /** The only screen without a session: Google sign-in (and test accounts in local builds). */
-export function LoginScreen(props: { error?: string }) {
+export function LoginScreen(props: { error?: string; notice?: string }) {
   const { isPhone } = useBreakpoint();
   const [busy, setBusy] = useState(false);
   // Spec 0192, REQ-011 (O11-08): signing in needs the network; say so instead of failing.
   const offline = !useDeviceOnline();
+
+  useEffect(() => {
+    if (props.notice) announce(props.notice);
+  }, [props.notice]);
 
   const run = (action: () => Promise<void>) => {
     setBusy(true);
@@ -72,6 +77,8 @@ export function LoginScreen(props: { error?: string }) {
       {/* Spec 0219, REQ-004 (O15-01): also offline, e.g. "Abgemeldet. Die Daten … ließen sich
           nicht ganz löschen": it says what happened, not that signing in needs the network. */}
       {props.error ? <Notice text={props.error} testID="login-error" /> : null}
+      {/* Spec 0222, AC-020: "Dein Konto ist gelöscht." */}
+      {props.notice ? <Notice text={props.notice} icon="check" testID="login-notice" /> : null}
       <Stack gap={10}>
         <Button
           label="Mit Google anmelden"

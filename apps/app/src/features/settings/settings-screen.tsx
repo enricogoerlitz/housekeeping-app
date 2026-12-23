@@ -47,6 +47,7 @@ import { openOtherApp } from '@/lib/open-link';
 import { useOpenerBack, usePageParams } from '@/lib/url-state';
 import { useSettings, type AppearancePreference } from '@/lib/settings';
 
+import { DeleteAccountButton } from './delete-account';
 import { ProfileSheet } from './profile-sheet';
 import { useSignOut } from './sign-out';
 import { ThemePicker } from './theme-picker';
@@ -248,6 +249,10 @@ function ProfileSection(props: { withSignOut?: boolean; sport?: boolean }) {
             />
           ) : null}
           <SyncLine />
+        </View>
+        {/* Spec 0222: last in the section, away from "Abmelden". */}
+        <View style={{ alignItems: 'flex-start' }}>
+          <DeleteAccountButton />
         </View>
         {signOut.dialog}
       </Stack>

@@ -725,6 +725,13 @@ export interface Transport {
    */
   deleteHousehold(householdId: string): Promise<void>;
   /**
+   * Spec 0222: deletes the caller's account, her own rows and her memberships in one transaction;
+   * `household_remaining` while a household has only her, `ai_chats_remaining` while a chat she
+   * began is there. `expectedProfileId` is only compared: `wrong_person` when the token is someone
+   * else's by now (another tab). A second call is no error.
+   */
+  deleteAccount(expectedProfileId: string): Promise<void>;
+  /**
    * Spec 0051: acknowledges in-app notices of the caller in one of her households (her own row of
    * notification_settings); `invalid_notice`, `not_found`.
    */
@@ -890,6 +897,7 @@ export function switchable(inner: Transport): SwitchableTransport {
     addWorkoutCapturePhotos: guard(inner.addWorkoutCapturePhotos.bind(inner)),
     beginHouseholdDeletion: guard(inner.beginHouseholdDeletion.bind(inner)),
     deleteHousehold: guard(inner.deleteHousehold.bind(inner)),
+    deleteAccount: guard(inner.deleteAccount.bind(inner)),
     acknowledgeNotices: guard(inner.acknowledgeNotices.bind(inner)),
     setAppView: guard(inner.setAppView.bind(inner)),
     resolveMapsLink: guard(inner.resolveMapsLink.bind(inner)),

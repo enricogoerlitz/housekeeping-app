@@ -171,6 +171,7 @@ type RpcName =
   | 'add_workout_capture_photos'
   | 'begin_household_deletion'
   | 'delete_household'
+  | 'delete_account'
   | 'acknowledge_notices'
   | 'set_app_view'
   | 'resolve-maps-link'
@@ -1536,6 +1537,63 @@ export function createFakeServer(): FakeServer {
     if (!userId || !profiles.has(userId)) {
       throw new TransportError('permanent', 'not_authenticated', 401);
     }
+  }
+
+  /** What the foreign keys do when a membership ends ("Haushalt verlassen"). */
+  function endMembership(householdId: string, profileId: string): void {
+    members = members.filter(
+      (m) => !(m.household_id === householdId && m.profile_id === profileId),
+    );
+    // on delete set null (member_id / packed_by) of the packing tables (spec 0012); the
+    // notification settings go with the member (on delete cascade, spec 0013).
+    transaction(householdId, (tables) => {
+      let next = withoutRows(
+        tables,
+        'notification_settings',
+        Object.values(tables.notification_settings ?? {})
+          .filter((row) => row.member_id === profileId)
+          .map((row) => row.id),
+      );
+      // Spec 0022, AC-044: she leaves her trips; a trip without anybody goes with its list.
+      next = withoutRows(
+        next,
+        'trip_members',
+        Object.values(next.trip_members ?? {})
+          .filter((row) => row.member_id === profileId)
+          .map((row) => row.id),
+      );
+      const withPeople = new Set(
+        Object.values(next.trip_members ?? {}).map((row) => String(row.trip_id)),
+      );
+      next = withoutRows(
+        next,
+        'trips',
+        Object.keys(next.trips ?? {}).filter((tripId) => !withPeople.has(tripId)),
+      );
+      for (const reference of PACKING_MEMBER_COLUMNS) {
+        for (const row of Object.values(next[reference.table] ?? {})) {
+          if (row[reference.column] !== profileId) continue;
+          next = withRow(next, reference.table, { ...row, [reference.column]: null });
+        }
+      }
+      // Spec 0111, Entscheidung 5: her trainings stay, without the person; spec 0133,
+      // Entscheidung 3: her Körperprofil and Gewichtseinträge too.
+      // Spec 0138, Entscheidung 16: her goals too.
+      for (const table of ['workouts', 'body_profiles', 'weight_entries', 'sport_goals']) {
+        for (const row of Object.values(next[table] ?? {})) {
+          if (row.member_id === profileId) {
+            next = withRow(next, table, { ...row, member_id: null });
+          }
+        }
+      }
+      // Spec 0142: her templates stay the household's, without a creator.
+      for (const row of Object.values(next.workout_templates ?? {})) {
+        if (row.created_by === profileId) {
+          next = withRow(next, 'workout_templates', { ...row, created_by: null });
+        }
+      }
+      return [next, undefined];
+    });
   }
 
   function notify(householdId: string): void {
@@ -4455,59 +4513,7 @@ export function createFakeServer(): FakeServer {
           if (members.filter((m) => m.household_id === householdId).length === 1) {
             throw new TransportError('permanent', 'last_member', 400);
           }
-          members = members.filter(
-            (m) => !(m.household_id === householdId && m.profile_id === profileId),
-          );
-          // on delete set null (member_id / packed_by) of the packing tables (spec 0012); the
-          // notification settings go with the member (on delete cascade, spec 0013).
-          transaction(householdId, (tables) => {
-            let next = withoutRows(
-              tables,
-              'notification_settings',
-              Object.values(tables.notification_settings ?? {})
-                .filter((row) => row.member_id === profileId)
-                .map((row) => row.id),
-            );
-            // Spec 0022, AC-044: she leaves her trips; a trip without anybody goes with its list.
-            next = withoutRows(
-              next,
-              'trip_members',
-              Object.values(next.trip_members ?? {})
-                .filter((row) => row.member_id === profileId)
-                .map((row) => row.id),
-            );
-            const withPeople = new Set(
-              Object.values(next.trip_members ?? {}).map((row) => String(row.trip_id)),
-            );
-            next = withoutRows(
-              next,
-              'trips',
-              Object.keys(next.trips ?? {}).filter((tripId) => !withPeople.has(tripId)),
-            );
-            for (const reference of PACKING_MEMBER_COLUMNS) {
-              for (const row of Object.values(next[reference.table] ?? {})) {
-                if (row[reference.column] !== profileId) continue;
-                next = withRow(next, reference.table, { ...row, [reference.column]: null });
-              }
-            }
-            // Spec 0111, Entscheidung 5: her trainings stay, without the person; spec 0133,
-            // Entscheidung 3: her Körperprofil and Gewichtseinträge too.
-            // Spec 0138, Entscheidung 16: her goals too.
-            for (const table of ['workouts', 'body_profiles', 'weight_entries', 'sport_goals']) {
-              for (const row of Object.values(next[table] ?? {})) {
-                if (row.member_id === profileId) {
-                  next = withRow(next, table, { ...row, member_id: null });
-                }
-              }
-            }
-            // Spec 0142: her templates stay the household's, without a creator.
-            for (const row of Object.values(next.workout_templates ?? {})) {
-              if (row.created_by === profileId) {
-                next = withRow(next, 'workout_templates', { ...row, created_by: null });
-              }
-            }
-            return [next, undefined];
-          });
+          endMembership(householdId, profileId);
           notify(householdId);
         }),
 
@@ -4666,6 +4672,43 @@ export function createFakeServer(): FakeServer {
             if (deletion.householdId === householdId) deletions.delete(key);
           }
           notify(householdId);
+        }),
+
+      deleteAccount: (expectedProfileId) =>
+        run(userId, 'delete_account', () => {
+          if (expectedProfileId !== userId)
+            throw new TransportError('permanent', 'wrong_person', 403);
+          const mine = members.filter((m) => m.profile_id === userId).map((m) => m.household_id);
+          const ids = mine.map(String);
+          if (ids.some((id) => memberIdsOf(id).length === 1)) throw reject('household_remaining');
+          const chatLeft = ids.some((id) =>
+            Object.values(data.get(id)?.ai_chats ?? {}).some((row) => row.created_by === userId),
+          );
+          if (chatLeft) throw reject('ai_chats_remaining');
+          for (const id of ids) {
+            transaction(id, (tables) => {
+              let next = tables;
+              for (const table of ['workouts', 'weight_entries', 'body_profiles', 'sport_goals']) {
+                const own = Object.values(next[table] ?? {}).filter(
+                  (row) => row.member_id === userId,
+                );
+                next = withoutRows(
+                  next,
+                  table,
+                  own.map((row) => row.id),
+                );
+              }
+              return [next, undefined];
+            });
+            endMembership(id, userId);
+            notify(id);
+          }
+          const email = profiles.get(userId)?.email;
+          invitations = invitations.filter((invitation) => invitation.email !== email);
+          for (const [key, deletion] of deletions) {
+            if (deletion.deletedBy === userId) deletions.delete(key);
+          }
+          profiles.delete(userId);
         }),
 
       acknowledgeNotices: (householdId, keys) =>

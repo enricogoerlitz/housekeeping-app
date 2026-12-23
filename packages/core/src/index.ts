@@ -99,6 +99,7 @@ export * from './reminder-form';
 
 export const APP_NAME = 'Housekeeping';
 export * from './account';
+export * from './account-deletion';
 export * from './url-params';
 export * from './app-variant';
 export * from './place';

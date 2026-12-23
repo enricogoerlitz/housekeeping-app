@@ -6,6 +6,7 @@ import { View } from 'react-native';
 import { clearRecentPlaces } from '@/features/ai-agent/device-place';
 import { DuplicatePlanHint } from '@/features/calendar/duplicate-plan-hint';
 import { forgetAllUnsavedRecipes } from '@/features/recipes/ai-draft';
+import { closeDeleteAccount, DeleteAccountHost } from '@/features/settings/delete-account';
 import { closeConfirm, confirmFirst } from '@/features/shell/confirm-dialog';
 import { closeKnownEntries } from '@/features/shell/known-entries';
 import { ownAppVersion } from '@/lib/app-version';
@@ -28,6 +29,7 @@ function clearDeviceStores(): void {
   clearRecentPlaces();
   forgetAllUnsavedRecipes();
   closeConfirm();
+  closeDeleteAccount();
   closeKnownEntries();
   clearSearchIndex();
   // Spec 0187, REQ-001: what was typed and not sent ("Was fehlt?", comments).
@@ -70,17 +72,24 @@ export function AuthGate(props: { children: ReactNode }) {
   }, [starting]);
 
   if (auth.status === 'loading') return <Splash stalled={auth.stalled} />;
-  if (auth.status === 'signedOut') return <LoginScreen error={auth.error} />;
+  if (auth.status === 'signedOut') return <LoginScreen error={auth.error} notice={auth.notice} />;
+  let content = (
+    <>
+      <DuplicatePlanHint />
+      {props.children}
+    </>
+  );
   if (!sync.ready) {
     // The first pull of this start still runs: the memberships may be there, the households not
     // yet (spec 0092, REQ-001). Once it ended there is no household on this device: none yet,
     // offline without a cache, or the load failed.
-    return sync.loading ? <Splash /> : <NoHouseholdScreen />;
+    content = sync.loading ? <Splash /> : <NoHouseholdScreen />;
   }
   return (
     <>
-      <DuplicatePlanHint />
-      {props.children}
+      {content}
+      {/* Spec 0222: stays while the last household goes away under it. */}
+      <DeleteAccountHost />
     </>
   );
 }
