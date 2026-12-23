@@ -16,7 +16,7 @@ import {
   type ToolRow,
 } from './agent-tools';
 import { cookingHistory } from './cooking-history';
-import { stepLine } from './ai-agent';
+import { AgentLoadReplySchema, AgentStepSchema, messagesFromItems, stepLine } from './ai-agent';
 import type { ActivitySeries, ActivitySeriesException, MealPlanEntry } from './types';
 
 // Spec 0067, REQ-007/REQ-008, AC-013–AC-016: the read tools of the household agent. The edge
@@ -1538,5 +1538,138 @@ describe('spec 0204: review 12', () => {
     const result = run('list_chores', { due_before: '2026-12-22' }, shoppingHousehold());
     expect(stepLine(result.step)).toContain('fällig bis 22. Dez.');
     expect(stepLine(result.step)).not.toContain('2026-12-22');
+  });
+});
+
+// Spec 0216 (D15-01): a chat in which the agent read chores did not open again – the step's
+// „Felder: …“ line was longer than AgentStepSchema allows. The call and its output as the local
+// Foundry stored them on 23.12. (household-agent-local v61), the output shortened to one entry.
+const STORED_CHORE_CALL = JSON.stringify({
+  query: 'Bad putzen',
+  sort: 'next_due',
+  descending: false,
+  limit: 10,
+  offset: 0,
+  fields: [
+    'id',
+    'title',
+    'next_due_on',
+    'assignee',
+    'recurrence',
+    'assignment',
+    'overdue',
+    'status',
+    'turn',
+    'upcoming',
+  ],
+  room: null,
+  assignee: null,
+  due_before: null,
+  overdue: null,
+});
+const STORED_CHORE_OUTPUT = JSON.stringify({
+  total: 1,
+  offset: 0,
+  limit: 10,
+  next_offset: null,
+  items: [
+    {
+      id: '75da8c66-f05b-501d-9521-ef7d3039f680',
+      title: 'Bad putzen',
+      next_due_on: '2026-12-29',
+      assignee: 'Enrico (Test)',
+      recurrence: 'wöchentlich Di',
+      assignment: 'Enrico (Test)',
+      overdue: false,
+      status: 'Nächstes Mal Di 29.12. · nach der Reise',
+      turn: null,
+      upcoming: [
+        {
+          date: '2026-12-29',
+          people: ['Enrico (Test)'],
+          approximate: false,
+          reasons: ['Verschoben von Di 22.12.: Enrico (Test) war auf Reise bis Di 22.12.'],
+          weekday: 'Dienstag',
+        },
+      ],
+    },
+  ],
+});
+const STORED_CHORE_ITEMS = [
+  {
+    type: 'message',
+    role: 'user',
+    content: [
+      { type: 'input_text', text: '[KONTEXT]\nOrt: keiner mitgeschickt\n[/KONTEXT]' },
+      { type: 'input_text', text: 'Wer ist bei Bad putzen die nächsten drei Male dran?' },
+    ],
+    status: 'completed',
+  },
+  { type: 'reasoning', summary: [], content: [] },
+  {
+    type: 'function_call',
+    call_id: 'call_chores',
+    name: 'list_chores',
+    arguments: STORED_CHORE_CALL,
+    status: 'completed',
+  },
+  { type: 'function_call_output', call_id: 'call_chores', output: STORED_CHORE_OUTPUT },
+  {
+    type: 'message',
+    role: 'assistant',
+    content: [
+      {
+        type: 'output_text',
+        text: 'Bei **Bad putzen** bist du die nächsten drei Male dran: Di 29.12., Di 12.01., Di 19.01.',
+        annotations: [],
+      },
+    ],
+    status: 'completed',
+  },
+];
+
+describe('spec 0216: steps fit the schema (D15-01)', () => {
+  it('AC-001: a stored chat with list_chores and status, turn, upcoming loads', () => {
+    const messages = messagesFromItems(STORED_CHORE_ITEMS, {
+      toolStep: storedToolStep,
+      stepKey: agentStepKey,
+      blocks: true,
+      full: true,
+      edits: true,
+      drafts: true,
+      forms: true,
+      collections: true,
+      variants: true,
+      surveys: true,
+      handover: true,
+    });
+    const reply = AgentLoadReplySchema.parse({ messages });
+    const step = reply.messages[1]?.steps[0];
+    expect(step?.label).toBe('Liest die Aufgaben');
+    expect(step?.count).toBe(1);
+    expect(step?.details.find((line) => line.startsWith('Felder:'))).toBe(
+      'Felder: ID, Titel, fällig am, dran ist, Rhythmus, wer es macht, überfällig, Stand, Durchgang, die nächsten Male',
+    );
+  });
+
+  it('AC-002: every list tool with all its fields and a long search makes a valid step', () => {
+    for (const name of AGENT_TOOL_NAMES) {
+      if (name === 'household_values') continue;
+      const properties = agentToolParameters(name).properties as Record<
+        string,
+        { items?: { enum?: string[] } }
+      >;
+      const fields = properties.fields?.items?.enum?.filter((field) => field !== null) ?? [];
+      const args = JSON.stringify({
+        query: 'x'.repeat(AGENT_TOOL_LIMITS.query),
+        fields,
+        ...(name === 'calendar' ? { from: '2026-12-21', to: '2026-12-27' } : {}),
+      });
+      const step = storedToolStep(name, args, '{"total":3,"items":[{},{},{}]}', 't1');
+      const parsed = AgentStepSchema.safeParse(step);
+      expect(parsed.success, `${name}: ${JSON.stringify(parsed.error?.issues)}`).toBe(true);
+      const long = [step.detail ?? '', ...step.details].filter((line) => line.length === 200);
+      for (const line of long) expect(line.endsWith('…'), name).toBe(true);
+    }
   });
 });

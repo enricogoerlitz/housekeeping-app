@@ -9,7 +9,7 @@ import {
   dueChores,
   type ChoreAway,
 } from './chore-schedule';
-import { choreGoneMessage, rotationFrom, turnsSummary } from './chores';
+import { choreGoneMessage, rotationFrom, rotationSummary, turnsSummary } from './chores';
 import { householdRow } from './household-row';
 import { choresOfDay } from './overview';
 import { enrico, nadja, trip, vera } from './test-fixtures';
@@ -142,6 +142,15 @@ describe('spec 0213, REQ-004 (Z14-03): the summary starts with whose turn it is'
   it('nobody next or somebody outside the list: the order stays', () => {
     expect(rotationFrom([enrico, nadja], undefined)).toEqual([enrico, nadja]);
     expect(rotationFrom([enrico, nadja], 'fremd')).toEqual([enrico, nadja]);
+  });
+});
+
+describe('spec 0216, REQ-002 (C15-04): one summary for window and agent', () => {
+  it('AC-003: the order of the round from who is up, with her turns', () => {
+    expect(rotationSummary([nadja, enrico], { [enrico.id]: 2 }, enrico.id)).toBe(
+      'Enrico 2×, dann Nadja 1×',
+    );
+    expect(rotationSummary([nadja, enrico], undefined, undefined)).toBe('Nadja 1×, dann Enrico 1×');
   });
 });
 

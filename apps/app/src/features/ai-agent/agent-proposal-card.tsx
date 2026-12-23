@@ -11,7 +11,8 @@ import {
   declinedSubject,
   DESTRUCTIVE_HINT,
   isDeleteKind,
-  namedEntity,
+  loadedEntityRefs,
+  loadedEntryDetail,
   preselected,
   recheckAction,
   resolveAction,
@@ -383,20 +384,11 @@ export function AgentProposalCard(props: {
     });
   };
 
-  // A chat from "Verlauf": the entries of the proposal the household has now.
+  // A chat from "Verlauf": the entries of the proposal the household has now (spec 0216, K15-01).
   const shown: AgentEntityRef[] = props.loaded
-    ? proposal.actions.flatMap((action): AgentEntityRef[] => {
-        if (!data || isDeleteKind(action.kind) || action.kind === 'add_to_list') return [];
-        if (action.entity === 'collection') {
-          // Spec 0165: a collection line shows the collection (by id, else by its title).
-          const collection =
-            data.recipes.find((row) => row.kind === 'collection' && row.id === action.id) ??
-            data.recipes.find((row) => row.kind === 'collection' && row.title === action.name);
-          return collection ? [{ kind: 'collection', id: collection.id }] : [];
-        }
-        const target = namedEntity(action.name, data);
-        return target ? [{ kind: target.kind, id: target.id }] : [];
-      })
+    ? data
+      ? loadedEntityRefs(proposal.actions, data)
+      : []
     : made;
   const cards = shown.filter(
     (ref, index) => shown.findIndex((other) => other.id === ref.id) === index,
@@ -465,9 +457,11 @@ export function AgentProposalCard(props: {
                   <Text variant="rowTitle">{entry.title}</Text>
                   {/* A result reads in the line of what happened: "Auf die Liste · Übernommen". */}
                   <Text variant="small" color="muted" testID={`${rowId}-status`}>
-                    {warned || !status || props.loaded
-                      ? entry.detail
-                      : `${state.phase === 'done' ? (state.detail ?? entry.detail) : entry.detail} · ${status}`}
+                    {props.loaded
+                      ? loadedEntryDetail(entry)
+                      : warned || !status
+                        ? entry.detail
+                        : `${state.phase === 'done' ? (state.detail ?? entry.detail) : entry.detail} · ${status}`}
                   </Text>
                   {warned && status && !props.loaded ? (
                     <Text variant="small" color="warn" testID={`${rowId}-reason`}>

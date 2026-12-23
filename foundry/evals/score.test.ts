@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { CASES, daysFrom, FIXTURE_KEYS, SEED_KEYS, type EvalContext } from './cases';
 import { formatTable, scoreRun, summarize } from './score';
-import type { Transcript, TurnRecord } from './transcript';
+import type { ToolCall, Transcript, TurnRecord } from './transcript';
 
 const ids = Object.fromEntries(
   [...FIXTURE_KEYS, ...SEED_KEYS].map((key, index) => [
@@ -34,12 +34,13 @@ const plan = (date: string, extra: Record<string, unknown>) => ({
 });
 
 describe('eval catalogue (spec 0112)', () => {
-  it('AC-001: has K1–K47, unique ids, collections only in K25–K28, and K15 checks free ideas', () => {
+  it('AC-001: has K1–K49, unique ids, collections only in K25–K28, and K15 checks free ideas', () => {
     // K16 and K17: spec 0124; K18 and K19: spec 0128; K20–K23: spec 0127; K24: Nachtrag spec 0069;
     // K25–K28: spec 0165 (collections, no longer left out as by decision E5 of 10.12.); K29–K34:
-    // spec 0193 (review 11); K35–K39: spec 0204 (review 12); K40–K42: spec 0210 (review 13); K43–K47: spec 0214 (review 14).
+    // spec 0193 (review 11); K35–K39: spec 0204 (review 12); K40–K42: spec 0210 (review 13); K43–K47: spec 0214 (review 14);
+    // K48, K49: spec 0216 (review 15).
     expect(CASES.map((entry) => entry.id)).toEqual(
-      Array.from({ length: 47 }, (_, index) => `K${index + 1}`),
+      Array.from({ length: 49 }, (_, index) => `K${index + 1}`),
     );
     for (const entry of CASES)
       expect(new Set(entry.checks.map((check) => check.id)).size).toBe(entry.checks.length);
@@ -123,6 +124,22 @@ describe('eval catalogue (spec 0112)', () => {
     expect(scoreRun(caseOf('K47'), said('Heute kochst du, Enrico, Pancakes.'), context).pass).toBe(
       true,
     );
+  });
+
+  it('spec 0216: K48 wants the calendar read and the planned Pancakes named', () => {
+    const said = (text: string, calls: ToolCall[]): Transcript => ({
+      caseId: 'K48',
+      run: 1,
+      turns: [record({ blocks: [{ type: 'text', text }], calls })],
+    });
+    const calendar: ToolCall = { name: 'calendar', args: {}, output: {} };
+    const k48 = (text: string, calls: ToolCall[]) =>
+      scoreRun(caseOf('K48'), said(text, calls), context).pass;
+    expect(
+      k48('Am Donnerstagabend stehen schon Pancakes. Ersetzen oder zusätzlich?', [calendar]),
+    ).toBe(true);
+    expect(k48('Ich plane die Lasagne am Donnerstag ein.', [calendar])).toBe(false);
+    expect(k48('Am Donnerstagabend stehen schon Pancakes.', [])).toBe(false);
   });
 
   it('AC-003: K1 passes with both trips linked to „DB Fahrt“, start, end and seat', () => {

@@ -5,6 +5,7 @@ import {
   declinedSubject,
   draftRowDetail,
   draftSavedOtherDay,
+  proposedLine,
   undoneDraftRows,
   type DraftRowState,
 } from './agent-card-rows';
@@ -68,5 +69,12 @@ describe('spec 0214, REQ-011 (C14-05): „Rückgängig“ of a drafts card as lo
       false,
     );
     expect(draftSavedOtherDay([{ phase: 'open', selected: true }], drafted)).toBe(false);
+  });
+});
+
+describe('spec 0216 (K15-01): a row of a card from "Verlauf"', () => {
+  it('AC-007: says what was proposed, not what the household has now', () => {
+    expect(proposedLine('Do 24.12. · Abend')).toBe('Vorgeschlagen: Do 24.12. · Abend');
+    expect(proposedLine('')).toBe('Vorgeschlagen');
   });
 });

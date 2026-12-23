@@ -7,7 +7,7 @@ import {
   dueChores,
   type ChoreAway,
 } from './chore-schedule';
-import { turnsSummary } from './chores';
+import { rotationFrom, rotationSummary } from './chores';
 import { addDays } from './dates';
 import { householdRow } from './household-row';
 import type { Assignment, Chore, ChoreEvent, ISODate, Member, Recurrence, Trip } from './types';
@@ -217,16 +217,21 @@ export interface AgentChoreState {
   upcoming: { date: ISODate; people: string[]; approximate: boolean; reasons: string[] }[];
 }
 
-function assignmentText(household: Household, assignment: Assignment): string {
+function assignmentText(household: Household, chore: Chore): string {
+  const { assignment } = chore;
   if (assignment.type === 'fixed')
     return namesOf(household, [assignment.memberId])[0] ?? 'egal wer';
   if (assignment.type === 'rotating') {
     const members = assignment.memberIds.flatMap(
       (id) => household.members.find((member) => member.id === id) ?? [],
     );
+    // Spec 0216 (C15-04): from who is up, as the window says it.
+    const next = chore.nextAssigneeId ?? undefined;
     return assignment.turns && members.length > 0
-      ? `abwechselnd ${turnsSummary(members, assignment.turns)}`
-      : `abwechselnd ${members.map((member) => member.name).join(', ')}`;
+      ? `abwechselnd ${rotationSummary(members, assignment.turns, next)}`
+      : `abwechselnd ${rotationFrom(members, next)
+          .map((member) => member.name)
+          .join(', ')}`;
   }
   return assignment.type === 'together' ? 'zusammen' : 'egal wer';
 }
@@ -243,7 +248,7 @@ export function agentChoreStates(input: AgentChoreInput): Map<string, AgentChore
         dueOn: choreDueOn(chore, away) ?? null,
         status: choreNextLabel(chore, today, away) ?? null,
         turn: choreTurnText(chore, today, away, events) ?? null,
-        assignment: assignmentText(household, chore.assignment),
+        assignment: assignmentText(household, chore),
         upcoming: daysOf(household, [chore], today, to)
           .filter(({ day }) => day.status !== 'erledigt')
           .slice(0, UPCOMING_MAX)

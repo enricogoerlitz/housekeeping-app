@@ -75,3 +75,11 @@ export function draftSavedOtherDay(
       state.detail !== drafted[index],
   );
 }
+
+/**
+ * Spec 0216 (K15-01): a row of a card from "Verlauf". The card does not know whether it was
+ * applied, so it says what was proposed, not what the household has now.
+ */
+export function proposedLine(detail: string): string {
+  return detail ? `Vorgeschlagen: ${detail}` : 'Vorgeschlagen';
+}
