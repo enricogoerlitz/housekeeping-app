@@ -65,16 +65,25 @@ describe('spec 0218, REQ-001 (L15-01): "Auf die Liste" in the window of an entry
     await fx.startEnrico();
     const id = plan();
     await fx.settle();
-    const take = () =>
-      addPlannedToList(
-        pantryCheckRows([], [{ recipeId: 'rec-mango-curry', portions: 2, entryId: id }]).filter(
-          (row) => !row.isPantry,
-        ),
+    const check = () =>
+      pantryCheckRows([], [{ recipeId: 'rec-mango-curry', portions: 2, entryId: id }]).filter(
+        (row) => !row.isPantry,
       );
-    take();
+    const hints = () => check().map((row) => [row.name, row.onList]);
+    const fromCalendar = () =>
+      pantryCheckRows([id])
+        .filter((row) => !row.isPantry)
+        .map((row) => [row.name, row.onList]);
+    // What stands on the list besides this entry (other dishes, by hand).
+    const besides = hints();
+    const besidesInCalendar = fromCalendar();
+    addPlannedToList(check());
     await fx.settle();
     const once = contributionsOf(id).length;
-    take();
+    // The second check replaces them: it does not say "schon auf der Liste …, kommt dazu" for them.
+    expect(hints()).toEqual(besides);
+    expect(fromCalendar()).toEqual(besidesInCalendar);
+    addPlannedToList(check());
     await fx.settle();
     expect(contributionsOf(id).length).toBe(once);
   });

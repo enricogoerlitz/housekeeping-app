@@ -542,7 +542,7 @@ export function withPantrySwap(row: PantryCheckRow, articleId: Id): PantryCheckR
     name: article.name,
     contributions,
     ...rowAmount({ articleId: article.id, contributions }),
-    ...(open ? { onList: summarizeItem(open).amount } : {}),
+    ...(onListBesides(open, contributions) ? { onList: onListBesides(open, contributions) } : {}),
     swappedFrom: original,
   };
 }
@@ -724,10 +724,28 @@ export function pantryCheckRows(
     data.items.filter((item) => !item.checked).map((item) => [item.articleId, item]),
   );
   return [...rows.values()].map((row) => {
-    const open = openByArticle.get(row.articleId);
-    const onList = open ? summarizeItem(open).amount : undefined;
+    const onList = onListBesides(openByArticle.get(row.articleId), row.contributions);
     return { ...row, ...rowAmount(row), ...(onList ? { onList } : {}) };
   });
+}
+
+/**
+ * "schon auf der Liste: 1×" of an open item, without what the row's own plan entries brought: those
+ * are replaced, not added (spec 0031, REQ-027; spec 0218, AC-002). Undefined when nothing else is
+ * on it.
+ */
+function onListBesides(
+  open: ShoppingItem | undefined,
+  planned: readonly PlannedContribution[],
+): string | undefined {
+  if (!open) return undefined;
+  const entries = new Set(planned.flatMap((contribution) => contribution.entryId || []));
+  const others = open.contributions.filter(
+    (contribution) =>
+      !(contribution.source.kind === 'recipe' && entries.has(contribution.source.entryId ?? '')),
+  );
+  if (others.length === 0) return undefined;
+  return summarizeItem({ ...open, contributions: others }).amount;
 }
 
 function toContribution(planned: PlannedContribution, id: Id): ShoppingContribution {

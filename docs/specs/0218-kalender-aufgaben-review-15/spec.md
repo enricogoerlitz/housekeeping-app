@@ -1,5 +1,5 @@
 ---
-status: freigegeben
+status: umgesetzt
 datum: 2026-12-23
 ---
 
@@ -43,6 +43,7 @@ Offline: nur online wie bisher.
 - AC-001: Angenommen „Nudeln“ ist am Mi geplant · Wenn ich im Fenster des Eintrags „Auf die Liste“
   und „Übernehmen“ tippe · Dann tragen die Beiträge die Id des Eintrags und die Herkunft „Nudeln (Mi)“
 - AC-002: Angenommen dasselbe zweimal · Dann steht jede Zutat einmal mit der Menge des Eintrags da
+  Und der zweite Vorratscheck sagt bei ihnen nicht „schon auf der Liste: …, kommt dazu“
 - AC-003: Angenommen die Rezeptseite · Wenn ich dort „Auf die Liste“ nutze · Dann bleibt die
   Herkunft ohne Tag (Spec 0106, REQ-003 unverändert)
 
@@ -201,14 +202,42 @@ Keine Schema-Änderung. REQ-001 schreibt Beiträge mit `entryId` über den beste
 
 ## Umsetzung
 
-- [ ] 1. Core/API: Beiträge mit Eintrag aus dem Vorratscheck (AC-001 bis AC-003), Fenster reicht
-      `entryId` weiter
-- [ ] 2. App: „Rückgängig“ nach Entfernen und Reise löschen (AC-004 bis AC-006)
-- [ ] 3. Core/API/App: Löschfragen Restaurant/Aktivität und Kommentare (AC-007, AC-010), Fenster
+- [x] 1. Core/API: Beiträge mit Eintrag aus dem Vorratscheck (AC-001 bis AC-003), Fenster reicht
+      `entryId` weiter; der zweite Vorratscheck nennt die eigenen Beiträge nicht als „schon auf der
+      Liste“
+- [x] 2. App: „Rückgängig“ nach Entfernen und Reise löschen (AC-004 bis AC-006)
+- [x] 3. Core/API/App: Löschfragen Restaurant/Aktivität und Kommentare (AC-007, AC-010), Fenster
       schließt (AC-008, AC-009)
-- [ ] 4. Core/App: Wörter (AC-011, AC-012), „Zu tun heute“ (AC-015, AC-016), „Fällig heute“
+- [x] 4. Core/App: Wörter (AC-011, AC-012), „Zu tun heute“ (AC-015, AC-016), „Fällig heute“
       (AC-017), Vertretungen (AC-013, AC-014)
-- [ ] 5. App: Ansagen der Zähler (AC-018), Zuständige (AC-019 bis AC-021), Wochenraster (AC-022)
-- [ ] 6. UI: Gleitbewegung (AC-023)
-- [ ] Nachweis: `pnpm format:check && pnpm check` grün, Browser hell und dunkel, Telefon und
+- [x] 5. App: Ansagen der Zähler (AC-018), Zuständige (AC-019 bis AC-021), Wochenraster (AC-022)
+- [x] 6. UI: Gleitbewegung (AC-023)
+- [x] Nachweis: `pnpm format:check && pnpm check` grün, Browser hell und dunkel, Telefon und
       Desktop, `/security-check` über den Diff
+
+## Nachweis
+
+- Rot zuerst (`tmp/ux-review-15/fix-0218/red/`): `core.log` 11 rot (`review-0218.test.ts`),
+  `api.log` AC-001 rot, `api-onlist.log` AC-002 rot (zweiter Vorratscheck „kommt dazu“), `ui.log`
+  AC-023 rot (Start blieb 1100 statt 1250), `app.log` 10 rot (`kalender-0218.test.mjs`). AC-002
+  (Ersetzen), AC-005 und AC-006 (API-Rückgängig) waren schon grün; rot war dort die Oberfläche.
+- Angepasst: `chores.test.ts` (0018 AC-017), `chore-schedule.test.ts` (0187 AC-017),
+  `meal-0215.test.ts` und `meal-0215.test.mjs` (0215 AC-028), siehe Entscheidung 10.
+- Browser (eigener Server, Port 8121, Testdaten „F0218 …“), Telefon (Pixel 7) und Desktop, hell und
+  dunkel:
+  - „F0218 Nudeln“ (Mo 28.12.) › „Auf die Liste“: „Für 2 Portionen“, Tipp auf + sagt „3
+    Portionen“; Herkunft „F0218 Nudeln (Mo 28.12.)“, in der Datenbank mit `entryId`. Entfernen
+    bietet „Zutaten auch von der Liste nehmen“, Hinweis „F0218 Nudeln entfernt · 2 Zutaten von der
+    Liste genommen · Rückgängig“, „Rückgängig“ bringt Eintrag und Beiträge zurück (2/2).
+  - Reise-Entwurf „F0218 Reise“ (Enrico, Mi 30.12.–Do 31.12.) bestätigt: „Nadja (Test) vertritt:
+    Müll rausbringen (Do 31.12.)“ (vorher: keine Meldung). Löschen: „Reise gelöscht · Rückgängig“,
+    danach Reise und Mitreisende wieder da (1/1).
+  - „F0218 Trattoria“ aus dem Eintragsfenster gelöscht: Frage „1 geplanter Eintrag entfällt.“,
+    danach kein Eintragsfenster und kein „wurde gelöscht“-Hinweis (Desktop hell, Telefon dunkel, 2/2).
+  - „Haushalt“: „Zu tun heute: 1 Aufgabe, 1 flexibel · …“ über „Heute“ (1) und „Flexibel“;
+    Fenster einer heute fälligen Aufgabe: „Fällig heute“; Rezeptformular „1 F0218 Zwiebel“; Namen:
+    „Küche wischen, wöchentlich Mi · Küche, heute, Nadja (Test), Details“, Kalender „Erledigt von
+    Nadja (Test): …, Mi 23. Dez“, Raster „Hinzufügen, Do 24. Dez, Vormittag“, „Mango-Curry, mit …,
+    Mo 21. Dez, Abend“.
+- `/security-check` (Agent `security-auditor`) über den Diff: keine Befunde.
+- `pnpm format:check && pnpm check` grün.
