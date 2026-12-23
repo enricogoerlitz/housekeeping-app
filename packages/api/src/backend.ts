@@ -200,6 +200,8 @@ export function createEngine(options: EngineOptions): Engine {
     queue: [],
     inFlight: [],
     settling: [],
+    setAside: new Set(),
+    failedMergePulls: 0,
     entrySeq: new WeakMap(),
     knownCheckSeq: new Map(),
     knownPackSeq: new Map(),

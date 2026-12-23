@@ -85,8 +85,9 @@ async function sendCommit(ctx: EngineContext, entry: OutboxCommit): Promise<void
 async function step(ctx: EngineContext): Promise<boolean> {
   if (!ctx.running || !canReachServer(ctx)) return false;
   const next = ctx.commits.find((entry) => entry.changeset.status === 'pending');
-  // Refused trainings wait on the device until changed or discarded (spec 0111, AC-026).
-  const waiting = sendableEntries(ctx.queue);
+  // Refused trainings wait on the device until changed or discarded (spec 0111, AC-026), those set
+  // aside until a pull works (spec 0228).
+  const waiting = sendableEntries(ctx.queue, ctx.setAside);
   const head = waiting[0];
   if (!next && !head) return false;
   const seqOf = (entry: OfflineQueueEntry) => ctx.entrySeq.get(entry) ?? Number.POSITIVE_INFINITY;

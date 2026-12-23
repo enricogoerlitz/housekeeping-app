@@ -240,6 +240,7 @@ export async function sendEntry(
       ctx.queue = requeue(sent, ctx.queue).map((candidate) => withSeq(ctx, candidate, entry));
       void persistQueue(ctx);
       ctx.rebuild();
+      if (entry.kind === 'saveWorkout' && setAside(ctx, entry.workout.id, error)) return true;
       scheduleRetry(ctx);
       return false;
     }
@@ -333,6 +334,32 @@ async function sendTraining(
   throw new TransportError('permanent', 'merge_tries');
 }
 
+/** Spec 0228, Entscheidung 3: after so many failed pulls in a row a training holds up nothing. */
+const MERGE_PULLS = 3;
+
+/**
+ * Spec 0228, REQ-002: a training that only waits for a pull is set aside once pulls keep failing, so
+ * shopping, packing and other trainings go on. It stays in its place in the queue; the next pull
+ * that works sends it again (`resumeSetAside`). False: it still holds the queue.
+ */
+function setAside(ctx: EngineContext, workoutId: string, error: unknown): boolean {
+  if (!(error instanceof TransportError) || error.code !== PULL_FAILED) return false;
+  ctx.failedMergePulls += 1;
+  if (ctx.failedMergePulls < MERGE_PULLS) return false;
+  ctx.setAside.add(workoutId);
+  return true;
+}
+
+/** A pull was applied: the trainings set aside can be merged again. */
+export function resumeSetAside(ctx: EngineContext): void {
+  ctx.failedMergePulls = 0;
+  if (ctx.setAside.size === 0) return;
+  ctx.setAside.clear();
+  void ctx.drain();
+}
+
+const PULL_FAILED = 'pull_failed';
+
 /** The training as the server has it now, by the normal pull; waits like offline when it fails. */
 async function pulledWorkoutRow(
   ctx: EngineContext,
@@ -340,7 +367,7 @@ async function pulledWorkoutRow(
 ): Promise<Row | undefined> {
   const before = ctx.startedGeneration;
   await ctx.pullFresh();
-  if (ctx.appliedGeneration <= before) throw new TransportError('transient', 'pull_failed');
+  if (ctx.appliedGeneration <= before) throw new TransportError('transient', PULL_FAILED);
   return ctx.cache?.households[entry.householdId]?.tables.workouts?.[entry.workout.id];
 }
 
