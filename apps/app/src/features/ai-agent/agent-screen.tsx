@@ -49,6 +49,7 @@ import {
   useChatKeyboard,
   useKeyboard,
   useKeptDraft,
+  moveKeptDraft,
   WIDE_GUTTER,
 } from '@housekeeping/ui';
 import {
@@ -145,6 +146,9 @@ const FADE = (
   Platform.OS === 'web' ? { transitionProperty: 'opacity', transitionDuration: '150ms' } : null
 ) as ViewStyle | null;
 
+/** The kept draft of a chat's field (spec 0203, REQ-010). */
+const draftKey = (chatId: Id | undefined) => `ki-agent:${chatId ?? 'neu'}`;
+
 const isPhoto = (file: File | undefined) => file?.type.startsWith('image/') === true;
 
 /**
@@ -200,7 +204,13 @@ function AgentPage(props: { chatId: Id | undefined }) {
   const bottom = useBottomInset(10);
   const online = useOnlineOnly();
   const chats = useAiChats();
-  const chat = useAgentChat(props.chatId, (chatId) => address.replace({ chat: chatId }));
+  // Spec 0224, REQ-002: the page itself goes on in another chat (the new one got its id, or the
+  // handover made one): what stands in the field goes along.
+  const goOnIn = (to: Id) => {
+    moveKeptDraft(draftKey(props.chatId), draftKey(to));
+    address.replace({ chat: to });
+  };
+  const chat = useAgentChat(props.chatId, goOnIn);
   // Until the server names a new chat, the title it will give it: else the header grows a line
   // later and moves the message just sent.
   const first = chat.chatId === undefined ? chat.turns[0]?.text : undefined;
@@ -215,7 +225,7 @@ function AgentPage(props: { chatId: Id | undefined }) {
   const narrow = isPhone || (chatWidth > 0 && chatWidth < NARROW_CHAT);
   // Spec 0203, REQ-010 (T12-05): what was typed and not sent stays for its chat when the agent
   // closes (✕, Zurück) and opens again, like a comment (spec 0187, REQ-001); gone with sign-out.
-  const [text, setText] = useKeptDraft(`ki-agent:${props.chatId ?? 'neu'}`);
+  const [text, setText] = useKeptDraft(draftKey(props.chatId));
   // Spec 0101: the window of the saved prompts, from "+" or from a message.
   const [prompts, setPrompts] = useState<PromptsStart | undefined>();
   // Spec 0075, REQ-008: a command stays for its chat until it is removed: what the person chose
@@ -226,7 +236,7 @@ function AgentPage(props: { chatId: Id | undefined }) {
   const handing = useHandover(chat.chatId, (made) => {
     setBadges(badges);
     setOpened(undefined);
-    address.replace({ chat: made });
+    goOnIn(made);
   });
   /** No message goes: the agent answers, or the handover is being written. */
   const occupied = chat.busy || handing.running;

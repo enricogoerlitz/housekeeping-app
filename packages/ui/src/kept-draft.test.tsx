@@ -2,7 +2,7 @@
 import { act, cleanup, renderHook } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { forgetKeptDrafts, takeKeptDraft, useKeptDraft } from './kept-draft';
+import { forgetKeptDrafts, moveKeptDraft, takeKeptDraft, useKeptDraft } from './kept-draft';
 
 afterEach(cleanup);
 
@@ -69,5 +69,27 @@ describe('takeKeptDraft (spec 0220, Z15-02)', () => {
     expect(takeKeptDraft('recipe:r1')).toBe('Mehr Essig');
     expect(takeKeptDraft('recipe:r1')).toBeUndefined();
     expect(renderHook(() => useKeptDraft('recipe:r1')).result.current[0]).toBe('');
+  });
+});
+
+describe('moveKeptDraft (spec 0224, REQ-002)', () => {
+  afterEach(() => forgetKeptDrafts());
+
+  it('AC-004: the page goes on under another key with the text, the old key is empty', () => {
+    const page = renderHook(({ id }) => useKeptDraft(id), { initialProps: { id: 'ki-agent:alt' } });
+    act(() => page.result.current[1]('Hier die nächsten'));
+    moveKeptDraft('ki-agent:alt', 'ki-agent:neu');
+    page.rerender({ id: 'ki-agent:neu' });
+    expect(page.result.current[0]).toBe('Hier die nächsten');
+    page.rerender({ id: 'ki-agent:alt' });
+    expect(page.result.current[0]).toBe('');
+  });
+
+  it('AC-004: with nothing typed, or to the same key, a kept text stays as it is', () => {
+    const page = renderHook(() => useKeptDraft('ki-agent:b'));
+    act(() => page.result.current[1]('Von b'));
+    moveKeptDraft('ki-agent:a', 'ki-agent:b');
+    moveKeptDraft('ki-agent:b', 'ki-agent:b');
+    expect(takeKeptDraft('ki-agent:b')).toBe('Von b');
   });
 });

@@ -36,6 +36,17 @@ export function forgetKeptDrafts(): void {
 }
 
 /**
+ * Spec 0224, REQ-002: the page goes on under another key (a chat handed over to a new one): the
+ * text kept under `from` goes along. Nothing typed leaves what stands under `to`.
+ */
+export function moveKeptDraft(from: string, to: string): void {
+  const text = drafts.get(from);
+  if (text === undefined) return;
+  drafts.delete(from);
+  drafts.set(to, text);
+}
+
+/**
  * Spec 0220 (Z15-02): the text kept under `key`, taken out: the page it belonged to is gone, so
  * its hint names the text once and the field does not bring it back.
  */

@@ -310,9 +310,12 @@ export function EntrySheet(props: {
   });
   // Spec 0191, REQ-004 (Z11-03): someone else saved the entry meanwhile. Every field not touched
   // here shows her value; closing sends only the touched ones.
+  // Spec 0224, REQ-001: not while the own save is under way. It shows at once and springs back when
+  // the server refuses it; followed there, the typed text counted as saved and then sprang back too.
   const followed = useRef(current);
+  const sending = useRef(false);
   useEffect(() => {
-    if (!current || current === followed.current) return;
+    if (sending.current || !current || current === followed.current) return;
     followed.current = current;
     const next = followEntryDraft(current.kind, opened, draftNow(), draftOf(current, recipe));
     setOpened(next.opened);
@@ -324,7 +327,7 @@ export function EntrySheet(props: {
     const { eaterIds, guests, portions: count, variants } = next.draft;
     portions.setState({ eaterIds, guests, portions: count, variants });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only a newer entry moves the fields
-  }, [current]);
+  }, [current, saving]);
   // Spec 0201, REQ-016 (SA11-09): „Aktivität öffnen“ carries the activity's own symbol.
   const kindsById = useActivityKindsById();
   // Spec 0203 (Z12-04): the hint stands at the top of the window, maybe scrolled away while one
@@ -489,15 +492,18 @@ export function EntrySheet(props: {
       current?.updatedBy !== undefined && current.updatedBy !== me.id
         ? members.find((member) => member.id === current.updatedBy)?.name
         : undefined;
+    sending.current = true;
     try {
       saved = saveEntry(entry.id, fields);
     } catch (caught) {
+      sending.current = false;
       setRefused(errorMessage(caught));
       return;
     }
     setSaving(true);
     saved.then(
       (listLabel) => {
+        sending.current = false;
         if (!open.current) return;
         setSaving(false);
         after();
@@ -511,6 +517,7 @@ export function EntrySheet(props: {
       },
       // The entry and the list sprang back; what was typed stays (AC-027).
       () => {
+        sending.current = false;
         if (!open.current) return;
         setSaving(false);
         setRefused(WRITE_REJECTED_MESSAGE);

@@ -553,18 +553,28 @@ export function usePageEditor(
   const onEscape = useEffectEvent(() => onBack());
   useEffect(() => {
     if (!editing || Platform.OS !== 'web' || typeof window === 'undefined') return undefined;
+    let pressed = false;
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || event.defaultPrevented) return;
       if (document.querySelector('[aria-modal="true"]')) return;
       event.preventDefault();
+      pressed = true;
+    };
+    // Spec 0224, REQ-003: asked as the key goes up, like the list's detail (spec 0215, REQ-005).
+    // Not in the capture phase: a window opened there would take the same key as its own.
+    const onKeyUp = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || !pressed) return;
+      pressed = false;
       onEscape();
     };
     const unload = (event: BeforeUnloadEvent) => onUnload(event);
     // Capture phase: react-native-web's TextInput stops its key events from bubbling.
     window.addEventListener('keydown', onKey, true);
+    window.addEventListener('keyup', onKeyUp);
     window.addEventListener('beforeunload', unload);
     return () => {
       window.removeEventListener('keydown', onKey, true);
+      window.removeEventListener('keyup', onKeyUp);
       window.removeEventListener('beforeunload', unload);
     };
   }, [editing]);
