@@ -77,8 +77,8 @@ export function SmartComposer(props: {
   dictateDisabled?: boolean;
   /** Without it there is no assistant button (AI switched off). */
   onAssistant?: () => void;
-  /** False: the caller's bar holds the field ("Einkaufen"); else the list's input bar. */
-  framed?: boolean;
+  /** Spec 0227: the caller's pane of glass holds the field; else the list's input bar. */
+  inGlass?: boolean;
   placeholder?: string;
   label?: string;
   inputTestID?: string;
@@ -156,7 +156,7 @@ export function SmartComposer(props: {
     else send(line, checkSimilar);
   };
 
-  const content = (
+  const suggested = (
     <>
       {brake ? (
         <View
@@ -214,7 +214,27 @@ export function SmartComposer(props: {
           ) : null}
         </>
       ) : null}
-      <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 8 }}>
+    </>
+  );
+  // Spec 0227: on phones the field and its buttons lie in one pane of glass; elsewhere in a bar.
+  const content = (
+    <>
+      {props.inGlass ? (
+        brake || parsed ? (
+          <View style={{ gap: 8, padding: 10, paddingBottom: 4, overflow: 'hidden' }}>
+            {suggested}
+          </View>
+        ) : null
+      ) : (
+        suggested
+      )}
+      <View
+        style={{
+          flexDirection: 'row',
+          alignItems: props.inGlass ? 'center' : 'flex-start',
+          gap: props.inGlass ? 2 : 8,
+        }}
+      >
         <View style={{ flex: 1 }}>
           <TextField
             inputRef={field}
@@ -233,6 +253,7 @@ export function SmartComposer(props: {
             onBlur={() => setFocused(false)}
             error={error}
             round
+            bare={props.inGlass}
             testID={props.inputTestID ?? 'smart-input'}
             right={
               <View style={{ flexDirection: 'row', alignItems: 'center' }}>
@@ -266,7 +287,7 @@ export function SmartComposer(props: {
                   <IconButton
                     icon="plus"
                     label="Hinzufügen"
-                    variant="filled"
+                    variant={props.inGlass && empty ? 'plain' : 'filled'}
                     disabled={empty}
                     // Spec 0207, REQ-006 (A13-01): as a suggestion; the keyboard stays for the next.
                     keepsField
@@ -283,6 +304,11 @@ export function SmartComposer(props: {
     </>
   );
 
-  if (props.framed === false) return <View style={{ gap: 8 }}>{content}</View>;
+  if (props.inGlass)
+    return (
+      <View testID="composer" style={{ paddingVertical: 4, paddingLeft: 6, paddingRight: 8 }}>
+        {content}
+      </View>
+    );
   return <ComposerBar testID="composer">{content}</ComposerBar>;
 }

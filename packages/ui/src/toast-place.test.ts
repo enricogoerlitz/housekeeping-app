@@ -24,6 +24,11 @@ describe('toastBottom (spec 0033, REQ-009)', () => {
     expect(toastBottom({ ...base, obstacles: [] })).toBe(95);
   });
 
+  it('spec 0227, AC-010: a field just below its place (the agent’s) keeps the gap to it', () => {
+    expect(toastBottom({ ...base, obstacles: [{ top: 755, bottom: 811 }] })).toBe(844 - 755 + 12);
+    expect(toastBottom({ ...base, obstacles: [{ top: 761, bottom: 811 }] })).toBe(95);
+  });
+
   it('buttons scrolled out below the screen do not move it', () => {
     expect(toastBottom({ ...base, obstacles: [{ top: 900, bottom: 946 }] })).toBe(95);
   });

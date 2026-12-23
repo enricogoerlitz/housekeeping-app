@@ -37,12 +37,8 @@ import type { IconName } from './icons';
 import { Text } from './primitives';
 import { sheetFrame, type SheetSize } from './sheet-size';
 import { SHEET_OPEN_MS } from './sheet-timing';
-import {
-  PageScrollContext,
-  PageScrollControlContext,
-  TAB_BAR_HEIGHT,
-  useBottomInset,
-} from './shell';
+import { PageScrollContext, PageScrollControlContext, useBottomInset } from './shell';
+import { useTabBarRoom } from './tab-bar-room';
 import { holdLayout, ToneContext, useBreakpoint, useTheme } from './theme-context';
 import {
   fieldBox,
@@ -2167,6 +2163,7 @@ export function ToastHost() {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   const bottomEdge = useBottomInset();
+  const barRoom = useTabBarRoom();
   const { isPhone, width, height } = useBreakpoint();
   const state = useSyncExternalStore(store.subscribe, store.get, store.get);
   const bar = useSyncExternalStore(subscribeClearance, clearanceSnapshot, clearanceSnapshot);
@@ -2262,12 +2259,12 @@ export function ToastHost() {
   const shown = state ?? leaving;
   if (!shown) return null;
   const c = theme.colors;
-  const below = bar ?? (isPhone ? TAB_BAR_HEIGHT : 0);
+  const below = bar === undefined && isPhone ? barRoom : bottomEdge + (bar ?? 0);
   // On the keyboard, which hides the tab bar (spec 0032, REQ-002); else above the bottom bar and
   // the page's buttons, or at the top when that would cover something to press (decision 12).
   // A field with the cursor right above the keyboard (an input bar) stays free.
   const bottom = toastBottom({
-    bottom: bottomEdge + below + (isPhone ? 12 : 24),
+    bottom: below + (isPhone ? 12 : 24),
     windowHeight: height,
     toastHeight: TOAST_MIN_HEIGHT,
     gap: 12,

@@ -62,13 +62,14 @@ test.describe('sheets from below (REQ-001)', () => {
 });
 
 test.describe('gap above the home bar (REQ-002)', () => {
-  test('AC-008: without a home bar the tab bar keeps its height at the bottom', async ({
+  // Spec 0227, AC-004 (was: at the very bottom): the bar floats 12 pt above the edge.
+  test('AC-008: without a home bar the tab bar keeps its height and its gap at the bottom', async ({
     page,
   }) => {
     await open(page, '/');
     const bar = await page.locator('[role="navigation"]').last().boundingBox();
-    expect(bar?.height).toBe(62);
-    expect((bar?.y ?? 0) + (bar?.height ?? 0)).toBe(page.viewportSize()?.height);
+    expect(bar?.height).toBe(60);
+    expect((bar?.y ?? 0) + (bar?.height ?? 0)).toBe((page.viewportSize()?.height ?? 0) - 12);
   });
 });
 

@@ -233,6 +233,7 @@ Ablauf und Regeln: siehe `AGENTS.md`, Abschnitt „Workflow per feature“.
 | [0224](0224-getipptes-bleibt/spec.md)                       | Getipptes bleibt (Fehler aus den E2E-Tests)                                 | umgesetzt   |
 | [0225](0225-rueckgaengig-vollstaendig/spec.md)              | „Rückgängig“ bringt alles zurück                                            | umgesetzt   |
 | [0226](0226-fensterfahrt/spec.md)                           | Fensterfahrt ohne Rücksprung                                                | umgesetzt   |
+| [0227](0227-schwebende-navigation/spec.md)                  | Schwebende Navigation auf dem Handy                                         | umgesetzt   |
 | [0228](0228-sport-warteschlange/spec.md)                    | Sport: Warteschlange hält nichts auf                                        | umgesetzt   |
 | [0229](0229-sport-training-und-termin/spec.md)              | Sport: Training und Termin gehören zusammen                                 | umgesetzt   |
 | [0231](0231-krafttraining-eintragen/spec.md)                | Sport: Krafttraining schneller eintragen                                    | umgesetzt   |

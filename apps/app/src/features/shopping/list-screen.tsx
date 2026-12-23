@@ -37,6 +37,7 @@ import {
   CheckRow,
   EmptyState,
   Fab,
+  GLASS_BUTTON,
   GhostRow,
   GroupLabel,
   Icon,
@@ -235,8 +236,6 @@ type MoreAction = 'from-plan' | 'clear-done' | 'clear-list' | 'recurring';
 
 /** A menu's fade-out (react-native-web's Modal: 250 ms) and the focus it hands back are over. */
 const MENU_GONE_MS = 400;
-/** The round buttons of the app (`Fab`) are this wide. */
-const FAB_SIZE = 58;
 /**
  * A column of the list is at least this wide: a name of 14 letters, "− 2× +" and the row's padding
  * (spec 0207, REQ-003).
@@ -244,9 +243,6 @@ const FAB_SIZE = 58;
 const LIST_COLUMN_MIN = 300;
 /** Below this window height "Was fehlt?" is not fixed (Spec 0194, REQ-015). */
 const SHORT_WINDOW = 500;
-
-/** "Was fehlt?" is this high: the basket beside it takes no more room in its row. */
-const FIELD_SIZE = 48;
 
 export function ListScreen() {
   const items = useShoppingItems();
@@ -612,15 +608,13 @@ export function ListScreen() {
   // gives its room to the keyboard with the page height and comes back with it (AC-005).
   const basket =
     isPhone && open.length > 0 ? (
-      <View
-        {...KEYBOARD_HIDES}
-        style={{ width: FAB_SIZE, height: FAB_SIZE, marginVertical: (FIELD_SIZE - FAB_SIZE) / 2 }}
-      >
+      <View {...KEYBOARD_HIDES} style={{ width: GLASS_BUTTON, height: GLASS_BUTTON }}>
         <Fab
           icon="shopping-basket"
           label="Einkaufen"
           right={0}
           bottom={0}
+          size={GLASS_BUTTON}
           testID="start-shopping"
           onPress={() => router.push('/einkaufen')}
         />
@@ -781,6 +775,7 @@ export function ListScreen() {
     <View ref={composer} pointerEvents="box-none">
       <SmartComposer
         draftKey="liste"
+        inGlass={isPhone && !short}
         beside={basket}
         inputRef={field}
         onDictate={features.ai && speech.available ? dictate : undefined}

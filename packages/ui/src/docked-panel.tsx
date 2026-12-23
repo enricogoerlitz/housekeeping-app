@@ -45,6 +45,7 @@ import {
   type PanelSnap,
 } from './docked-panel-state';
 import { AsideInsetContext } from './shell';
+import { useBarRoom } from './tab-bar-room';
 import { useBreakpoint, useTheme } from './theme-context';
 
 export type { DockedPanelState };
@@ -232,6 +233,8 @@ interface Live {
 function PhonePanel(props: PhonePanelProps) {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
+  // Spec 0227: the panel reaches down behind the floating tab bar.
+  const barRoom = useBarRoom();
   const c = theme.colors;
   const [own, setOwn] = useState<DockedPanelState>('half');
   const state = props.state ?? own;
@@ -240,8 +243,9 @@ function PhonePanel(props: PhonePanelProps) {
   const [handleFocused, setHandleFocused] = useState(false);
   const ready = container > 0 && line > 0;
   const heights = useMemo(
-    () => panelHeights({ container, topGap: insets.top + TOP_GAP, collapsed: line }),
-    [container, line, insets.top],
+    () =>
+      panelHeights({ container, topGap: insets.top + TOP_GAP, collapsed: line, below: barRoom }),
+    [container, line, insets.top, barRoom],
   );
   // What the panel moves to; the content gets room below, so its end can scroll into view.
   const [target, setTarget] = useState<PanelSnap>('closed');
@@ -384,7 +388,8 @@ function PhonePanel(props: PhonePanelProps) {
 
   // The page behind gets this much room at its end, so its lowest content scrolls above the panel.
   const reportInset = useContext(AsideInsetContext);
-  const covered = props.open && ready ? snapHeight(target, heights) : 0;
+  // The page keeps the bar's room itself (`BarEnd`).
+  const covered = props.open && ready ? Math.max(0, snapHeight(target, heights) - barRoom) : 0;
   useEffect(() => {
     reportInset?.(covered);
   }, [reportInset, covered]);
@@ -462,7 +467,7 @@ function PhonePanel(props: PhonePanelProps) {
           contentContainerStyle={{
             paddingHorizontal: 20,
             paddingTop: 6,
-            paddingBottom: 20 + BLEED + Math.max(0, hidden) + insets.bottom,
+            paddingBottom: 20 + BLEED + Math.max(0, hidden) + Math.max(barRoom, insets.bottom),
           }}
         >
           {props.children}

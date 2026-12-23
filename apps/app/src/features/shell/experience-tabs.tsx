@@ -1,17 +1,16 @@
 import { useSyncState } from '@housekeeping/api';
 import { highlightedTab, SECTION_START, type Origin } from '@housekeeping/core';
 import {
-  TAB_BAR_ROOM,
+  BarRoomContext,
+  DockHostContext,
   NotesArea,
   OfflineBanner,
   SkipLink,
-  TAB_BAR_HEIGHT,
   TabBar,
   Text,
-  useBottomInset,
   useBreakpoint,
-  useKeyboard,
   useNotesPresence,
+  useTabBarRoom,
   useTheme,
   type NavItem,
 } from '@housekeeping/ui';
@@ -37,6 +36,7 @@ import {
   settleTabMove,
   type TabMove,
 } from '@/features/shell/stack-transition';
+import { useBarDocked, useBarState } from '@/features/shell/bar-state';
 import {
   coversBar,
   FULL_SCREEN_PAGES,
@@ -75,6 +75,8 @@ export interface ExperienceTabsProps {
   renderSidebar: (props: ExperienceSidebarProps) => ReactNode;
   /** Over the tab bar on phones, e.g. the assistant button; gets the highlighted key. */
   renderAboveBar?: (activeKey: string) => ReactNode;
+  /** In the bar's glass above its icons, on phones (spec 0227): Sport's running timer. */
+  renderInBar?: () => ReactNode;
   /** True when the offline note must not show for the route segments (a page says it itself). */
   hideOfflineNote?: (segments: string[]) => boolean;
   /** A bar entry without a section (`NavItem.action`, spec 0111): what its tap does. */
@@ -107,6 +109,8 @@ export function ExperienceTabs(props: ExperienceTabsProps) {
     settled.current = shown;
   }, [shown, pathname, reducedMotion]);
   const insets = useSafeAreaInsets();
+  // Spec 0227: what stands in the bar above its icons takes room of the pages too.
+  const [inBar, setInBar] = useState(0);
   useSentNotice();
   const notesVisible = useShellNotesVisible(props.hideOfflineNote?.(segments) ?? false);
   // Spec 0171, REQ-009 (BL-03): the notes glide in and out; going ones keep what they said.
@@ -149,14 +153,14 @@ export function ExperienceTabs(props: ExperienceTabsProps) {
           value={shown.kind === 'push' && coversBar(segments) ? shown.from : undefined}
         >
           <Tabs
-            tabBar={(barProps) => <Navigation {...barProps} config={props} />}
+            tabBar={(barProps) => <Navigation {...barProps} config={props} onInBar={setInBar} />}
             // Spec 0069 (Enrico 01.12.): on phones the bar lies over the pages and each page keeps its
             // room free itself, so a page opened without the bar (the agent) slides in over a page
             // that keeps its layout; before, the bar went at the tap and the page behind grew.
             // Spec 0215, REQ-002 (D14-02): on every width, so the page keeps its tree (and what is
             // typed in its window) when the window gets narrower than a phone or wider again.
             screenLayout={(args) => (
-              <BarRoom route={args.route} phone={isPhone}>
+              <BarRoom route={args.route} phone={isPhone} inBar={inBar}>
                 {args.children}
               </BarRoom>
             )}
@@ -240,28 +244,36 @@ function PendingLine() {
 }
 
 /**
- * The room of the tab bar under a page on phones; none under a page that covers the bar: the agent,
- * or cooking and store mode while their tab is the one shown. Wider, only the page's frame.
+ * Tells a page on phones how much of its bottom the floating tab bar takes (spec 0227): the page
+ * reaches down to the edge and keeps that room at the end of what it scrolls. None for a page that
+ * covers the bar: the agent, or cooking and store mode while their tab is the one shown.
  */
-function BarRoom(props: { route: { name: string }; phone: boolean; children: ReactNode }) {
-  const bottom = useBottomInset();
-  const keyboard = useKeyboard();
+function BarRoom(props: {
+  route: { name: string };
+  phone: boolean;
+  /** The height of what stands in the bar above its icons. */
+  inBar: number;
+  children: ReactNode;
+}) {
+  const room = useTabBarRoom() + props.inBar;
   const focused = useIsFocused();
   const segments = useSegments();
   const covers = FULL_SCREEN_PAGES.has(props.route.name) || (focused && coversBar(segments));
   // Spec 0088, REQ-002 (AC-005): a page without the tab bar slides in over this one; the bar goes
   // with this page under it instead of vanishing at the tap.
   const barLeaves = useContext(BarLeavesWith) === props.route.name;
+  // Spec 0227: a field of this page shares its glass with the bar while the page is the one shown.
+  const [docks, setDocks] = useState(false);
+  useBarDocked(props.phone && docks && focused && !covers);
   return (
     // The scene's name, for the copy of the page left (spec 0088) and for tests.
     <View style={{ flex: 1 }} testID={`scene-${props.route.name}`}>
-      <View style={{ flex: 1 }}>{props.children}</View>
-      {/* Spec 0091: a keyboard only expected leaves the bar its room until it comes. Spec 0168,
-          AC-002: on the web the room goes and comes back with the page height, as the bar does. */}
-      {props.phone && (Platform.OS === 'web' || !keyboard.open || keyboard.expected) && !covers ? (
-        <View style={{ height: TAB_BAR_HEIGHT + bottom }} {...TAB_BAR_ROOM} />
-      ) : null}
-      {props.phone && barLeaves ? <TabBarCopy /> : null}
+      <BarRoomContext.Provider value={props.phone && !covers ? room : 0}>
+        <DockHostContext.Provider value={setDocks}>
+          <View style={{ flex: 1 }}>{props.children}</View>
+        </DockHostContext.Provider>
+      </BarRoomContext.Provider>
+      {props.phone && barLeaves ? <TabBarCopy docked={docks} /> : null}
     </View>
   );
 }
@@ -269,8 +281,14 @@ function BarRoom(props: { route: { name: string }; phone: boolean; children: Rea
 /** The tab under a page without the tab bar sliding in: the bar leaves with it (spec 0088). */
 const BarLeavesWith = createContext<string | undefined>(undefined);
 
-function Navigation(props: BottomTabBarProps & { config: ExperienceTabsProps }) {
-  const { config } = props;
+function Navigation(
+  props: BottomTabBarProps & {
+    config: ExperienceTabsProps;
+    /** The height of `renderInBar`. */
+    onInBar: (height: number) => void;
+  },
+) {
+  const { config, onInBar } = props;
   const { isPhone } = useBreakpoint();
   const segments = useSegments();
   const nav = config.nav;
@@ -300,6 +318,7 @@ function Navigation(props: BottomTabBarProps & { config: ExperienceTabsProps }) 
     else config.onAction?.(key);
   };
 
+  const bar = useBarState();
   const page = segments[segments.length - 1] ?? '';
   const fullScreen = coversBar(segments);
   // The bar as shown, for the page it leaves with under a page without it (spec 0088, AC-005).
@@ -324,12 +343,25 @@ function Navigation(props: BottomTabBarProps & { config: ExperienceTabsProps }) 
     });
   }
   // Spec 0069, REQ-001: the agent is a focus view on phones, also where it is a tab (AC-002).
-  if (fullScreen) return null;
+  if (fullScreen || bar.away) return null;
   return (
-    // Over the pages: each keeps the room under it itself (BarRoom).
-    <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0 }}>
+    // Floats over the pages: each keeps its room at the end of what it scrolls (BarRoom).
+    <View pointerEvents="box-none" style={{ position: 'absolute', left: 0, right: 0, bottom: 0 }}>
       {config.renderAboveBar?.(activeKey)}
-      <TabBar label={NAVIGATION_LABEL} items={nav} activeKey={activeKey} onSelect={select} />
+      <TabBar
+        label={NAVIGATION_LABEL}
+        items={nav}
+        activeKey={activeKey}
+        onSelect={select}
+        docked={bar.docked}
+        inside={
+          config.renderInBar ? (
+            <View onLayout={(event) => onInBar(Math.round(event.nativeEvent.layout.height))}>
+              {config.renderInBar()}
+            </View>
+          ) : undefined
+        }
+      />
     </View>
   );
 }

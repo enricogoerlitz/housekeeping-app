@@ -1,7 +1,12 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
 
-import { revealScrollTop, scrollPlaceOf, scrollToTopOf } from './scroll-reveal';
+import {
+  revealInScrollParent,
+  revealScrollTop,
+  scrollPlaceOf,
+  scrollToTopOf,
+} from './scroll-reveal';
 
 const view = { top: 100, bottom: 700 };
 
@@ -71,6 +76,29 @@ describe('scrollPlaceOf (spec 0180, REQ-007)', () => {
     expect(scrollPlaceOf(row)).toBeUndefined();
     expect(scrollPlaceOf(null)).toBeUndefined();
     row.remove();
+  });
+});
+
+describe('revealInScrollParent under the floating tab bar (spec 0227, REQ-003)', () => {
+  it('AC-011: a row behind the bar is not in view; it comes to stand above it', () => {
+    const area = document.createElement('div');
+    area.style.overflowY = 'auto';
+    const row = document.createElement('div');
+    const room = document.createElement('div');
+    room.dataset.barRoom = 'end';
+    Object.defineProperty(room, 'offsetHeight', { configurable: true, value: 77 });
+    area.append(row, room);
+    document.body.append(area);
+    area.getBoundingClientRect = () => ({ top: 0, bottom: 800 }) as DOMRect;
+    row.getBoundingClientRect = () => ({ top: 740, bottom: 790 }) as DOMRect;
+    revealInScrollParent(row, { align: 'nearest' });
+    expect(area.scrollTop).toBe(790 - (800 - 77));
+    // The keyboard took the bar away: nothing covers the row.
+    area.scrollTop = 0;
+    Object.defineProperty(room, 'offsetHeight', { configurable: true, value: 0 });
+    revealInScrollParent(row, { align: 'nearest' });
+    expect(area.scrollTop).toBe(0);
+    area.remove();
   });
 });
 

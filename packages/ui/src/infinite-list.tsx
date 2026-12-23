@@ -24,6 +24,7 @@ import { useListDragDismiss } from './list-drag-dismiss';
 import { revealInScrollParent } from './scroll-reveal';
 import { scrollableNode, useTopScroller } from './scroll-top';
 import { PageScrollContext } from './shell';
+import { BarEnd } from './tab-bar-room';
 import { TabPreviewContext } from './tab-preview';
 
 // Scroll positions of lists that were left, per `restoreKey`, while the app runs.
@@ -244,6 +245,8 @@ export function InfiniteList<T>(props: InfiniteListProps<T>) {
       windowSize={7}
       ListHeaderComponent={props.ListHeaderComponent}
       ListEmptyComponent={props.ListEmptyComponent}
+      // Spec 0227: the end of the page stands clear of the floating tab bar.
+      ListFooterComponent={page ? <BarEnd /> : undefined}
       keyboardShouldPersistTaps="handled"
       showsVerticalScrollIndicator={false}
       onScroll={onScroll}

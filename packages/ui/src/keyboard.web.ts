@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react';
 
+import { barRoomIn } from './bar-room-dom';
 import { EASE_OUT, installedApp, isTextField, TAP_SLOP } from './dom-input';
 import { isAppleTouchBrowser } from './field-autofill';
 import { createSettler, KEYBOARD_DRIFT_MS, KEYBOARD_SETTLE_MS } from './keyboard-settle';
@@ -923,7 +924,11 @@ function reveal(
           bottom: visibleTop + (viewport ? viewport.height - barRoom() : state.visibleHeight),
         },
     scrollTop: area.scrollTop,
-    maxScrollTop: area.scrollHeight - (area.clientHeight + bottomShift - lift - pageShrink),
+    // Spec 0227: the tab bar's room at the end of the page goes as the keyboard comes.
+    maxScrollTop:
+      area.scrollHeight -
+      (pageShrink > 0 ? barRoomIn(area) : 0) -
+      (area.clientHeight + bottomShift - lift - pageShrink),
     next: next ? { top: next.top + lift, bottom: next.bottom + lift } : undefined,
     previous: previous ? { top: previous.top + lift, bottom: previous.bottom + lift } : undefined,
     // Spec 0182, REQ-004: a field of a page, not of a window. Spec 0184, REQ-003 (F10-01): in a

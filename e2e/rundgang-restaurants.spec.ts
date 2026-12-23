@@ -98,7 +98,9 @@ test('0002 AC-001 (spec 0070, AC-001: "Erleben" replaces "Essen"): "Erleben" sho
 }) => {
   await open(page, '/');
   await nav(page, 'rezepte');
-  await expect(tid(page, isPhone(page) ? 'tab-rezepte' : 'nav-rezepte')).toHaveText(/Erleben/);
+  await expect(tid(page, isPhone(page) ? 'tab-rezepte' : 'nav-rezepte')).toHaveAccessibleName(
+    'Erleben',
+  );
   await expect(tid(page, 'recipes-screen').locator('[data-testid="screen-title"]')).toHaveText(
     'Erleben',
   );

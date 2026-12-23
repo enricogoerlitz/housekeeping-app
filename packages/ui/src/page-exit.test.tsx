@@ -5,6 +5,7 @@ import { finishAnimations, heldAnimations } from '../test/mocks/reanimated';
 
 import {
   dropPageCopy,
+  afterPageBack,
   holdPageCopy,
   leavingPage,
   markPageLeaving,
@@ -154,28 +155,51 @@ describe('the page left by a way back slides out as a still copy (spec 0088, REQ
     expect(copies()[0]?.shadowRoot?.querySelector('img')).toBeNull();
   });
 
-  it('spec 0186 AC-004 (N10-03): the copy ends above the tab bar, which stays one and still', () => {
+  it('spec 0227 AC-012 (replaces spec 0186, AC-004): the copy is the whole page without the bar, which shows through a hole of its own shape', () => {
     app();
     const bar = document.querySelector<HTMLElement>('[data-testid="tab-bar"]');
     bar?.setAttribute('data-tab-bar', 'true');
     const rects = vi
       .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
       .mockImplementation(function (this: HTMLElement) {
-        const top = this === bar ? 790 : 0;
-        return { top, left: 0, width: 402, height: 874 - top, right: 402, bottom: 874 } as DOMRect;
+        return (
+          this === bar
+            ? { top: 797, left: 46, width: 310, height: 56, right: 356, bottom: 853 }
+            : { top: 0, left: 0, width: 402, height: 874, right: 402, bottom: 874 }
+        ) as DOMRect;
       });
+    if (bar) bar.style.borderTopLeftRadius = '28px';
     try {
       holdPageCopy(document);
       heldAnimations.on = true;
       slidePageCopyOut({ reducedMotion: false });
       const host = copies()[0] as HTMLElement;
-      expect(host.style.height).toBe('790px');
-      // The page in it keeps its whole height: cut off, not squeezed.
-      const page = host.shadowRoot?.lastElementChild as HTMLElement | null;
-      expect(page?.style.height).toBe('874px');
+      expect(host.style.height).toBe('874px');
+      expect(host.shadowRoot?.textContent).toContain('Heute');
+      expect(host.shadowRoot?.textContent).not.toContain('Leiste');
+      // The hole stays while the copy slides away: it is cut out of the frame around it.
+      const frame = host.parentElement;
+      expect(frame?.style.clipPath).toContain('evenodd');
+      expect(frame?.style.clipPath).toMatch(/M ?74 797 ?H ?328 ?A ?28 28 0 0 1 356 825/);
+      expect(host.style.clipPath).toBe('');
     } finally {
       rects.mockRestore();
     }
+  });
+
+  it('spec 0227 AC-012: what waits for the page coming back runs once the copy has left it', () => {
+    const then = vi.fn();
+    afterPageBack(then);
+    expect(then).toHaveBeenCalledTimes(1);
+    app();
+    holdPageCopy(document);
+    heldAnimations.on = true;
+    slidePageCopyOut({ reducedMotion: false });
+    const later = vi.fn();
+    afterPageBack(later);
+    expect(later).not.toHaveBeenCalled();
+    finishAnimations();
+    expect(later).toHaveBeenCalledTimes(1);
   });
 
   it('spec 0186 AC-004: a page without the tab bar (cooking) leaves whole', () => {

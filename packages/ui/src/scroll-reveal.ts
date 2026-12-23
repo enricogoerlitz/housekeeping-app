@@ -2,6 +2,8 @@
 // scrollIntoView scrolls every scrolling ancestor, the page itself included; this only scrolls
 // the nearest scroll area, and only when the item is not fully visible in it.
 
+import { barRoomIn } from './bar-room-dom';
+
 export interface Band {
   top: number;
   bottom: number;
@@ -44,9 +46,11 @@ export function revealInScrollParent(
   if (typeof document === 'undefined' || !(node instanceof HTMLElement)) return;
   const parent = scrollParent(node);
   if (!parent) return;
+  const view = parent.getBoundingClientRect();
   const top = revealScrollTop({
     item: node.getBoundingClientRect(),
-    view: parent.getBoundingClientRect(),
+    // What lies under the floating tab bar is not in view (spec 0227).
+    view: { top: view.top, bottom: view.bottom - barRoomIn(parent) },
     scrollTop: parent.scrollTop,
     align: options.align,
   });
