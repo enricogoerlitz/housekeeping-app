@@ -1,5 +1,6 @@
 import {
   checkTrainingPlan,
+  nextTimePlan,
   planNextTimeTogether,
   useActivitySeries,
   useActivitySeriesExceptions,
@@ -21,6 +22,7 @@ import { useRef, useState, type ReactNode } from 'react';
 import { View, type HostInstance } from 'react-native';
 
 import { DayChoice } from './day-choice';
+import { DaysCalendar, DaysTermine, planDaysLabel, useDaysPlan } from './plan-days';
 import { useSheetOpening } from './sheet-opening';
 import { EntryChoice, useEntryChoice } from './plan-choice';
 import { workoutHref } from './sport-links';
@@ -105,22 +107,41 @@ function NextTimeSheet(props: { visible: boolean; workout: WorkoutListItem; onCl
       : [{ name: '', workout }];
   const [date, setDate] = useState<ISODate>(initial);
   // Spec 0158, REQ-008: the plan hangs at a Termin of its new day, a new one if need be.
-  const termin = useEntryChoice({
-    date,
-    seriesId: workout.seriesId,
-    sportKey: workout.sportKey,
-    people: parts.flatMap((part) =>
-      part.workout.memberId === null ? [] : [part.workout.memberId],
-    ),
+  const memberIds = parts.flatMap((part) =>
+    part.workout.memberId === null ? [] : [part.workout.memberId],
+  );
+  const { seriesId, sportKey } = workout;
+  const termin = useEntryChoice({ date, seriesId, sportKey, people: memberIds });
+  // Spec 0235: the same copies on several days.
+  const [dayByHand, setDayByHand] = useState(false);
+  const [several, setSeveral] = useState(false);
+  const days = useDaysPlan({
+    open: several,
+    setOpen: setSeveral,
+    chosenDay: dayByHand ? date : undefined,
+    termin,
+    seriesId,
+    sportKey,
+    name: workout.name,
+    memberIds,
   });
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
   // Spec 0200, REQ-014 (SA11-17): the chips of every Sport sheet, the suggested day its own.
   const quick = sportQuickDays(today, { past: false, suggested: initial });
 
+  const problem = several ? days.problem : termin.problem;
+
   const plan = async () => {
-    if (workout.memberId === null) return;
+    if (workout.memberId === null || busy) return;
+    setError(undefined);
     try {
+      if (several) {
+        setBusy(true);
+        const made = nextTimePlan(parts.map((part) => part.workout.id));
+        if (await days.run(made, workoutTitle(workout, sportTypes))) props.onClose();
+        return;
+      }
       // Spec 0158: checked before a new Termin is entered, so none stays for a refused plan.
       for (const part of parts) {
         if (part.workout.memberId === null) continue;
@@ -145,17 +166,20 @@ function NextTimeSheet(props: { visible: boolean; workout: WorkoutListItem; onCl
   return (
     <Sheet
       visible={props.visible}
-      onClose={props.onClose}
+      onClose={() => {
+        days.leave();
+        props.onClose();
+      }}
       title="Nächstes Mal planen"
-      size="s"
+      size={several ? 'l' : 's'}
       testID="next-time-sheet"
       actions={{
         primary: {
-          label: 'Planen',
+          label: several ? planDaysLabel(days) : 'Planen',
           icon: 'calendar-plus',
           onPress: () => void plan(),
-          disabled: termin.problem !== undefined || busy,
-          hint: termin.problem,
+          disabled: problem !== undefined || busy,
+          hint: problem,
           testID: 'next-time-plan',
         },
       }}
@@ -177,14 +201,32 @@ function NextTimeSheet(props: { visible: boolean; workout: WorkoutListItem; onCl
           <DayChoice
             today={today}
             value={date}
-            onChange={setDate}
+            onChange={(next) => {
+              setDayByHand(true);
+              setDate(next);
+            }}
             quick={quick}
             past={false}
+            several={{
+              ...days.several,
+              children: <DaysCalendar days={days} testIDPrefix="next-time" />,
+            }}
             testIDPrefix="next-time-day"
           />
         </Stack>
-        <EntryChoice choice={termin} testIDPrefix="next-time" />
-        {error ? (
+        {several ? (
+          <DaysTermine
+            days={days}
+            termin={termin}
+            withValues={parts.some((part) => part.workout.exercises.length > 0)}
+            busy={busy}
+            error={error}
+            testIDPrefix="next-time"
+          />
+        ) : (
+          <EntryChoice choice={termin} testIDPrefix="next-time" />
+        )}
+        {error && !several ? (
           <Text variant="small" color="warn" testID="next-time-error">
             {error}
           </Text>

@@ -6,7 +6,7 @@ import {
   type ISODate,
 } from '@housekeeping/core';
 import { Chip, Row, Stack, Unfold } from '@housekeeping/ui';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 
 import { PlanDateCalendar } from '@/lib/plan-date-calendar';
 
@@ -28,15 +28,20 @@ export function DayChoice(props: {
   max?: ISODate;
   /** Off for another person's entry. */
   disabled?: boolean;
+  /** Spec 0235, REQ-001: „Mehrere Tage“ and what it opens in place of the single day. */
+  several?: { open: boolean; onOpen: () => void; onClose: () => void; children: ReactNode };
   testIDPrefix: string;
 }) {
   const { today, value } = props;
   const [open, setOpen] = useState(false);
-  const custom = !props.quick.some((day) => day.date === value);
+  const { several } = props;
+  const many = several?.open === true;
+  const custom = !many && !props.quick.some((day) => day.date === value);
   const min = props.min ?? (props.past ? addDays(today, -START_PAST_DAYS) : today);
   const max = props.max ?? addDays(today, PLAN_DAYS_AHEAD);
   const pick = (date: ISODate) => {
     setOpen(false);
+    several?.onClose();
     props.onChange(date);
   };
   return (
@@ -46,7 +51,7 @@ export function DayChoice(props: {
           <Chip
             key={day.date}
             label={day.label}
-            selected={value === day.date}
+            selected={!many && value === day.date}
             disabled={props.disabled}
             onPress={() => pick(day.date)}
             testID={`${props.testIDPrefix}-${day.date}`}
@@ -57,9 +62,24 @@ export function DayChoice(props: {
           icon="calendar-days"
           selected={custom || open}
           disabled={props.disabled}
-          onPress={() => setOpen((before) => !before)}
+          onPress={() => {
+            several?.onClose();
+            setOpen((before) => !before);
+          }}
           testID={`${props.testIDPrefix}-pick`}
         />
+        {several ? (
+          <Chip
+            label="Mehrere Tage"
+            selected={many}
+            disabled={props.disabled}
+            onPress={() => {
+              setOpen(false);
+              several.onOpen();
+            }}
+            testID={`${props.testIDPrefix}-several`}
+          />
+        ) : null}
       </Row>
       <Unfold open={open}>
         <PlanDateCalendar
@@ -71,6 +91,7 @@ export function DayChoice(props: {
           testID={`${props.testIDPrefix}-calendar`}
         />
       </Unfold>
+      {several ? <Unfold open={many}>{several.children}</Unfold> : null}
     </Stack>
   );
 }

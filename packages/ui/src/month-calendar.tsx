@@ -9,6 +9,7 @@ import {
   monthOf,
   shiftMonth,
 } from './month-calendar-nav';
+import { PersonDot } from './person-color';
 import { Text } from './primitives';
 import { space, useTheme } from './theme-context';
 
@@ -19,7 +20,20 @@ type PressState = { pressed: boolean; hovered?: boolean; focused?: boolean };
 /** A day cell is at least this tall and wide (44 pt touch target). */
 const CELL = 44;
 const MARK = 40;
+/** With dots the mark is smaller, so both fit into the cell. */
+const MARK_WITH_DOTS = 34;
+const DOT = 5;
+/** Dots close under their own number, room to the week below. */
+const CELL_WITH_DOTS = 48;
+/** More would run into the next day. */
+const DOTS_MAX = 4;
 const never = () => false;
+
+/** What a day holds: a person's colour (`PERSON_COLORS` key), hollow = planned; none = neutral. */
+export interface MonthCalendarDot {
+  color?: string;
+  hollow?: boolean;
+}
 
 export interface MonthCalendarProps {
   /** Any day of the shown month (ISO, "2026-11-01"). */
@@ -38,6 +52,10 @@ export interface MonthCalendarProps {
   dayLabel: (date: string) => string;
   /** The marked day (from = to) or range; both ends are drawn strong, the days between soft. */
   marked?: { from: string; to: string };
+  /** Spec 0235: several single days chosen one by one, all drawn strong; in place of `marked`. */
+  selected?: readonly string[];
+  /** Spec 0235: small dots under the number; `dayLabel` says in words what they mean. */
+  dots?: (date: string) => readonly MonthCalendarDot[];
   /** The day Tab enters on when it is in the shown month; default `marked.from`. */
   focusDate?: string;
   /** Today gets a ring. */
@@ -63,6 +81,7 @@ export function MonthCalendar(props: MonthCalendarProps) {
   const theme = useTheme();
   const isDisabled = props.isDisabled ?? never;
   const shown = monthOf(props.month);
+  const mark = props.dots ? MARK_WITH_DOTS : MARK;
   const days = useRef(new Map<string, HostInstance>());
   // The day the keyboard is on, and a day to focus once its month is rendered.
   const [focused, setFocused] = useState<string | null>(null);
@@ -82,7 +101,9 @@ export function MonthCalendar(props: MonthCalendarProps) {
       ? focused
       : monthCalendarFocusDay(
           shown,
-          props.focusDate ?? props.marked?.from,
+          props.focusDate ??
+            props.marked?.from ??
+            props.selected?.find((date) => monthOf(date) === shown),
           props.today,
           isDisabled,
         );
@@ -156,9 +177,14 @@ export function MonthCalendar(props: MonthCalendarProps) {
                 return <View key={`empty-${column}`} style={{ flex: 1, minWidth: CELL }} />;
               }
               const disabled = isDisabled(date);
+              const chosen = props.selected?.includes(date) ?? false;
               const marked =
-                props.marked !== undefined && props.marked.from <= date && date <= props.marked.to;
-              const edge = date === props.marked?.from || date === props.marked?.to;
+                chosen ||
+                (props.marked !== undefined &&
+                  props.marked.from <= date &&
+                  date <= props.marked.to);
+              const edge = chosen || date === props.marked?.from || date === props.marked?.to;
+              const dots = props.dots?.(date).slice(0, DOTS_MAX);
               return (
                 <Pressable
                   key={date}
@@ -186,7 +212,7 @@ export function MonthCalendar(props: MonthCalendarProps) {
                       {
                         flex: 1,
                         minWidth: CELL,
-                        minHeight: CELL,
+                        minHeight: props.dots ? CELL_WITH_DOTS : CELL,
                         alignItems: 'center',
                         justifyContent: 'center',
                         borderRadius: MARK / 2,
@@ -197,9 +223,9 @@ export function MonthCalendar(props: MonthCalendarProps) {
                 >
                   <View
                     style={{
-                      width: MARK,
-                      height: MARK,
-                      borderRadius: MARK / 2,
+                      width: mark,
+                      height: mark,
+                      borderRadius: mark / 2,
                       alignItems: 'center',
                       justifyContent: 'center',
                       backgroundColor: edge
@@ -216,6 +242,7 @@ export function MonthCalendar(props: MonthCalendarProps) {
                       {String(Number(date.slice(8, 10)))}
                     </Text>
                   </View>
+                  {dots ? <DayDots dots={dots} testID={id(`dots-${date}`)} /> : null}
                 </Pressable>
               );
             })}
@@ -223,5 +250,39 @@ export function MonthCalendar(props: MonthCalendarProps) {
         ))}
       </View>
     </View>
+  );
+}
+
+/** The dots of a day; the row keeps its height without any, so all numbers stand on one line. */
+function DayDots(props: { dots: readonly MonthCalendarDot[]; testID?: string }) {
+  return (
+    <View
+      testID={props.testID}
+      aria-hidden
+      style={{ height: 12, paddingTop: 1, flexDirection: 'row', alignItems: 'flex-start', gap: 2 }}
+    >
+      {props.dots.map((dot, index) =>
+        dot.color === undefined ? (
+          <NeutralDot key={index} />
+        ) : (
+          <PersonDot key={index} color={dot.color} size={DOT} hollow={dot.hollow} />
+        ),
+      )}
+    </View>
+  );
+}
+
+/** The dot for something that is nobody's in particular, also for a legend under the month. */
+export function NeutralDot() {
+  const theme = useTheme();
+  return (
+    <View
+      style={{
+        width: DOT,
+        height: DOT,
+        borderRadius: DOT,
+        backgroundColor: theme.colors.textMuted,
+      }}
+    />
   );
 }

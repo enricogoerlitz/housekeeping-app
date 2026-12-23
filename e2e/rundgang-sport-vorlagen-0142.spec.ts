@@ -129,6 +129,27 @@ async function finish(page: Page): Promise<void> {
   await expect(tid(page, 'workout-page-sync')).toHaveCount(0, { timeout: 30_000 });
 }
 
+/** Two days of the month after next (spec 0235): no other walk-through plans there. */
+function twoDays(): [string, string] {
+  const [year = 0, month = 0] = day(0).split('-').map(Number);
+  const ahead = new Date(Date.UTC(year, month + 1, 1)).toISOString().slice(0, 7);
+  return [`${ahead}-10`, `${ahead}-12`];
+}
+
+/** „Mehrere Tage“ in the open start sheet, two months on, with both days chosen. */
+async function pickTwoDays(page: Page): Promise<void> {
+  await expect(tid(page, 'training-start-sheet')).toBeVisible();
+  await tid(page, 'training-start-day-several').click();
+  const [first, second] = twoDays();
+  // „Einplanen“ offers a day a week on, which may lie in the next month already.
+  for (let step = 0; step < 2; step += 1) {
+    if (await tid(page, `training-start-days-day-${first}`).isVisible()) break;
+    await tid(page, 'training-start-days-next').click();
+  }
+  await tid(page, `training-start-days-day-${first}`).click();
+  await tid(page, `training-start-days-day-${second}`).click();
+}
+
 async function asNadja(browser: Browser, page: Page) {
   const context = await browser.newContext({
     locale: 'de-DE',
@@ -335,6 +356,33 @@ test('AC-001 to AC-003, AC-005 to AC-007, AC-009 to AC-014, AC-017, AC-019 to AC
   await expect(tid(page, 'workout-page')).toBeVisible({ timeout: 30_000 });
   await expect(tid(page, 'workout-page')).toContainText('geplant');
   await expect(rows(page, EXERCISE)).toHaveCount(4);
+
+  // Spec 0235, AC-002, AC-015, AC-012, AC-017: the Vorlage on two days at once, undone in one step.
+  await openTrainings(page);
+  await templateRows(page, renamed).first().getByText(renamed).first().click();
+  await tid(page, 'template-page-plan').click();
+  await pickTwoDays(page);
+  const [first, second] = twoDays();
+  await expect(tid(page, 'training-start')).toContainText('2 planen');
+  // At new Termine of the activity the sheet offers; „Rückgängig“ takes them away again.
+  await expect(tid(page, `training-start-day-row-${first}`)).toContainText('neuer Termin');
+  await tid(page, 'training-start').click();
+  await expect(tid(page, 'toast-message')).toContainText(`${renamed}: 2 Tage geplant`, {
+    timeout: 30_000,
+  });
+  await expect(tid(page, 'training-start-sheet')).toHaveCount(0);
+  await tid(page, 'toast-action').click();
+  await expect(tid(page, 'toast-message')).toHaveCount(0, { timeout: 30_000 });
+  // The days are free again: planned ones would say „steht schon im Plan“.
+  await tid(page, 'template-page-plan').click();
+  await pickTwoDays(page);
+  for (const date of [first, second]) {
+    await expect(tid(page, `training-start-day-row-${date}`)).not.toContainText(
+      'steht schon im Plan',
+      { timeout: 30_000 },
+    );
+  }
+  await expect(tid(page, 'training-start')).toContainText('2 planen');
 
   // AC-011: „Vorlage löschen“ with „Rückgängig“; the trainings made from it stay.
   await openTrainings(page);

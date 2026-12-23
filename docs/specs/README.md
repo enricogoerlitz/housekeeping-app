@@ -241,6 +241,8 @@ Ablauf und Regeln: siehe `AGENTS.md`, Abschnitt „Workflow per feature“.
 | [0232](0232-laufen-bouldern-eintragen/spec.md)              | Sport: Laufen und Bouldern richtig eintragen                                | umgesetzt   |
 | [0233](0233-sport-fortschritt/spec.md)                      | Sport: Fortschritt beantwortet die echten Fragen                            | umgesetzt   |
 | [0234](0234-ziele-zirkel/spec.md)                           | Sport: Laufziele und Zirkel überall                                         | umgesetzt   |
+| [0235](0235-mehrere-tage-planen/spec.md)                    | Sport: Vorlage auf mehrere Tage einplanen                                   | umgesetzt   |
+| [0236](0236-wischen-ruhig/spec.md)                          | Wischen ruhig, auch im Stromsparmodus                                       | umgesetzt   |
 
 ## Welle 2 (0019–0028): Bau-Reihenfolge und Regeln
 

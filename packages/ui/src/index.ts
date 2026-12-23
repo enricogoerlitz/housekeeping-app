@@ -196,7 +196,7 @@ export {
   useLiftedSource,
   type DragSourceBinding,
 } from './drag-drop';
-export { MonthCalendar } from './month-calendar';
+export { MonthCalendar, NeutralDot, type MonthCalendarDot } from './month-calendar';
 export { openExternalLink } from './external-link';
 export { openByLink } from './open-in-new-tab';
 export { hatchStyle, withAlpha } from './hatch';

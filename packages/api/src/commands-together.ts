@@ -263,6 +263,14 @@ export function addEveryoneToTraining(workoutId: string): Workout[] {
 /** Longer than a normal pull, short enough not to wait at the bench. */
 const REFRESH_LIMIT_MS = 2500;
 
+/** The newest state, unless the network is slow. */
+export async function refreshBriefly(): Promise<void> {
+  await Promise.race([
+    pullQuietly(),
+    new Promise((resolve) => setTimeout(resolve, REFRESH_LIMIT_MS)),
+  ]);
+}
+
 /** My part of a shared training, and whose training is the group's key: who started it. */
 export interface SharedTraining {
   id: string;
@@ -282,10 +290,7 @@ export async function sharedTrainingToOpen(input: {
   link?: WorkoutLinkFields;
   known?: ReadonlySet<string>;
 }): Promise<SharedTraining | undefined> {
-  await Promise.race([
-    pullQuietly(),
-    new Promise((resolve) => setTimeout(resolve, REFRESH_LIMIT_MS)),
-  ]);
+  await refreshBriefly();
   const memberId = getState().currentMemberId;
   const { workouts } = getData();
   const mine = sharedTrainingAt(workouts, { ...input, memberId });

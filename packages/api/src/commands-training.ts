@@ -225,7 +225,7 @@ export async function addTrainingEntry(input: {
 }
 
 /** Spec 0160, Entscheidung 2: an activity without a Sportart takes the training's one. */
-function adoptSportKey(activityId: Id, sportKey: string): void {
+export function adoptSportKey(activityId: Id, sportKey: string): void {
   const activity = getData().activities.find((candidate) => candidate.id === activityId);
   const sportKeys = sportKeysForTraining(activity, sportKey);
   if (sportKeys) updateActivity(activityId, { sportKeys });

@@ -1,13 +1,16 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { useContext, useLayoutEffect, type ReactNode } from 'react';
+import type { SharedValue } from 'react-native-reanimated';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   finishAnimations,
   heldAnimations,
+  makeShared,
   reducedMotion,
   sharedLog,
 } from '../test/mocks/reanimated';
+import { swipeGlides } from '../test/mocks/swipe-glide';
 import { pointer } from '../test/setup';
 import { ViewTabs } from './choice';
 import { Button, Stars } from './controls';
@@ -18,6 +21,7 @@ import { Text } from './primitives';
 import { TextInput } from 'react-native';
 import { SwipeArea } from './swipe-area';
 import { PageScrollContext, Screen, ScreenHeader } from './shell';
+import type { GlidePart } from './swipe-glide';
 import { SwipeToRemove } from './swipe-row';
 import { TabSwipeArea, TabSwipeContent, arriveFromSide, arrivingChrome } from './tab-swipe-area';
 import { tabSwipe, type TabSwipe } from './tab-swipe';
@@ -773,6 +777,41 @@ describe('TabSwipeArea with the neighbour beside it (spec 0034, REQ-007)', () =>
       rerender(days('Tag 3'));
       expect(shift(screen.getByText('Tag 3'))).toBe(0);
     });
+  });
+
+  it('spec 0236, AC-001, AC-003: the way after the release is handed over whole, with what follows it', () => {
+    const onStep = vi.fn();
+    const line: GlidePart = { node: () => null, style: () => ({}) };
+    const shared = (value: number) => makeShared(value) as unknown as SharedValue<number>;
+    const motion = {
+      offset: shared(0),
+      width: shared(390),
+      index: shared(0),
+      parts: new Set([line]),
+    };
+    render(
+      <TabSwipeArea
+        swipe={{ index: 0, count: 2, onStep, preview: () => <Text>Danach</Text> }}
+        motion={motion}
+      >
+        <Text>Davor</Text>
+      </TabSwipeArea>,
+    );
+    swipeGlides.length = 0;
+    const content = screen.getByText('Davor');
+    hold(content, HALF);
+    const released = motion.offset.get();
+    expect(released).toBeLessThan(0);
+    mouse(content, 'mouseup', 105, 300);
+    expect(swipeGlides).toHaveLength(1);
+    const [{ path, parts }] = swipeGlides as [(typeof swipeGlides)[number]];
+    expect(path.at(0)).toBe(released);
+    expect(path.at(path.duration)).toBe(-390);
+    expect(parts).toHaveLength(2);
+    expect(parts[0]?.node()?.contains(content)).toBe(true);
+    expect(parts[0]?.style(-40)).toEqual({ transform: 'translateX(-40px)' });
+    expect(parts[1]).toBe(line);
+    expect(onStep).toHaveBeenCalledWith(1);
   });
 
   it('AC-015: with reduced motion nothing slides, so no neighbour is drawn', () => {
