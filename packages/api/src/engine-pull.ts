@@ -201,9 +201,34 @@ async function pullOnce(ctx: EngineContext): Promise<void> {
     throw error;
   }
   // A household joined since the last pull is loaded in full right away (first start: 2 trips).
-  if (memberOf.some((householdId) => !next.households[householdId]?.pulledAt)) {
-    ctx.pullAgain = true;
-  }
+  ctx.joinedPending = memberOf.some((householdId) => !next.households[householdId]?.pulledAt);
+  if (ctx.joinedPending) ctx.pullAgain = true;
+}
+
+/**
+ * Spec 0219, REQ-001 (L15-04, L15-06): after a pull ended, the ones waiting for a pull that started
+ * after them go on, unless a household joined in it still waits for its full load (the next pull,
+ * already due). `all`: the loop ended, nobody waits for more.
+ */
+function releaseWaiters(ctx: EngineContext, all: boolean): void {
+  if (ctx.pullWaiters.length === 0) return;
+  const done = (waiter: { after: number }) =>
+    all || (ctx.startedGeneration > waiter.after && !ctx.joinedPending);
+  const waiting = ctx.pullWaiters.filter((waiter) => !done(waiter));
+  for (const waiter of ctx.pullWaiters) if (done(waiter)) waiter.resolve();
+  ctx.pullWaiters = waiting;
+}
+
+/**
+ * Pulls now, or once more after the pull that is running, and resolves when a pull that started
+ * after this call ended (spec 0219, REQ-001). `requestPull` resolves only with the end of the loop,
+ * which realtime signals of a busy household kept going for minutes ("Wird angelegt …" 100 s).
+ */
+export function pullFresh(ctx: EngineContext): Promise<void> {
+  const after = ctx.startedGeneration;
+  const fresh = new Promise<void>((resolve) => ctx.pullWaiters.push({ after, resolve }));
+  void requestPull(ctx);
+  return fresh;
 }
 
 /**
@@ -233,6 +258,7 @@ export function requestPull(ctx: EngineContext): Promise<void> {
       do {
         ctx.pullAgain = false;
         try {
+          ctx.joinedPending = false;
           await pullOnce(ctx);
         } catch (error) {
           if (isNetworkFailure(error)) {
@@ -243,10 +269,13 @@ export function requestPull(ctx: EngineContext): Promise<void> {
             console.warn(`Sync failed: ${error instanceof Error ? error.name : 'unknown'}`);
           }
           ctx.pullAgain = false;
+          ctx.joinedPending = false;
         }
+        releaseWaiters(ctx, false);
       } while (ctx.pullAgain && ctx.running);
     } finally {
       ctx.pullPromise = undefined;
+      releaseWaiters(ctx, true);
       ctx.firstPullDone = true;
       ctx.rebuild();
     }

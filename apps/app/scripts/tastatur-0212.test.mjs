@@ -15,6 +15,6 @@ test('AC-003 (T14-02): the servings of a new recipe are a Stepper, so "+" and "�
 
 test('AC-008 (T14-08): a load that hangs for good names it and offers the way out, a slow one does not', () => {
   const gate = source('features/auth/auth-gate.tsx');
-  assert.match(gate, /stuck:\s*'Lädt immer noch … Hilft „Neu laden“ nicht/);
+  assert.match(gate, /stuck:\s*'Lädt immer noch … Hilft „Neu laden“ nicht, schließe den Browser/);
   assert.match(gate, /props\.stalled !== 'slow' \?/);
 });

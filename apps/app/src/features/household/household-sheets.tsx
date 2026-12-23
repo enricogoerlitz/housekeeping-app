@@ -143,8 +143,13 @@ function DeleteHouseholdSheet(props: { onClose: () => void }) {
     setBusy(true);
     setError(undefined);
     try {
-      await deleteHousehold(target.id);
-      toast.show({ message: `„${target.name}“ ist gelöscht` });
+      const now = await deleteHousehold(target.id);
+      // Spec 0219, REQ-002 (L15-06): says where the app is now, like a new household does.
+      toast.show({
+        message: now
+          ? `„${target.name}“ ist gelöscht – du bist jetzt in „${now}“`
+          : `„${target.name}“ ist gelöscht`,
+      });
       props.onClose();
     } catch (caught) {
       const message = messageOf(caught);

@@ -913,6 +913,121 @@ describe('spec 0093: the stored session opens the cache at once', () => {
     }
   });
 
+  /** The clear-pending marker as a flag, like the one startAuth keeps in localStorage. */
+  function flagMarker(initially = false) {
+    const flag = { set: initially };
+    return {
+      flag,
+      marker: {
+        isSet: async () => flag.set,
+        set: async () => {
+          flag.set = true;
+        },
+        unset: async () => {
+          flag.set = false;
+        },
+      },
+    };
+  }
+
+  it('spec 0219, AC-007 (C15-03): a retried clearing that answers after the 5 s goes on and then removes the marker, so the next start keeps what this one wrote', async () => {
+    vi.useFakeTimers();
+    try {
+      const { flag, marker } = flagMarker(true);
+      const control = controller({
+        clearMarker: marker,
+        resetData: () => new Promise<void>((resolve) => setTimeout(resolve, 8_000)),
+      });
+      const starting = control.start();
+      await vi.advanceTimersByTimeAsync(5_000);
+      await starting;
+      expect(control.getState()).toEqual({ status: 'signedIn', user: ENRICO_USER });
+      // Not answered yet: the next start would have to clear again.
+      expect(flag.set).toBe(true);
+      await vi.advanceTimersByTimeAsync(3_000);
+      expect(flag.set).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('spec 0219, AC-007: the way out whose clearing answers late removes the marker once it did', async () => {
+    vi.useFakeTimers();
+    try {
+      const { startData } = slowLoad();
+      const { flag, marker } = flagMarker();
+      const control = controller({
+        startData,
+        clearMarker: marker,
+        resetData: () => new Promise<void>((resolve) => setTimeout(resolve, 8_000)),
+      });
+      const starting = control.start();
+      await vi.advanceTimersByTimeAsync(30_000);
+      await starting;
+      const out = control.signOut();
+      await vi.advanceTimersByTimeAsync(5_000);
+      await out;
+      expect(control.getState()).toEqual({
+        status: 'signedOut',
+        error: SIGN_OUT_INCOMPLETE_MESSAGE,
+      });
+      expect(flag.set).toBe(true);
+      await vi.advanceTimersByTimeAsync(3_000);
+      expect(flag.set).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('spec 0219, AC-007: a late clearing keeps the marker of a newer clearing that has not answered', async () => {
+    vi.useFakeTimers();
+    try {
+      const { startData } = slowLoad();
+      const { flag, marker } = flagMarker(true);
+      const clearings = [
+        // The retry at start answers only after the sign-out below started its own clearing.
+        () => new Promise<void>((resolve) => setTimeout(resolve, 40_000)),
+        () => new Promise<void>(() => undefined),
+      ];
+      const control = controller({
+        startData,
+        clearMarker: marker,
+        resetData: () => (clearings.shift() ?? (() => Promise.resolve()))(),
+      });
+      const starting = control.start();
+      await vi.advanceTimersByTimeAsync(35_000);
+      await starting;
+      expect(control.getState()).toEqual({ status: 'loading', stalled: 'stuck' });
+      const out = control.signOut();
+      await vi.advanceTimersByTimeAsync(5_000);
+      await out;
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(flag.set).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('spec 0219, AC-007: a clearing that fails late leaves the marker', async () => {
+    vi.useFakeTimers();
+    try {
+      const { flag, marker } = flagMarker(true);
+      const control = controller({
+        clearMarker: marker,
+        resetData: () =>
+          new Promise<void>((_resolve, reject) =>
+            setTimeout(() => reject(new Error('IndexedDB is broken')), 8_000),
+          ),
+      });
+      const starting = control.start();
+      await vi.advanceTimersByTimeAsync(10_000);
+      await starting;
+      expect(flag.set).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('spec 0212, AC-009: an ordinary sign-out still waits for a slow clearing and clears fully', async () => {
     vi.useFakeTimers();
     try {

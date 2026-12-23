@@ -69,7 +69,9 @@ export function LoginScreen(props: { error?: string }) {
         <Text color="muted">{INTRO.text}</Text>
       </Stack>
       {offline ? <OfflineBanner text={OFFLINE_SIGN_IN} testID="login-offline" /> : null}
-      {props.error && !offline ? <Notice text={props.error} testID="login-error" /> : null}
+      {/* Spec 0219, REQ-004 (O15-01): also offline, e.g. "Abgemeldet. Die Daten … ließen sich
+          nicht ganz löschen": it says what happened, not that signing in needs the network. */}
+      {props.error ? <Notice text={props.error} testID="login-error" /> : null}
       <Stack gap={10}>
         <Button
           label="Mit Google anmelden"

@@ -148,6 +148,13 @@ export interface EngineContext {
 
   pullPromise: Promise<void> | undefined;
   pullAgain: boolean;
+  /**
+   * Spec 0219, REQ-001 (L15-04): who waits for a pull that starts after `after` (a generation),
+   * not for the end of the loop that signals of other members keep going.
+   */
+  pullWaiters: { after: number; resolve: () => void }[];
+  /** The last pull found a household joined since, to be loaded in full by the next one. */
+  joinedPending: boolean;
   drainPromise: Promise<void> | undefined;
   drainAgain: boolean;
   drainScheduled: boolean;
@@ -171,6 +178,8 @@ export interface EngineContext {
   baseTables(householdId: string): TableRows | undefined;
   publishSyncState(): void;
   requestPull(): Promise<void>;
+  /** Resolves after a pull that started after the call (spec 0219, REQ-001). */
+  pullFresh(): Promise<void>;
   drain(): Promise<void>;
 }
 

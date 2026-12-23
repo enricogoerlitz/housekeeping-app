@@ -31,7 +31,7 @@ import {
   type SyncState,
 } from './engine-context';
 import { load, rememberActiveHousehold, rememberShoppingStore } from './engine-persistence';
-import { requestPull, updateChannels } from './engine-pull';
+import { pullFresh, requestPull, updateChannels } from './engine-pull';
 import { drain, recordChange, undoable } from './engine-queue';
 import { discardRejectedWorkout, enqueueStoreAction, pendingItemIds } from './engine-offline-queue';
 import type { Storage } from './storage';
@@ -108,6 +108,10 @@ export interface Engine extends BackendHooks {
   /** load(), then listens to the triggers and pulls. */
   start(): Promise<void>;
   stop(): void;
+  /**
+   * Pulls now, or once more after the pull that runs; resolves when a pull that started after the
+   * call ended (spec 0219, REQ-001), also while signals keep the loop going.
+   */
   pull(): Promise<void>;
   /** Resolves when no pull is running and the outbox has nothing it can send right now. */
   whenIdle(): Promise<void>;
@@ -212,6 +216,8 @@ export function createEngine(options: EngineOptions): Engine {
     appState: undefined,
     pullPromise: undefined,
     pullAgain: false,
+    pullWaiters: [],
+    joinedPending: false,
     drainPromise: undefined,
     drainAgain: false,
     drainScheduled: false,
@@ -229,6 +235,7 @@ export function createEngine(options: EngineOptions): Engine {
     baseTables,
     publishSyncState,
     requestPull: () => requestPull(ctx),
+    pullFresh: () => pullFresh(ctx),
     drain: () => drain(ctx),
   };
 
@@ -443,7 +450,7 @@ export function createEngine(options: EngineOptions): Engine {
     load: () => load(ctx),
     start,
     stop,
-    pull: ctx.requestPull,
+    pull: ctx.pullFresh,
     whenIdle,
     getState: () => ctx.appState,
     getSyncState: () => syncState,
@@ -452,7 +459,7 @@ export function createEngine(options: EngineOptions): Engine {
     async syncNow() {
       const before = ctx.lastSyncedAt;
       await ctx.drain();
-      await ctx.requestPull();
+      await ctx.pullFresh();
       return ctx.lastSyncedAt !== before;
     },
     isOffline: () => writesDisabled(ctx),
