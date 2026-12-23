@@ -1,4 +1,4 @@
-import type { WorkoutListItem } from '@housekeeping/api';
+import { useCurrentMemberId, type WorkoutListItem } from '@housekeeping/api';
 import { plannedTrainingsText } from '@housekeeping/core';
 
 import { confirmFirst, type ConfirmRequest } from '@/features/shell/confirm-dialog';
@@ -21,10 +21,12 @@ interface TerminRemoval extends Omit<ConfirmRequest, 'onConfirm' | 'alternative'
  */
 export function useConfirmTerminRemoval(): (removal: TerminRemoval) => void {
   const names = useMemberNames();
+  const me = useCurrentMemberId();
   return ({ trainings, labels, remove, ...request }) => {
-    const planned = trainings.filter(
-      (workout) => workout.status === 'planned' && workout.memberId !== null,
-    );
+    // Mine first, as everywhere in Sport.
+    const planned = trainings
+      .filter((workout) => workout.status === 'planned' && workout.memberId !== null)
+      .sort((a, b) => Number(b.memberId === me) - Number(a.memberId === me));
     if (planned.length === 0) {
       confirmFirst({ ...request, onConfirm: () => remove([]) });
       return;

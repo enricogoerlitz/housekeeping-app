@@ -13,16 +13,8 @@
 -- * Deleting an entry clears the links (20261211100806). private.deletions keeps the ids of its
 --   trainings; the person who deleted it gets them linked again when the entry comes back with its
 --   id within an hour ("Rückgängig", as for the ratings of 20261223062000).
--- * A day no training may have (more than a year ahead, guard_workout) is skipped: moving the Termin
+-- * A day no training may have (more than a year ahead: today in UTC + 366, guard_workout) is skipped: moving the Termin
 --   must never fail because of a training.
-
--- The latest day a training may have (guard_workout, spec 0148).
-create function private.workout_day_max()
-returns date
-language sql
-stable
-set search_path = ''
-as $$ select (now() at time zone 'UTC')::date + 1 + 365 $$;
 
 -- ---------------------------------------------------------------------------------------------
 -- Every write of a training (otherwise unchanged from 20261211144310)
@@ -59,7 +51,7 @@ begin
     new.occurrence_date := null;
   end if;
   -- Spec 0229, AC-007: a planned training stands on the day of its Termin.
-  if new.status = 'planned'
+  if new.status = 'planned' and new.member_id is not null
      and (tg_op = 'INSERT'
           or row(new.status, new.date, new.plan_entry_id, new.series_id, new.occurrence_date)
              is distinct from row(old.status, old.date, old.plan_entry_id, old.series_id, old.occurrence_date)) then
@@ -69,6 +61,10 @@ begin
       where e.household_id = new.household_id and e.id = new.plan_entry_id
       for share;
     elsif new.series_id is not null then
+      -- As above; series_exceptions_move_trainings takes the same row.
+      perform 1 from public.activity_series s
+      where s.household_id = new.household_id and s.id = new.series_id
+      for share;
       select x.moved_to into v_termin_day from public.activity_series_exceptions x
       where x.household_id = new.household_id and x.series_id = new.series_id and x.on_date = new.occurrence_date;
       if not found then
@@ -76,7 +72,7 @@ begin
       end if;
     end if;
     -- No day: a Termin without one ("vorgemerkt") or a cancelled one; the training keeps its own.
-    if v_termin_day <> new.date and v_termin_day <= private.workout_day_max() then
+    if v_termin_day <> new.date and v_termin_day <= (now() at time zone 'UTC')::date + 366 then
       new.date := v_termin_day;
       new.edited_at := new.edited_at + interval '1 microsecond';
     end if;
@@ -114,7 +110,7 @@ begin
   update public.workouts w
   set date = new.date, edited_at = w.edited_at + interval '1 microsecond'
   where w.household_id = new.household_id and w.plan_entry_id = new.id
-    and w.status = 'planned' and w.date <> new.date and new.date <= private.workout_day_max();
+    and w.status = 'planned' and w.date <> new.date and new.date <= (now() at time zone 'UTC')::date + 366;
   return null;
 end
 $$;
@@ -129,18 +125,22 @@ declare
   -- Put back: the day of the rule again. Cancelled (no day): the trainings stay where they are.
   v_day date := case when tg_op = 'DELETE' then old.on_date else new.moved_to end;
 begin
+  if v_day is null then
+    return null;
+  end if;
+  -- Waits for a training being saved at the Termin right now (guard_workout).
+  perform 1 from public.activity_series s
+  where s.household_id = v_exception.household_id and s.id = v_exception.series_id
+  for no key update;
   -- Not when the exception goes with its series: then there is no Termin to go back to.
-  if v_day is null or not exists (
-    select 1 from public.activity_series s
-    where s.household_id = v_exception.household_id and s.id = v_exception.series_id
-  ) then
+  if not found then
     return null;
   end if;
   update public.workouts w
   set date = v_day, edited_at = w.edited_at + interval '1 microsecond'
   where w.household_id = v_exception.household_id and w.series_id = v_exception.series_id
     and w.occurrence_date = v_exception.on_date
-    and w.status = 'planned' and w.date <> v_day and v_day <= private.workout_day_max();
+    and w.status = 'planned' and w.date <> v_day and v_day <= (now() at time zone 'UTC')::date + 366;
   return null;
 end
 $$;
@@ -212,8 +212,6 @@ revoke all on function private.meal_plan_entries_move_trainings() from public, a
 revoke all on function private.series_exceptions_move_trainings() from public, anon, authenticated;
 revoke all on function private.meal_plan_entries_keep_trainings() from public, anon, authenticated;
 revoke all on function private.meal_plan_entries_restore_trainings() from public, anon, authenticated;
-revoke all on function private.workout_day_max() from public, anon;
-grant execute on function private.workout_day_max() to authenticated;
 
 create trigger meal_plan_entries_move_trainings after update of date on public.meal_plan_entries
   for each row when (new.date is not null and new.date is distinct from old.date)
@@ -234,11 +232,11 @@ update public.workouts w
 set date = e.date, edited_at = w.edited_at + interval '1 microsecond'
 from public.meal_plan_entries e
 where e.household_id = w.household_id and e.id = w.plan_entry_id
-  and w.status = 'planned' and w.date <> e.date and e.date <= private.workout_day_max();
+  and w.status = 'planned' and w.date <> e.date and e.date <= (now() at time zone 'UTC')::date + 366;
 
 update public.workouts w
 set date = x.moved_to, edited_at = w.edited_at + interval '1 microsecond'
 from public.activity_series_exceptions x
 where x.household_id = w.household_id and x.series_id = w.series_id and x.on_date = w.occurrence_date
   and x.moved_to is not null and w.status = 'planned' and w.date <> x.moved_to
-  and x.moved_to <= private.workout_day_max();
+  and x.moved_to <= (now() at time zone 'UTC')::date + 366;

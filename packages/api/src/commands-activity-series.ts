@@ -8,6 +8,7 @@ import {
   entryLinkFields,
   firstSeriesDay,
   moveWorkoutTo,
+  planDateProblem,
   planSeriesEdit,
   seriesNoteOf,
   seriesPlanEntries,
@@ -35,6 +36,7 @@ import {
   commitConfirmed,
   commitSaved,
   getData,
+  getState,
   isOffline,
   newId,
   OfflineError,
@@ -88,6 +90,7 @@ function withTrainings<T>(
         changeTraining(id, (workout) => {
           const termin = next(workout, result);
           if (!termin || termin.date === null) return workout;
+          if (planDateProblem(termin.date, getState().today)) return workout;
           if (workout.status !== 'planned' && workout.date !== termin.date) return workout;
           return moveWorkoutTo(workout, termin.date, entryLinkFields(termin));
         });

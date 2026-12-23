@@ -385,6 +385,67 @@ describe('REQ-004: removing a Termin with its plans', () => {
     expect(stored(plan.id)).toBeUndefined();
   });
 
+  it('AC-020: what Nadja did while the question was open stays', async () => {
+    await start({ nadja: true });
+    const { entryId, mine, hers } = await sharedPlan(0);
+    const nadja = devices[0]!;
+    // Her tick reached the server; this device has not pulled it yet.
+    const there = nadja.engine
+      .getState()
+      ?.households[SPORT]?.workouts.find((workout) => workout.id === hers.id);
+    nadja.engine.enqueueStoreAction({
+      kind: 'saveWorkout',
+      householdId: SPORT,
+      workout: { ...ticked(there!, 1), status: 'done', editedAt: new Date().toISOString() },
+    });
+    removeWithTrainings(() => removePlanEntry(entryId), [mine, hers]);
+    await settle();
+    expect(stored(mine.id)).toBeUndefined();
+    expect(stored(hers.id)).toMatchObject({ status: 'done', date: day(0) });
+  });
+
+  it('AC-033: what Nadja did offline stays although her plan was removed', async () => {
+    await start({ nadja: true });
+    const { entryId, mine, hers } = await sharedPlan(0);
+    const nadja = devices[0]!;
+    nadja.environment.setOnline(false);
+    const hersThere = () =>
+      nadja.engine
+        .getState()
+        ?.households[SPORT]?.workouts.find((workout) => workout.id === hers.id);
+    nadja.engine.enqueueStoreAction({
+      kind: 'saveWorkout',
+      householdId: SPORT,
+      workout: { ...ticked(hersThere()!, 2), status: 'done', editedAt: new Date().toISOString() },
+    });
+    const removed = removeWithTrainings(() => removePlanEntry(entryId), [mine, hers]);
+    await settle();
+    expect(stored(hers.id)).toBeUndefined();
+    nadja.environment.setOnline(true);
+    await settle();
+    expect(stored(hers.id)).toMatchObject({ status: 'done', date: day(0) });
+    for (const workout of [shown(hers.id), hersThere()]) {
+      expect(workout?.exercises[0]?.sets.filter((set) => set.doneAt)).toHaveLength(2);
+    }
+    // „Rückgängig“ after that keeps them, too.
+    removed.undo();
+    await settle();
+    expect(shown(hers.id)?.exercises[0]?.sets.filter((set) => set.doneAt)).toHaveLength(2);
+    expect(stored(mine.id)).toMatchObject({ plan_entry_id: entryId });
+  });
+
+  it('AC-021: the app closed before the server answered deletes no training', async () => {
+    await start();
+    const { entryId, mine, hers } = await sharedPlan(3);
+    fx.server.failNext('apply_changes', new TransportError('transient', 'network'));
+    removeWithTrainings(() => removePlanEntry(entryId), [mine, hers]);
+    // Nothing waits in the queue that outlives the app before the Termin is gone.
+    expect(getData().workoutSync).toEqual({});
+    await settle();
+    expect(storedEntry(entryId)).toBeDefined();
+    expect(stored(hers.id)).toMatchObject({ plan_entry_id: entryId });
+  });
+
   it('AC-021: refused by the server, everything is there again', async () => {
     await start();
     const { entryId, mine, hers } = await sharedPlan(3);
@@ -452,6 +513,16 @@ describe('REQ-005: a shared plan moves for both', () => {
     await settle();
     expect(stored(hers.id)).toMatchObject({ date: day(7), plan_entry_id: target });
     expect(storedEntry(entryId)).toBeDefined();
+  });
+
+  it('AC-023: „Übernehmen“ without a change moves nobody', async () => {
+    await start();
+    const { entryId, mine, hers } = await sharedPlan(5);
+    const other = await emptyTermin(5);
+    changeTraining(hers.id, (workout) => ({ ...workout, ...at(other) }));
+    await settle();
+    expect(moveTrainingWithTermin(mine.id, day(5), at(entryId))).toBeUndefined();
+    expect(shown(hers.id)?.planEntryId).toBe(other);
   });
 
   it('AC-025: Nadja’s done sets are never moved; the Termin stays with her', async () => {

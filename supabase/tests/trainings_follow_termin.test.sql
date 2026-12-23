@@ -3,7 +3,7 @@
 -- another household, signed out, the other person, after an hour, a day out of range.
 begin;
 \ir _helpers.psql
-select plan(47);
+select plan(48);
 
 create temp table fx (key text primary key, id uuid not null default gen_random_uuid()) on commit drop;
 grant select on fx to anon, authenticated;
@@ -180,6 +180,16 @@ update private.deletions set deleted_at = now() - interval '61 minutes' where ki
 select tests.authenticate_as(tests.fx('enrico'));
 select tests.bring_back('entry', 0);
 select is(tests.link('w_enrico'), '-', 'AC-017: after an hour nothing is linked');
+-- A plan of someone who left: nobody's to move, but it hangs at its Termin again.
+select tests.clear_authentication();
+update public.workouts set plan_entry_id = tests.fx('entry'), date = current_date, member_id = null
+where id = tests.fx('w_enrico');
+select tests.authenticate_as(tests.fx('enrico'));
+select tests.move('entry', 4);
+select is(tests.day('w_enrico'), 0, 'REQ-001: the plan of a former member stays on its day');
+select tests.remove('entry');
+select tests.bring_back('entry', 4);
+select is(tests.link('w_enrico') || ' ' || tests.day('w_enrico'), 'entry 0', 'AC-015: … also when it is linked again');
 select throws_ok('select 1 from private.deletions', '42501', null, 'AC-017: nobody reads what the server kept');
 
 -- ===================== Another household, signed out =====================
@@ -207,7 +217,6 @@ select tests.clear_authentication();
 set local role anon;
 select throws_ok($$ update public.meal_plan_entries set date = current_date $$, '42501', null,
   'signed out: no Termin moves');
-select throws_ok('select private.workout_day_max()', '42501', null, 'signed out: no function of ours');
 
 select * from finish();
 rollback;

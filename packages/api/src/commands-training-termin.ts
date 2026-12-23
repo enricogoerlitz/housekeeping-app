@@ -17,6 +17,7 @@ import {
   type WorkoutLinkFields,
 } from '@housekeeping/core';
 
+import { pullQuietly } from './backend';
 import { addPlanEntry, removePlanEntry } from './commands-plan';
 import { changeTraining, moveTraining, startPlannedTraining } from './commands-training';
 import { deleteWorkout, restoreWorkout } from './commands-workouts';
@@ -94,12 +95,14 @@ function moveShared(
   const before = current(id);
   if (!before) return undefined;
   const { along, staying } = shareOfPlan(before, getData().workouts);
-  const moves = [before, ...along].flatMap((was) => {
+  const own = move(id);
+  // The place it had already: then nobody else's plan moves either.
+  if (!own) return undefined;
+  const moves = [{ was: before, now: own }];
+  for (const was of along) {
     const now = move(was.id);
-    return now ? [{ was, now }] : [];
-  });
-  const [own] = moves;
-  if (own?.was !== before) return undefined;
+    if (now) moves.push({ was, now });
+  }
   const { leaving, created } = termine;
   const gone = leaving !== undefined && removeTermin(leaving.id) ? leaving : undefined;
   const undo = async () => {
@@ -119,7 +122,7 @@ function moveShared(
     for (const { was } of back) moveTraining(was.id, was.date, returned ? linkOf(was) : NO_LINK);
     if (alone) removeTermin(created);
   };
-  return { workout: own.now, along: moves.slice(1).map(({ now }) => now), staying, undo };
+  return { workout: own, along: moves.slice(1).map(({ now }) => now), staying, undo };
 }
 
 /** Whether nothing and nobody but `going` is at the entry. */
@@ -193,29 +196,39 @@ export function startPlanWithPartners(id: Id): MovedTraining | undefined {
 
 /**
  * Spec 0229, REQ-004: removes a Termin (or cancels it, or deletes its series: `remove`, an online
- * command) and the planned `trainings` at it. Refused by the server, the trainings come back
- * (AC-021). `undo` brings back both: the queue is FIFO, so the server has the Termin first and
- * the trainings keep their link.
+ * command) and the planned `trainings` at it. They go only once the server has removed the Termin and
+ * this device knows the newest state: refused or cut off, nothing is lost (AC-021), and what somebody
+ * did meanwhile stays (AC-020). `undo` brings back both: the queue is FIFO, so the server has the
+ * Termin first and the trainings keep their link.
  */
 export function removeWithTrainings<T>(
   remove: () => T,
   trainings: readonly Workout[],
 ): { result: T; undo: () => void } {
   const restore = snapshot();
+  if (trainings.length === 0) return { result: remove(), undo: restore };
   const { result, saved } = commitSaved(remove);
-  const removed = trainings.flatMap((workout) => deleteWorkout(workout.id) ?? []);
-  let back = false;
-  const bringBack = () => {
-    if (back) return;
-    back = true;
-    for (const workout of removed) restoreWorkout(workout);
-  };
-  saved.catch(bringBack);
+  let undone = false;
+  const removed: Workout[] = [];
+  saved
+    .then(async () => {
+      await pullQuietly();
+      if (undone) return;
+      for (const planned of trainings) {
+        const workout =
+          current(planned.id)?.status === 'planned' ? deleteWorkout(planned.id) : undefined;
+        // As it hung at the Termin: the pull has cleared the link by now.
+        if (workout) removed.push({ ...workout, date: planned.date, ...linkOf(planned) });
+      }
+    })
+    // The refusal is said already (onWriteRejected).
+    .catch(() => undefined);
   return {
     result,
     undo: () => {
       restore();
-      bringBack();
+      undone = true;
+      for (const workout of removed.splice(0)) restoreWorkout(workout);
     },
   };
 }
