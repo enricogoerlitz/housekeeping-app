@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  cookingKey,
   cookingKeyStep,
   leaveCookingPrompt,
   otherStepTimers,
@@ -67,6 +68,15 @@ describe('cookingKeyStep', () => {
   });
 });
 
+describe('cookingKey (spec 0209, REQ-004, Y13-03)', () => {
+  it('AC-007: Escape leaves the cooking mode like ✕; the arrows still page', () => {
+    expect(cookingKey('Escape', 2, 5)).toEqual({ leave: true });
+    expect(cookingKey('ArrowRight', 0, 5)).toEqual({ step: 1 });
+    expect(cookingKey('ArrowLeft', 0, 5)).toBeUndefined();
+    expect(cookingKey('Enter', 1, 5)).toBeUndefined();
+  });
+});
+
 describe('a run-out timer rings once (spec 0056, REQ-007)', () => {
   const two = startStepTimer({}, { stepId: 's2', stepNumber: 2, minutes: 1 }, 0);
 
@@ -101,6 +111,11 @@ describe('spec 0196, REQ-002: "Fertig" asks while a timer runs', () => {
     expect(leaveCookingPrompt(timers, 60_000)).toEqual({
       title: 'Timer läuft noch',
       message: 'Kochmodus trotzdem beenden? Der Timer endet mit ihm.',
+      confirmLabel: 'Beenden',
+      cancelLabel: 'Weiterkochen',
+      // Spec 0209, REQ-004 (T13-07, Y13-03): ending loses the timers, so „Beenden“ is the
+      // destructive answer and the question starts on the neutral „Weiterkochen“.
+      destructive: true,
     });
   });
 

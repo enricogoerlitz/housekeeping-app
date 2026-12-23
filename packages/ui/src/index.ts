@@ -61,7 +61,7 @@ export { MenuRow } from './menu-row';
 export { OptionList } from './option-list';
 export { Popover } from './popover';
 export { ViewSwitch } from './view-switch';
-export { focusPageHeading } from './return-focus';
+export { focusMark, focusPageHeading, focusQuietly, returnFocusWhenShown } from './return-focus';
 export { ariaRef, mergeRefs, useSoftDisabled } from './hint';
 export { WithBadge } from './count-badge';
 export { PersonBadge, PersonDot, personColor } from './person-color';

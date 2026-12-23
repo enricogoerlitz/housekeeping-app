@@ -397,9 +397,11 @@ export function paramsWhileClosing<T extends Record<string, unknown>>(
 /**
  * Spec 0187 (C10-03): the longest a closed window's parameters cover the address. The page that
  * clears the lock once the address has them may unmount first (✕, then at once Back from a stack
- * page); without an end, the next arrival with a window parameter would stay covered.
+ * page); without an end, the next arrival with a window parameter would stay covered. Spec 0209,
+ * REQ-007 (C13-01): as long as a window closing by ✕ may hold the history
+ * (`CLOSING_WINDOW_MAX_MS`), else the window shows again between the two ends.
  */
-export const CLOSING_LOCK_MAX_MS = 1000;
+export const CLOSING_LOCK_MAX_MS = 3000;
 
 /** The parameters a window closing on `page` still lays over the address, while the lock holds. */
 export function closingPatch(

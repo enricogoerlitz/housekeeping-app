@@ -19,14 +19,16 @@ function after(file, marker, length = 400) {
   return source.slice(at, at + length);
 }
 
-test('AC-005 (C12-01): „Alle zurücknehmen“ changes the card only when the undo took something back', () => {
+// Spec 0209, REQ-009 (C13-04): what „Alle zurücknehmen“ does is `undoAll` in core, tested there
+// (agent-apply.test.ts); here only that every card goes through it.
+test('AC-005 (C12-01): „Alle zurücknehmen“ of every card goes through the tested undoAll', () => {
   for (const file of [
     'ai-agent/agent-proposal-card.tsx',
     'ai-agent/agent-week-fill-card.tsx',
     'ai-agent/agent-draft-card.tsx',
   ]) {
     assert.match(read(file), /useState<\(\(\) => boolean\) \| undefined>/, `${file}: restore type`);
-    assert.match(after(file, 'const undoAll = () => {'), /if \(!restore\(\)\) return;/, file);
+    assert.match(after(file, 'const undoAllRows = () => {'), /undoAll\(restore, \(\) => \{/, file);
   }
   assert.match(read('meal-plan/add-entry-sheet.tsx'), /onSaved\?: \(undo: \(\) => boolean,/);
 });

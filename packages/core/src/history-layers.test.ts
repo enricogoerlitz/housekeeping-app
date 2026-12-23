@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { CLOSING_LOCK_MAX_MS } from './place';
 import {
   CLOSING_WINDOW_MAX_MS,
   createHistoryLayers,
@@ -258,6 +259,73 @@ describe('createHistoryLayers (spec 0190, spec 0203 REQ-004)', () => {
     browser.advance(CLOSING_WINDOW_MAX_MS);
     expect(browser.url).toBe('/liste');
     expect(closed).toBe(1);
+  });
+
+  it("spec 0209 AC-011 (C13-01): a closed window's parameters stay covered as long as its ✕ may hold the history", () => {
+    expect(CLOSING_LOCK_MAX_MS).toBeGreaterThanOrEqual(CLOSING_WINDOW_MAX_MS);
+  });
+
+  it('spec 0209 AC-011 (C13-01): a ✕ Back arriving after CLOSING_WINDOW_MAX_MS only closes: no second question, no further step', () => {
+    const browser = fakeBrowser();
+    browser.navigate('/kalender', 'r2');
+    let closed = 0;
+    browser.glue.openWindowEntry(
+      () => browser.glue.replaceState({ id: 'r2' }, '/kalender?eintrag=1'),
+      () => {
+        closed += 1;
+        browser.glue.replaceState({ id: 'r2' }, '/kalender');
+      },
+      false,
+    );
+    const sheet = browser.openLayer();
+    browser.closeLayer(sheet);
+    browser.glue.closeTopWindow(() => undefined);
+    browser.advance(CLOSING_WINDOW_MAX_MS);
+    // Past the deadline the window is closed, also in the address: the page does not show it again
+    // once the parameters are no longer covered.
+    expect(closed).toBe(1);
+    expect(browser.url).toBe('/kalender');
+    // The late Back lands on the page's own entry: nothing more happens.
+    browser.settle();
+    expect(browser.asked).toEqual([]);
+    expect(closed).toBe(1);
+    expect(browser.url).toBe('/kalender');
+    expect(browser.index).toBe(1);
+    expect(browser.routerSaw).toEqual([]);
+  });
+
+  it('spec 0209 AC-012 (C13-04, T13-02): cooking with a timer – Back asks, „Weiterkochen“, Back asks again, „Beenden“ shows the recipe, the next Back the page before', () => {
+    for (const order of ['leave first', 'question first'] as const) {
+      const browser = fakeBrowser();
+      browser.navigate('/erleben', 'r2');
+      browser.navigate('/rezept/1', 'r3');
+      browser.navigate('/kochen/1', 'r4');
+      // The timer runs: the cooking mode is a layer (spec 0203, REQ-001).
+      const cooking = browser.openLayer();
+      browser.back();
+      expect(browser.asked).toEqual([cooking.id]);
+      // „Weiterkochen“: the question goes, the cooking mode stays.
+      browser.closeLayer(browser.openLayer());
+      browser.settle();
+      expect(browser.url).toBe('/kochen/1');
+      browser.back();
+      expect(browser.asked).toEqual([cooking.id, cooking.id]);
+      // „Beenden“: the router's Back, the question and the cooking mode go in the same tap.
+      const question = browser.openLayer();
+      if (order === 'leave first') {
+        browser.glue.go(-1);
+        browser.closeLayer(question);
+      } else {
+        browser.closeLayer(question);
+        browser.glue.go(-1);
+      }
+      browser.closeLayer(cooking);
+      browser.settle();
+      browser.advance(OWN_BACK_MAX_MS);
+      expect(browser.url).toBe('/rezept/1');
+      browser.back();
+      expect(browser.url).toBe('/erleben');
+    }
   });
 
   it('AC-011 (C12-05): Back onto a layer entry left over by a reload goes on to the page before', () => {

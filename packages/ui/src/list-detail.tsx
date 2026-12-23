@@ -15,6 +15,7 @@ import { useBackLayer } from './back-layer';
 import { EmptyState } from './display';
 import { isTextField } from './dom-input';
 import type { IconName } from './icons';
+import { focusQuietly, lastFocused, returnFocusWhenShown, type FocusMark } from './return-focus';
 import { useBreakpoint } from './theme-context';
 
 export interface ListDetailProps {
@@ -72,30 +73,6 @@ export function useListDetailClose(press?: () => void): RefObject<HostInstance |
 const isWeb = Platform.OS === 'web' && typeof document !== 'undefined';
 
 /**
- * The element that last took the focus, and its test id: the button that opened a detail is often
- * built anew while the detail stands beside the list (Erleben's tiles), so it is found again by
- * that id when the detail closes.
- */
-let lastFocused: { element: HTMLElement; testId: string | null } | undefined;
-if (isWeb) {
-  document.addEventListener(
-    'focusin',
-    (event) => {
-      const element = event.target;
-      if (element instanceof HTMLElement)
-        lastFocused = { element, testId: element.getAttribute('data-testid') };
-    },
-    true,
-  );
-}
-
-/** Focuses `element` without a jump; a heading takes the focus only by script. */
-function focusQuietly(element: HTMLElement): void {
-  if (element.tabIndex < 0 && !element.hasAttribute('tabindex')) element.tabIndex = -1;
-  element.focus({ preventScroll: true });
-}
-
-/**
  * Spec 0203 (D12-02): an opened detail takes the focus at its ✕, else its heading; once closed,
  * the focus goes back to its opener, when it was lost with the detail.
  */
@@ -104,11 +81,11 @@ function useDetailFocus(
   detail: RefObject<HostInstance | null>,
   close: RefObject<HostInstance | null>,
 ): void {
-  const opener = useRef<typeof lastFocused>(undefined);
+  const opener = useRef<FocusMark | undefined>(undefined);
   useLayoutEffect(() => {
     if (!isWeb || openKey === undefined) return undefined;
     const node = detail.current as unknown;
-    const from = lastFocused;
+    const from = lastFocused();
     if (from && !(node instanceof HTMLElement && node.contains(from.element)))
       opener.current = from;
     // A field being typed in keeps the focus (the search above the list).
@@ -131,19 +108,8 @@ function useDetailFocus(
     const from = opener.current;
     opener.current = undefined;
     if (!from) return;
-    // After the list was built anew without the detail.
-    setTimeout(() => {
-      const active = document.activeElement;
-      if (active && active !== document.body) return;
-      const again = from.element.isConnected
-        ? from.element
-        : from.testId
-          ? [...document.querySelectorAll('[data-testid]')].find(
-              (one) => one.getAttribute('data-testid') === from.testId,
-            )
-          : undefined;
-      if (again instanceof HTMLElement) again.focus();
-    }, 0);
+    // After the list was built anew without the detail (spec 0209, REQ-008: the shared search).
+    returnFocusWhenShown(from);
   });
   useEffect(() => {
     if (closed) restore();

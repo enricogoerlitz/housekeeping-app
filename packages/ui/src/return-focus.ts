@@ -11,6 +11,29 @@ const MODAL = '[aria-modal="true"]';
 let tracking = false;
 let lastOutside: HTMLElement | null = null;
 
+/**
+ * A control that had the focus and its test id. Spec 0209, REQ-008 (C13-03): a control is often
+ * drawn anew while something stands over it (Erleben's tiles beside a detail, a row an undo brings
+ * back), so it is found again by that id; one memory and one search for the window, the detail
+ * beside a list, the toast and the cooking mode.
+ */
+export interface FocusMark {
+  element: HTMLElement;
+  testId: string | null;
+}
+
+let lastAny: FocusMark | undefined;
+
+export function focusMark(element: Element | null | undefined): FocusMark | undefined {
+  if (!(element instanceof HTMLElement) || element === document.body) return undefined;
+  return { element, testId: element.getAttribute('data-testid') };
+}
+
+/** The last control that took the focus anywhere, in a window or a field too. */
+export function lastFocused(): FocusMark | undefined {
+  return lastAny;
+}
+
 /** Text the phone brings its keyboard for (spec 0187: sliders and colour wells are none). */
 function takesText(element: Element): boolean {
   return isTextField(element) || (element instanceof HTMLElement && element.isContentEditable);
@@ -18,6 +41,7 @@ function takesText(element: Element): boolean {
 
 function onFocusIn(event: FocusEvent): void {
   const target = event.target;
+  if (target instanceof HTMLElement) lastAny = focusMark(target);
   if (!(target instanceof HTMLElement) || target.closest(MODAL)) return;
   // Back in a text field the phone would bring up its keyboard.
   if (takesText(target)) return;
@@ -36,10 +60,57 @@ export function openerOfWindow(): HTMLElement | null {
   return lastOutside;
 }
 
+// The detail beside a list reads the last focus as it opens: remembered from the page's start.
+if (typeof document !== 'undefined') trackOpeners();
+
 function shown(element: HTMLElement): boolean {
   if (!element.isConnected || element.closest('[inert], [aria-hidden="true"]')) return false;
   const check = (element as { checkVisibility?: () => boolean }).checkVisibility;
   return check ? check.call(element) : true;
+}
+
+/** The marked control while shown, else a shown twin drawn anew with its test id, else null. */
+export function findAgain(mark: FocusMark): HTMLElement | null {
+  if (shown(mark.element)) return mark.element;
+  if (!mark.testId) return null;
+  return (
+    [...document.querySelectorAll<HTMLElement>('[data-testid]')].find(
+      (one) => one.getAttribute('data-testid') === mark.testId && shown(one),
+    ) ?? null
+  );
+}
+
+/** Focuses `element` without a jump; a heading takes the focus only by script. */
+export function focusQuietly(element: HTMLElement): boolean {
+  if (element.tabIndex < 0 && !element.hasAttribute('tabindex')) element.tabIndex = -1;
+  element.focus({ preventScroll: true });
+  return document.activeElement === element;
+}
+
+/** Nothing shown has the focus: it sits on the body or on something hidden. */
+function focusLost(): boolean {
+  const active = document.activeElement;
+  return !(active instanceof HTMLElement) || active === document.body || !shown(active);
+}
+
+/** Frames to wait for a control to show again (a page coming back, a row an undo brings back). */
+const SHOW_FRAMES = 20;
+
+/**
+ * Spec 0209, REQ-004 (Y13-03): the focus back on the marked control once it shows again (the
+ * recipe page behind the cooking mode), as long as nobody has taken the focus meanwhile.
+ */
+export function returnFocusWhenShown(mark: FocusMark): void {
+  if (typeof requestAnimationFrame !== 'function') return;
+  let frames = 0;
+  const wait = () => {
+    if (!focusLost()) return;
+    const again = findAgain(mark);
+    if (again && focusQuietly(again)) return;
+    frames += 1;
+    if (frames < SHOW_FRAMES) requestAnimationFrame(wait);
+  };
+  requestAnimationFrame(wait);
 }
 
 /** Focuses the visible title of the page (not one in a window), without scrolling to it. */

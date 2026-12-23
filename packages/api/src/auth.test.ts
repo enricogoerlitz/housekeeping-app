@@ -768,6 +768,55 @@ describe('spec 0093: the stored session opens the cache at once', () => {
     expect(resets).toBe(0);
   });
 
+  it('spec 0209, AC-009 (C13-02): after a failed load the way out signs out and clears this device', async () => {
+    const { load, startData } = slowLoad();
+    const control = controller({ startData });
+    const starting = control.start();
+    await flush();
+    load.fail(new Error('IndexedDB is broken'));
+    await starting;
+    await flush();
+    expect(control.getState()).toEqual({ status: 'loading', stalled: 'failed' });
+    await control.signOut();
+    expect(control.getState()).toEqual({ status: 'signedOut' });
+    expect(resets).toBe(1);
+    expect(auth.calls).toContain('signOut:local');
+    // A session event of the old account afterwards opens nothing.
+    auth.emit('TOKEN_REFRESHED', session('enrico'));
+    await flush();
+    expect(control.getState()).toEqual({ status: 'signedOut' });
+  });
+
+  it('spec 0209, AC-009 (C13-02): the device that cannot even be cleared still signs out, says so and clears on the next start', async () => {
+    const { load, startData } = slowLoad();
+    let markerSet = false;
+    const marker = {
+      isSet: async () => markerSet,
+      set: async () => {
+        markerSet = true;
+      },
+      unset: async () => {
+        markerSet = false;
+      },
+    };
+    const control = controller({
+      startData,
+      clearMarker: marker,
+      resetData: async () => {
+        throw new Error('IndexedDB is broken');
+      },
+    });
+    const starting = control.start();
+    await flush();
+    load.fail(new Error('IndexedDB is broken'));
+    await starting;
+    await flush();
+    await control.signOut();
+    expect(control.getState()).toEqual({ status: 'signedOut', error: SIGN_OUT_INCOMPLETE_MESSAGE });
+    expect(auth.calls).toContain('signOut:local');
+    expect(await marker.isSet()).toBe(true);
+  });
+
   it('spec 0203, AC-006: a session event of the same user while the cache still loads does not open the app early', async () => {
     const { load, startData } = slowLoad();
     const control = controller({ startData });

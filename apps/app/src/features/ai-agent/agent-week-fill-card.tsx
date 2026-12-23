@@ -10,6 +10,7 @@ import {
   type AgentExtra,
   type ISODate,
   type WeekFillRow,
+  undoAll,
 } from '@housekeeping/core';
 import { Button, Icon, SelectRow, Surface, Text, toast } from '@housekeeping/ui';
 import { useState } from 'react';
@@ -112,14 +113,14 @@ export function AgentWeekFillCard(props: {
     setBusy(false);
   };
 
-  const undoAll = () => {
-    if (!restore) return;
+  const undoAllRows = () => {
     try {
       // Spec 0204, AC-005 (C12-01): someone changed a row meanwhile – nothing was taken back, the
       // toast says so, the card stays as it is.
-      if (!restore()) return;
-      setPlanned(new Set());
-      setRestore(undefined);
+      undoAll(restore, () => {
+        setPlanned(new Set());
+        setRestore(undefined);
+      });
     } catch (error) {
       toast.show({ message: errorMessage(error) });
     }
@@ -236,7 +237,7 @@ export function AgentWeekFillCard(props: {
                 size="sm"
                 disabled={busy || online.disabled}
                 hint={online.hint}
-                onPress={undoAll}
+                onPress={undoAllRows}
                 testID={`${testID}-undo`}
               />
             </>

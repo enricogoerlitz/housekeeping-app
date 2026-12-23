@@ -8,6 +8,7 @@ import {
   recheckAction,
   resolveAction,
   type ProposalData,
+  undoAll,
 } from './agent-apply';
 import type { AgentAction } from './agent-proposals';
 import { articles, mangoCurry } from './test-fixtures';
@@ -437,5 +438,40 @@ describe('the Tageszeit of a plan line (spec 0069, REQ-030)', () => {
         data({ planEntries: [{ ...curryWednesday, date: '2026-11-28' }] }),
       ).detail,
     ).toBe('Sa 28.11. · aus dem Kalender nehmen');
+  });
+});
+
+describe('undoAll (spec 0204, AC-005; spec 0209, REQ-009, C13-04)', () => {
+  it('AC-005: the card changes only when the undo took something back', () => {
+    const changed: string[] = [];
+    expect(
+      undoAll(
+        () => false,
+        () => changed.push('card'),
+      ),
+    ).toBe(false);
+    expect(changed).toEqual([]);
+    expect(undoAll(undefined, () => changed.push('card'))).toBe(false);
+    expect(changed).toEqual([]);
+    expect(
+      undoAll(
+        () => true,
+        () => changed.push('card'),
+      ),
+    ).toBe(true);
+    expect(changed).toEqual(['card']);
+  });
+
+  it('AC-005: an undo that throws changes nothing on the card and passes the error on', () => {
+    const changed: string[] = [];
+    expect(() =>
+      undoAll(
+        () => {
+          throw new Error('offline');
+        },
+        () => changed.push('card'),
+      ),
+    ).toThrow('offline');
+    expect(changed).toEqual([]);
   });
 });

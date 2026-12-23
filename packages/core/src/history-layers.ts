@@ -5,7 +5,12 @@ import {
   withoutEntriesFrom,
   type LayerEntry,
 } from './back-layers';
-import { isOwnWindowOnTop, windowClosedByBack, type WindowEntry } from './place';
+import {
+  CLOSING_LOCK_MAX_MS,
+  isOwnWindowOnTop,
+  windowClosedByBack,
+  type WindowEntry,
+} from './place';
 
 // Spec 0190 (A11-01, D11-01) and spec 0203, REQ-004 (C12-02): the browser's Back closes the top
 // layer over the page first – a window, menu, question, photo or the edit mode of a page – the way
@@ -63,7 +68,7 @@ export const OWN_BACK_MAX_MS = 1000;
  * Spec 0203, REQ-005 (C12-03): how long a window closing by ✕ may hold the history at most. Longer
  * than OWN_BACK_MAX_MS: a busy phone may take a while, and the Back must still count as the ✕'s.
  */
-export const CLOSING_WINDOW_MAX_MS = 3000;
+export const CLOSING_WINDOW_MAX_MS = CLOSING_LOCK_MAX_MS;
 
 interface SettledOptions {
   /** Also waits one task while a layer's entry is shown. */
@@ -93,6 +98,9 @@ export function createHistoryLayers(ports: HistoryPorts) {
   let closingWindow = false;
   let closingLate: (() => void) | undefined;
   const afterClose: (() => void)[] = [];
+  // Spec 0209, REQ-007 (C13-01): a window closed by its deadline before the ✕'s Back arrived; that
+  // Back, when it comes after all, lands on the page's own entry and only ends it.
+  let closedLate: OwnWindow | undefined;
 
   // The app's own Backs past a closed layer's entry, on their way. Until the browser reports it,
   // every write to the history waits (spec 0190, decision 4): else the next page lands on the entry
@@ -249,6 +257,12 @@ export function createHistoryLayers(ports: HistoryPorts) {
       return;
     }
     const key = entryKey();
+    if (closedLate && windowClosedByBack([closedLate], entryId(), ports.location())) {
+      closedLate = undefined;
+      event.stopImmediatePropagation();
+      return;
+    }
+    closedLate = undefined;
     if (key !== undefined && closedWindows.has(key)) {
       event.stopImmediatePropagation();
       bouncing = true;
@@ -442,9 +456,18 @@ export function createHistoryLayers(ports: HistoryPorts) {
       closingWindow = true;
       // Spec 0203, REQ-005 (C12-03): a Back that never arrives must not hold the history for good.
       closingLate?.();
+      const closing = windows[windows.length - 1];
       closingLate = ports.later(() => {
         if (!closingWindow) return;
         endClosing();
+        // Spec 0209, REQ-007 (C13-01): the window counts as closed, also in the address, so it does
+        // not show again once its parameters are no longer covered; a late Back only ends it.
+        if (closing && windows[windows.length - 1] === closing) {
+          windows.pop();
+          if (closing.key !== undefined) closedWindows.add(closing.key);
+          closedLate = closing;
+          closing.close();
+        }
         afterClose.splice(0).forEach((apply) => apply());
         if (ownBacks === 0) flushHeldWrites();
       }, CLOSING_WINDOW_MAX_MS);

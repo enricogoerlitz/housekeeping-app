@@ -1,4 +1,4 @@
-import { onWriteRejected, startAuth, useAuth, useSyncState } from '@housekeeping/api';
+import { onWriteRejected, signOut, startAuth, useAuth, useSyncState } from '@housekeeping/api';
 import { Button, forgetKeptDrafts, Stack, Text, toast, useTheme } from '@housekeeping/ui';
 import { useEffect, type ReactNode } from 'react';
 import { View } from 'react-native';
@@ -6,7 +6,7 @@ import { View } from 'react-native';
 import { clearRecentPlaces } from '@/features/ai-agent/device-place';
 import { DuplicatePlanHint } from '@/features/calendar/duplicate-plan-hint';
 import { forgetAllUnsavedRecipes } from '@/features/recipes/ai-draft';
-import { closeConfirm } from '@/features/shell/confirm-dialog';
+import { closeConfirm, confirmFirst } from '@/features/shell/confirm-dialog';
 import { closeKnownEntries } from '@/features/shell/known-entries';
 import { ownAppVersion } from '@/lib/app-version';
 import { authConfig } from '@/lib/auth-config';
@@ -92,6 +92,25 @@ const STALLED_TEXT = {
   failed: 'Die Daten auf diesem Gerät ließen sich nicht laden. Du bleibst angemeldet.',
 } as const;
 
+/**
+ * Spec 0209, REQ-006 (C13-02): the sign-out of the app, with the warning of "Abmelden" – what is
+ * on this device and not sent yet cannot be counted, so it is named without a number.
+ */
+function askSignOut(): void {
+  confirmFirst({
+    title: 'Abmelden?',
+    message:
+      'Die Daten auf diesem Gerät werden gelöscht. Was hier noch nicht gesendet wurde, geht dabei verloren.',
+    confirmLabel: 'Abmelden',
+    destructive: true,
+    needsNetwork: false,
+    onConfirm: () => {
+      void signOut();
+    },
+    testID: 'auth-splash-sign-out-dialog',
+  });
+}
+
 /** The app's own "Wird geladen" (e.g. after a sign-out); under the static splash only its colour. */
 function Splash(props: { stalled?: 'slow' | 'failed' }) {
   const theme = useTheme();
@@ -126,6 +145,18 @@ function Splash(props: { stalled?: 'slow' | 'failed' }) {
                   testID="auth-splash-reload"
                 />
               </View>
+              {props.stalled === 'failed' ? (
+                // Spec 0209, REQ-006 (C13-02): when the data cannot be loaded at all, "Neu laden"
+                // fails again and "Abmelden" in the app is out of reach: the way out is here.
+                <View style={{ alignSelf: 'center' }}>
+                  <Button
+                    label="Abmelden und Gerätedaten löschen"
+                    variant="ghost"
+                    onPress={askSignOut}
+                    testID="auth-splash-sign-out"
+                  />
+                </View>
+              ) : null}
             </>
           ) : null}
         </Stack>

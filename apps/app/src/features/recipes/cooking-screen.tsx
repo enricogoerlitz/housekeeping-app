@@ -12,7 +12,7 @@ import {
 import {
   cookedToday,
   cookingIngredients,
-  cookingKeyStep,
+  cookingKey,
   cookingStepFromParam,
   defaultPlanChoice,
   flatGroups,
@@ -43,11 +43,14 @@ import {
   Chip,
   EmptyState,
   expandableA11y,
+  focusMark,
+  focusQuietly,
   Icon,
   List,
   ListRow,
   Menu,
   READING_WIDTH,
+  returnFocusWhenShown,
   Row,
   Screen,
   Stack,
@@ -62,7 +65,14 @@ import {
   useBackLayer,
 } from '@housekeeping/ui';
 import { Redirect, useIsFocused, useRouter } from 'expo-router';
-import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from 'react';
+import {
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+  type ComponentRef,
+  type ReactNode,
+} from 'react';
 import { Platform, Pressable, View } from 'react-native';
 
 import { ConfirmDialog, confirmFirst } from '@/features/shell/confirm-dialog';
@@ -163,7 +173,6 @@ function Cooking(props: {
   // Only while it is the page on screen, not while a page lies above it.
   const focused = useIsFocused();
   useWakeLock(focused);
-  useArrowKeys(index, steps.length, setIndex);
   const step = steps[Math.min(index, steps.length - 1)];
   const last = index >= steps.length - 1;
   const others = otherStepTimers(timers, step?.id, now);
@@ -183,10 +192,7 @@ function Cooking(props: {
     }
     confirmFirst({
       ...prompt,
-      confirmLabel: 'Beenden',
-      cancelLabel: 'Weiterkochen',
       needsNetwork: false,
-      destructive: false,
       onConfirm: leave,
       testID: 'cook-leave-timer',
     });
@@ -195,6 +201,9 @@ function Cooking(props: {
   // edge ask like "Fertig" while a timer runs; without one they leave at once as before.
   const timerRuns = leaveCookingPrompt(timers, now) !== undefined;
   useBackLayer(focused && timerRuns, unlessTimerRuns(props.onLeave));
+  // Spec 0209, REQ-004 (Y13-03): Escape leaves like ✕, the arrows page.
+  useCookingKeys(index, steps.length, setIndex, unlessTimerRuns(props.onLeave));
+  const title = useCookingFocus();
   // Spec 0203, REQ-002 (L12-05): on the last step both "Fertig" do the same, asking "Heute gekocht
   // eintragen?" where the one below does.
   const finish = unlessTimerRuns(last ? cooked.finish : props.onLeave);
@@ -339,7 +348,8 @@ function Cooking(props: {
               .filter(Boolean)
               .join(' · ')}
           </Text>
-          <Text variant="heading" heading numberOfLines={1}>
+          {/* The page's title (spec 0209, REQ-004, Y13-03): the focus starts here. */}
+          <Text ref={title} variant="heading" heading level={1} numberOfLines={1}>
             {recipe.title}
           </Text>
         </View>
@@ -589,10 +599,41 @@ function useCookedToday(
 }
 
 /** Arrow right = "Weiter", arrow left = "Zurück" on the web, unless typing or a window is open. */
-function useArrowKeys(index: number, count: number, onStep: (index: number) => void): void {
-  const step = useEffectEvent((key: string) => {
-    const next = cookingKeyStep(key, index, count);
-    if (next !== undefined) onStep(next);
+/**
+ * Spec 0209, REQ-004 (Y13-03): the cooking mode starts with the focus on its title (the "Kochen"
+ * that opened it is gone with the page) and gives it back to that "Kochen" once the recipe page
+ * shows again.
+ */
+function useCookingFocus() {
+  const title = useRef<ComponentRef<typeof Text>>(null);
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof document === 'undefined') return undefined;
+    const opener = focusMark(document.activeElement);
+    const node = title.current as unknown;
+    if (node instanceof HTMLElement) focusQuietly(node);
+    return () => {
+      if (opener) returnFocusWhenShown(opener);
+    };
+  }, []);
+  return title;
+}
+
+function useCookingKeys(
+  index: number,
+  count: number,
+  onStep: (index: number) => void,
+  onLeave: () => void,
+): void {
+  const press = useEffectEvent((event: KeyboardEvent) => {
+    const action = cookingKey(event.key, index, count);
+    if (!action) return;
+    // The arrows page as they go down; Escape acts as it comes up, like the windows of
+    // react-native-web, so the question it may open does not take the same key as its own.
+    if ('step' in action) {
+      if (event.type === 'keydown') onStep(action.step);
+    } else if (event.type === 'keyup') {
+      onLeave();
+    }
   });
   useEffect(() => {
     if (Platform.OS !== 'web' || typeof window === 'undefined') return;
@@ -600,11 +641,16 @@ function useArrowKeys(index: number, count: number, onStep: (index: number) => v
       if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return;
       const target = event.target as { tagName?: string } | null;
       if (target?.tagName === 'INPUT' || target?.tagName === 'TEXTAREA') return;
+      // A window, menu or question over the page handles its own Escape (and stops it).
       if (document.querySelector('[aria-modal="true"]')) return;
-      step(event.key);
+      press(event);
     };
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    window.addEventListener('keyup', onKey);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('keyup', onKey);
+    };
   }, []);
 }
 

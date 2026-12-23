@@ -615,3 +615,14 @@ export function imageTarget(
   const row = byPhotoName(rows, (candidate) => candidate.name, name);
   return row ? { kind: subject, id: row.id, title: row.name } : undefined;
 }
+
+/**
+ * "Alle zurücknehmen" of an agent card (spec 0204, AC-005, C12-01): `onUndone` changes the card
+ * only when the undo took something back; when someone changed a row meanwhile the undo says so
+ * itself and the card stays. An error of the undo passes on with the card unchanged.
+ */
+export function undoAll(restore: (() => boolean) | undefined, onUndone: () => void): boolean {
+  if (!restore || !restore()) return false;
+  onUndone();
+  return true;
+}

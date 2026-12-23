@@ -46,6 +46,7 @@ import {
   type Id,
   type ResolvedDraft,
   type ResolvedForm,
+  undoAll,
 } from '@housekeeping/core';
 import {
   Button,
@@ -367,18 +368,18 @@ export function AgentDraftCard(props: { extra: DraftsExtra; loaded: boolean; tes
     setBusy(false);
   };
 
-  const undoAll = () => {
-    if (!restore) return;
+  const undoAllRows = () => {
     try {
       // Spec 0204, AC-005 (C12-01): someone changed a row meanwhile – nothing was taken back, the
       // toast says so, the card stays as it is.
-      if (!restore()) return;
-      setStates((current) =>
-        current.map((state) =>
-          state.phase === 'done' ? { phase: 'undone', detail: state.detail } : state,
-        ),
-      );
-      setRestore(undefined);
+      undoAll(restore, () => {
+        setStates((current) =>
+          current.map((state) =>
+            state.phase === 'done' ? { phase: 'undone', detail: state.detail } : state,
+          ),
+        );
+        setRestore(undefined);
+      });
     } catch (error) {
       toast.show({ message: errorMessage(error) });
     }
@@ -580,7 +581,7 @@ export function AgentDraftCard(props: { extra: DraftsExtra; loaded: boolean; tes
               size="sm"
               disabled={busy || online.disabled}
               hint={online.hint}
-              onPress={undoAll}
+              onPress={undoAllRows}
               testID={`${testID}-undo`}
             />
           ) : busy ? null : (
