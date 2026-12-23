@@ -64,6 +64,8 @@ export async function persistQueue(ctx: EngineContext): Promise<void> {
 
 /** One sync step is written in one transaction: meta, small tables, changed households, queue. */
 export async function persistCache(ctx: EngineContext, next: SyncCache): Promise<void> {
+  // Spec 0228, REQ-003: signed out meanwhile, the device keeps nothing of this user.
+  if (ctx.cleared) return;
   const { persisted, storage } = ctx;
   const syncedAt = ctx.lastSyncedAt;
   const entries: [string, unknown][] = [
@@ -99,7 +101,9 @@ export async function persistCache(ctx: EngineContext, next: SyncCache): Promise
   if (gone.length > 0) await storage.del(gone);
   if (ctx.cleared) return;
   // Its photos go with it (photos-remote.ts keeps them next to the cache).
-  if (removed.length > 0) await dropMediaOutside(storage, new Set(Object.keys(next.households)));
+  if (removed.length > 0) {
+    await dropMediaOutside(storage, new Set(Object.keys(next.households)), () => ctx.cleared);
+  }
   // Only now: a write that fails or never finishes leaves them to the next one (spec 0188).
   for (const householdId of removed) persisted.delete(householdId);
 }
@@ -131,6 +135,8 @@ export async function load(ctx: EngineContext): Promise<void> {
   ctx.loaded = true;
   const { storage, cacheVersion } = ctx;
   const stored = await storage.get('meta');
+  // Spec 0228, REQ-003: signed out while this read; the storage may be the next user's.
+  if (ctx.cleared) return;
   if (!isMeta(stored) || stored.userId !== ctx.userId) {
     // Another user or nothing yet: start empty (AC-003).
     await storage.clear();

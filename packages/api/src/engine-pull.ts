@@ -25,7 +25,7 @@ import {
   WRITE_REJECTED_MESSAGE,
   type EngineContext,
 } from './engine-context';
-import { tellLost } from './engine-offline-queue';
+import { resumeSetAside, tellLost } from './engine-offline-queue';
 import { persistCache } from './engine-persistence';
 import { isNetworkFailure, isTransient, TransportError } from './transport';
 
@@ -182,7 +182,8 @@ function tellOverridden(ctx: EngineContext, before: SyncCache, after: SyncCache)
 }
 
 async function pullOnce(ctx: EngineContext): Promise<void> {
-  if (!canReachServer(ctx)) return;
+  // Spec 0228, REQ-003: after the sign-out a late answer must not pull with the next session.
+  if (ctx.cleared || !canReachServer(ctx)) return;
   const { cacheVersion, transport, userId } = ctx;
   const at = ctx.epoch;
   const generation = ++ctx.startedGeneration;
@@ -222,6 +223,7 @@ async function pullOnce(ctx: EngineContext): Promise<void> {
   ctx.queue = dropRejectedOutside(ctx.queue, next.householdIds);
   ctx.rebuild();
   updateChannels(ctx);
+  resumeSetAside(ctx);
   try {
     await withinStageLimit(persistCache(ctx, next), () => new DeviceWriteStalled());
   } catch (error) {

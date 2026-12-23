@@ -1051,9 +1051,9 @@ describe('trainings in the offline queue (spec 0111)', () => {
     }
     expect(many).toMatchObject({ base });
     expect((many as { maybeSent?: unknown[] }).maybeSent).toHaveLength(10);
-    // Without a base (an older entry) and for a deletion there is nothing to remember.
+    // Without a base (an older entry) and for a deletion there is no state to remember.
     expect(dispatched(save(W1))).toEqual(save(W1));
-    expect(dispatched(remove(W1))).toEqual(remove(W1));
+    expect(dispatched(remove(W1))).not.toHaveProperty('maybeSent');
   });
 
   it('spec 0223: a change on top of a refused one keeps what the refused one was built on', () => {
@@ -1098,6 +1098,52 @@ describe('trainings in the offline queue (spec 0111)', () => {
       entries: [good, based(remove(W2), null)],
       dropped: 0,
     });
+  });
+
+  // ---------- spec 0228: deletions perhaps on the server, trainings set aside ----------
+
+  it('spec 0228, AC-001: „Rückgängig“ of a deletion that was sent without an answer restores', () => {
+    const again = requeue([dispatched(remove(W1))], []);
+    const [entry] = enqueue(again, based(save(W1, {}, true), null), undefined);
+    expect(entry).toMatchObject({ kind: 'saveWorkout', restore: true });
+    // Never sent: the deletion on the server, if any, is someone else's (security check 0111).
+    const [plain] = enqueue([remove(W1)], save(W1, {}, true), undefined);
+    expect(plain).not.toHaveProperty('restore');
+  });
+
+  it('spec 0228, AC-002: read back from the device, a deletion under way is still perhaps there', () => {
+    const stored = [dispatched(based(remove(W1))), based(save(W1, {}, true), null)];
+    const { entries, dropped } = parseStoredQueue(JSON.parse(JSON.stringify(stored)));
+    expect(dropped).toBe(0);
+    expect(entries).toMatchObject([{ kind: 'saveWorkout', restore: true, base }]);
+    // An unreadable mark is no lost deletion.
+    expect(parseStoredQueue([{ ...remove(W1), maybeArrived: 'ja' }])).toEqual({
+      entries: [remove(W1)],
+      dropped: 0,
+    });
+  });
+
+  it('spec 0228, AC-004: deleting again after the unsent „Rückgängig“ does not forget it', () => {
+    const queue = [remove(W1), save(W1, {}, true)].reduce<OfflineQueueEntry[]>(
+      (merged, entry) => enqueue(merged, entry, row(W1)),
+      [dispatched(remove(W1))],
+    );
+    expect(enqueue(queue, save(W1, {}, true), row(W1))).toMatchObject([{ restore: true }]);
+    const deletedAgain = enqueue(queue, remove(W1), row(W1));
+    expect(enqueue(deletedAgain, save(W1, {}, true), row(W1))).toMatchObject([{ restore: true }]);
+  });
+
+  it('spec 0228, AC-004: deleting while the „Rückgängig“ waits is sent, also without a known row', () => {
+    // The server had it once; a row the device lost (reloaded before the pull) proves nothing.
+    expect(enqueue([save(W1, {}, true)], remove(W1), undefined)).toMatchObject([
+      { kind: 'deleteWorkout', id: W1, maybeArrived: true },
+    ]);
+  });
+
+  it('spec 0228, AC-006: a training set aside waits, its deletion and everything else go', () => {
+    const queue = [save(W1), check('i1', true), save(W2), rejected(save(W3))];
+    expect(sendableEntries(queue, new Set([W1]))).toEqual([check('i1', true), save(W2)]);
+    expect(sendableEntries([remove(W1)], new Set([W1]))).toEqual([remove(W1)]);
   });
 
   it('remapping store ids leaves training entries as they are', () => {

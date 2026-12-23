@@ -679,12 +679,24 @@ p_edited_at)` immer `deleted`. Beide `security invoker`, RLS prüft. Im Gerät
   (ältere Version) gehen nach der alten Regel raus.
 - `save_workout` liest `base_edited_at` im Dokument: Nur der Stand mit genau diesem `edited_at` wird
   ersetzt, sonst `stale` ohne Schreiben. Dann: Abgleich (`pullFresh`), `mergeWorkouts` (core), erneut
-  speichern, höchstens fünfmal; gelingt der Abgleich nicht, wartet der Eintrag wie ohne Netz.
+  speichern, höchstens fünfmal; gelingt der Abgleich nicht, wartet der Eintrag (Nachtrag Spec 0228).
 - Regeln: unabhängige Änderungen bleiben alle; derselbe Satz: der spätere ganz; geändert schlägt
   gelöscht (Satz, Route, Übung); das ganze Training gelöscht: gelöscht. Was nicht gilt, nennt ein Hinweis
   (`workoutMergedMessage`) auf dem Gerät, dessen Änderung ersetzt wurde. Auf dem anderen Gerät erkennt
   ihn der Pull am Vermerk `overrode` („Person Zeitpunkt“) an Satz, Route oder Übung.
 - Cache-Form unverändert, keine neue Spalte, kein neuer Lesezugriff.
+
+## Nachtrag Spec 0228 — Warteschlange hält nichts auf (ADR-0024)
+
+- **Löschen ohne Antwort:** Ein gesendeter Lösch-Eintrag trägt `maybeArrived`, bis der Server antwortet.
+  Nur dann bleibt ein „Rückgängig“ an seiner Stelle `restore`; ein nie gesendetes Löschen wird wie
+  bisher zum einfachen Speichern.
+- **Zurückgestellt:** Scheitert der Abgleich vor dem Zusammenführen dreimal hintereinander, überspringt
+  das Senden dieses Training (`setAside`, nur im Speicher der App), alles andere geht weiter. Der Eintrag
+  bleibt an seiner Stelle in der gespeicherten Warteschlange. Der nächste gelungene Abgleich sendet ihn
+  erneut (`resumeSetAside`). Ohne Netz wartet weiter die ganze Warteschlange.
+- **Nach dem Abmelden** gleicht die alte Engine nicht mehr ab und schreibt und löscht nichts im
+  Gerätespeicher: Er kann schon der nächsten Person gehören, und ihre Anmeldung gälte für den Abgleich.
 
 ## Nachtrag Spec 0148 — Trainingsbuch
 
