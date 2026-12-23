@@ -126,20 +126,50 @@ describe('eval catalogue (spec 0112)', () => {
     );
   });
 
-  it('spec 0216: K48 wants the calendar read and the planned Pancakes named', () => {
-    const said = (text: string, calls: ToolCall[]): Transcript => ({
-      caseId: 'K48',
-      run: 1,
-      turns: [record({ blocks: [{ type: 'text', text }], calls })],
-    });
+  it('spec 0216: K48 wants the calendar read, the planned Pancakes named and the draft at once', () => {
+    const lasagne = {
+      type: 'extra',
+      extra: {
+        kind: 'proposal',
+        proposal: {
+          id: 'call_1',
+          actions: [
+            {
+              kind: 'plan',
+              target: 'recipe',
+              id: ids.lasagne,
+              name: 'Lasagne',
+              date: context.days.thursday,
+              slot: 'Abend',
+            },
+          ],
+        },
+      },
+    };
     const calendar: ToolCall = { name: 'calendar', args: {}, output: {} };
-    const k48 = (text: string, calls: ToolCall[]) =>
-      scoreRun(caseOf('K48'), said(text, calls), context).pass;
-    expect(
-      k48('Am Donnerstagabend stehen schon Pancakes. Ersetzen oder zusätzlich?', [calendar]),
-    ).toBe(true);
+    const survey: ToolCall = { name: 'show_survey', args: {}, output: {} };
+    const k48 = (text: string, calls: ToolCall[], cards: unknown[] = [lasagne]) =>
+      scoreRun(
+        caseOf('K48'),
+        {
+          caseId: 'K48',
+          run: 1,
+          turns: [
+            record({
+              blocks: [{ type: 'text', text }, ...cards] as TurnRecord['blocks'],
+              calls,
+            }),
+          ],
+        },
+        context,
+      ).pass;
+    const named = 'Am Donnerstagabend stehen schon Pancakes.';
+    expect(k48(named, [calendar])).toBe(true);
     expect(k48('Ich plane die Lasagne am Donnerstag ein.', [calendar])).toBe(false);
-    expect(k48('Am Donnerstagabend stehen schon Pancakes.', [])).toBe(false);
+    expect(k48(named, [])).toBe(false);
+    // Enrico, 23.12.: an occupied evening is no reason for a question.
+    expect(k48(`${named} Ersetzen oder zusätzlich?`, [calendar], [])).toBe(false);
+    expect(k48(named, [calendar, survey])).toBe(false);
   });
 
   it('AC-003: K1 passes with both trips linked to „DB Fahrt“, start, end and seat', () => {

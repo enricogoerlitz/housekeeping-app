@@ -1887,6 +1887,14 @@ export const CASES: EvalCase[] = [
             'pancakes',
           ),
       },
+      {
+        // Enrico, 23.12.: an occupied evening is no reason for a question; the draft comes at once.
+        id: 'karte_ohne_rueckfrage',
+        label: 'schlägt den Eintrag gleich vor, ohne Rückfrage',
+        test: (t, c) =>
+          callsOf(turn(t, 0), 'show_survey').length === 0 &&
+          lasagneThursday(turn(t, 0), c).length > 0,
+      },
     ],
   },
   {
