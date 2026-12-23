@@ -123,3 +123,18 @@ export function sheetUnderQuestion(input: {
   if (resting === undefined) return 0;
   return Math.max(0, Math.min(resting, room + inset) - Math.min(resting, room));
 }
+
+/**
+ * Spec 0212, REQ-006 (T14-06): the height at rest of a phone window that was opened with the
+ * keyboard and never stood at rest: what it is now (`height`, on the keyboard), the content its
+ * scroll area hides (`hidden`) and its room above the home bar (`bottom`), at most what its frame
+ * allows (`cap`). Without it, under "Änderungen verwerfen?" it stayed cut at the keyboard's old edge.
+ */
+export function restingWhileTyping(input: {
+  height: number;
+  hidden: number;
+  bottom: number;
+  cap: number;
+}): number {
+  return Math.min(input.cap, input.height + Math.max(0, input.hidden) + input.bottom);
+}

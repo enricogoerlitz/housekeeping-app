@@ -218,9 +218,10 @@ export interface AuthState {
   /**
    * Spec 0203, REQ-003 (L12-04): while loading, the cache of the signed-in user takes longer than
    * `loadPatienceMs` (`slow`, it goes on loading) or could not be loaded (`failed`). The session
-   * stays either way; slow loading never signs out.
+   * stays either way; slow loading never signs out. Spec 0212, REQ-008 (T14-08): still loading after
+   * `LOAD_GIVE_UP_MS` (`stuck`): a reload meets the same hang, so the way out shows too.
    */
-  stalled?: 'slow' | 'failed';
+  stalled?: 'slow' | 'stuck' | 'failed';
 }
 
 export interface AuthControllerOptions {
@@ -273,6 +274,28 @@ const errorName = (error: unknown) => (error instanceof Error ? error.name : 'un
 
 /** Spec 0093, REQ-002 / spec 0203, REQ-003: when the splash says that loading takes longer. */
 const LOAD_PATIENCE_MS = 10_000;
+/**
+ * Spec 0212, REQ-008 (T14-08): a load still not done after this long hangs, e.g. on WebKit's
+ * IndexedDB held by another tab of the same browser; "Neu laden" met the same hang for minutes.
+ */
+const LOAD_GIVE_UP_MS = 30_000;
+/**
+ * Spec 0212, REQ-009 (T14-08): the clearing of a sign-out waits so long at most; a storage that
+ * never answers must not keep the way out from signing out.
+ */
+const RESET_PATIENCE_MS = 5_000;
+
+/** `work`, or a `TimeoutError` once it took `RESET_PATIENCE_MS` (it goes on in the background). */
+function withinPatience(work: Promise<void>): Promise<void> {
+  let wait: ReturnType<typeof setTimeout> | undefined;
+  const patience = new Promise<never>((_, reject) => {
+    wait = setTimeout(
+      () => reject(Object.assign(new Error('Clearing timed out'), { name: 'TimeoutError' })),
+      RESET_PATIENCE_MS,
+    );
+  });
+  return Promise.race([work, patience]).finally(() => clearTimeout(wait));
+}
 
 const toUser = (session: SessionLike): AuthUser => ({
   id: session.user.id,
@@ -352,6 +375,11 @@ export function createAuthController(options: AuthControllerOptions): AuthContro
         resolve();
       }, options.loadPatienceMs ?? LOAD_PATIENCE_MS);
     });
+    const giveUp = setTimeout(() => {
+      if (current() && loaded !== user.id && state.stalled === 'slow')
+        set({ status: 'loading', stalled: 'stuck' });
+    }, LOAD_GIVE_UP_MS);
+    void loading.then(() => clearTimeout(giveUp));
     await Promise.race([loading, patience]);
     clearTimeout(timer);
   }
@@ -374,13 +402,17 @@ export function createAuthController(options: AuthControllerOptions): AuthContro
    * be cleared must not keep the user signed in (the clearing is retried on the next start).
    */
   async function signOutHere(message?: string): Promise<void> {
+    // Spec 0212, REQ-009: only the way out of a load that hangs or failed stops waiting for the
+    // clearing.
+    const stalled = state.stalled === 'stuck' || state.stalled === 'failed';
     active = undefined;
     loaded = undefined;
     set({ status: 'loading' });
     let cleared = true;
     try {
-      // AC-003: local data first, so nothing of it outlives the session.
-      await options.resetData();
+      // AC-003: local data first, so nothing of it outlives the session. Spec 0212, REQ-009: out of a
+      // stalled load at most RESET_PATIENCE_MS; a storage that never answers counts as not cleared.
+      await (stalled ? withinPatience(options.resetData()) : options.resetData());
     } catch (error) {
       cleared = false;
       console.warn(`Clearing the local data failed: ${errorName(error)}`);
@@ -407,7 +439,10 @@ export function createAuthController(options: AuthControllerOptions): AuthContro
     const marker = options.clearMarker;
     if (!marker || !(await marker.isSet().catch(() => false))) return;
     try {
-      await options.resetData();
+      // Spec 0212, REQ-009: set after a storage that never answered, the retry must not hold the
+      // start (and the way out behind it) for good; the marker stays for the next start, and a
+      // cache of another user is cleared by its load anyway.
+      await withinPatience(options.resetData());
       await marker.unset();
     } catch (error) {
       console.warn(`Clearing the local data failed again: ${errorName(error)}`);

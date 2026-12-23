@@ -53,7 +53,12 @@ import {
   useKeyboard,
 } from './keyboard';
 import { motionAnimation, motionEnd } from './keyboard-motion';
-import { keyboardSheetFrame, sheetUnderQuestion, sheetWindowHeight } from './keyboard-state';
+import {
+  keyboardSheetFrame,
+  restingWhileTyping,
+  sheetUnderQuestion,
+  sheetWindowHeight,
+} from './keyboard-state';
 import {
   focusAfterChange,
   handOverKeyboard,
@@ -475,8 +480,13 @@ export function Sheet(given: SheetProps) {
   // Measured at rest with its room above the home bar, which it has not on the keyboard.
   const restingContent =
     restingHeight === undefined ? undefined : restingHeight - bottomInset(insets.bottom, 12);
+  // Spec 0212, REQ-004 (T14-03): riding up with a foreseen keyboard (spec 0184), a tall window
+  // still shows its content down to its resting bottom until the keyboard has arrived; cut at the
+  // keyboard's top with the tap, everything below the tapped field stood empty until the keyboard
+  // covered it (the gap of spec 0091, N-16). Arrived, the cut lies under the keyboard.
+  const riding = typing && keyboard.expected === true && keyboard.foreseen === true;
   const grown =
-    typing && covered && !keyboardNow.open && !keyboard.expected
+    riding || (typing && covered && !keyboardNow.open && !keyboard.expected)
       ? sheetUnderQuestion({ resting: restingContent, room: keyboardRoom, inset: keyboard.inset })
       : 0;
   const frame = typing
@@ -814,6 +824,24 @@ export function Sheet(given: SheetProps) {
   });
   const panel = useRef<HostInstance>(null);
   const content = useRef<ScrollViewInstance>(null);
+  // Spec 0212, REQ-006 (T14-06): opened with the tap's keyboard, a window never stood at rest, and
+  // under "Änderungen verwerfen?" it stayed cut at the keyboard's old edge. As the question comes,
+  // its height at rest is taken from what its content hides now.
+  useLayoutEffect(() => {
+    if (!covered || !typing || keyboard.expected || restingHeight !== undefined) return;
+    const box = panel.current as unknown;
+    const area = scrollableNode(content.current);
+    if (!(box instanceof HTMLElement) || !(area instanceof HTMLElement)) return;
+    setRestingHeight(
+      restingWhileTyping({
+        height: box.offsetHeight,
+        hidden: area.scrollHeight - area.clientHeight,
+        bottom: bottomInset(insets.bottom, 12),
+        cap: fixedFrame.height ?? fixedFrame.maxHeight,
+      }),
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only as the question comes
+  }, [covered]);
   // Spec 0107, REQ-005: the next entry in the same window starts at the top.
   const shownKey = useRef(props.contentKey);
   useLayoutEffect(() => {

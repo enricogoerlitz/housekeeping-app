@@ -89,6 +89,9 @@ export function AuthGate(props: { children: ReactNode }) {
  */
 const STALLED_TEXT = {
   slow: 'Lädt noch … Die Daten auf diesem Gerät brauchen gerade länger als sonst.',
+  // Spec 0212, REQ-008 (T14-08): a reload met the same hang; closing the browser or the app helped.
+  stuck:
+    'Lädt immer noch … Hilft „Neu laden“ nicht, schließe Safari bzw. die App ganz und öffne sie neu.',
   failed: 'Die Daten auf diesem Gerät ließen sich nicht laden. Du bleibst angemeldet.',
 } as const;
 
@@ -112,7 +115,7 @@ function askSignOut(): void {
 }
 
 /** The app's own "Wird geladen" (e.g. after a sign-out); under the static splash only its colour. */
-function Splash(props: { stalled?: 'slow' | 'failed' }) {
+function Splash(props: { stalled?: 'slow' | 'stuck' | 'failed' }) {
   const theme = useTheme();
   const bare = bootSplashShown() && !props.stalled;
   return (
@@ -145,9 +148,10 @@ function Splash(props: { stalled?: 'slow' | 'failed' }) {
                   testID="auth-splash-reload"
                 />
               </View>
-              {props.stalled === 'failed' ? (
+              {props.stalled !== 'slow' ? (
                 // Spec 0209, REQ-006 (C13-02): when the data cannot be loaded at all, "Neu laden"
                 // fails again and "Abmelden" in the app is out of reach: the way out is here.
+                // Spec 0212, REQ-008 (T14-08): also when the load hangs for good.
                 <View style={{ alignSelf: 'center' }}>
                   <Button
                     label="Abmelden und Gerätedaten löschen"

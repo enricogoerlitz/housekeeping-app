@@ -186,6 +186,28 @@ let motion: KeyboardMotion | undefined;
 /** When the tap asked for the keyboard now expected. */
 let askedAt: number | undefined;
 /**
+ * Spec 0212, REQ-001 (T14-01): when the tap's task (its handlers and the render they set off) had
+ * run. WebKit starts an animation made in the tap only once it draws after that task, and iOS
+ * brings the keyboard up only after it too: a loaded phone that rendered 150 ms longer moved both
+ * by that much. Delays counted from the tap took that render along and predicted the next
+ * keyboard that much late again, so the field started a whole render behind the keyboard.
+ */
+let tapTaskEnd: number | undefined;
+
+/** Runs `run` once the current task and its microtasks (React's render) are done. */
+function afterTask(run: () => void) {
+  if (typeof MessageChannel !== 'function') {
+    setTimeout(run, 0);
+    return;
+  }
+  const channel = new MessageChannel();
+  channel.port1.onmessage = () => {
+    channel.port1.close();
+    run();
+  };
+  channel.port2.postMessage(null);
+}
+/**
  * Keyboards reported since the page loaded. The first one came 90–170 ms later than the ones after
  * it (simulator, 22.12.): it is predicted and learnt apart from them (spec 0185, REQ-001).
  */
@@ -358,8 +380,10 @@ function update() {
   }
   if (state.expected && next.open) {
     const now = performance.now();
-    if (askedAt !== undefined) learnTiming(now - askedAt, keyboardsSinceLoad === 0);
+    const from = tapTaskEnd ?? askedAt;
+    if (from !== undefined) learnTiming(now - from, keyboardsSinceLoad === 0);
     askedAt = undefined;
+    tapTaskEnd = undefined;
     keyboardsSinceLoad += 1;
     // Spec 0179, REQ-002: predicted, the keyboard is taken once it has arrived. Taken at the report
     // the page was cut at the keyboard's top while the keyboard still came (S8-08, F8-02), and what
@@ -431,6 +455,7 @@ function endExpectation() {
   expectation = undefined;
   endArrival();
   askedAt = undefined;
+  tapTaskEnd = undefined;
   if (!state.expected) return;
   // Not come after all: whatever the viewport says now.
   state = { ...state, expected: false, foreseen: undefined };
@@ -454,12 +479,22 @@ export function expectKeyboard(ms: number): void {
   const stored = measuredInsets()[sizeKey()];
   // A stored value is a claim: only a keyboard lower than the window counts.
   const last = stored !== undefined && stored < height ? stored : undefined;
-  askedAt = performance.now();
+  const asked = performance.now();
+  askedAt = asked;
+  tapTaskEnd = undefined;
   const delay = predictedDelay(readTimings()[timingKey(keyboardsSinceLoad === 0)] ?? []);
   motion =
     last !== undefined && delay !== undefined
-      ? { rising: true, start: askedAt + delay + riseAfterReport(installedApp()), ...KEYBOARD_RISE }
+      ? { rising: true, start: asked + delay + riseAfterReport(installedApp()), ...KEYBOARD_RISE }
       : undefined;
+  const predicted = motion;
+  // The prediction counts from the end of the tap's task, as the glides made in it start then.
+  afterTask(() => {
+    if (askedAt !== asked) return;
+    tapTaskEnd = performance.now();
+    // In place: whatever glides with it holds this motion (`keyboardMotion()`).
+    if (predicted && motion === predicted) predicted.start += tapTaskEnd - asked;
+  });
   // Spec 0184, REQ-001: foreseen, a tall window rides up with it from the tap on too.
   take({ ...expectedKeyboard(height, last), ...(motion ? { foreseen: true } : {}) });
   clearTimeout(expectation);
@@ -966,8 +1001,31 @@ let caret: { field: HTMLElement; before: string; timer: ReturnType<typeof setTim
 function showCaret() {
   if (!caret) return;
   clearTimeout(caret.timer);
-  caret.field.style.caretColor = caret.before;
+  const field = caret.field;
+  field.style.caretColor = caret.before;
   caret = undefined;
+  redrawCaret(field);
+}
+
+/**
+ * Spec 0212, REQ-005: iOS paints the cursor in the colour it had at the last selection change. A
+ * field that took the cursor from a script while hidden (`openKeyboardNow`) kept it invisible
+ * after its colour came back (lab 23.12., 3/3); a selection change makes iOS paint it anew.
+ */
+function redrawCaret(field: HTMLElement) {
+  if (field !== document.activeElement) return;
+  if (!(field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement)) return;
+  const { selectionStart: start, selectionEnd: end, selectionDirection: direction } = field;
+  if (start === null || end === null) return;
+  try {
+    field.setSelectionRange(
+      start === 0 ? field.value.length : 0,
+      start === 0 ? field.value.length : 0,
+    );
+    field.setSelectionRange(start, end, direction ?? undefined);
+  } catch {
+    // Fields without a selection (email, number) keep theirs.
+  }
 }
 
 /** Hides the cursor of `field` (iPhone) until it has stood still, or the keyboard is reported. */
@@ -1125,6 +1183,12 @@ function onFocusIn(event: FocusEvent) {
     }
   }
   if (state.open) {
+    // Spec 0212, REQ-005 (T14-05): a window's field taking over the keyboard of the tap
+    // (`openKeyboardNow`) while the window still rides up: iOS drew the cursor where the layout puts
+    // the field, above the window, until it stood.
+    if (state.expected && event.target.closest('[data-sheet-part="panel"]')) {
+      hideCaret(event.target);
+    }
     revealSoon();
     return;
   }

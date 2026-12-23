@@ -572,7 +572,9 @@ describe('Sheet with the keyboard on iPhone (spec 0044, REQ-002, REQ-003)', () =
     });
     act(() => vi.advanceTimersByTime(300));
     act(() => expectKeyboard(1500));
-    expect(layer()).toBe('380px');
+    // Its top where it stands on the keyboard (12): spec 0212, AC-004 (T14-03) lets it reach down
+    // into the keyboard's room by what it showed at rest (688 − 452) until the keyboard arrives.
+    expect(layer()).toBe('144px');
   });
 
   it('spec 0117, AC-007 (V-15), replaced by spec 0167 AC-012: a tall window rides onto the reported keyboard by frames, with no CSS glide that a stalled frame lets jump', () => {
