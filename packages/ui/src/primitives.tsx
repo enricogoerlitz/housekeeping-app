@@ -1,6 +1,7 @@
 import {
   useCallback,
   useContext,
+  useEffectEvent,
   useLayoutEffect,
   useRef,
   useState,
@@ -278,11 +279,13 @@ function useWholeWords(
   // Spec 0082, AC-003: a title that mounts (the neighbouring day beside a swipe, the day it
   // brings) or gets a new text is measured before the browser paints it; the layout event comes
   // a frame or two later, so it would show two lines first and then one with "…".
-  useLayoutEffect(() => {
-    if (!active || cut) return;
+  // An effect event, not a disabled lint rule: that would switch the React Compiler off for every text.
+  const measureNow = useEffectEvent(() => {
     const target = element.current as { scrollWidth?: number; clientWidth?: number };
     if (overflows(target)) setCutAt({ text, split: splitAt(target, target.clientWidth) });
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- `splitAt`, `overflows` read only these
+  });
+  useLayoutEffect(() => {
+    if (active && !cut) measureNow();
   }, [active, cut, text, hang, lines]);
   if (!active) return undefined;
   return {

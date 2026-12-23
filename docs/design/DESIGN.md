@@ -149,7 +149,7 @@ auseinander, Listenpunkte 8, über einer Überschrift 24 und darunter 8 (vor ein
 - **Tiefe:** Schatten nur an dem, was über der Seite schwebt: Assistent-Knopf, Sheets, was am Finger
   hängt, und die Leiste mit dem, was auf ihr steht (`shadowRaised`); sonst Flächen und Linien.
 - **Leiste aus Glas (Handy, Spec 0227):** eine ganz runde Scheibe, 60 pt hoch, mit denselben Kanten wie
-  die Karten; 21 pt über der Unterkante auf dem iPhone (knapp über dem Home-Balken), 12 pt ohne
+  die Karten; über dem ganzen sicheren Bereich (iPhone: 34 pt über der Unterkante), 12 pt ohne
   sicheren Bereich. Nur Symbole in `text`; der Name kommt beim Halten und für den Screenreader. Hinter
   dem gewählten liegt eine deckende Kapsel mit ringsum 6 pt Abstand (`tabMark`: `accentSoft` mit etwas
   Akzent, in „Frisch“ Tinte). Sie gleitet in 300 ms zum nächsten Ziel, mit „Bewegung reduzieren“

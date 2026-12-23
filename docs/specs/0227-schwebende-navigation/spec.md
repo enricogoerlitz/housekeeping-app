@@ -108,8 +108,8 @@ und etwas Glas. Zweite Runde, drei Konzepte als echte Seiten in drei Themes:
    „keine Unschärfe“.
 2. **Farben ohne neue Rolle:** Symbole in `text` (Grau ging über Fotos unter). Markierung deckend:
    hell `accentSoft` mit 7 % Akzent, dunkel `surfaceRaised` mit 24 % Akzent.
-3. **Maße:** 60 pt hoch, ganz rund; 21 pt über dem Rand auf dem iPhone (sicherer Bereich 34 pt, der
-   Home-Balken nimmt die unteren 13). Die Markierung hat ringsum 6 pt Abstand, ihre Rundung (24)
+3. **Maße:** 60 pt hoch, ganz rund; 34 pt über dem Rand auf dem iPhone, der ganze sichere Bereich
+   (Nachtrag 23.12.2026, Enrico: mit 21 pt stand sie zu tief). Die Markierung hat ringsum 6 pt Abstand, ihre Rundung (24)
    läuft parallel zu der der Scheibe (30).
 4. **Langes Drücken wechselt die Seite nicht**, wie ein Tooltip auf Android.
 5. **Tab des KI-Agents** (nur mit KI-Ansicht): ohne Beschriftung trägt er gewählt eine Fläche in
@@ -169,3 +169,13 @@ Timer, Wege vor und zurück. Quer bleibt „Bitte Handy hochkant halten“.
 
 **Offen:** Nicht auf einem echten Gerät geprüft (Android nur emuliert). Safari meldet „Transparenz
 reduzieren“ von iOS nicht an Webseiten; dort bleibt das Glas durchscheinend.
+
+## Nachtrag 23.12.2026: Wischen zwischen Reitern (Enrico)
+
+- **Linie unter den Reitern blitzte nach jedem Wischen:** „Erleben“ baut je Reiter eine neue Seite.
+  Ihre Reiter maßen sich erst aus, solange fehlte die Linie zwei Bilder lang (8 von 8 Wischern, in
+  jeder Version seit mindestens v2026.12.17). Die neue Zeile beginnt jetzt mit den bekannten Plätzen
+  (0 von 8).
+- **React Compiler:** Eine abgeschaltete Lint-Regel (0194, 0205) nahm `ViewTabs` und den Baustein für
+  jeden Text aus der Optimierung. Beide nutzen jetzt `useEffectEvent`. Messbar schneller wurde das
+  Wischen dadurch nicht.
