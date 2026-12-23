@@ -150,12 +150,6 @@ async function pickTwoDays(page: Page): Promise<void> {
   await tid(page, `training-start-days-day-${second}`).click();
 }
 
-/** The activity of the new Termine: the walk-through's own one, so they are deleted with it. */
-async function nameNewActivityOfDays(page: Page, name: string): Promise<void> {
-  const own = tid(page, 'training-start-activity').getByRole('radio', { name, exact: true });
-  await own.first().click();
-}
-
 async function asNadja(browser: Browser, page: Page) {
   const context = await browser.newContext({
     locale: 'de-DE',
@@ -370,8 +364,8 @@ test('AC-001 to AC-003, AC-005 to AC-007, AC-009 to AC-014, AC-017, AC-019 to AC
   await pickTwoDays(page);
   const [first, second] = twoDays();
   await expect(tid(page, 'training-start')).toContainText('2 planen');
-  await tid(page, 'training-start-days-new').click();
-  await nameNewActivityOfDays(page, `${PREFIX} Studio`);
+  // At new Termine of the activity the sheet offers; „Rückgängig“ takes them away again.
+  await expect(tid(page, `training-start-day-row-${first}`)).toContainText('neuer Termin');
   await tid(page, 'training-start').click();
   await expect(tid(page, 'toast-message')).toContainText(`${renamed}: 2 Tage geplant`, {
     timeout: 30_000,
