@@ -413,6 +413,25 @@ describe('createAuthController', () => {
     expect(control.getState()).toEqual({ status: 'signedOut' });
   });
 
+  it('spec 0212, AC-009: a retried clearing that never answers holds the start 5 s at most and stays marked', async () => {
+    vi.useFakeTimers();
+    try {
+      const marker = memoryMarker();
+      await marker.set();
+      const control = controller({
+        clearMarker: marker,
+        resetData: () => new Promise<void>(() => undefined),
+      });
+      const starting = control.start();
+      await vi.advanceTimersByTimeAsync(5_000);
+      await starting;
+      expect(control.getState()).toEqual({ status: 'signedOut' });
+      expect(await marker.isSet()).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('a deleted account: the stored session is dropped, the data cleared, the login says why', async () => {
     auth.session = session('enrico');
     auth.userError = {
@@ -815,6 +834,113 @@ describe('spec 0093: the stored session opens the cache at once', () => {
     expect(control.getState()).toEqual({ status: 'signedOut', error: SIGN_OUT_INCOMPLETE_MESSAGE });
     expect(auth.calls).toContain('signOut:local');
     expect(await marker.isSet()).toBe(true);
+  });
+
+  it('spec 0212, AC-008 (T14-08): a load still hanging after 30 s offers the way out, and still opens the app once it ends', async () => {
+    vi.useFakeTimers();
+    try {
+      const { load, startData } = slowLoad();
+      const control = controller({ startData });
+      const starting = control.start();
+      await vi.advanceTimersByTimeAsync(10_000);
+      await starting;
+      expect(control.getState()).toEqual({ status: 'loading', stalled: 'slow' });
+      await vi.advanceTimersByTimeAsync(19_000);
+      expect(control.getState()).toEqual({ status: 'loading', stalled: 'slow' });
+      // A storage that never answers (WebKit's IndexedDB held by another tab): "Neu laden" meets
+      // the same hang, so the way out shows.
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(control.getState()).toEqual({ status: 'loading', stalled: 'stuck' });
+      expect(auth.calls).not.toContain('signOut:local');
+      load.finish();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(control.getState()).toEqual({ status: 'signedIn', user: ENRICO_USER });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('spec 0212, AC-008: a load that ends before 30 s never shows the way out', async () => {
+    vi.useFakeTimers();
+    try {
+      const { load, startData } = slowLoad();
+      const control = controller({ startData });
+      const starting = control.start();
+      await vi.advanceTimersByTimeAsync(12_000);
+      await starting;
+      load.finish();
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(control.getState()).toEqual({ status: 'signedIn', user: ENRICO_USER });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('spec 0212, AC-009 (T14-08): the way out does not hang on a storage that never answers; it signs out and clears on the next start', async () => {
+    vi.useFakeTimers();
+    try {
+      const { startData } = slowLoad();
+      let markerSet = false;
+      const marker = {
+        isSet: async () => markerSet,
+        set: async () => {
+          markerSet = true;
+        },
+        unset: async () => {
+          markerSet = false;
+        },
+      };
+      const control = controller({
+        startData,
+        clearMarker: marker,
+        resetData: () => new Promise<void>(() => undefined),
+      });
+      const starting = control.start();
+      await vi.advanceTimersByTimeAsync(30_000);
+      await starting;
+      expect(control.getState()).toEqual({ status: 'loading', stalled: 'stuck' });
+      const out = control.signOut();
+      await vi.advanceTimersByTimeAsync(5_000);
+      await out;
+      expect(control.getState()).toEqual({
+        status: 'signedOut',
+        error: SIGN_OUT_INCOMPLETE_MESSAGE,
+      });
+      expect(auth.calls).toContain('signOut:local');
+      expect(markerSet).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('spec 0212, AC-009: an ordinary sign-out still waits for a slow clearing and clears fully', async () => {
+    vi.useFakeTimers();
+    try {
+      let markerSet = false;
+      const control = controller({
+        clearMarker: {
+          isSet: async () => markerSet,
+          set: async () => {
+            markerSet = true;
+          },
+          unset: async () => {
+            markerSet = false;
+          },
+        },
+        resetData: () => new Promise<void>((resolve) => setTimeout(resolve, 8_000)),
+      });
+      await control.start();
+      expect(control.getState().status).toBe('signedIn');
+      const out = control.signOut();
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(control.getState()).toEqual({ status: 'loading' });
+      await vi.advanceTimersByTimeAsync(3_000);
+      await out;
+      expect(control.getState()).toEqual({ status: 'signedOut' });
+      expect(markerSet).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('spec 0203, AC-006: a session event of the same user while the cache still loads does not open the app early', async () => {

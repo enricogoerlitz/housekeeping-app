@@ -251,8 +251,49 @@ describe('"Weiter bearbeiten" in a tall window (spec 0184, REQ-002)', () => {
     // "Weiter bearbeiten": the field and the keyboard come back, the question goes.
     act(() => focusFieldBelow());
     act(() => view.rerender(<Draft asking={false} />));
-    expect(layer()).toBe('380px');
+    // Its top stays on the keyboard; until the keyboard has arrived it reaches down into the
+    // keyboard's room by what it showed at rest (spec 0212, AC-004).
+    expect(layer()).toBe('144px');
     report(464);
+    expect(layer()).toBe('144px');
+    act(() => vi.advanceTimersByTime(600));
+    expect(layer()).toBe('380px');
+  });
+
+  it('spec 0212, AC-004 (T14-03): riding up with the foreseen keyboard, it shows its content down to its resting bottom until the keyboard has arrived', () => {
+    asIPhone();
+    setWindow(390, 844);
+    render(<Draft asking={false} />);
+    act(() => vi.advanceTimersByTime(400));
+    // Height and delay of the keyboard known (spec 0179).
+    act(() => expectKeyboard(1500));
+    report(464);
+    report(undefined);
+    act(() => vi.advanceTimersByTime(1500));
+    window.localStorage.setItem(
+      'housekeeping.keyboard-timing.v1',
+      JSON.stringify({ 'safari-tall': [110, 110, 110] }),
+    );
+    // 700 high at rest: taller than the 452 above the keyboard.
+    const panel = screen.getByTestId('sheet') as HTMLElement & {
+      __reactLayoutHandler?: (event: {
+        nativeEvent: { layout: { x: number; y: number; width: number; height: number } };
+      }) => void;
+    };
+    act(() => {
+      panel.__reactLayoutHandler?.({
+        nativeEvent: { layout: { x: 0, y: 144, width: 390, height: 700 } },
+      });
+    });
+    act(() => screen.getByTestId('title').focus());
+    // Until the keyboard has arrived the window reaches down into the keyboard's room by what it
+    // showed at rest (688 of content less the 452 above the keyboard): cut at the keyboard's top
+    // with the tap, the part below the tapped field stood empty until the keyboard covered it.
+    expect(layer()).toBe('144px');
+    report(464);
+    expect(layer()).toBe('144px');
+    act(() => vi.advanceTimersByTime(600));
+    // Arrived: on the keyboard, the part under it cut off unseen.
     expect(layer()).toBe('380px');
   });
 
@@ -336,6 +377,35 @@ function DraggedDraft() {
     </>
   );
 }
+
+describe('a window opened with the keyboard, under a question (spec 0212, REQ-006)', () => {
+  it("AC-006 (T14-06): as the keyboard goes it shows its content down to the question, not cut at the keyboard's old edge", () => {
+    asIPhone();
+    setWindow(390, 844);
+    // Opened with the keyboard up: it never stood at rest.
+    act(() => expectKeyboard(1500));
+    report(464);
+    act(() => vi.advanceTimersByTime(1500));
+    const view = render(<Draft asking={false} />);
+    const panel = screen.getByTestId('sheet');
+    const area = screen.getByTestId('sheet-content');
+    Object.defineProperty(panel, 'offsetHeight', { configurable: true, value: 452 });
+    Object.defineProperty(area, 'clientHeight', { configurable: true, value: 380 });
+    Object.defineProperty(area, 'scrollHeight', { configurable: true, value: 680 });
+    act(() => screen.getByTestId('title').focus());
+    act(() => vi.advanceTimersByTime(600));
+    expect(layer()).toBe('380px');
+    // "Abbrechen" asks first: the question takes the focus, the keyboard goes.
+    act(() => view.rerender(<Draft asking />));
+    act(() => screen.getByTestId('keep').focus());
+    act(() => vi.advanceTimersByTime(10));
+    report(undefined);
+    act(() => vi.advanceTimersByTime(600));
+    // 300 of its content were hidden: it reaches down by them into the keyboard's room, as far as
+    // its frame (760 at rest, 748 of content) lets it: 296.
+    expect(layer()).toBe('84px');
+  });
+});
 
 describe('"Weiter bearbeiten" after dragging with a draft (spec 0174, REQ-003)', () => {
   /** `meanwhile`: what happens while the finger is down (the keyboard going). */

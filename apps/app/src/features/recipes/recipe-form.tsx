@@ -1,5 +1,5 @@
 import type { RecipeKind } from '@housekeeping/core';
-import { IconButton, Row, Stack, Text, TextField } from '@housekeeping/ui';
+import { Stack, Stepper, Text, TextField } from '@housekeeping/ui';
 import type { ComponentRef, ReactNode, Ref } from 'react';
 import type { TextInput } from 'react-native';
 
@@ -46,24 +46,30 @@ export function NewRecipeFields(props: {
       {servings ? (
         <Stack gap={6}>
           <Text variant="smallStrong">Portionen</Text>
-          <Row gap={4}>
-            <IconButton
-              icon="minus"
-              label="Eine Portion weniger"
-              disabled={servings.value <= 1}
-              onPress={() => servings.onChange(Math.max(1, servings.value - 1))}
-              testID="new-recipe-servings-minus"
-            />
-            <Text variant="bodyStrong" testID="new-recipe-servings">
+          {/* Spec 0212, REQ-003 (T14-02): a counter is a Stepper, so "+" and "−" leave the
+              cursor and the keyboard in "Titel" (skill mobile-sheets-keyboard, rule 8). */}
+          <Stepper
+            variant="soft"
+            less={{
+              label: 'Eine Portion weniger',
+              disabled: servings.value <= 1,
+              onPress: () => servings.onChange(Math.max(1, servings.value - 1)),
+            }}
+            more={{
+              label: 'Eine Portion mehr',
+              onPress: () => servings.onChange(servings.value + 1),
+            }}
+            testID="new-recipe-servings"
+          >
+            <Text
+              variant="bodyStrong"
+              align="center"
+              style={{ minWidth: 28 }}
+              testID="new-recipe-servings-value"
+            >
               {servings.value}
             </Text>
-            <IconButton
-              icon="plus"
-              label="Eine Portion mehr"
-              onPress={() => servings.onChange(servings.value + 1)}
-              testID="new-recipe-servings-plus"
-            />
-          </Row>
+          </Stepper>
         </Stack>
       ) : null}
     </Stack>

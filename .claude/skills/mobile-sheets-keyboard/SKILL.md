@@ -72,11 +72,16 @@ something is missing, extend `packages/ui` first (`40-ui.md`). The general skill
    (spec 0185). Reported before its predicted start (a delay learnt under load), the engine moves
    the rise to the report and tells `onKeyboardRetimed`; a held glide starts anew to the target it
    measured at the tap, never measured again at the report (Safari scrolls the page for a frame;
-   spec 0207, REQ-001). When the app itself sends the keyboard away and then changes the screen ("Senden",
+   spec 0207, REQ-001). A tap whose task runs long (a render under load) starts the glides and the
+   keyboard only after it: the engine shifts the prediction by that task and learns the delay from
+   its end; never set a glide's `startTime` to the tap (spec 0212, REQ-001). A tall window riding
+   up with a foreseen keyboard shows its content down to its resting bottom until the keyboard has
+   arrived (spec 0212, REQ-004). When the app itself sends the keyboard away and then changes the screen ("Senden",
    a menu entry, a window, "Ablehnen"), call `keyboardAwayFirst(change)`: the keyboard goes with
    the next frame and the change renders after it, so nothing stands over an empty area; mark a
    button that does this `keepsField` so a finger does not take the cursor first. The engine reveals the field with the cursor and
-   hides the caret while the field moves. Buttons that belong to a field
+   hides the caret while the field moves; showing it again it changes the selection once, or iOS
+   keeps painting it transparent (spec 0212, REQ-005). Buttons that belong to a field
    ("Abbrechen", "Speichern" under a comment) go into one `View` with `dataSet={{ fieldActions:
    'true' }}` so they are revealed with it. To show something else inside a scroll area use
    `revealInScrollParent` / `useRevealOnShow`. Read the state only through `useKeyboard()`.
