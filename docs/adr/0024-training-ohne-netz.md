@@ -151,6 +151,12 @@ eingetreten: Im gemeinsamen Training trägt jeder auch für den anderen ein, und
 | die Reihenfolge und etwas anderes                          | neue Reihenfolge, Ergänztes an seinem Platz          |
 | einer löscht das ganze Training                            | **gelöscht**, das andere Gerät sagt es (Spec 0201)   |
 
+- **Tag eines Plans (Spec 0229, 23.12.2026):** Hat eine Seite trainiert, während die andere den Plan
+  oder seinen Termin verschoben hat, bleibt der Tag, an dem trainiert wurde, auch wenn das Verschieben
+  später war. Ein geplantes Training zieht der Server mit seinem Termin um (Trigger) und erhöht dabei
+  `edited_at`, damit ein Gerät mit wartenden Änderungen zusammenführt.
+- **Löschen eines Plans (Spec 0229):** Hat jemand ohne Netz an einem Plan trainiert, den ein anderer
+  inzwischen gelöscht hat, legt das Gerät das Training mit den Sätzen wieder an. Sonst gewinnt Löschen.
 - **Verworfen:** Zusammenführen auf dem Server (dieselbe Logik in SQL und TypeScript, und der Server
   kennt die Basis nicht), ein Zeitstempel je Satz im Dokument (Platz, alle Versionen müssten ihn pflegen)
   und ein vierter RPC-Parameter (zwei Überladungen oder Löschen der laufenden Funktion).

@@ -24,6 +24,9 @@ Start-Blatt gleich an, auch mit einer neuen Aktivität wie „John Reed“. Gel�
 > Ersetzt durch 0160: unter „Neuer Termin“ stehen alle Aktivitäten des Haushalts, nicht nur die mit
 > Sportart (REQ-006).
 
+> Ersetzt durch 0229: Ohne Netz geht „Ohne Termin“ (REQ-007, AC-022, Entscheidung 9), und ein
+> gemeinsamer Plan verschiebt sich für alle (AC-028, Entscheidung 10).
+
 ## Nicht-Ziele
 
 - Bearbeiten von Trainings in Zuhause: dort nur lesen, ein Tipp öffnet Sport.

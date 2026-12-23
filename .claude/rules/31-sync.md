@@ -35,7 +35,8 @@ The concept is in `docs/architecture/sync.md` (ADR-0008). These rules must never
   `pack_seq`); saving and deleting a training in Sport, the whole document with an id from the
   device and the state it was built on: a state another device saved meanwhile is merged by exercise
   and set id (`mergeWorkouts` in core), the later change of the same set wins and the losing device
-  says so; an entry without a base goes the old way (last edited wins as a whole); deleting the
+  says so; an entry without a base goes the old way (last edited wins as a whole); what was
+  trained keeps its day when the plan moved meanwhile (spec 0229); deleting the
   training wins except "Rückgängig" (ADR-0024 with its addendum, specs 0111 and 0223; trainings go
   through the queue online too). They go through the offline queue, one RPC per action; a
   contiguous run of packing entries of one household goes as one `set_packing_items_packed` call.

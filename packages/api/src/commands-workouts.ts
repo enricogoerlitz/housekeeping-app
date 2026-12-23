@@ -153,8 +153,14 @@ function trackFor(input: WorkoutInput, existing: Workout | undefined): Pick<Work
   return existing.track !== undefined ? { track: existing.track } : {};
 }
 
-/** Enqueues deleteWorkout; returns the doc for „Rückgängig“ (undefined if unknown). Works offline. */
-export function deleteWorkout(id: string): Workout | undefined {
+/**
+ * Enqueues deleteWorkout; returns the doc for „Rückgängig“ (undefined if unknown). Works offline.
+ * `onlyPlanned` (spec 0229, AC-034): the server keeps it when somebody has trained it meanwhile.
+ */
+export function deleteWorkout(
+  id: string,
+  options: { onlyPlanned?: true } = {},
+): Workout | undefined {
   const householdId = getState().activeHouseholdId;
   const workout = getData().workouts.find((candidate) => candidate.id === id);
   if (!workout) return undefined;
@@ -163,15 +169,18 @@ export function deleteWorkout(id: string): Workout | undefined {
     householdId,
     id,
     editedAt: laterEditedAt(nowISO(), workout.editedAt),
+    ...options,
   });
   return workout;
 }
 
 /**
  * „Rückgängig“: saveWorkout with restore = true and a fresh editedAt; the pictures of the
- * Mitschrift go along when it is sent (spec 0201, REQ-003).
+ * Mitschrift go along when it is sent (spec 0201, REQ-003). One that is there again already, trained
+ * offline by its person (spec 0229, AC-033), stays as it is.
  */
 export function restoreWorkout(workout: Workout): void {
+  if (getData().workouts.some((candidate) => candidate.id === workout.id)) return;
   const restored = WorkoutSchema.parse({
     ...workout,
     editedAt: laterEditedAt(nowISO(), workout.editedAt),

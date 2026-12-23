@@ -23,9 +23,10 @@ test('spec 0218, AC-001 (L15-01): the pantry check of an entry carries the entry
 
 test('spec 0218, AC-004 (L15-02): removing an entry offers „Rückgängig“', () => {
   const remove = after(source('features/meal-plan/entry-sheet.tsx'), 'const remove = (withList');
-  assert.match(remove, /snapshot\(\)/);
+  // Spec 0229: `removeWithTrainings` takes the snapshot.
+  assert.match(remove, /undo \} = removeWithTrainings\(/);
   assert.match(remove, /actionLabel: 'Rückgängig'/);
-  assert.match(remove, /onAction: undoAction\(/);
+  assert.match(remove, /onAction: undoAction\(undo\)/);
 });
 
 test('spec 0218, AC-006 (L15-02): deleting a trip offers „Rückgängig“', () => {

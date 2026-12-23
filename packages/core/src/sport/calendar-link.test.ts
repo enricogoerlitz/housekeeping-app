@@ -11,7 +11,7 @@ import {
   entryChoiceProblem,
   moveWorkoutTo,
   NEW_ENTRY,
-  OFFLINE_NEW_ENTRY,
+  NO_ENTRY,
   trainingIndex,
   entryLinkFields,
   entryTrainingAction,
@@ -187,7 +187,9 @@ describe('the link of a training (spec 0136)', () => {
       on: '2026-12-08',
       movedTo: '2026-12-09',
     };
-    expect(linkedEntry(atSeries(3), { ...context, exceptions: [moved] })?.date).toBe('2026-12-09');
+    expect(
+      linkedEntry(atSeries(3, { date: '2026-12-09' }), { ...context, exceptions: [moved] })?.date,
+    ).toBe('2026-12-09');
     const cancelled: ActivitySeriesException = { id: uuid(50), seriesId: SERIES, on: '2026-12-08' };
     const adopted = entry({ id: uuid(32) });
     expect(
@@ -403,7 +405,7 @@ describe('one calendar (spec 0158)', () => {
       workout(2, { memberId: NADJA, planEntryId: ENTRY, editedAt: '2026-12-08T20:00:00.000Z' }),
       atSeries(3),
       // A Termin that is gone: the same activity on its day takes it (0136, Entscheidung 9).
-      workout(4, { seriesId: SERIES, occurrenceDate: '2026-12-09' }),
+      workout(4, { date: '2026-12-09', seriesId: SERIES, occurrenceDate: '2026-12-09' }),
       workout(5),
     ];
     const at = trainingIndex(trainings, context);
@@ -461,7 +463,7 @@ describe('one calendar (spec 0158)', () => {
         NEW_ENTRY,
       );
       expect(entryChoiceDefault({ ...base, candidates: [mcfit, run] })).toBeUndefined();
-      expect(entryChoiceProblem(undefined, 2, true)).toBe('Wähl einen Termin');
+      expect(entryChoiceProblem(undefined, true)).toBe('Wähl einen Termin');
     });
 
     it('the asked Termin and that of the series come first', () => {
@@ -481,16 +483,15 @@ describe('one calendar (spec 0158)', () => {
 
     it('AC-016: without Termine „Neuer Termin“', () => {
       expect(entryChoiceDefault({ ...base, candidates: [] })).toBe(NEW_ENTRY);
-      expect(entryChoiceProblem(NEW_ENTRY, 0, true)).toBeUndefined();
-      expect(entryChoiceProblem(ENTRY, 1, true)).toBeUndefined();
+      expect(entryChoiceProblem(NEW_ENTRY, true)).toBeUndefined();
+      expect(entryChoiceProblem(ENTRY, true)).toBeUndefined();
     });
 
-    it('AC-021, AC-022: offline only an existing Termin', () => {
+    // Spec 0229, REQ-006 replaces AC-022 (no training without a Termin offline).
+    it('AC-021: offline an existing Termin, else „Ohne Termin“', () => {
       expect(entryChoiceDefault({ ...base, online: false, candidates: [mcfit] })).toBe(ENTRY);
-      expect(entryChoiceDefault({ ...base, online: false, candidates: [] })).toBeUndefined();
-      expect(entryChoiceProblem(undefined, 0, false)).toBe(OFFLINE_NEW_ENTRY);
-      expect(entryChoiceProblem(NEW_ENTRY, 1, false)).toBe(OFFLINE_NEW_ENTRY);
-      expect(entryChoiceProblem(ENTRY, 1, false)).toBeUndefined();
+      expect(entryChoiceDefault({ ...base, online: false, candidates: [] })).toBe(NO_ENTRY);
+      expect(entryChoiceProblem(ENTRY, false)).toBeUndefined();
     });
   });
 

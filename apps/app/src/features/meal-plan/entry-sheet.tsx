@@ -2,6 +2,7 @@ import {
   movePlanEntry,
   NOTE_MAX_LENGTH,
   removePlanEntry,
+  removeWithTrainings,
   repeatPlanEntry,
   saveEntry,
   setVisitComment,
@@ -17,8 +18,10 @@ import {
   useRestaurantsById,
   useShoppingItems,
   useToday,
+  useWorkoutsAtEntry,
   WRITE_REJECTED_MESSAGE,
   type EntryFields,
+  type Workout,
 } from '@housekeeping/api';
 import {
   datedOriginLabel,
@@ -102,12 +105,13 @@ import {
   PROPOSAL_TITLE,
   type ChangeProposal,
 } from '@/features/shell/change-proposal';
-import { confirmFirst, discardFirst } from '@/features/shell/confirm-dialog';
+import { discardFirst } from '@/features/shell/confirm-dialog';
 import { undoAction, useOnlineOnly } from '@/features/shell/offline';
 import { VisitStars } from '@/features/shell/visit-stars';
 import { PantryCheckSheet } from '@/features/shopping/pantry-check-sheet';
 import { RepeatFields } from '@/features/activities/series-fields';
 import { EntryTrainingSection } from '@/features/sport/entry-trainings';
+import { TRAININGS_KEPT, useConfirmTerminRemoval } from '@/features/sport/termin-removal';
 
 import { EntryPhoto } from './entry-photo';
 import { ENTRY_EXAMPLES, entryTitle } from './labels';
@@ -330,6 +334,9 @@ export function EntrySheet(props: {
   }, [current, saving]);
   // Spec 0201, REQ-016 (SA11-09): „Aktivität öffnen“ carries the activity's own symbol.
   const kindsById = useActivityKindsById();
+  // Spec 0229, REQ-004: the planned ones may go with the Termin.
+  const trainings = useWorkoutsAtEntry(entry);
+  const confirmRemoval = useConfirmTerminRemoval();
   // Spec 0203 (Z12-04): the hint stands at the top of the window, maybe scrolled away while one
   // types further down; a toast says it once where one is. The window does not scroll up to it:
   // the field would move away under the finger.
@@ -719,11 +726,21 @@ export function EntrySheet(props: {
   };
 
   const share = entryListShare(items, entry.id);
-  const remove = (withList: boolean) => {
+  const remove = (withList: boolean, going: readonly Workout[] = []) => {
     // Spec 0218, REQ-002 (L15-02): "Rückgängig" brings the entry back with its leftovers and its
-    // contributions (spec 0215, AC-023).
-    const restore = snapshot();
-    const taken = removePlanEntry(entry.id, { withList });
+    // contributions (spec 0215, AC-023), and the planned trainings that went along (spec 0229).
+    const { result: taken, undo } = removeWithTrainings(
+      () => removePlanEntry(entry.id, { withList }),
+      going,
+      // „Rückgängig“ is still the way back for the Termin.
+      (): void => {
+        toast.show({
+          message: TRAININGS_KEPT,
+          actionLabel: 'Rückgängig',
+          onAction: undoAction(() => undo()),
+        });
+      },
+    );
     setConfirmRemove(false);
     props.onClose();
     toast.show({
@@ -732,7 +749,7 @@ export function EntrySheet(props: {
           ? `${title} entfernt · ${ingredientCountLabel(taken)} von der Liste genommen`
           : `„${title}“ entfernt`,
       actionLabel: 'Rückgängig',
-      onAction: undoAction(restore),
+      onAction: undoAction(undo),
     });
   };
   // Spec 0215, REQ-014 (L14-05): the leftovers that go with the dish, named in the question.
@@ -742,11 +759,16 @@ export function EntrySheet(props: {
   const askRemove = () =>
     share
       ? setConfirmRemove(true)
-      : confirmFirst({
+      : confirmRemoval({
           title: `„${title}“ entfernen?`,
           message: [leftoversGo, lostStarsText(entry)].filter(Boolean).join(' ') || undefined,
           confirmLabel: 'Entfernen',
-          onConfirm: () => remove(false),
+          trainings,
+          labels: {
+            both: (what) => `Termin und ${what} entfernen`,
+            only: 'Nur den Termin entfernen',
+          },
+          remove: (going) => remove(false, going),
           testID: 'confirm-remove-entry',
         });
 

@@ -18,7 +18,8 @@ einzelnen Terminen. Ein getippter Kommentar übersteht den Wechsel des Haushalts
 
 - Die Löschfragen nennen Kommentare und Sterne von Eintrag und Reise weiter nicht (L16-03).
 - „Rückgängig“ bleibt an das Gerät und die Person gebunden, die gelöscht hat, und an eine Stunde.
-- Die Verknüpfung eines Trainings mit einem gelöschten Eintrag (Sport) kommt weiter nicht zurück.
+- Die Verknüpfung eines Trainings mit einem gelöschten Eintrag (Sport) kommt weiter nicht zurück
+  (erledigt mit 0229).
 
 ## Anforderungen
 

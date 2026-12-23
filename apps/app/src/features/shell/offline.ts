@@ -88,7 +88,7 @@ export function useSentNotice(): void {
   }, [unsent, status]);
 }
 
-const OFFLINE_UNDO_HINT = 'Offline – zum Rückgängigmachen brauchst du Netz';
+export const OFFLINE_UNDO_HINT = 'Offline – zum Rückgängigmachen brauchst du Netz';
 
 /**
  * Wraps the "Rückgängig" of a toast: offline the undo is refused (it is a write) with a calm hint

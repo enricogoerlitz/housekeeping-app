@@ -15,6 +15,7 @@ import {
   requeue,
   sameTraining,
   workoutIdOf,
+  workoutKeptMessage,
   workoutMergedMessage,
   workoutNotSavedMessage,
   WorkoutSchema,
@@ -186,7 +187,15 @@ export async function sendEntry(
         ctx.options.onWriteRejected?.(workoutNotSavedMessage(entry.workout, result));
       }
     } else if (entry.kind === 'deleteWorkout') {
-      await transport.deleteWorkout(entry.householdId, entry.id, entry.editedAt);
+      if (entry.onlyPlanned !== true) {
+        await transport.deleteWorkout(entry.householdId, entry.id, entry.editedAt);
+      } else if ((await transport.deletePlannedWorkout(entry.householdId, entry.id)) === 'kept') {
+        // Spec 0229, AC-034: trained meanwhile; the pull shows it again.
+        untaken = true;
+        const row = ctx.cache?.households[entry.householdId]?.tables.workouts?.[entry.id];
+        const workout = row && readableWorkout(row);
+        if (workout) ctx.options.onWriteRejected?.(workoutKeptMessage(workout));
+      }
     } else if (entry.kind === 'pack') {
       const answer = await transport.setPackingItemsPacked(
         entry.householdId,
@@ -285,7 +294,8 @@ const MERGE_TRIES = 5;
  * again; so is an entry whose base the server never confirmed, before anything is sent
  * (Entscheidung 16). Throws a permanent error when it cannot be merged or the tries are used up: the
  * entry then stays „Nicht gespeichert“ as this device has it. An entry without a base (an older app
- * version) goes out once, and the later state wins as a whole.
+ * version) goes out once, and the later state wins as a whole. Spec 0229, AC-033: a plan trained here
+ * while someone deleted it is made again, since what is done always stays.
  */
 async function sendTraining(
   ctx: EngineContext,
@@ -293,6 +303,7 @@ async function sendTraining(
 ): Promise<{ result: WorkoutSaveResult; workout: Workout; lost: string[] }> {
   let { workout, base } = entry;
   let lost: string[] = [];
+  let restore = entry.restore === true;
   let mergeFirst = entry.baseUnconfirmed === true;
   for (let tries = 0; tries < MERGE_TRIES;) {
     if (!mergeFirst) {
@@ -300,9 +311,13 @@ async function sendTraining(
       const result = await ctx.transport.saveWorkout(
         entry.householdId,
         workout,
-        entry.restore === true,
+        restore,
         base === undefined ? undefined : (base?.editedAt ?? null),
       );
+      if (result === 'deleted' && entry.base?.status === 'planned' && workout.status === 'done') {
+        restore = true;
+        continue;
+      }
       if (result !== 'stale' || base === undefined) {
         return { result, workout, lost: result === 'saved' ? lost : [] };
       }

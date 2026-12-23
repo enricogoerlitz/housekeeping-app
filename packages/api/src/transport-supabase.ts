@@ -392,6 +392,11 @@ export function createSupabaseTransport(
         },
         p_restore: restore,
       }),
+    deletePlannedWorkout: (householdId, workoutId) =>
+      parsed(z.enum(['deleted', 'kept']), 'delete_planned_workout', {
+        p_household_id: householdId,
+        p_id: workoutId,
+      }),
     deleteWorkout: (householdId, workoutId, editedAt) =>
       parsed(z.literal('deleted'), 'delete_workout', {
         p_household_id: householdId,

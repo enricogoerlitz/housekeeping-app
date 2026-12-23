@@ -3191,6 +3191,10 @@ export type Database = {
         Returns: Json;
       };
       delete_restaurant: { Args: { restaurant_id: string; today: string }; Returns: Json };
+      delete_planned_workout: {
+        Args: { p_household_id: string; p_id: string };
+        Returns: string;
+      };
       delete_workout: {
         Args: { p_edited_at: string; p_household_id: string; p_id: string };
         Returns: string;
