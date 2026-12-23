@@ -35,7 +35,7 @@ import Animated, {
 import { caretAtPoint } from './caret-at-point';
 import { installedApp, isTextField, TAP_SLOP } from './dom-input';
 import { disguiseContactWords, fieldAutofill, isAppleTouchBrowser } from './field-autofill';
-import { mergeRefs, useHint } from './hint';
+import { ariaRef, mergeRefs, useHint } from './hint';
 import { HitArea } from './hit-area';
 import { lastInputWasKeyboard } from './input-modality';
 import { useTooltip } from './tooltip';
@@ -487,6 +487,11 @@ export interface ChipProps {
    * keyboard.
    */
   opensWindow?: boolean;
+  /**
+   * Spec 0207, REQ-006 (A13-01): it takes what a field holds (a suggestion under "Was fehlt?"): a
+   * finger leaves the cursor in the field, so the keyboard stays for the next one (`KEEPS_FIELD`).
+   */
+  keepsField?: boolean;
   testID?: string;
 }
 
@@ -637,7 +642,10 @@ export function ChipView(
       testID={props.testID}
       // A chip with a selection sets a value, a removable one takes one away (specs 0173, 0176);
       // one without may open something.
-      {...((props.selected !== undefined || props.role === 'radio' || props.removable) &&
+      {...((props.selected !== undefined ||
+        props.role === 'radio' ||
+        props.removable ||
+        props.keepsField) &&
       !props.opensWindow
         ? KEEPS_FIELD
         : null)}
@@ -689,6 +697,11 @@ export interface CheckboxProps {
   onChange?: (checked: boolean) => void;
   /** Accessible name, e.g. the item's title. */
   label: string;
+  /**
+   * Read after the name: what the row shows beside the box, e.g. the dishes and who checked it
+   * (spec 0207, REQ-010).
+   */
+  hint?: string;
   disabled?: boolean;
   testID?: string;
 }
@@ -713,6 +726,8 @@ export function Checkbox(props: CheckboxProps) {
     <Pressable
       testID={props.testID}
       {...KEEPS_FIELD}
+      // react-native-web drops accessibilityHint.
+      ref={ariaRef({ 'aria-description': props.hint })}
       accessibilityRole="checkbox"
       accessibilityLabel={props.label}
       accessibilityState={{ checked: props.checked, disabled: !!props.disabled }}

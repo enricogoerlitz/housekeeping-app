@@ -10,6 +10,8 @@ import { KEYBOARD_MIN } from './keyboard-state';
 export interface LayoutRest {
   width: number;
   height: number;
+  /** The keyboard counted as up at the last reading (spec 0207, REQ-005). */
+  up?: boolean;
 }
 
 export interface LayoutReading {
@@ -25,17 +27,20 @@ export interface LayoutReading {
  * Whether the keyboard is taken as up after `reading`, and the rest to keep. Another width (the
  * phone turned) starts the rest anew; the rest only grows, so the address bar going while typing
  * or the keyboard staying for a moment between two fields never counts as the page at rest.
+ * Spec 0207, REQ-005 (A13-01): once up, it ends only with the page high again, not with the
+ * cursor leaving: Chrome gives a tapped button the focus on `mousedown`, and the tab bar coming
+ * back before the click moved "+" away from under the finger. The keyboard going makes the page
+ * high again a moment later.
  */
 export function layoutKeyboard(
   rest: LayoutRest | undefined,
   reading: LayoutReading,
 ): { up: boolean; rest: LayoutRest } {
-  const next =
-    rest === undefined || rest.width !== reading.width
-      ? { width: reading.width, height: reading.height }
-      : { width: rest.width, height: Math.max(rest.height, reading.height) };
-  const up = reading.coarse && reading.typing && next.height - reading.height >= KEYBOARD_MIN;
-  return { up, rest: next };
+  const same = rest !== undefined && rest.width === reading.width;
+  const height = same ? Math.max(rest.height, reading.height) : reading.height;
+  const low = height - reading.height >= KEYBOARD_MIN;
+  const up = reading.coarse && low && (reading.typing || (same && rest.up === true));
+  return { up, rest: { width: reading.width, height, up } };
 }
 
 /**

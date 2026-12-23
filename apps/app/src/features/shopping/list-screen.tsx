@@ -21,6 +21,7 @@ import {
   doneByLabel,
   groupItems,
   itemCount,
+  itemGoneMessage,
   listHeadline,
   originLine,
   runBannerText,
@@ -76,7 +77,7 @@ import { useActiveShopper } from './active-shopper';
 import { CountStepper, removeAfterAsking } from './item-controls';
 import { checkOnList, ItemSheet } from './item-sheet';
 import { ClearListSheet, DishesSheet } from './list-sheets';
-import { OriginLine, useDatedOrigins } from './origin-line';
+import { OriginLine, useDatedOrigins, usePlanDates } from './origin-line';
 import { PantryCheckSheet } from './pantry-check-sheet';
 import { askToEndRun } from './shopping-run';
 import { SmartComposer } from './smart-composer';
@@ -213,6 +214,11 @@ type MoreAction = 'from-plan' | 'clear-done' | 'clear-list' | 'recurring';
 const MENU_GONE_MS = 400;
 /** The round buttons of the app (`Fab`) are this wide. */
 const FAB_SIZE = 58;
+/**
+ * A column of the list is at least this wide: a name of 14 letters, "− 2× +" and the row's padding
+ * (spec 0207, REQ-003).
+ */
+const LIST_COLUMN_MIN = 300;
 /** Below this window height "Was fehlt?" is not fixed (Spec 0194, REQ-015). */
 const SHORT_WINDOW = 500;
 
@@ -221,6 +227,8 @@ const FIELD_SIZE = 48;
 
 export function ListScreen() {
   const items = useShoppingItems();
+  const datedOrigins = useDatedOrigins();
+  const planDates = usePlanDates();
   const articlesById = useArticlesById();
   const recipesById = useRecipesById();
   const areas = useAreas();
@@ -277,7 +285,11 @@ export function ListScreen() {
   // Areas in their own order: the store only counts in "Einkaufen" (AC-009).
   const groups = groupItems(open, articlesById, areas);
   // Spec 0202, REQ-004: while the banner counts the Einkaufsgang, the head names the dishes only.
-  const headline = listHeadline(items, recipesById, { count: !runShown });
+  // Spec 0207, REQ-017 (L13-04): "Aus diesen Gerichten" with the days as the rows say them, by date.
+  const headline = listHeadline(items.map(datedOrigins), recipesById, {
+    count: !runShown,
+    dateOf: planDates,
+  });
 
   const openItemId = params.posten;
   const openItemRow = items.find((item) => item.id === openItemId);
@@ -291,19 +303,24 @@ export function ListScreen() {
   // with its own toast and "Rückgängig" (AC-025), which this must not replace. Opening an item
   // again forgets that it was closed here.
   const [closedHere, setClosedHere] = useState<string | undefined>();
+  // Spec 0207, REQ-014 (Z13-04): what is typed in the open window, named if the item goes.
+  const typedInItem = useRef<string | undefined>(undefined);
   const openItem = (itemId: string) => {
     setClosedHere(undefined);
+    typedInItem.current = undefined;
     address.open({ posten: itemId });
   };
   const setEditing = (next: undefined) => address.close({ posten: next });
-  const clearItem = () => address.replace({ posten: undefined });
+  // Spec 0207, REQ-013 (Z13-02): the window's own entry goes with it, as with ✕; replaced in
+  // place, the list stood twice in the history and the first Back did nothing.
+  const clearItem = () => address.close({ posten: undefined });
   useMissingObject(
     openItemId,
     openItemRow !== undefined,
     'Diesen Posten gibt es nicht mehr',
     clearItem,
     lastName && closedHere !== openItemId
-      ? `${lastName} steht nicht mehr auf der Liste`
+      ? () => itemGoneMessage(lastName, typedInItem.current)
       : undefined,
   );
   const itemGone = clearItem;
@@ -671,9 +688,11 @@ export function ListScreen() {
             Alles erledigt.
           </Text>
         ) : isWide ? (
-          <View style={{ flexDirection: 'row', gap: 24 }}>
-            <View style={{ flex: 1, minWidth: 0 }}>{left.map(renderGroup)}</View>
-            <View style={{ flex: 1, minWidth: 0 }}>{right.map(renderGroup)}</View>
+          // Spec 0207, REQ-003 (D13-02): two columns only where a row keeps name and stepper on
+          // one line; narrower (beside the sidebar at 768–900 px) the second goes under the first.
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: 24 }}>
+            <View style={{ flex: 1, minWidth: LIST_COLUMN_MIN }}>{left.map(renderGroup)}</View>
+            <View style={{ flex: 1, minWidth: LIST_COLUMN_MIN }}>{right.map(renderGroup)}</View>
           </View>
         ) : (
           groups.map(renderGroup)
@@ -756,6 +775,9 @@ export function ListScreen() {
             setEditing(undefined);
           }}
           onGone={itemGone}
+          onTyped={(typed) => {
+            typedInItem.current = typed;
+          }}
         />
       ) : null}
       {confirmClear ? (

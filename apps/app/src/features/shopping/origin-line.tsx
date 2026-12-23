@@ -1,5 +1,11 @@
 import { usePlanEntries, useToday } from '@housekeeping/api';
-import { originLine, withOriginDates, type ShoppingItem } from '@housekeeping/core';
+import {
+  originLine,
+  withOriginDates,
+  type Id,
+  type ISODate,
+  type ShoppingItem,
+} from '@housekeeping/core';
 import { RowLine } from '@housekeeping/ui';
 import { useCallback, useMemo } from 'react';
 
@@ -8,13 +14,16 @@ import { useCallback, useMemo } from 'react';
  * REQ-003). The stored label keeps the weekday only.
  */
 export function useDatedOrigins(): (item: ShoppingItem) => ShoppingItem {
-  const entries = usePlanEntries();
+  const dateOf = usePlanDates();
   const today = useToday();
+  return useCallback((item: ShoppingItem) => withOriginDates(item, dateOf, today), [dateOf, today]);
+}
+
+/** The date of a plan entry by its id; undefined for one gone (spec 0207, REQ-016). */
+export function usePlanDates(): (entryId: Id) => ISODate | null | undefined {
+  const entries = usePlanEntries();
   const dates = useMemo(() => new Map(entries.map((entry) => [entry.id, entry.date])), [entries]);
-  return useCallback(
-    (item: ShoppingItem) => withOriginDates(item, (id) => dates.get(id), today),
-    [dates, today],
-  );
+  return useCallback((entryId: Id) => dates.get(entryId), [dates]);
 }
 
 /**

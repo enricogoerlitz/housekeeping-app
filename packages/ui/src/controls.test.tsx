@@ -1788,6 +1788,30 @@ describe('spec 0173, REQ-002: value controls leave the cursor in the field', () 
   });
 });
 
+describe('spec 0207: "Was fehlt?" keeps its keyboard and says more of a row', () => {
+  it('AC-006 (A13-01): a chip that adds what is typed (a suggestion) is marked with keepsField', () => {
+    render(
+      <Chip label="Nudeln" icon="plus" keepsField onPress={() => undefined} testID="suggest" />,
+    );
+    expect(screen.getByTestId('suggest').dataset.keepsField).toBe('true');
+  });
+
+  it('AC-010 (Y13-01): a checkbox carries what the row shows under its name as its description', () => {
+    render(
+      <Checkbox
+        label="Zucchini"
+        hint="Lasagne (Di) · von Nadja"
+        checked={false}
+        onChange={() => undefined}
+        testID="check"
+      />,
+    );
+    expect(screen.getByTestId('check').getAttribute('aria-description')).toBe(
+      'Lasagne (Di) · von Nadja',
+    );
+  });
+});
+
 describe('spec 0185: a button that ends the input itself keeps the field until it is done', () => {
   it('AC-008: a Button with keepsField is marked, a plain one is not', () => {
     render(

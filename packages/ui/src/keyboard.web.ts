@@ -275,6 +275,21 @@ export function onKeyboardLayout(listener: (next: KeyboardState) => void): () =>
   };
 }
 
+const retimedListeners = new Set<() => void>();
+
+/**
+ * Called when a predicted rise is moved to the keyboard's report (spec 0207, REQ-001): a glide
+ * made in the tap and still held is made anew from `keyboardMotion()`.
+ *
+ * @public `keyboard-glide.ts` listens.
+ */
+export function onKeyboardRetimed(listener: () => void): () => void {
+  retimedListeners.add(listener);
+  return () => {
+    retimedListeners.delete(listener);
+  };
+}
+
 let notifying: ReturnType<typeof setTimeout> | undefined;
 
 /**
@@ -362,6 +377,15 @@ function update() {
           },
           motionEnd(motion) - now,
         );
+      }
+      // Spec 0207, REQ-001 (T13-01): the keyboard starts with its report; reported before the
+      // predicted start (a delay learnt on a loaded phone or at a slower first keyboard), it rises
+      // now. What glides with it starts anew; the page still takes it at the first arrival, so
+      // nothing that follows the first prediction is cut off before its end.
+      const reported = now + riseAfterReport(installedApp());
+      if (motion.start > reported) {
+        motion = { ...motion, start: reported };
+        retimedListeners.forEach((listener) => listener());
       }
       // Another height than remembered (a field without suggestions has no bar above the keys):
       // the windows take it now, early in the rise; the page still waits for the arrival.

@@ -1,4 +1,4 @@
-import { createRequestSlot, focusFieldBelow, Sheet, Stack, Text } from '@housekeeping/ui';
+import { createRequestSlot, focusFieldBelow, Sheet, Stack, Text, toast } from '@housekeeping/ui';
 import { useState, useSyncExternalStore } from 'react';
 
 import { useOnlineOnly } from './offline';
@@ -127,6 +127,10 @@ const confirmSlot = createRequestSlot<ConfirmRequest>();
  * Escape and a tap outside leave everything as it is. There is no "Rückgängig" afterwards.
  */
 export function confirmFirst(request: ConfirmRequest): void {
+  // Spec 0207, REQ-011 (L13-03): a toast still standing ("… unter „Woanders kaufen“ · Rückgängig")
+  // lay over the question's head, and a tap on its button undid instead. The question needs the
+  // whole attention; its undo ends like a newer toast would end it.
+  toast.hide();
   confirmSlot.open(request);
 }
 

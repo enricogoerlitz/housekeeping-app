@@ -20,7 +20,9 @@ import {
   listPickEdited,
   pantryCheckEdited,
   listPickKey,
+  datedOriginLabel,
   listPickerContinueLabel,
+  listPickerElsewhere,
   listPickerPage,
   listPickerPreselection,
   listPickerStart,
@@ -54,6 +56,7 @@ import {
   expandableA11y,
   focusAfterChange,
   scrollPlaceOf,
+  scrollToTopOf,
   Unfold,
 } from '@housekeeping/ui';
 import { useEffect, useLayoutEffect, useRef, useState, type ComponentRef } from 'react';
@@ -71,6 +74,7 @@ import {
   variantSplit,
   type ChosenRecipe,
 } from './list-picker';
+import { usePlanDates } from './origin-line';
 
 const PICK_AT_LEAST_ONE = 'Wähle mindestens ein Gericht';
 
@@ -239,6 +243,7 @@ export function PantryCheckSheet(props: PantryCheckSheetProps) {
   const online = useOnlineOnly();
   const today = useToday();
   const entries = usePlanEntries();
+  const planDates = usePlanDates();
   const book = useRecipeBook();
   const items = useShoppingItems();
   const household = useHousehold();
@@ -280,7 +285,10 @@ export function PantryCheckSheet(props: PantryCheckSheetProps) {
   const backToPlace = useRef<(() => void) | undefined>(undefined);
   useLayoutEffect(() => {
     if (step !== 'check') return;
-    backToPlace.current?.();
+    // Spec 0207, REQ-019 (L13-08): from step 1 the list starts at its top; the window's scroll area
+    // stays, so it would open where step 1 stood.
+    if (backToPlace.current) backToPlace.current();
+    else scrollToTopOf(list.current);
     backToPlace.current = undefined;
   }, [step]);
   // Other portions or variants keep what was swapped.
@@ -350,6 +358,8 @@ export function PantryCheckSheet(props: PantryCheckSheetProps) {
         : { recipeId: recipe.id, portions: recipe.servings },
     );
   const dishes = entryIds.length + chosenRecipes.length;
+  // Spec 0207, REQ-018 (L13-08): "Weiter: 4 Gerichte" counts the other pages' too; this says so.
+  const elsewhere = props.fromRecipes ? undefined : listPickerElsewhere(shown, entryIds);
   const recurringRows = recurringPickerRows({ recurringItems, articlesById, items, start });
   // Only Dauerposten that still exist and are not open on the list meanwhile.
   const pickedRecurring = [...recurringChosen.values()].filter(
@@ -551,6 +561,11 @@ export function PantryCheckSheet(props: PantryCheckSheetProps) {
                 {nextHint}
               </Text>
             ) : null}
+            {elsewhere ? (
+              <Text variant="small" color="muted" align="center" testID="pc-elsewhere">
+                {elsewhere}
+              </Text>
+            ) : null}
             <Button
               label="Rezept wählen …"
               variant="ghost"
@@ -613,7 +628,16 @@ export function PantryCheckSheet(props: PantryCheckSheetProps) {
           // Spec 0196, REQ-003: "Rezepte: 3 Zehen · 1× je Gericht: …" beside "3×".
           pantrySourceLine({
             recipeAmount: row.recipeAmount,
-            sources: row.sources,
+            // Spec 0207, REQ-016 (L13-04): a dish outside this week with its date, as on the list.
+            sources: [
+              ...new Set(
+                row.contributions.map((contribution) =>
+                  contribution.entryId
+                    ? datedOriginLabel(contribution.label, planDates(contribution.entryId), today)
+                    : contribution.label,
+                ),
+              ),
+            ],
             perDish:
               row.count !== undefined &&
               row.contributions.every(

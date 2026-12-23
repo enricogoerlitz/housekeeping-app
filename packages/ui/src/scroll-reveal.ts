@@ -72,3 +72,13 @@ export function scrollPlaceOf(node: unknown): (() => void) | undefined {
     if (parent.isConnected) parent.scrollTop = top;
   };
 }
+
+/**
+ * Spec 0207, REQ-019 (L13-08): the scroll area around `node` to its top, for the next step of a
+ * window whose scroll area stays (its content is swapped, so it would open where the last stood).
+ */
+export function scrollToTopOf(node: unknown): void {
+  if (typeof document === 'undefined' || !(node instanceof HTMLElement)) return;
+  const parent = scrollParent(node);
+  if (parent) parent.scrollTop = 0;
+}

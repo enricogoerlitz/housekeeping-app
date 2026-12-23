@@ -16,6 +16,7 @@ import {
   finishEndsRun,
   noteOwnChange,
   noteRows,
+  originLine,
   runProgress,
   storeModeHead,
   tickMayMiss,
@@ -64,7 +65,7 @@ import { useOpenManageEntry } from '@/features/manage/navigation';
 import { AreaPicker } from '@/features/stores/area-picker';
 
 import { useActiveShopper } from './active-shopper';
-import { OriginLine } from './origin-line';
+import { OriginLine, useDatedOrigins } from './origin-line';
 import { rowToFocusAfterRemoval } from './focus-after-removal';
 import { askToEndRun, useJoinedShoppingRun } from './shopping-run';
 import { SmartComposer } from './smart-composer';
@@ -128,6 +129,7 @@ function SmRow(props: {
   checkedBy?: string;
 }) {
   const theme = useTheme();
+  const dated = useDatedOrigins();
   const { item, checked } = props;
   const name = props.article?.name ?? 'Unbekannter Artikel';
   const summary = summarizeItem(item);
@@ -158,6 +160,8 @@ function SmRow(props: {
       <Checkbox
         checked={checked}
         label={label}
+        // Spec 0207, REQ-010 (Y13-01): what the hidden name area shows under the name.
+        hint={[originLine(dated(item)), props.checkedBy].filter(Boolean).join(' · ') || undefined}
         onChange={props.onToggle}
         testID={`sm-item-${item.id}-check`}
       />
@@ -166,7 +170,9 @@ function SmRow(props: {
             be a second "abhaken" beside the checkbox (spec 0202, REQ-011, Y12-09). */}
         <Pressable
           aria-hidden
-          focusable={false}
+          // Spec 0207, REQ-009 (D13-03): react-native-web gives a Pressable tabindex 0 unless told;
+          // "not focusable" does nothing there (spec 0205, decision 1).
+          tabIndex={-1}
           onPress={props.onToggle}
           style={{ minHeight: 44, justifyContent: 'center' }}
         >
@@ -196,7 +202,9 @@ function SmRow(props: {
           />
         ) : null}
       </View>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginLeft: 'auto' }}>
+      {/* Spec 0207, REQ-015 (A13-02): the 44-pt buttons carry their own air around the icon; a small
+          gap leaves the name room for a long word at 360 px. */}
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginLeft: 'auto' }}>
         {summary.amount ? (
           <Text variant="bodyStrong" color="muted">
             {summary.amount}
