@@ -1,5 +1,5 @@
 ---
-status: freigegeben
+status: umgesetzt
 datum: 2026-12-23
 ---
 
@@ -197,9 +197,30 @@ Gerät sendet dann erneut.
 
 ## Umsetzung
 
-- [ ] 1. Migration und pgTAP (AC-001, AC-003, AC-005 bis AC-008, AC-010, AC-015 bis AC-017)
-- [ ] 2. Core: Zusammenführen, Anzeige am Termin, Terminwahl ohne Netz (AC-011, AC-012, AC-029 bis AC-032)
-- [ ] 3. Api: gemeinsam verschieben, Entfernen mit Trainings, Umhängen, Test-Server (AC-002, AC-004, AC-009,
+- [x] 1. Migration und pgTAP (AC-001, AC-003, AC-005 bis AC-008, AC-010, AC-015 bis AC-017)
+- [x] 2. Core: Zusammenführen, Anzeige am Termin, Terminwahl ohne Netz (AC-011, AC-012, AC-029 bis AC-032)
+- [x] 3. Api: gemeinsam verschieben, Entfernen mit Trainings, Umhängen, Test-Server (AC-002, AC-004, AC-009,
       AC-012, AC-013, AC-018 bis AC-028)
-- [ ] 4. App: Hinweise, Frage beim Entfernen, „Ohne Termin“
-- [ ] Nachweis: `pnpm format:check && pnpm check`, pgTAP, `/security-check`, zwei Browser und Desktop
+- [x] 4. App: Hinweise, Frage beim Entfernen, „Ohne Termin“
+- [x] Nachweis: `pnpm format:check && pnpm check`, pgTAP, `/security-check`, zwei Browser und Desktop
+
+## Nachweis
+
+- Rot zuerst (Logs in `tmp/sport-3/fix-0229/red/`): pgTAP 16 von 47, core 8 von 20, api 10 von 24 ohne die Regeln der
+  Datenbank, nach dem Security-Check 3 von 28. Danach grün: pgTAP 48, core 20, api 28.
+- Von Hand in der lokalen Datenbank: Nachtrag für alte Pläne (AC-008, in `begin … rollback`) und ein Plan, der
+  gespeichert wird, während sein Termin umzieht (zwei Sitzungen): beide am neuen Tag.
+- Browser gegen eigene Dev-Server und die lokale Datenbank, Skript `tmp/sport-3/fix-0229/browser/cases.cjs`:
+  Enrico WebKit iPhone 15 (Zuhause und Sport), Nadja Chromium Pixel 7 dunkel, dazu Desktop 1280. Letzter
+  Durchgang 34/34:
+
+| Anforderung  | Prüfung                                                                                | Läufe |
+| ------------ | -------------------------------------------------------------------------------------- | ----- |
+| REQ-001      | Zuhause Mo → Mi, Sport-Kalender → heute, Serien-Termin, Ziehen am Desktop; Rückgängig  | 9/9   |
+| REQ-002      | Gemachtes bleibt; Nadja ohne Netz, Enrico verschiebt                                   | 6/6   |
+| REQ-003, 004 | Entfernen mit und ohne Trainings, Absagen, Rückgängig; Nadja trainiert dabei ohne Netz | 9/9   |
+| REQ-005      | Gemeinsamen Plan verschieben, Hinweis, Rückgängig                                      | 6/6   |
+| REQ-006      | Ohne Netz ohne Termin starten, später „Termin wählen“                                  | 4/4   |
+
+- Nur mit Tests geprüft, nicht im Browser: KI-Agent, „Serie bearbeiten“, „Wiederholen“, „Einmalig“, „Serie
+  löschen“ und die alte App-Version gegen die neue Datenbank.
