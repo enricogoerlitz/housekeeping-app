@@ -1,3 +1,4 @@
+import { visitCommentCount } from './place-deletion';
 import type { CollectionRecipe, Id, ISODate, ItemComment, MealPlanEntry, Recipe } from './types';
 
 // What deleting a recipe does to the meal plan (spec 0008, E3). The server's delete_recipe applies
@@ -163,6 +164,9 @@ export function recipeDeletionCounts(input: {
     removed: effect.removedIds.length,
     kept: effect.converted.length,
     ratings: Object.keys(input.recipe.ratings).length,
-    comments: input.comments.filter((comment) => comment.recipeId === input.recipe.id).length,
+    // Spec 0218, REQ-004 (L15-07): the comments of its visits go with their stars.
+    comments:
+      input.comments.filter((comment) => comment.recipeId === input.recipe.id).length +
+      visitCommentCount(input.entries.filter((entry) => entry.recipeId === input.recipe.id)),
   };
 }

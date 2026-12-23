@@ -103,7 +103,7 @@ import {
   type ChangeProposal,
 } from '@/features/shell/change-proposal';
 import { confirmFirst, discardFirst } from '@/features/shell/confirm-dialog';
-import { useOnlineOnly } from '@/features/shell/offline';
+import { undoAction, useOnlineOnly } from '@/features/shell/offline';
 import { VisitStars } from '@/features/shell/visit-stars';
 import { PantryCheckSheet } from '@/features/shopping/pantry-check-sheet';
 import { RepeatFields } from '@/features/activities/series-fields';
@@ -152,6 +152,20 @@ function draftOf(entry: MealPlanEntry | undefined, recipe: Recipe | undefined): 
         : [],
     reminderText: entry?.reminder?.text ?? '',
   };
+}
+
+/** Whether the recipe, restaurant or activity an entry stands for is gone from the cache. */
+function targetGone(
+  entry: MealPlanEntry,
+  recipesById: Record<Id, unknown>,
+  restaurantsById: Record<Id, unknown>,
+  activitiesById: Record<Id, unknown>,
+): boolean {
+  if (entry.kind === 'restaurant')
+    return !entry.restaurantId || !restaurantsById[entry.restaurantId];
+  if (entry.kind === 'activity') return !entry.activityId || !activitiesById[entry.activityId];
+  if (entry.kind === 'recipe') return !entry.recipeId || !recipesById[entry.recipeId];
+  return false;
 }
 
 /** Spec 0190, REQ-004 (Z11-04): the entry was removed on another device while its window was open. */
@@ -318,6 +332,12 @@ export function EntrySheet(props: {
   // the field would move away under the finger.
   useEffect(() => {
     if (!gone || !last) return;
+    // Spec 0218, REQ-003 (L15-03): deleted from the page of its restaurant, activity or recipe
+    // standing above, the entry went with it; that page's notice says so, the window closes.
+    if (props.suspended && targetGone(last, recipesById, restaurantsById, activitiesById)) {
+      props.onClose();
+      return;
+    }
     toast.show({
       message: goneHint(entryTitle(last, recipesById, entries, restaurantsById, activitiesById)),
     });
@@ -374,6 +394,8 @@ export function EntrySheet(props: {
           recipeId: recipe.id,
           portions: portions.state.portions,
           variants: storedVariants(portions.state),
+          // Spec 0218, REQ-001 (L15-01): the contributions belong to this entry, as from the plan.
+          entryId: entry.id,
         }
       : undefined;
   const canGoOnList =
@@ -691,6 +713,9 @@ export function EntrySheet(props: {
 
   const share = entryListShare(items, entry.id);
   const remove = (withList: boolean) => {
+    // Spec 0218, REQ-002 (L15-02): "Rückgängig" brings the entry back with its leftovers and its
+    // contributions (spec 0215, AC-023).
+    const restore = snapshot();
     const taken = removePlanEntry(entry.id, { withList });
     setConfirmRemove(false);
     props.onClose();
@@ -699,6 +724,8 @@ export function EntrySheet(props: {
         taken > 0
           ? `${title} entfernt · ${ingredientCountLabel(taken)} von der Liste genommen`
           : `„${title}“ entfernt`,
+      actionLabel: 'Rückgängig',
+      onAction: undoAction(restore),
     });
   };
   // Spec 0215, REQ-014 (L14-05): the leftovers that go with the dish, named in the question.

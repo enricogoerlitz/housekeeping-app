@@ -99,3 +99,22 @@ describe('keyboard motion', () => {
     expect(riseAfterReport(true)).toBe(0);
   });
 });
+
+describe('spec 0218, REQ-012 (C15-02): a glide made in the tap follows the moved start', () => {
+  it('AC-023: the tap task took 150 ms: the track starts 150 ms later and stands at its start', () => {
+    const engine = rise(1100);
+    const { track } = motionAnimation(0, -300, engine, 1000);
+    // `afterTask` in keyboard.web.ts moves the predicted start in place.
+    engine.start += 150;
+    expect(track.start).toBe(1250);
+    const along: KeyboardMotion = { rising: true, ...track };
+    expect(motionShift(track.from, -300, along, 1250)).toBe(0);
+  });
+
+  it('AC-023: made after the keyboard started, the track keeps its own start', () => {
+    const engine = rise(900);
+    const { track } = motionAnimation(0, -300, engine, 1000);
+    engine.start += 150;
+    expect(track.start).toBe(1000);
+  });
+});

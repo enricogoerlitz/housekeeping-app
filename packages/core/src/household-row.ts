@@ -10,6 +10,7 @@ import {
   choreDueOn,
   choreIsPaused,
   choreMemberIds,
+  choreDayLabel,
   choreTurn,
   firstFreeDay,
   scheduledDayAfterTrips,
@@ -238,4 +239,46 @@ export function householdRow(input: {
     for (const { date, item } of planned) push(date, item);
   }
   return row;
+}
+
+/**
+ * Spec 0218, REQ-006 (L15-05; spec 0215, REQ-017): who takes over which chore on which day when the
+ * trips change from `before` to `after`, for every time a chore shows up until the last day of
+ * the trips: "Müll (Do 7.1.)", done by Nadja. Computed like the calendar (`futureDates`); a time
+ * counts when somebody stands in for it afterwards and was not the one to do it on that day before.
+ */
+export function tripStandIns(input: {
+  chores: readonly Chore[];
+  events: readonly ChoreEvent[];
+  today: ISODate;
+  before: ChoreAway;
+  after: ChoreAway;
+}): { title: string; name: string }[] {
+  const { today, before, after } = input;
+  const ends = [...before.trips, ...after.trips].map((trip) => trip.to);
+  const to = ends.reduce((last, end) => (end > last ? end : last), today);
+  const times = (chore: Chore, away: ChoreAway) => {
+    const shown = isOpenToday(chore, today, away)
+      ? [
+          {
+            date: today,
+            memberIds: avatarsOn(chore, today, away),
+            reasons: choreReasons(chore, today, away),
+          },
+        ]
+      : [];
+    return [...shown, ...futureDates(chore, today, to, away, input.events)];
+  };
+  return input.chores.flatMap((chore) => {
+    if (chore.recurrence.type === 'asNeeded' || chore.assignment.type !== 'rotating') return [];
+    const was = new Map(times(chore, before).map((time) => [time.date, time.memberIds.join()]));
+    return times(chore, after).flatMap(({ date, memberIds, reasons }) => {
+      if (choreIsPaused(chore, date) || !reasons.some((reason) => reason.key === 'standIn')) {
+        return [];
+      }
+      if (was.get(date) === memberIds.join()) return [];
+      const name = after.members.find((member) => member.id === memberIds[0])?.name;
+      return name ? [{ title: `${chore.title} (${choreDayLabel(date, today)})`, name }] : [];
+    });
+  });
 }

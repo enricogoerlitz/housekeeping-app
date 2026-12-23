@@ -105,9 +105,14 @@ export function motionAnimation(
   now: number,
 ): { keyframes: Keyframe[]; options: KeyframeAnimationOptions; track: MotionTrack } {
   const hold = Math.round(motion.start - now);
+  // Spec 0218, REQ-012 (C15-02): held for the keyboard, the start is read from `motion` each time:
+  // `expectKeyboard` moves it in place once the tap's task has ended (the animation itself starts
+  // only when WebKit draws after that task), and whatever glides along follows it.
   const track: MotionTrack = {
     from,
-    start: motion.start,
+    get start() {
+      return motion.start;
+    },
     duration: motion.duration,
     curve: motion.curve,
   };

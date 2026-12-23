@@ -186,7 +186,8 @@ describe('REQ-009: one wording for what is due', () => {
     const friday = { ...bath, nextDueOn: '2026-11-20' };
     expect(choreNextLabel(friday, '2026-11-21', home)).toBe('Fällig seit gestern (Fr 20.11.)');
     expect(choreNextLabel(friday, today, home)).toBe('Fällig seit 2 Tagen (Fr 20.11.)');
-    expect(choreNextLabel(friday, '2026-11-20', home)).toBe('Nächstes Mal Fr 20.11.');
+    // Spec 0218, REQ-008 (L15-09): on its day „Fällig heute“.
+    expect(choreNextLabel(friday, '2026-11-20', home)).toBe('Fällig heute');
     expect(choreNextLabel(friday, '2026-11-19', home)).toBe('Nächstes Mal Fr 20.11.');
   });
 

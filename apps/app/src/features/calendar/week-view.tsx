@@ -116,7 +116,13 @@ function AddToDay(props: { date: ISODate; slotId: Id | undefined; onAdd: WeekVie
 }
 
 /** An empty or filled cell of the desktop grid: "+" shows on hover and on focus. */
-function AddCell(props: { date: ISODate; slotId: Id; onAdd: WeekViewProps['onAdd'] }) {
+function AddCell(props: {
+  date: ISODate;
+  slotId: Id;
+  /** "Do 24. Dez, Abend": which cell it is (spec 0218, REQ-011, Y15-06). */
+  place: string;
+  onAdd: WeekViewProps['onAdd'];
+}) {
   const theme = useTheme();
   const hover = useHover();
   const online = useOnlineOnly();
@@ -124,7 +130,7 @@ function AddCell(props: { date: ISODate; slotId: Id; onAdd: WeekViewProps['onAdd
     <Pressable
       testID={`add-${props.date}-${props.slotId}`}
       accessibilityRole="button"
-      accessibilityLabel="Hinzufügen"
+      accessibilityLabel={`Hinzufügen, ${props.place}`}
       accessibilityHint={online.hint}
       // Greyed out offline but still pressable, so a press says why (spec 0031, review U-2).
       ref={ariaRef({
@@ -272,6 +278,7 @@ function WeekGrid(props: WeekViewProps) {
                 items={chores[date] ?? []}
                 data={data}
                 peopleBelow
+                place={dayMonthLabel(date)}
                 onOpenChore={props.onOpenChore}
               />
             </View>
@@ -307,10 +314,16 @@ function WeekGrid(props: WeekViewProps) {
                     entry={entry}
                     data={data}
                     withReminder
+                    place={`${dayMonthLabel(date)}, ${slot.name}`}
                     onPress={props.onOpenEntry}
                   />
                 ))}
-              <AddCell date={date} slotId={slot.id} onAdd={props.onAdd} />
+              <AddCell
+                date={date}
+                slotId={slot.id}
+                place={`${dayMonthLabel(date)}, ${slot.name}`}
+                onAdd={props.onAdd}
+              />
             </SlotTarget>
           ))}
         </View>

@@ -92,6 +92,8 @@ function Counter(props: {
   testID: string;
   /** Names of − and +; default "<label>: eine weniger/mehr". */
   stepLabels?: [string, string];
+  /** Said after a press changed the value (spec 0218, REQ-009); default "<label>: <value>". */
+  valueText?: string;
 }) {
   return (
     <Row gap={4}>
@@ -108,6 +110,7 @@ function Counter(props: {
           disabled: !props.canPlus,
           onPress: () => props.onStep(1),
         }}
+        valueText={props.valueText ?? `${props.label}: ${props.value}`}
         testID={props.testID}
       >
         <Text
@@ -148,6 +151,7 @@ export function PortionFields(props: {
         <Counter
           label="Portionen"
           value={String(state.portions)}
+          valueText={state.portions === 1 ? '1 Portion' : `${state.portions} Portionen`}
           canMinus={allowed(-1)}
           canPlus={allowed(1)}
           onStep={(delta) => step(delta)}

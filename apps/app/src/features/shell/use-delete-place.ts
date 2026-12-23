@@ -3,8 +3,9 @@ import {
   deleteRestaurant,
   discardPlacePhoto,
   OfflineError,
+  placeDeletionSummary,
 } from '@housekeeping/api';
-import { deletedNotice, type Id } from '@housekeeping/core';
+import { deletedNotice, recipeDeletionQuestion, type Id } from '@housekeeping/core';
 import { toast } from '@housekeeping/ui';
 
 import { confirmFirst } from '@/features/shell/confirm-dialog';
@@ -38,8 +39,11 @@ export function useDeletePlace(
   };
   return () => {
     if (online.disabled) return;
+    // Spec 0218, REQ-003 (L15-03): the question names what goes and what stays, as for a recipe.
+    const counts = placeDeletionSummary(kind, place.id);
     confirmFirst({
       title: `„${place.name}“ löschen?`,
+      message: counts ? recipeDeletionQuestion(counts) : undefined,
       confirmLabel: 'Löschen',
       onConfirm: run,
       testID: `confirm-delete-${kind}`,

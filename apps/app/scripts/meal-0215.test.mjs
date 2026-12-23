@@ -54,6 +54,7 @@ test('spec 0215, AC-026 (L14-07): leftovers for a whole day get the free meal', 
 
 test('spec 0215, AC-028 (L14-08): the hint after saving a trip names stand-ins and cooks', () => {
   const hook = source('features/trips/use-moved-chores.ts');
-  assert.match(hook, /choresStandInBy\(/);
+  // Spec 0218, REQ-006: every time on the trip days (tripStandIns replaces choresStandInBy).
+  assert.match(hook, /tripStandIns\(/);
   assert.match(hook, /standIns, cooks \}/);
 });

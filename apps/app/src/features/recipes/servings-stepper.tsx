@@ -13,6 +13,8 @@ export function ServingsStepper(props: { value: number; onChange: (value: number
           onPress: () => props.onChange(props.value - 1),
         }}
         more={{ label: 'Eine Portion mehr', onPress: () => props.onChange(props.value + 1) }}
+        // Spec 0218, REQ-009 (Y15-03): the new value is said, the buttons keep their names.
+        valueText={props.value === 1 ? '1 Portion' : `${props.value} Portionen`}
         testID="servings"
       >
         <Text variant="bodyStrong" align="center" style={{ minWidth: 28 }} testID="servings-value">

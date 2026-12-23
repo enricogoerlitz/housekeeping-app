@@ -233,25 +233,3 @@ export function tripSavedText(input: {
   ].filter(Boolean);
   return parts.length > 0 ? parts.join(' · ') : undefined;
 }
-
-/**
- * Spec 0215, REQ-017 (L14-08): the chores whose turn somebody else takes when the trips change
- * (the day stays, the person changes): "Müll rausbringen", done by Nadja. Moved chores are named
- * by `choresMovedBy`.
- */
-export function choresStandInBy(
-  chores: readonly Chore[],
-  today: ISODate,
-  before: ChoreAway,
-  after: ChoreAway,
-): { title: string; name: string }[] {
-  return chores.flatMap((chore) => {
-    if (chore.recurrence.type === 'asNeeded' || choreIsPaused(chore, today)) return [];
-    if (choreDueOn(chore, before) !== choreDueOn(chore, after)) return [];
-    const was = choreTurn(chore, today, before).actingId;
-    const { regularId, actingId } = choreTurn(chore, today, after);
-    if (actingId === undefined || actingId === was || actingId === regularId) return [];
-    const name = nameOf(after, actingId);
-    return name ? [{ title: chore.title, name }] : [];
-  });
-}

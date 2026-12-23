@@ -2,6 +2,7 @@ import {
   commitHeld,
   removeTrip,
   resetPackingList,
+  snapshot,
   updateTrip,
   useMembers,
   usePackingList,
@@ -53,7 +54,7 @@ import {
 import { confirmFirst, ConfirmDialog, discardFirst } from '@/features/shell/confirm-dialog';
 import { TripSection } from '@/features/packing/trip-section';
 import { useHeldSave } from '@/features/shell/held-save';
-import { useOnlineOnly } from '@/features/shell/offline';
+import { undoAction, useOnlineOnly } from '@/features/shell/offline';
 import { useAddressedId } from '@/lib/addressed';
 import { usePageParams } from '@/lib/url-state';
 
@@ -265,6 +266,8 @@ export function TripWindow(props: {
   };
 
   const removeNow = () => {
+    // Spec 0218, REQ-002 (L15-02): "Rückgängig" brings trip, people and packing list back.
+    const restore = snapshot();
     try {
       removeTrip(trip.id);
     } catch {
@@ -275,6 +278,8 @@ export function TripWindow(props: {
     props.onClose();
     toast.show({
       message: deleteMessage ? `${kindLabel} und Packliste gelöscht` : `${kindLabel} gelöscht`,
+      actionLabel: 'Rückgängig',
+      onAction: undoAction(restore),
     });
   };
   const remove = () => {
