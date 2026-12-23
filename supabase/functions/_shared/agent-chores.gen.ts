@@ -11,7 +11,15 @@ import {
 import { turnsSummary } from './chores.gen.ts';
 import { addDays } from './dates.gen.ts';
 import { householdRow } from './household-row.gen.ts';
-import type { Assignment, Chore, ChoreEvent, ISODate, Member, Recurrence, Trip } from './types.gen.ts';
+import type {
+  Assignment,
+  Chore,
+  ChoreEvent,
+  ISODate,
+  Member,
+  Recurrence,
+  Trip,
+} from './types.gen.ts';
 
 // Spec 0214, REQ-001 to REQ-003 (K14-01, K14-03, K14-04): the agent reads the chores as the app
 // shows them. The rows the edge function read become the app's types, and the same core functions

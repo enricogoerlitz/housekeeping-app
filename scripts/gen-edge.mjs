@@ -4,6 +4,8 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import prettier from 'prettier';
+
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const copies = [
   {
@@ -287,8 +289,13 @@ for (const { source, target, allowedImports, siblings = {}, replace = [] } of co
   for (const [from, to] of Object.entries(siblings)) {
     content = content.replaceAll(`from '${from}';`, `from '${to}';`);
   }
-  const expected = `// Generated from ${source} by \`pnpm gen:edge\` — do not edit.\n${content}`;
   const targetPath = resolve(root, target);
+  // Longer import paths (`./dates.gen.ts`) can push a line past the print width: format the copy
+  // as `pnpm format` would, so the check and format:check agree.
+  const expected = await prettier.format(
+    `// Generated from ${source} by \`pnpm gen:edge\` — do not edit.\n${content}`,
+    { ...(await prettier.resolveConfig(targetPath)), filepath: targetPath },
+  );
   if (check) {
     const actual = await readFile(targetPath, 'utf8').catch(() => undefined);
     if (actual !== expected) {

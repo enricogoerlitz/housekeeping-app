@@ -1,5 +1,12 @@
 // Generated from packages/core/src/chores.ts by `pnpm gen:edge` — do not edit.
-import { addDays, addMonths, dayInMonth, isoWeekday, monthName, weekdayShortName } from './dates.gen.ts';
+import {
+  addDays,
+  addMonths,
+  dayInMonth,
+  isoWeekday,
+  monthName,
+  weekdayShortName,
+} from './dates.gen.ts';
 import { compareTimestamps } from './sync-delta.gen.ts';
 import type {
   Assignment,

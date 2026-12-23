@@ -340,6 +340,8 @@ async function drainDeletions(
       await cleanLogEntry(foundry(), householdId, entry, cleaned);
       done.push(entry.id);
     } catch {
+      // Neither ids nor contents: the household only waits, and the log says how often.
+      console.error('ai_agent_log_entry_kept');
       kept += 1;
     }
   }

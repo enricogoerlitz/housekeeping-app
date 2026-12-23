@@ -3105,6 +3105,13 @@ describe('ai-agent: the deletion log (spec 0067, decision 13)', () => {
       for (const probe of [
         answer(400, { code: 'invalid_request', message: 'Bad request' }),
         answer(403, { code: 'forbidden' }),
+        // „Malformed“ about another id, or about none, is no proof for this one (security check).
+        answer(400, {
+          code: 'invalid_parameters',
+          message: 'Malformed identifier.',
+          param: 'conversationId{conv_other}',
+        }),
+        answer(400, { code: 'invalid_parameters', message: 'Malformed identifier.' }),
       ]) {
         const { deps, client } = withProbe(probe);
         const response = await handler(post({ action: 'purge', householdId: HOUSEHOLD_ID }), deps);

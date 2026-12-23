@@ -1,8 +1,15 @@
 import { z } from 'zod';
 
-import { monthName } from './calendar';
 import { recurrenceLabel } from './chores';
-import { addDays, isoWeekday, parseISODate, startOfWeek, daysBetween, weekdayHeads } from './dates';
+import {
+  addDays,
+  isoWeekday,
+  monthName,
+  parseISODate,
+  startOfWeek,
+  daysBetween,
+  weekdayHeads,
+} from './dates';
 import type {
   ActivitySeries,
   ActivitySeriesException,

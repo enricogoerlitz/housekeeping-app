@@ -1,11 +1,12 @@
 import { stripeLabel, stripesOn, tripEndLabel, tripStripes } from './trips';
-import { dayKinds, entryKindRole, monthName, type KindRole } from './calendar';
+import { dayKinds, entryKindRole, type KindRole } from './calendar';
 import { choresWaitNotice, dueChores } from './chore-schedule';
 import {
   addDays,
   daysBetween,
   formatLongDate,
   formatShortDate,
+  monthName,
   parseISODate,
   weekdayLong,
   weekdayShort,

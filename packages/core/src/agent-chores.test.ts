@@ -234,8 +234,10 @@ describe('spec 0214: list_chores says what the window says', () => {
       next_due_on: '2026-12-28',
       overdue: false,
     });
-    const overdue = run('list_chores', { overdue: true, fields: ['title'] }, data)
-      .items as Record<string, unknown>[];
+    const overdue = run('list_chores', { overdue: true, fields: ['title'] }, data).items as Record<
+      string,
+      unknown
+    >[];
     expect(overdue.map((item) => item.title)).not.toContain('Treppe putzen');
   });
 
