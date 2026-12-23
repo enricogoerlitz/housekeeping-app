@@ -4,6 +4,7 @@ import {
   deleteActivitySeries,
   editActivitySeries,
   moveOccurrence,
+  removeWithTrainings,
   restoreOccurrence,
   setOccurrenceNotes,
   singleFromSeries,
@@ -18,6 +19,9 @@ import {
   useMembersById,
   useSeriesNotes,
   useToday,
+  useWorkouts,
+  useWorkoutsAtEntry,
+  type WorkoutListItem,
 } from '@housekeeping/api';
 import {
   untilHint,
@@ -74,13 +78,14 @@ import { AddToCalendar, appLink } from '@/features/calendar/add-to-calendar';
 import { EntryPhoto } from '@/features/meal-plan/entry-photo';
 import { ENTRY_EXAMPLES } from '@/features/meal-plan/labels';
 import { EaterPicker } from '@/features/meal-plan/plan-fields';
-import { confirmFirst, discardFirst } from '@/features/shell/confirm-dialog';
+import { discardFirst } from '@/features/shell/confirm-dialog';
 import { errorMessage, FAILED_MESSAGE } from '@/features/shell/error-message';
-import { useOnlineOnly } from '@/features/shell/offline';
+import { undoAction, useOnlineOnly } from '@/features/shell/offline';
 import { VisitStars } from '@/features/shell/visit-stars';
 import { useOpenRecipe } from '@/features/recipes/navigation';
 import { useOpenRestaurant } from '@/features/restaurants/navigation';
 import { EntryTrainingSection } from '@/features/sport/entry-trainings';
+import { useConfirmTerminRemoval, withTrainingsText } from '@/features/sport/termin-removal';
 import { PlanDateCalendar } from '@/lib/plan-date-calendar';
 
 import { useActivityIcon } from './activity-photo';
@@ -233,12 +238,25 @@ export function SeriesOccurrenceSheet(props: {
   const today = useToday();
   const online = useOnlineOnly();
   const openActivity = useOpenActivity();
+  const workouts = useWorkouts();
+  const confirmRemoval = useConfirmTerminRemoval();
   const [mode, setMode] = useState<Mode>('view');
   // "Serie bearbeiten": what is typed, kept until "Speichern" or "Zurück" (spec 0126, REQ-002).
   const [draft, setDraft] = useState<SeriesDraft>();
   const [errors, setErrors] = useState<SeriesErrors>({});
   // Spec 0162: the Notiz of this Termin while it is changed.
   const [notesDraft, setNotesDraft] = useState<string>();
+  // Spec 0059, REQ-001: this Termin as the calendar shows it, with the reminder of its series.
+  const movedTo = exceptions.find(
+    (candidate) => candidate.seriesId === props.seriesId && candidate.on === props.on,
+  )?.movedTo;
+  const shownOn = movedTo ?? props.on;
+  const termin = series
+    ? seriesPlanEntries([series], exceptions, shownOn, shownOn, seriesNotes).find(
+        (entry) => entry.series?.on === props.on,
+      )
+    : undefined;
+  const trainings = useWorkoutsAtEntry(termin);
   if (!series) return null;
   const exception = exceptions.find(
     (candidate) => candidate.seriesId === series.id && candidate.on === props.on,
@@ -259,10 +277,6 @@ export function SeriesOccurrenceSheet(props: {
   const rhythm = `${seriesRuleLabel(series.rule, series.startsOn)}, ${
     series.endsOn ? `bis ${formatPickerDate(series.endsOn)}` : 'dauerhaft'
   }`;
-  // Spec 0059, REQ-001: this Termin as the calendar shows it, with the reminder of its series.
-  const termin = seriesPlanEntries([series], exceptions, date, date, seriesNotes).find(
-    (entry) => entry.series?.on === props.on,
-  );
   // Spec 0162, AC-015: the photo on top as in an entry's window, only where there is one.
   const photo = termin
     ? planEntryPhoto(termin, {
@@ -317,13 +331,44 @@ export function SeriesOccurrenceSheet(props: {
     props.onClose();
   };
 
+  /** Spec 0229, REQ-004: with its planned trainings, and a way back for them (`undoable`). */
+  const removeTogether = (
+    action: () => void,
+    going: readonly WorkoutListItem[],
+    toastOf: { message: string; undoable: boolean },
+  ) => {
+    let undo: () => void;
+    try {
+      ({ undo } = removeWithTrainings(action, going));
+    } catch (caught) {
+      toast.show({ message: errorMessage(caught, FAILED_MESSAGE) });
+      return;
+    }
+    toast.show({
+      message: toastOf.message,
+      ...(toastOf.undoable ? { actionLabel: 'Rückgängig', onAction: undoAction(undo) } : {}),
+    });
+    props.onClose();
+  };
   const cancel = () =>
-    confirmFirst({
+    confirmRemoval({
       title: `Termin am ${formatPickerDate(date)} absagen?`,
       message: 'Nur dieser Termin fällt weg, die anderen der Serie bleiben.',
       confirmLabel: 'Absagen',
       testID: 'occurrence-cancel-confirm',
-      onConfirm: () => run(() => cancelOccurrence(series.id, props.on), 'Termin abgesagt'),
+      trainings,
+      labels: {
+        both: (what) => `Termin absagen und ${what} entfernen`,
+        only: 'Nur den Termin absagen',
+      },
+      remove: (going) =>
+        removeTogether(() => cancelOccurrence(series.id, props.on), going, {
+          message:
+            going.length === 0
+              ? 'Termin abgesagt'
+              : `Termin abgesagt, ${going.length === 1 ? 'Training' : 'Trainings'} entfernt`,
+          undoable: going.length > 0,
+        }),
     });
   const startEdit = () => {
     setDraft(draftOf(series));
@@ -349,12 +394,21 @@ export function SeriesOccurrenceSheet(props: {
   const editing = mode === 'edit' ? draft : undefined;
 
   const remove = () =>
-    confirmFirst({
+    confirmRemoval({
       title: `Serie „${name}“ löschen?`,
       message: 'Alle Termine der Serie verschwinden aus dem Kalender, auch vergangene.',
       confirmLabel: 'Löschen',
       testID: 'series-delete-confirm',
-      onConfirm: () => run(() => deleteActivitySeries(series.id), 'Serie gelöscht'),
+      trainings: workouts.filter((workout) => workout.seriesId === series.id),
+      labels: {
+        both: (what) => `Serie und ${what} löschen`,
+        only: 'Nur die Serie löschen',
+      },
+      remove: (going) =>
+        removeTogether(() => deleteActivitySeries(series.id), going, {
+          message: `Serie${withTrainingsText(going.length)} gelöscht`,
+          undoable: false,
+        }),
     });
 
   return (

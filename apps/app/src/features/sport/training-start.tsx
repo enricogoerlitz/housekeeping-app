@@ -2,7 +2,7 @@ import {
   addEveryoneToTraining,
   planTraining,
   checkTrainingPlan,
-  startPlannedTraining,
+  startPlanWithPartners,
   useCurrentMemberId,
   useMembers,
   useSportColors,
@@ -47,6 +47,7 @@ import { discardFirst } from '@/features/shell/confirm-dialog';
 import { useSheetOpening } from './sheet-opening';
 
 import { DayChoice } from './day-choice';
+import { useTellMovedAlong } from './moved-along';
 import { EntryChoice, useEntryChoice } from './plan-choice';
 import { firstName, sportIcon, useMemberNames } from './sport-labels';
 import { workoutHref } from './sport-links';
@@ -79,16 +80,22 @@ type OpenStart = (sportKey?: string, atEntry?: StartAtEntry, options?: StartOpti
 /** Spec 0140, REQ-003; spec 0148: takes up my planned training today and opens its page. */
 export function useStartPlanned(): (id: string) => void {
   const router = useRouter();
+  const tellMoved = useTellMovedAlong();
+  const workouts = useWorkouts();
   return useCallback(
     (id: string) => {
       try {
-        const started = startPlannedTraining(id);
-        if (started) router.push(workoutHref(started.id));
+        const from = workouts.find((workout) => workout.id === id)?.date;
+        const started = startPlanWithPartners(id);
+        if (!started) return;
+        router.push(workoutHref(started.workout.id));
+        // Spec 0229, REQ-005: a shared plan comes to today for everyone in it.
+        if (from !== undefined) tellMoved(started, from);
       } catch (caught) {
         toast.show({ message: errorText(caught, 'Das Training ließ sich nicht starten.') });
       }
     },
-    [router],
+    [router, tellMoved, workouts],
   );
 }
 
@@ -210,6 +217,7 @@ function StartSheet(props: {
           : [memberId],
     startsNow: date === today,
   });
+  const tellMoved = useTellMovedAlong();
   const [busy, setBusy] = useState(false);
   // Entscheidung 4: the name follows the choice until it is typed by hand.
   const [typedName, setTypedName] = useState<string>();
@@ -238,8 +246,10 @@ function StartSheet(props: {
     try {
       if (plan) {
         // Entscheidung 3: my plan moves to today; another day's or another person's opens.
-        const opened =
-          date === today && plan.memberId === me ? (startPlannedTraining(plan.id) ?? plan) : plan;
+        const started =
+          date === today && plan.memberId === me ? startPlanWithPartners(plan.id) : undefined;
+        const opened = started?.workout ?? plan;
+        tellMoved(started, plan.date);
         // Spec 0155, AC-015: everyone else joins, never the plan's own person.
         if (forWhom.kind === 'together') addEveryoneToTraining(opened.id);
         props.onOpen(opened.id);

@@ -187,7 +187,9 @@ describe('the link of a training (spec 0136)', () => {
       on: '2026-12-08',
       movedTo: '2026-12-09',
     };
-    expect(linkedEntry(atSeries(3), { ...context, exceptions: [moved] })?.date).toBe('2026-12-09');
+    expect(
+      linkedEntry(atSeries(3, { date: '2026-12-09' }), { ...context, exceptions: [moved] })?.date,
+    ).toBe('2026-12-09');
     const cancelled: ActivitySeriesException = { id: uuid(50), seriesId: SERIES, on: '2026-12-08' };
     const adopted = entry({ id: uuid(32) });
     expect(
@@ -403,7 +405,7 @@ describe('one calendar (spec 0158)', () => {
       workout(2, { memberId: NADJA, planEntryId: ENTRY, editedAt: '2026-12-08T20:00:00.000Z' }),
       atSeries(3),
       // A Termin that is gone: the same activity on its day takes it (0136, Entscheidung 9).
-      workout(4, { seriesId: SERIES, occurrenceDate: '2026-12-09' }),
+      workout(4, { date: '2026-12-09', seriesId: SERIES, occurrenceDate: '2026-12-09' }),
       workout(5),
     ];
     const at = trainingIndex(trainings, context);
