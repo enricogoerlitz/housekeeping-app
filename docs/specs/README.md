@@ -227,6 +227,7 @@ Ablauf und Regeln: siehe `AGENTS.md`, Abschnitt „Workflow per feature“.
 | [0218](0218-kalender-aufgaben-review-15/spec.md)            | Kalender und Aufgaben aus Review 15                                         | umgesetzt   |
 | [0219](0219-haushalt-start-review-15/spec.md)               | Haushalt und Start (Review 15)                                              | umgesetzt   |
 | [0220](0220-einkauf-desktop-review-15/spec.md)              | Einkauf und Desktop (Review 15)                                             | umgesetzt   |
+| [0224](0224-getipptes-bleibt/spec.md)                       | Getipptes bleibt (Fehler aus den E2E-Tests)                                 | umgesetzt   |
 
 ## Welle 2 (0019–0028): Bau-Reihenfolge und Regeln
 
