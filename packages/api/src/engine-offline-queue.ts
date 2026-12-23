@@ -15,6 +15,7 @@ import {
   requeue,
   sameTraining,
   workoutIdOf,
+  workoutKeptMessage,
   workoutMergedMessage,
   workoutNotSavedMessage,
   WorkoutSchema,
@@ -186,7 +187,15 @@ export async function sendEntry(
         ctx.options.onWriteRejected?.(workoutNotSavedMessage(entry.workout, result));
       }
     } else if (entry.kind === 'deleteWorkout') {
-      await transport.deleteWorkout(entry.householdId, entry.id, entry.editedAt);
+      if (entry.onlyPlanned !== true) {
+        await transport.deleteWorkout(entry.householdId, entry.id, entry.editedAt);
+      } else if ((await transport.deletePlannedWorkout(entry.householdId, entry.id)) === 'kept') {
+        // Spec 0229, AC-034: trained meanwhile; the pull shows it again.
+        untaken = true;
+        const row = ctx.cache?.households[entry.householdId]?.tables.workouts?.[entry.id];
+        const workout = row && readableWorkout(row);
+        if (workout) ctx.options.onWriteRejected?.(workoutKeptMessage(workout));
+      }
     } else if (entry.kind === 'pack') {
       const answer = await transport.setPackingItemsPacked(
         entry.householdId,

@@ -526,6 +526,8 @@ export interface Transport {
   ): Promise<WorkoutSaveResult>;
   /** Spec 0111: deletes a training (also one already gone); `not_member` for a foreign household. */
   deleteWorkout(householdId: string, id: string, editedAt: string): Promise<'deleted'>;
+  /** Spec 0229, AC-034: only while the server has it as planned; `kept` once somebody trained it. */
+  deletePlannedWorkout(householdId: string, id: string): Promise<'deleted' | 'kept'>;
   clearCheckedItems(householdId: string): Promise<ClearedItems>;
   /** "Liste leeren": every item, open and checked, returned for the undo. */
   clearShoppingList(householdId: string): Promise<ClearedItems>;
@@ -855,6 +857,7 @@ export function switchable(inner: Transport): SwitchableTransport {
     setItemLater: guard(inner.setItemLater.bind(inner)),
     saveWorkout: guard(inner.saveWorkout.bind(inner)),
     deleteWorkout: guard(inner.deleteWorkout.bind(inner)),
+    deletePlannedWorkout: guard(inner.deletePlannedWorkout.bind(inner)),
     clearCheckedItems: guard(inner.clearCheckedItems.bind(inner)),
     clearShoppingList: guard(inner.clearShoppingList.bind(inner)),
     adjustItemCount: guard(inner.adjustItemCount.bind(inner)),

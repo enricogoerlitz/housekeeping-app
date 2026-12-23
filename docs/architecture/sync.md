@@ -708,7 +708,9 @@ p_edited_at)` immer `deleted`. Beide `security invoker`, RLS prüft. Im Gerät
 - Ein gelöschter Termin merkt sich die Ids seiner Trainings (`private.deletions`, Art `trainings`);
   „Rückgängig“ derselben Person legt ihn mit seiner Id wieder an und verknüpft sie.
 - „Termin und Trainings entfernen“: erst der Termin (online), dann nach Antwort und Pull die Pläne über die
-  Warteschlange, nur was noch geplant ist. Bricht es ab, bleiben Pläne ohne Termin stehen.
+  Warteschlange, nur was noch geplant ist: `delete_planned_workout` prüft es beim Löschen (`kept` = schon
+  gemacht, bleibt). Scheitert der Pull oder bricht es ab, bleiben Pläne ohne Termin stehen.
+- „Rückgängig“ ohne bekannte Basis: Gemachtes auf dem Server bleibt gemacht.
 - `deleted` auf einen Eintrag, dessen Basis geplant und dessen Stand gemacht ist: Das Gerät speichert mit
   `p_restore` erneut (ohne Netz Trainiertes bleibt).
 - Ohne Netz lässt sich ein Training ohne Termin anlegen; der Termin kommt später über „Termin wählen“.

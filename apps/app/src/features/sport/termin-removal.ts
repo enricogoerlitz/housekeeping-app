@@ -45,7 +45,6 @@ export function useConfirmTerminRemoval(): (removal: TerminRemoval) => void {
   };
 }
 
-/** „ und 2 Trainings“ in the hint after it; nothing without. */
-export function withTrainingsText(count: number): string {
-  return count === 0 ? '' : count === 1 ? ' und 1 Training' : ` und ${count} Trainings`;
-}
+/** AC-034: the Termin went, but without the newest state no training was deleted. */
+export const TRAININGS_KEPT =
+  'Die geplanten Trainings sind noch da – der Abgleich hat nicht geklappt.';

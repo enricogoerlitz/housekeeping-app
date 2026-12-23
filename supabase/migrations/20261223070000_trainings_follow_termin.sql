@@ -13,6 +13,9 @@
 -- * Deleting an entry clears the links (20261211100806). private.deletions keeps the ids of its
 --   trainings; the person who deleted it gets them linked again when the entry comes back with its
 --   id within an hour ("Rückgängig", as for the ratings of 20261223062000).
+-- * delete_planned_workout deletes a training only while it is planned: for the plans that go with
+--   their Termin ("Termin und Trainings entfernen"), so a deletion that waited, or one from a device
+--   that has not heard of it yet, never takes what somebody has done. delete_workout stays as it is.
 -- * A day no training may have (more than a year ahead: today in UTC + 366, guard_workout) is skipped: moving the Termin
 --   must never fail because of a training.
 
@@ -30,6 +33,7 @@ declare
     '^([0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}'
     '|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$';
   v_termin_day date;
+  v_in_series boolean;
 begin
   if new.date > (now() at time zone 'UTC')::date + 1 + 365
      -- Spec 0143: the uuid rule of the app's schema (uuid text is always lower case).
@@ -64,10 +68,13 @@ begin
       -- As above; series_exceptions_move_trainings takes the same row.
       perform 1 from public.activity_series s
       where s.household_id = new.household_id and s.id = new.series_id
+        and new.occurrence_date between s.starts_on and coalesce(s.ends_on, 'infinity')
       for share;
+      v_in_series := found;
       select x.moved_to into v_termin_day from public.activity_series_exceptions x
       where x.household_id = new.household_id and x.series_id = new.series_id and x.on_date = new.occurrence_date;
-      if not found then
+      -- A series that ended before gives the plan no day any more (AC-036).
+      if not found and v_in_series then
         v_termin_day := new.occurrence_date;
       end if;
     end if;
@@ -131,8 +138,10 @@ begin
   -- Waits for a training being saved at the Termin right now (guard_workout).
   perform 1 from public.activity_series s
   where s.household_id = v_exception.household_id and s.id = v_exception.series_id
+    and (tg_op <> 'DELETE' or old.on_date between s.starts_on and coalesce(s.ends_on, 'infinity'))
   for no key update;
-  -- Not when the exception goes with its series: then there is no Termin to go back to.
+  -- Not when the exception goes with its series, or with the end of it ("Einmalig" at an earlier
+  -- Termin, AC-036): then there is no Termin to go back to.
   if not found then
     return null;
   end if;
@@ -161,22 +170,22 @@ security definer
 set search_path = ''
 as $$
 declare
-  v_ids jsonb;
+  v_trainings jsonb;
 begin
   -- An older snapshot never links what no longer hung at the entry.
   delete from private.deletions d
   where d.household_id = old.household_id and d.kind = 'trainings' and d.target_id = old.id;
-  select jsonb_agg(w.id) into v_ids
+  select jsonb_agg(jsonb_build_object('id', w.id, 'date', w.date)) into v_trainings
   from public.workouts w
   where w.household_id = old.household_id and w.plan_entry_id = old.id;
 
   -- Not while the household itself goes, and only for a person who can undo it.
-  if v_ids is not null
+  if v_trainings is not null
      and exists (select 1 from public.households h where h.id = old.household_id)
      and exists (select 1 from public.household_members m
                  where m.household_id = old.household_id and m.profile_id = auth.uid()) then
     insert into private.deletions (household_id, kind, target_id, deleted_by, snapshot)
-    values (old.household_id, 'trainings', old.id, auth.uid(), jsonb_build_object('ids', v_ids));
+    values (old.household_id, 'trainings', old.id, auth.uid(), jsonb_build_object('trainings', v_trainings));
   end if;
   return old;
 end
@@ -198,11 +207,11 @@ begin
   if not found then
     return null;
   end if;
-  -- A training that got another Termin meanwhile keeps it; guard_workout sets a plan's day.
+  -- A training that got another Termin or another day meanwhile keeps it (AC-016, AC-037).
   update public.workouts w
   set plan_entry_id = new.id, edited_at = w.edited_at + interval '1 microsecond'
-  where w.household_id = new.household_id
-    and w.id in (select x.id::uuid from jsonb_array_elements_text(v_snapshot -> 'ids') x (id))
+  from jsonb_to_recordset(v_snapshot -> 'trainings') x (id uuid, date date)
+  where w.household_id = new.household_id and w.id = x.id and w.date = x.date
     and w.plan_entry_id is null and w.series_id is null;
   return null;
 end
@@ -225,6 +234,43 @@ create trigger activity_series_exceptions_move_trainings
   for each row execute function private.series_exceptions_move_trainings();
 
 -- ---------------------------------------------------------------------------------------------
+-- Deleting only what is still planned (AC-034)
+-- ---------------------------------------------------------------------------------------------
+
+-- 'deleted' (also when it is gone already), or 'kept' when somebody has trained it. The condition is
+-- in the delete itself, so nobody saves in between. Refusals as in delete_workout.
+create function public.delete_planned_workout(p_household_id uuid, p_id uuid)
+returns text
+language plpgsql
+set search_path = ''
+as $$
+begin
+  if (select auth.uid()) is null then
+    raise exception 'not_authenticated' using errcode = '42501';
+  end if;
+  if p_household_id is null
+     or not exists (select 1 from private.my_household_ids() h (id) where h.id = p_household_id) then
+    raise exception 'not_member' using errcode = '42501';
+  end if;
+  if p_id is null then
+    raise exception 'invalid_workout' using errcode = '22023';
+  end if;
+
+  delete from public.workouts w
+  where w.id = p_id and w.household_id = p_household_id and w.status = 'planned';
+  if not found and exists (
+    select 1 from public.workouts w where w.id = p_id and w.household_id = p_household_id
+  ) then
+    return 'kept';
+  end if;
+  return 'deleted';
+end
+$$;
+
+revoke all on function public.delete_planned_workout(uuid, uuid) from public, anon;
+grant execute on function public.delete_planned_workout(uuid, uuid) to authenticated;
+
+-- ---------------------------------------------------------------------------------------------
 -- Plans whose Termin moved before this migration (AC-008); guard_workout finds the day
 -- ---------------------------------------------------------------------------------------------
 
@@ -232,11 +278,11 @@ update public.workouts w
 set date = e.date, edited_at = w.edited_at + interval '1 microsecond'
 from public.meal_plan_entries e
 where e.household_id = w.household_id and e.id = w.plan_entry_id
-  and w.status = 'planned' and w.date <> e.date and e.date <= (now() at time zone 'UTC')::date + 366;
+  and w.status = 'planned' and w.member_id is not null and w.date <> e.date and e.date <= (now() at time zone 'UTC')::date + 366;
 
 update public.workouts w
 set date = x.moved_to, edited_at = w.edited_at + interval '1 microsecond'
 from public.activity_series_exceptions x
 where x.household_id = w.household_id and x.series_id = w.series_id and x.on_date = w.occurrence_date
-  and x.moved_to is not null and w.status = 'planned' and w.date <> x.moved_to
+  and x.moved_to is not null and w.status = 'planned' and w.member_id is not null and w.date <> x.moved_to
   and x.moved_to <= (now() at time zone 'UTC')::date + 366;

@@ -49,6 +49,8 @@ Offline: nur online (Termine); ein Gerät ohne Netz bekommt den neuen Tag beim A
   die Migration läuft · Dann stehen die geplanten am Tag ihres Termins, die gemachten unverändert
 - AC-009: Angenommen „Wiederholen“ macht aus dem Termin eine Serie, oder „Einmalig“ aus dem Serien-Termin
   einen einzelnen · Dann hängen seine Trainings am neuen Termin
+- AC-036: Angenommen ein späterer Serien-Termin mit Plan ist verschoben · Wenn „Einmalig“ an einem früheren
+  Termin die Serie beendet · Dann bleibt der Plan am verschobenen Tag
 
 **REQ-002 — Gemachtes behält seinen Tag.** Sobald ein Satz abgehakt ist (oder ein Versuch, eine Dauer,
 eine Strecke eingetragen), gilt das ganze Training als gemacht: Es bleibt mit allen Sätzen an seinem Tag,
@@ -73,6 +75,8 @@ nur online.
   hängen beide wieder daran, auch das gemachte
 - AC-016: Angenommen Nadja hat ihr Training inzwischen an einen anderen Termin gehängt · Wenn Enrico
   „Rückgängig“ tippt · Dann bleibt ihres dort
+- AC-037: Angenommen Nadja hat ihren Plan inzwischen auf einen anderen Tag gelegt · Wenn Enrico „Rückgängig“
+  tippt · Dann bleibt ihrer dort
 - AC-017: Angenommen jemand anderes, ein fremder Haushalt, abgemeldet oder nach mehr als einer Stunde ·
   Wenn ein Termin mit dieser Id angelegt wird · Dann hängt sich nichts an
 
@@ -89,6 +93,10 @@ Frage beides an: mit ihnen entfernen oder nur den Termin. Gemachte bleiben immer
   bleibt das gemachte Und die Frage sagt es
 - AC-033: Angenommen Nadja hat ohne Netz schon Sätze abgehakt, während Enrico Termin und Pläne entfernt ·
   Wenn sie wieder Netz hat · Dann ist ihr Training mit diesen Sätzen wieder da
+- AC-034: Angenommen Nadja hat trainiert, bevor das Löschen ihres Plans beim Server ankommt, oder der Abgleich
+  nach dem Entfernen scheitert · Dann bleibt ihr Training Und kein Hinweis behauptet, die Trainings seien weg
+- AC-035: Angenommen Nadjas Training ist mit ihren Sätzen wieder da und Enricos Gerät weiß es noch nicht ·
+  Wenn er „Rückgängig“ tippt · Dann bleiben ihre Sätze gemacht (auch nach „Training löschen“)
 - AC-021: Angenommen der Server lehnt das Entfernen ab, oder die App geht vor seiner Antwort zu · Dann sind
   Termin und Trainings noch da
 - AC-022: Angenommen ein Termin ohne geplantes Training · Dann fragt es wie bisher
@@ -165,29 +173,38 @@ Quelle: Lücke A. Offline: das ist die Offline-Regel.
     gemachtes Training bleibt gelöscht wie bisher (Spec 0201, AC-001; Spec 0223, AC-011).
 14. **Der Termin geht zuerst, die Trainings danach**, wenn der Server geantwortet hat und der neueste Stand
     da ist. So bleibt bei einem Abbruch höchstens ein Plan ohne Termin übrig, nie ein Termin ohne Pläne.
+15. **Mit dem Termin löscht der Server nur, was bei ihm noch geplant ist:** eigene Funktion
+    `delete_planned_workout`, die Bedingung steht im `delete` selbst. `delete_workout` und die ausgelieferte App
+    bleiben unverändert; ein vierter Parameter hätte zwei Überladungen ergeben. Der Hinweis nach dem Entfernen
+    nennt nur den Termin, weil die Trainings erst danach gehen.
+16. **Ohne bekannte Basis schlägt gemacht offen** (Satz und ganzes Training, AC-035), unabhängig von der
+    Uhrzeit. Ergänzt Spec 0223, Entscheidung 6.
 
 ## Daten
 
 Migration `20261223070000_trainings_follow_termin.sql`, nur ergänzend: `private.guard_workout` ersetzt, zwei
 Trigger an `meal_plan_entries` (Tag geändert; gelöscht und wieder angelegt), einer an
-`activity_series_exceptions`, `private.deletions` kennt die Art `trainings` (nur Ids, höchstens knapp zwei
+`activity_series_exceptions`, `private.deletions` kennt die Art `trainings` (nur Ids und Tag, höchstens knapp zwei
 Stunden). Einmalig bekommen geplante Trainings den Tag ihres Termins (AC-008). Keine Spalte, keine Policy, keine
 Signatur, kein `CACHE_VERSION`-Sprung.
 
 ## Risiken
 
-| Risiko                                                  | Gegenmaßnahme                                                                        | Test                                 |
-| ------------------------------------------------------- | ------------------------------------------------------------------------------------ | ------------------------------------ |
-| Wartende Sätze der Partnerin gehen beim Umzug verloren  | `edited_at` steigt, das Gerät führt zusammen (Entscheidung 2)                        | `commands-0229` AC-012, AC-013       |
-| Gemachte Sätze landen auf einem künftigen Tag           | `status` im Trigger, Regel beim Zusammenführen                                       | pgTAP AC-010, `merge-workout` AC-012 |
-| Fremder Haushalt oder abgemeldet verschiebt Trainings   | Trigger mit Rechten der aufrufenden Person, Haushalt im Filter, RLS                  | pgTAP „foreign“, „signed out“        |
-| Jemand hängt über eine geratene Id Fremdes an           | gemerkt vom Server, nur für die löschende Person, eine Stunde, ihr Haushalt          | pgTAP AC-017                         |
-| Trigger lässt das Verschieben eines Termins scheitern   | Tag außerhalb des Erlaubten wird übersprungen                                        | pgTAP AC-006                         |
-| „Serie löschen“ schiebt Trainings zurück                | Trigger wirkt nur, solange es die Serie gibt                                         | pgTAP „series goes“                  |
-| Trainings gelöscht, Termin nicht                        | erst der Termin, dann die Trainings (Entscheidung 14)                                | `commands-0229` AC-021               |
-| Mit dem Termin geht etwas schon Gemachtes               | Stand wird vor dem Löschen geholt und geprüft; ohne Netz Gemachtes kommt wieder (13) | `commands-0229` AC-020, AC-033       |
-| Termin zieht um, während ein Plan gespeichert wird      | Sperre auf Termin bzw. Serie                                                         | zwei Sitzungen von Hand (Termin)     |
-| Alte App (v2026.12.19) mit wartenden Haken zieht mit um | Akzeptiert: Sätze bleiben, nur der Tag ist der neue, bis die App neu lädt            | –                                    |
+| Risiko                                                                                      | Gegenmaßnahme                                                                                   | Test                                       |
+| ------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- | ------------------------------------------ |
+| Wartende Sätze der Partnerin gehen beim Umzug verloren                                      | `edited_at` steigt, das Gerät führt zusammen (Entscheidung 2)                                   | `commands-0229` AC-012, AC-013             |
+| Gemachte Sätze landen auf einem künftigen Tag                                               | `status` im Trigger, Regel beim Zusammenführen                                                  | pgTAP AC-010, `merge-workout` AC-012       |
+| Fremder Haushalt oder abgemeldet verschiebt Trainings                                       | Trigger mit Rechten der aufrufenden Person, Haushalt im Filter, RLS                             | pgTAP „foreign“, „signed out“              |
+| Jemand hängt über eine geratene Id Fremdes an                                               | gemerkt vom Server, nur für die löschende Person, eine Stunde, ihr Haushalt                     | pgTAP AC-017                               |
+| Trigger lässt das Verschieben eines Termins scheitern                                       | Tag außerhalb des Erlaubten wird übersprungen                                                   | pgTAP AC-006                               |
+| „Serie löschen“ schiebt Trainings zurück                                                    | Trigger wirkt nur, solange es die Serie gibt                                                    | pgTAP „series goes“                        |
+| Trainings gelöscht, Termin nicht                                                            | erst der Termin, dann die Trainings (Entscheidung 14)                                           | `commands-0229` AC-021                     |
+| Mit dem Termin geht etwas schon Gemachtes                                                   | Stand wird vor dem Löschen geholt und geprüft; ohne Netz Gemachtes kommt wieder (13)            | `commands-0229` AC-020, AC-033             |
+| Termin zieht um, während ein Plan gespeichert wird                                          | Sperre auf Termin bzw. Serie                                                                    | zwei Sitzungen von Hand (Termin)           |
+| Wartende oder veraltete Löschung trifft Gemachtes                                           | `delete_planned_workout` (Entscheidung 15)                                                      | pgTAP und `commands-0229` AC-034           |
+| „Rückgängig“ öffnet gemachte Sätze                                                          | Entscheidung 16                                                                                 | `merge-workout` und `commands-0229` AC-035 |
+| Alte App (v2026.12.19) hakt ohne Netz ab, während der Plan umzieht                          | Akzeptiert: Die Sätze bleiben, das Training steht danach am neuen Tag, auch nach einem Neuladen | –                                          |
+| Gemachtes Training bewusst gelöscht, während die Antwort auf Nadjas Speichern verloren ging | Akzeptiert: Ihr Gerät legt es wieder an (`sendTraining`); lieber zu viel als verlorene Sätze    | –                                          |
 
 **Security-Check** (`security-auditor` über den Diff, 23.12.2026): 0 kritisch, 1 hoch, 1 mittel, 2 niedrig, alle
 behoben: gemachte Trainings der Partnerin gingen mit dem Termin (Entscheidungen 13 und 14), Trainings gelöscht

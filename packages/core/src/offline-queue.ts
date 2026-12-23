@@ -129,6 +129,8 @@ export const OfflineQueueEntrySchema = z.union([
     id: z.string().min(1),
     /** When the device deleted it (the RPC takes it; deleting wins either way). */
     editedAt: z.iso.datetime({ offset: true }),
+    /** Spec 0229, AC-034: goes with its Termin, only while the server still has it as planned. */
+    onlyPlanned: z.literal(true).optional(),
     rejected: z.literal(true).optional(),
     /**
      * Spec 0228: a deletion of this training was sent and its answer never came, so the server may

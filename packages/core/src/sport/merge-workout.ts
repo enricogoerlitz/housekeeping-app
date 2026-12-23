@@ -159,6 +159,12 @@ export function mergeWorkouts(input: {
   const sent = input.known.filter((state) => state !== null);
   const known = sent.length > 0 ? sent : input.known;
   if (hasDoubles(mine) || hasDoubles(theirs)) return undefined;
+  // Spec 0229, AC-035: „Rückgängig“ of a deletion while its person has made the training again with
+  // what she did. Nothing tells who changed what then, so what is done beats what is open.
+  const unknown = known.every((state) => state === null);
+  if (unknown && isWorkoutDone(theirs) && !isWorkoutDone(mine)) {
+    return { workout: theirs, lost: [] };
+  }
   const lost: string[] = [];
   const mark = theirs.updatedBy ? { [OVERRODE]: `${theirs.updatedBy} ${theirs.editedAt}` } : {};
   /** The later change wins; at the same time the stored one (Entscheidung 6). */
@@ -263,11 +269,20 @@ export function mergeWorkouts(input: {
       find(workout)?.sets.find((set) => set.id === setId);
     const sets = new Map<string, WorkoutSet>();
     for (const setId of new Set([...idsOf(there.sets), ...idsOf(here.sets)])) {
-      const set = pickItem(
-        setKey(id, setId),
-        setIn(setId),
-        () => `${there.name}, Satz ${idsOf(there.sets).indexOf(setId) + 1}`,
-      );
+      const [mySet, theirSet] = [setIn(setId)(mine), setIn(setId)(theirs)];
+      const onlyDone =
+        unknown && mySet && theirSet && !mySet.doneAt !== !theirSet.doneAt
+          ? mySet.doneAt
+            ? mySet
+            : theirSet
+          : undefined;
+      const set =
+        onlyDone ??
+        pickItem(
+          setKey(id, setId),
+          setIn(setId),
+          () => `${there.name}, Satz ${idsOf(there.sets).indexOf(setId) + 1}`,
+        );
       if (set) sets.set(setId, set);
     }
     const order = arrange(

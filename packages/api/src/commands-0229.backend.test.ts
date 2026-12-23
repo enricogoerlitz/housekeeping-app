@@ -2,7 +2,7 @@
 // 20261223070000: whoever moves a Termin takes its plans along, a shared plan moves for both, what is
 // done stays, „Rückgängig“ brings everything back, and a waiting offline change survives the move.
 import { addDays, type Workout } from '@housekeeping/core';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { runAgentCommand } from './agent-actions';
 import { createEngine, type Engine } from './backend';
@@ -25,6 +25,7 @@ import {
   removeWithTrainings,
   startPlanWithPartners,
 } from './commands-training-termin';
+import { deleteWorkout, restoreWorkout } from './commands-workouts';
 import { createMemoryStorage } from './storage';
 import { getData, getState, snapshot } from './store';
 import { TransportError } from './transport';
@@ -611,5 +612,123 @@ describe('REQ-005: a shared plan moves for both', () => {
     expect(moveTrainingWithTermin(mine.id, day(7), at(target))?.along ?? []).toEqual(
       expect.not.arrayContaining([expect.objectContaining({ memberId: null })]),
     );
+  });
+});
+
+describe('audit of PR 565: nothing takes what the partner did', () => {
+  const nadja = () => devices[0]!;
+  const doneSets = (id: string) =>
+    ((stored(id)?.exercises ?? []) as Workout['exercises']).flatMap((exercise) =>
+      exercise.sets.filter((set) => set.doneAt),
+    ).length;
+  /** Nadja ticks two sets on her device. */
+  const trains = (id: string) => {
+    const hers = nadja()
+      .engine.getState()
+      ?.households[SPORT]?.workouts.find((workout) => workout.id === id);
+    nadja().engine.enqueueStoreAction({
+      kind: 'saveWorkout',
+      householdId: SPORT,
+      workout: { ...ticked(hers!, 2), status: 'done', editedAt: new Date().toISOString() },
+    });
+  };
+  const offline = () => new TransportError('transient', 'network');
+  const kept = (id: string) => {
+    expect(stored(id)).toMatchObject({ status: 'done' });
+    expect(doneSets(id)).toBe(2);
+  };
+
+  it('AC-034: without a pull after the Termin went, no training goes, and it is said', async () => {
+    await start({ nadja: true });
+    const { entryId, mine, hers } = await sharedPlan(0);
+    trains(hers.id);
+    for (let tries = 0; tries < 3; tries += 1) fx.server.failNext('sync_pull', offline());
+    const onKept = vi.fn();
+    removeWithTrainings(() => removePlanEntry(entryId), [mine, hers], onKept);
+    await settle();
+    kept(hers.id);
+    expect(stored(mine.id)).toMatchObject({ status: 'planned' });
+    expect(onKept).toHaveBeenCalledOnce();
+  });
+
+  it('AC-034: a deletion that waited meets a training done meanwhile: it stays', async () => {
+    await start({ nadja: true });
+    const { entryId, mine, hers } = await sharedPlan(0);
+    fx.server.failNext('delete_planned_workout', offline());
+    fx.server.failNext('delete_planned_workout', offline());
+    removeWithTrainings(() => removePlanEntry(entryId), [mine, hers]);
+    for (let ms = 0; ms < 400 && shown(hers.id); ms += 1) await vi.advanceTimersByTimeAsync(1);
+    expect(shown(hers.id)).toBeUndefined();
+    fx.environment.setOnline(false);
+    trains(hers.id);
+    await fx.settle(nadja().engine);
+    kept(hers.id);
+    fx.environment.setOnline(true);
+    await settle();
+    kept(hers.id);
+    expect(shown(hers.id)?.status).toBe('done');
+    expect(stored(mine.id)).toBeUndefined();
+  });
+
+  it('AC-035: „Rückgängig“ before hearing of her sets does not open them again', async () => {
+    await start({ nadja: true });
+    const { entryId, mine, hers } = await sharedPlan(0);
+    nadja().environment.setOnline(false);
+    trains(hers.id);
+    const removed = removeWithTrainings(() => removePlanEntry(entryId), [mine, hers]);
+    await settle();
+    vi.setSystemTime(Date.now() + 5000);
+    fx.environment.setOnline(false);
+    nadja().environment.setOnline(true);
+    await fx.settle(nadja().engine);
+    kept(hers.id);
+    fx.environment.setOnline(true);
+    removed.undo();
+    await settle();
+    kept(hers.id);
+    expect(stored(mine.id)).toMatchObject({ plan_entry_id: entryId });
+  });
+
+  it('AC-035: neither does „Rückgängig“ of „Training löschen“', async () => {
+    await start({ nadja: true });
+    const { hers } = await sharedPlan(0);
+    nadja().environment.setOnline(false);
+    trains(hers.id);
+    const gone = deleteWorkout(hers.id)!;
+    await settle();
+    fx.environment.setOnline(false);
+    nadja().environment.setOnline(true);
+    await fx.settle(nadja().engine);
+    kept(hers.id);
+    vi.setSystemTime(Date.now() + 5000);
+    restoreWorkout(gone);
+    fx.environment.setOnline(true);
+    await settle();
+    kept(hers.id);
+  });
+
+  it('AC-036: „Einmalig“ leaves the plan of a later moved Termin on its day', async () => {
+    await start();
+    const series = await dailySeries();
+    const plan = await planAtTermin(series, day(5));
+    moveOccurrence(series, day(5), { date: day(8) });
+    await settle();
+    singleFromSeries(series, day(3), {});
+    await settle();
+    expect(stored(plan.id)).toMatchObject({ date: day(8) });
+  });
+
+  it('AC-037: „Rückgängig“ leaves a plan put on another day meanwhile', async () => {
+    await start();
+    const { entryId, mine, hers } = await sharedPlan(5);
+    const undo = snapshot();
+    removePlanEntry(entryId);
+    await settle();
+    changeTraining(hers.id, (workout) => ({ ...workout, date: day(6) }));
+    await settle();
+    undo();
+    await settle();
+    expect(stored(hers.id)).toMatchObject({ date: day(6), plan_entry_id: null });
+    expect(stored(mine.id)).toMatchObject({ date: day(5), plan_entry_id: entryId });
   });
 });

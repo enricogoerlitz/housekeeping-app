@@ -111,7 +111,7 @@ import { VisitStars } from '@/features/shell/visit-stars';
 import { PantryCheckSheet } from '@/features/shopping/pantry-check-sheet';
 import { RepeatFields } from '@/features/activities/series-fields';
 import { EntryTrainingSection } from '@/features/sport/entry-trainings';
-import { useConfirmTerminRemoval, withTrainingsText } from '@/features/sport/termin-removal';
+import { TRAININGS_KEPT, useConfirmTerminRemoval } from '@/features/sport/termin-removal';
 
 import { EntryPhoto } from './entry-photo';
 import { ENTRY_EXAMPLES, entryTitle } from './labels';
@@ -732,6 +732,14 @@ export function EntrySheet(props: {
     const { result: taken, undo } = removeWithTrainings(
       () => removePlanEntry(entry.id, { withList }),
       going,
+      // „Rückgängig“ is still the way back for the Termin.
+      (): void => {
+        toast.show({
+          message: TRAININGS_KEPT,
+          actionLabel: 'Rückgängig',
+          onAction: undoAction(() => undo()),
+        });
+      },
     );
     setConfirmRemove(false);
     props.onClose();
@@ -739,7 +747,7 @@ export function EntrySheet(props: {
       message:
         taken > 0
           ? `${title} entfernt · ${ingredientCountLabel(taken)} von der Liste genommen`
-          : `„${title}“${withTrainingsText(going.length)} entfernt`,
+          : `„${title}“ entfernt`,
       actionLabel: 'Rückgängig',
       onAction: undoAction(undo),
     });

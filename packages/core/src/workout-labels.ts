@@ -106,6 +106,12 @@ export function workoutNotSavedMessage(
   return `${title} wurde inzwischen ${what} – deine Änderung ist nicht gespeichert.`;
 }
 
+/** Spec 0229, AC-034: a plan that was to go with its Termin, trained by somebody meanwhile. */
+export function workoutKeptMessage(workout: Pick<Workout, 'name' | 'sportKey'>): string {
+  const title = `„${workout.name ?? sportTypeOf(workout.sportKey, []).name}“`;
+  return `${title} ist schon gemacht und bleibt.`;
+}
+
 /**
  * Spec 0223, REQ-002: some places of a training were changed on another device too, and there the
  * change counts; everything else was merged. `person`: whose training it is, when it is not the

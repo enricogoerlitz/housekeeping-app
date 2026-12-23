@@ -134,6 +134,7 @@ type RpcName =
   | 'set_shopping_item_later'
   | 'save_workout'
   | 'delete_workout'
+  | 'delete_planned_workout'
   | 'clear_checked_items'
   | 'clear_shopping_list'
   | 'adjust_item_count'
@@ -2133,7 +2134,7 @@ export function createFakeServer(): FakeServer {
 
   // ---------- trainings at their Termin (spec 0229) ----------
 
-  const keptTrainings = new Map<string, { by: string; at: number; ids: string[] }>();
+  const keptTrainings = new Map<string, { by: string; at: number; rows: Row[] }>();
 
   /** A write the devices have not seen: later by the least there is (Entscheidung 2). */
   const touched = (row: Row, changes: Partial<Row>): Row => ({
@@ -2141,6 +2142,17 @@ export function createFakeServer(): FakeServer {
     ...changes,
     edited_at: laterEditedAt(String(row.edited_at), String(row.edited_at)),
   });
+
+  /** Whether the series (still) reaches the day; the rule itself is not checked (AC-036). */
+  const inSeries = (tables: TableRows, seriesId: unknown, on: unknown): boolean => {
+    const series = typeof seriesId === 'string' && tables.activity_series?.[seriesId];
+    return (
+      !!series &&
+      typeof on === 'string' &&
+      on >= String(series.starts_on) &&
+      (typeof series.ends_on !== 'string' || on <= series.ends_on)
+    );
+  };
 
   /** private.guard_workout: a planned training stands on the day of its Termin (AC-007). */
   function onTerminDay(tables: TableRows, row: Row): Row {
@@ -2154,7 +2166,9 @@ export function createFakeServer(): FakeServer {
         ? tables.meal_plan_entries?.[row.plan_entry_id]?.date
         : moved
           ? moved.moved_to
-          : row.occurrence_date;
+          : inSeries(tables, row.series_id, row.occurrence_date)
+            ? row.occurrence_date
+            : null;
     return typeof day === 'string' && day !== row.date ? touched(row, { date: day }) : row;
   }
 
@@ -2175,11 +2189,9 @@ export function createFakeServer(): FakeServer {
 
   /** meal_plan_entries_keep_trainings, …_restore_trainings (REQ-003). */
   function keepTrainings(userId: string, householdId: string, tables: TableRows, id: string): void {
-    const ids = Object.values(tables.workouts ?? {})
-      .filter(atEntry(id))
-      .map((row) => row.id);
-    if (ids.length === 0) keptTrainings.delete(`${householdId}:${id}`);
-    else keptTrainings.set(`${householdId}:${id}`, { by: userId, at: Date.now(), ids });
+    const rows = Object.values(tables.workouts ?? {}).filter(atEntry(id));
+    if (rows.length === 0) keptTrainings.delete(`${householdId}:${id}`);
+    else keptTrainings.set(`${householdId}:${id}`, { by: userId, at: Date.now(), rows });
   }
 
   function restoreTrainings(
@@ -2193,9 +2205,9 @@ export function createFakeServer(): FakeServer {
     if (!kept || kept.by !== userId || kept.at <= Date.now() - RESTORABLE_MS) return before;
     keptTrainings.delete(key);
     let tables = before;
-    for (const id of kept.ids) {
+    for (const { id, date } of kept.rows) {
       const row = tables.workouts?.[id];
-      if (!row || row.plan_entry_id != null || row.series_id != null) continue;
+      if (!row || row.date !== date || row.plan_entry_id != null || row.series_id != null) continue;
       const linked = onTerminDay(tables, touched(row, { plan_entry_id: entryId }));
       tables = withRow(tables, 'workouts', linked);
     }
@@ -4041,6 +4053,17 @@ export function createFakeServer(): FakeServer {
         ),
 
       // Deleting wins whatever edited_at says; a training already gone changes nothing.
+      deletePlannedWorkout: (requestedHouseholdId, workoutId) =>
+        run(userId, 'delete_planned_workout', () => {
+          const householdId = memberOf(userId, requestedHouseholdId);
+          return transaction(householdId, (tables) => {
+            const stored = tables.workouts?.[workoutId];
+            return stored && stored.status !== 'planned'
+              ? [tables, 'kept' as const]
+              : [withoutRows(tables, 'workouts', [workoutId]), 'deleted' as const];
+          });
+        }),
+
       deleteWorkout: (requestedHouseholdId, workoutId) =>
         run(userId, 'delete_workout', () => {
           const householdId = memberOf(userId, requestedHouseholdId);

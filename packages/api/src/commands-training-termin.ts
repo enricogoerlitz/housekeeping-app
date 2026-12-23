@@ -198,12 +198,14 @@ export function startPlanWithPartners(id: Id): MovedTraining | undefined {
  * Spec 0229, REQ-004: removes a Termin (or cancels it, or deletes its series: `remove`, an online
  * command) and the planned `trainings` at it. They go only once the server has removed the Termin and
  * this device knows the newest state: refused or cut off, nothing is lost (AC-021), and what somebody
- * did meanwhile stays (AC-020). `undo` brings back both: the queue is FIFO, so the server has the
+ * did meanwhile stays (AC-020), also at the server when the deletion had to wait (AC-034). Without
+ * the newest state the plans stay and `onKept` hears it. `undo` brings back both: the queue is FIFO, so the server has the
  * Termin first and the trainings keep their link.
  */
 export function removeWithTrainings<T>(
   remove: () => T,
   trainings: readonly Workout[],
+  onKept?: () => void,
 ): { result: T; undo: () => void } {
   const restore = snapshot();
   if (trainings.length === 0) return { result: remove(), undo: restore };
@@ -212,11 +214,17 @@ export function removeWithTrainings<T>(
   const removed: Workout[] = [];
   saved
     .then(async () => {
-      await pullQuietly();
+      const pulled = await pullQuietly();
       if (undone) return;
+      if (!pulled) {
+        onKept?.();
+        return;
+      }
       for (const planned of trainings) {
         const workout =
-          current(planned.id)?.status === 'planned' ? deleteWorkout(planned.id) : undefined;
+          current(planned.id)?.status === 'planned'
+            ? deleteWorkout(planned.id, { onlyPlanned: true })
+            : undefined;
         // As it hung at the Termin: the pull has cleared the link by now.
         if (workout) removed.push({ ...workout, date: planned.date, ...linkOf(planned) });
       }

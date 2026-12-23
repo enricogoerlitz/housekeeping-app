@@ -115,6 +115,22 @@ describe('a plan moved while the other one trained (REQ-002)', () => {
     expect(merged?.workout).toMatchObject({ date: WEDNESDAY, note: 'langsam', status: 'planned' });
   });
 
+  it('AC-035: with no known base a training done there beats a planned „Rückgängig“', () => {
+    const restored = { ...plan, editedAt: '2026-12-23T13:00:00.000Z' };
+    const merged = mergeWorkouts({ known: [null], mine: restored, theirs: trained });
+    expect(merged).toEqual({ workout: trained, lost: [] });
+  });
+
+  it('AC-035: with no known base a done set beats an open one, on either side', () => {
+    const mine = { ...workout(1, { memberId: NADJA }, 1), editedAt: '2026-12-23T13:00:00.000Z' };
+    const count = (merged: ReturnType<typeof mergeWorkouts>) =>
+      merged?.workout.exercises[0]?.sets.filter((one) => one.doneAt).length;
+    const merged = mergeWorkouts({ known: [null], mine, theirs: trained });
+    expect(count(merged)).toBe(2);
+    expect(merged?.lost).toEqual([]);
+    expect(count(mergeWorkouts({ known: [null], mine: trained, theirs: mine }))).toBe(2);
+  });
+
   it('a done training whose day somebody corrected still takes the correction', () => {
     const corrected = { ...trained, date: '2026-12-27', editedAt: '2026-12-23T12:00:00.000Z' };
     const more = { ...trained, note: 'gut', editedAt: '2026-12-23T13:00:00.000Z' };

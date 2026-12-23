@@ -85,7 +85,7 @@ import { VisitStars } from '@/features/shell/visit-stars';
 import { useOpenRecipe } from '@/features/recipes/navigation';
 import { useOpenRestaurant } from '@/features/restaurants/navigation';
 import { EntryTrainingSection } from '@/features/sport/entry-trainings';
-import { useConfirmTerminRemoval, withTrainingsText } from '@/features/sport/termin-removal';
+import { TRAININGS_KEPT, useConfirmTerminRemoval } from '@/features/sport/termin-removal';
 import { PlanDateCalendar } from '@/lib/plan-date-calendar';
 
 import { useActivityIcon } from './activity-photo';
@@ -337,17 +337,21 @@ export function SeriesOccurrenceSheet(props: {
     going: readonly WorkoutListItem[],
     toastOf: { message: string; undoable: boolean },
   ) => {
-    let undo: () => void;
+    let undo = () => {};
+    const say = (message: string) =>
+      toast.show({
+        message,
+        ...(toastOf.undoable
+          ? { actionLabel: 'Rückgängig', onAction: undoAction(() => undo()) }
+          : {}),
+      });
     try {
-      ({ undo } = removeWithTrainings(action, going));
+      ({ undo } = removeWithTrainings(action, going, () => say(TRAININGS_KEPT)));
     } catch (caught) {
       toast.show({ message: errorMessage(caught, FAILED_MESSAGE) });
       return;
     }
-    toast.show({
-      message: toastOf.message,
-      ...(toastOf.undoable ? { actionLabel: 'Rückgängig', onAction: undoAction(undo) } : {}),
-    });
+    say(toastOf.message);
     props.onClose();
   };
   const cancel = () =>
@@ -363,10 +367,7 @@ export function SeriesOccurrenceSheet(props: {
       },
       remove: (going) =>
         removeTogether(() => cancelOccurrence(series.id, props.on), going, {
-          message:
-            going.length === 0
-              ? 'Termin abgesagt'
-              : `Termin abgesagt, ${going.length === 1 ? 'Training' : 'Trainings'} entfernt`,
+          message: 'Termin abgesagt',
           undoable: going.length > 0,
         }),
     });
@@ -406,7 +407,7 @@ export function SeriesOccurrenceSheet(props: {
       },
       remove: (going) =>
         removeTogether(() => deleteActivitySeries(series.id), going, {
-          message: `Serie${withTrainingsText(going.length)} gelöscht`,
+          message: 'Serie gelöscht',
           undoable: false,
         }),
     });

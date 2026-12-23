@@ -3,7 +3,7 @@
 -- another household, signed out, the other person, after an hour, a day out of range.
 begin;
 \ir _helpers.psql
-select plan(48);
+select plan(61);
 
 create temp table fx (key text primary key, id uuid not null default gen_random_uuid()) on commit drop;
 grant select on fx to anon, authenticated;
@@ -19,7 +19,7 @@ insert into fx (key, id) values
   ('other', tests.create_household('Sport0229 Fremd', array[tests.fx('ben')]));
 insert into fx (key) values
   ('slot'), ('gym'), ('entry'), ('far'), ('series'), ('exception'), ('elsewhere'),
-  ('w_enrico'), ('w_nadja'), ('w_done'), ('w_far'), ('w_series'), ('w_next'), ('w_late'),
+  ('w_enrico'), ('w_nadja'), ('w_done'), ('w_far'), ('w_series'), ('w_next'), ('w_late'), ('w_later'), ('w_gone'), ('ended'), ('w_ended'),
   ('other_act'), ('other_entry'), ('w_ben');
 
 update public.households
@@ -191,6 +191,50 @@ select tests.remove('entry');
 select tests.bring_back('entry', 4);
 select is(tests.link('w_enrico') || ' ' || tests.day('w_enrico'), 'entry 0', 'AC-015: … also when it is linked again');
 select throws_ok('select 1 from private.deletions', '42501', null, 'AC-017: nobody reads what the server kept');
+
+-- ===================== A Termin whose series ended before it (AC-036) =====================
+insert into public.activity_series (id, household_id, activity_id, rule, starts_on, slot_id)
+values (tests.fx('ended'), tests.fx('home'), tests.fx('gym'),
+        '{"type": "weekly", "every": 1, "weekdays": [1,2,3,4,5,6,7]}', '2026-12-01', tests.fx('slot'));
+insert into public.activity_series_exceptions (household_id, series_id, on_date, moved_to)
+values (tests.fx('home'), tests.fx('ended'), current_date + 5, current_date + 8);
+select public.save_workout(tests.fx('home'), tests.doc('w_ended', 'enrico', 'planned', jsonb_build_object(
+  'series_id', tests.fx('ended'), 'occurrence_date', current_date + 5)), false);
+select is(tests.day('w_ended'), 8, 'AC-036: the plan stands on the moved day');
+update public.activity_series set ends_on = current_date + 2 where id = tests.fx('ended');
+delete from public.activity_series_exceptions where series_id = tests.fx('ended');
+select is(tests.day('w_ended'), 8, 'AC-036: … and stays there when its Termin is no longer of the series');
+
+-- ===================== Put on another day before „Rückgängig“ (AC-037) =====================
+select public.save_workout(tests.fx('home'), tests.doc('w_later', 'enrico', 'planned', tests.at('elsewhere')), false);
+select tests.remove('elsewhere');
+update public.workouts set date = current_date + 3 where id = tests.fx('w_later');
+select tests.bring_back('elsewhere', 9);
+select is(tests.link('w_later') || ' ' || tests.day('w_later'), '- 3',
+  'AC-037: a plan put on another day meanwhile keeps it');
+
+-- ===================== delete_planned_workout (AC-034) =====================
+select public.save_workout(tests.fx('home'), tests.doc('w_gone', 'nadja', 'planned', '{}'), false);
+select is(public.delete_planned_workout(tests.fx('home'), tests.fx('w_done')), 'kept',
+  'AC-034: a done training is kept');
+select ok(tests.day('w_done') is not null, 'AC-034: … and there');
+select is(public.delete_planned_workout(tests.fx('home'), tests.fx('w_gone')), 'deleted', 'AC-034: a plan goes');
+select is(tests.day('w_gone'), null, 'AC-034: … really');
+select is(public.delete_planned_workout(tests.fx('home'), tests.fx('w_gone')), 'deleted',
+  'AC-034: sent again it is deleted still');
+select throws_ok(format('select public.delete_planned_workout(%L, null)', tests.fx('home')), '22023', 'invalid_workout',
+  'AC-034: no id is refused');
+select tests.authenticate_as(tests.fx('ben'));
+select throws_ok(format('select public.delete_planned_workout(%L, %L)', tests.fx('home'), tests.fx('w_later')),
+  '42501', 'not_member', 'foreign: Ben deletes no plan of this household');
+select is(public.delete_planned_workout(tests.fx('other'), tests.fx('w_later')), 'deleted',
+  'foreign: under his own household it says nothing of ours');
+select ok(tests.day('w_later') is not null, 'foreign: … and the plan is there');
+select tests.clear_authentication();
+set local role anon;
+select throws_ok(format('select public.delete_planned_workout(%L, %L)', tests.fx('home'), tests.fx('w_later')),
+  '42501', null, 'signed out: no deletion');
+reset role;
 
 -- ===================== Another household, signed out =====================
 select tests.clear_authentication();
