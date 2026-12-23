@@ -67,7 +67,7 @@ export { WithBadge } from './count-badge';
 export { PersonBadge, PersonDot, personColor } from './person-color';
 export { HoldDot } from './hold-color';
 export { TrendLine } from './trend-line';
-export { GoalBar, LineChart, WeekBars } from './charts';
+export { GoalBar, LineChart, ShareBar, WeekBars } from './charts';
 export { useWakeLock } from './use-wake-lock';
 export { BigDigits } from './big-digits';
 export { needsPortraitHint } from './portrait-hint';

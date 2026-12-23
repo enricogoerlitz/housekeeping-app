@@ -2342,8 +2342,18 @@ und ein [Ergebnis](#ergebnis-einer-route). Heißt nach Grad und Farbe („6B+ ·
 offene Route an (Spec 0144). Für Laufen und Radfahren heißt es weiter [Strecke](#strecke).
 
 - **Im Code:** `workouts.routes` (jsonb), `Workout.routes`, `WorkoutRouteSchema`, `WorkoutRoute`,
-  `WorkoutRoutes`, `RouteEditor`, `addRoute`, `routeTitle`, `routeSummaryText`, `routeProgress`
+  `WorkoutRoutes`, `RouteEditor`, `addRoute`, `routeTitle`, `routeSummaryText`, `gradeRows`
 - **Nicht verwenden:** Problem, Linie, Boulder (als Oberbegriff für beide)
+
+### Offenes Projekt
+
+Eine [Route](#route) mit Namen oder dem Ergebnis „Projekt“, die eine Person versucht und noch nicht getoppt hat. Die
+Versuche zählen über alle Trainings, bis ein Top sie schließt. Steht unter „Fortschritt“ und als Chip „Noch offen“ bei
+„Nächste Route“ (Spec 0233).
+
+- **Im Code:** `OpenProject`, `openProjects`, `projectChoices` (`packages/core/src/sport/projects.ts`); wird berechnet,
+  nicht gespeichert
+- **Nicht verwenden:** Dauerprojekt, offene Route
 
 ### Grad
 

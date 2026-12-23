@@ -14,7 +14,6 @@ import {
   recentRouteBests,
   removeRoute,
   restoreRoute,
-  routeProgress,
   routeResultLabel,
   routeSessions,
   routeStatusText,
@@ -419,7 +418,8 @@ describe('Bestwerte der Routen (REQ-006)', () => {
 });
 
 describe('Routen im Fortschritt (REQ-007)', () => {
-  it('AC-022: per person and sport: tops, flash and the hardest top in the range', () => {
+  // Per person and grade: `gradeRows` (spec 0233, REQ-007).
+  it('AC-022: the trainings with routes in the range, newest first, with tops and hardest', () => {
     const e1 = training({ date: '2026-12-01', routes: [flash('5C'), top('6A'), top('6A+')] });
     const e2 = training({
       date: '2026-12-08',
@@ -432,26 +432,13 @@ describe('Routen im Fortschritt (REQ-007)', () => {
       routes: [top('7-'), top('6')],
     });
     const outside = training({ date: '2026-08-01', routes: [top('8A')] });
-    const rows = routeProgress([e1, e2, n1, outside], [ENRICO, NADJA], '2026-09-21');
-    expect(rows).toEqual([
-      {
-        memberId: ENRICO,
-        sportKey: 'bouldering',
-        trainings: 2,
-        tops: 7,
-        flashes: 3,
-        hardest: '6B+',
-      },
-      { memberId: NADJA, sportKey: 'climbing', trainings: 1, tops: 2, flashes: 0, hardest: '7-' },
-    ]);
     const sessions = routeSessions([e1, e2, n1, outside], [ENRICO, NADJA], '2026-09-21');
     expect(sessions.map((session) => session.workout.id)).toEqual([e2.id, n1.id, e1.id]);
     expect(sessions[0]!.text).toBe('4 Tops · 6B+');
   });
 
-  it('AC-023: no routes in the range, no rows', () => {
+  it('AC-023: no routes in the range, no trainings', () => {
     const strength = training({ sportKey: 'strength' });
-    expect(routeProgress([strength], [ENRICO], '2026-09-21')).toEqual([]);
     expect(routeSessions([strength], [ENRICO], '2026-09-21')).toEqual([]);
   });
 });

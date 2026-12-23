@@ -399,6 +399,8 @@ export const PAGE_PARAMS = {
   /** Spec 0152, REQ-002: the tabs of „Fortschritt“, `/sport/fortschritt`. */
   fortschritt: {
     reiter: one(oneOf(['uebungen', 'koerper', 'ziele']), 'uebungen'),
+    // Spec 0233, REQ-001: the Sportart shown; without one the Überblick over all.
+    sportart: one(z.string().regex(/^[a-z_]{1,40}$/)),
   },
   /** Spec 0152, REQ-003: the tabs of „Übungen“, `/sport/uebungen`. */
   uebungen: {

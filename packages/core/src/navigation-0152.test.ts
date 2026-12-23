@@ -29,6 +29,13 @@ describe('Sport navigation (spec 0152)', () => {
     expect(readPageParams('fortschritt', { reiter: 'uebungen' }).invalid).toEqual(['reiter']);
   });
 
+  it('0233 AC-003: the Sportart of „Fortschritt“, also one of a newer version', () => {
+    const read = (sportart: string) => readPageParams('fortschritt', { sportart });
+    expect(read('running').values.sportart).toBe('running');
+    expect(read('table_tennis').invalid).toEqual([]);
+    expect(read('<script>').invalid).toEqual(['sportart']);
+  });
+
   it('AC-010: the tab „Geräte“ of „Übungen“', () => {
     expect(readPageParams('uebungen', { reiter: 'geraete' }).values.reiter).toBe('geraete');
     expect(readPageParams('uebungen', { reiter: 'kacheln' }).invalid).toEqual(['reiter']);

@@ -235,6 +235,7 @@ Ablauf und Regeln: siehe `AGENTS.md`, Abschnitt „Workflow per feature“.
 | [0226](0226-fensterfahrt/spec.md)                           | Fensterfahrt ohne Rücksprung                                                | umgesetzt   |
 | [0228](0228-sport-warteschlange/spec.md)                    | Sport: Warteschlange hält nichts auf                                        | umgesetzt   |
 | [0231](0231-krafttraining-eintragen/spec.md)                | Sport: Krafttraining schneller eintragen                                    | umgesetzt   |
+| [0233](0233-sport-fortschritt/spec.md)                      | Sport: Fortschritt beantwortet die echten Fragen                            | umgesetzt   |
 
 ## Welle 2 (0019–0028): Bau-Reihenfolge und Regeln
 

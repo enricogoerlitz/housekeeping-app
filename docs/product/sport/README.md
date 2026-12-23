@@ -388,9 +388,10 @@ Sport-Seiten, startet auf „Alle“ und wird je Person gemerkt. Bei „Nur ich�
 - **Trainings:** Liste aller Trainings (filterbar nach Person, Sportart, Ort), Pläne (geplante Trainings und Vorlagen), Ziele.
   Desktop: Liste links, Training rechts.
 - **Training (Detail):** wie der Trainingsmodus zum Nachlesen und Bearbeiten, mit geplant ↔ gemacht und Kommentaren.
-- **Fortschritt** (Desktop-Schwerpunkt): je Übung bestes Gewicht / Volumen / geschätztes 1RM über die Zeit, beide
-  Personen übereinander, Ziellinien; Laufen: km je Woche, Pace-Trend; Bouldern: Tops je Farbe; Muskelgruppen der
-  Woche; Körper (Gewicht); Jahr.
+- **Fortschritt** (gebaut in Spec 0233): „Überblick“ mit Woche, Monat, Jahr je Sportart und dem Jahr in Monaten; je
+  Sportart ihre Frage: Laufen Pace-Trend, Bestzeiten und alle Läufe, Bouldern Tops je Grad und offene Projekte, Kraft
+  Körperteile (zuletzt, Sätze der Woche) und je Übung Gewicht / Volumen / geschätztes 1RM mit Ziellinien. Kilometer
+  nur innerhalb einer Sportart. Reiter Körper und Ziele.
 
 | Heute (Handy)                    | Pläne und Ziele                             |
 | -------------------------------- | ------------------------------------------- |
