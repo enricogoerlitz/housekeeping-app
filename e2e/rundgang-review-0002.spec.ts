@@ -72,6 +72,9 @@ test.describe('REQ-003: "Reisen" by month', () => {
     await expect(page).toHaveURL(new RegExp(`zeitraum=${mallorcaMonth}`));
     // On the phone the window "Zeitraum" closes with ✕, no "Fertig" (spec 0187, AC-012).
     await tid(page, 'trips-period-panel-close').click();
+    // Closed first: its step back in the history would take the next page's place (spec 0190).
+    await expect(tid(page, 'trips-period-panel')).toHaveCount(0);
+    await expect(page).toHaveURL(new RegExp(`zeitraum=${mallorcaMonth}`));
     await expect(tid(page, `trip-${MALLORCA}`)).toBeVisible();
     await open(page, '/reisen?zeitraum=2030');
     await expect(tid(page, 'trips-period-empty')).toContainText('Nichts in diesem Zeitraum.');

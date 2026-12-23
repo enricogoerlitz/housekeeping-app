@@ -345,7 +345,10 @@ test('spec 0119 AC-017, AC-021, AC-022: 10:00 moves to "Vormittag"; nothing jump
           .find((node) => !node.closest('[inert]'))
           ?.getBoundingClientRect();
       const [from, to] = [rect('entry-time-hour'), rect('entry-time-until-hour')];
-      return from && to ? { x: to.x - from.x, y: to.y - from.y } : undefined;
+      // Whole pixels: a scrolled window leaves a rest of 0.00003.
+      return from && to
+        ? { x: Math.round(to.x - from.x), y: Math.round(to.y - from.y) }
+        : undefined;
     });
   const before = await offset();
   await chooseTime(page, 'entry-time', '10:00');

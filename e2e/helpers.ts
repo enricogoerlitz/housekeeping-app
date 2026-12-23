@@ -1089,7 +1089,11 @@ export async function nameNewActivity(
     }
     await newActivity.click();
   }
-  if (await field.isVisible()) await field.fill(name);
+  if (!(await field.isVisible())) return;
+  // Made by an earlier step for another Sportart: a second one of this name is refused.
+  const made = tid(page, `${testIDPrefix}-activity`).getByRole('radio', { name, exact: true });
+  if ((await made.count()) > 0) await made.first().click();
+  else await field.fill(name);
 }
 
 /**
