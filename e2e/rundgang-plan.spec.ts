@@ -103,8 +103,8 @@ test('AC-024 (0001) / AC-021 / AC-023 (0010): Mango-Curry for both splits the va
   await pickRecipe(page, 'Mango', 'rec-mango-curry');
   // A day without a Tageszeit preselects the evening.
   await expect(tid(page, `add-entry-slot-${SLOT_DINNER}`)).toHaveAttribute('aria-checked', 'true');
-  await expect(tid(page, `eater-${member('m-enrico')}`)).toHaveAttribute('aria-selected', 'true');
-  await expect(tid(page, `eater-${member('m-nadja')}`)).toHaveAttribute('aria-selected', 'true');
+  await expect(tid(page, `eater-${member('m-enrico')}`)).toHaveAttribute('aria-pressed', 'true');
+  await expect(tid(page, `eater-${member('m-nadja')}`)).toHaveAttribute('aria-pressed', 'true');
   // One counter per variant and the sum below (0021 REQ-006).
   await expect(
     page.locator('[data-testid^="add-entry-variant-"][data-testid$="-value"]:visible'),
@@ -124,7 +124,7 @@ test('AC-025: Spaghetti Bolognese for Enrico and Nadja is marked "Passt nicht f�
   await openCalendarAt(page, THURSDAY);
   await tid(page, `add-${THURSDAY}`).click();
   await pickRecipe(page, 'Bolognese', 'rec-spaghetti-bolognese');
-  await expect(tid(page, `eater-${member('m-nadja')}`)).toHaveAttribute('aria-selected', 'true');
+  await expect(tid(page, `eater-${member('m-nadja')}`)).toHaveAttribute('aria-pressed', 'true');
   await expect(tid(page, 'add-entry-misfit')).toHaveText(`Passt nicht für ${NADJA}`);
   await tid(page, 'add-entry-save').click();
   await expect(entries(page, THURSDAY).filter({ hasText: 'Spaghetti Bolognese' })).toHaveCount(1);
@@ -159,13 +159,13 @@ test('AC-048: a second dish in tonight’s meal, each with its cook; the Übersi
   await tid(page, `add-${TODAY}`).click();
   await pickRecipe(page, 'Salat', 'rec-gemischter-salat');
   await tid(page, `cook-${member('m-nadja')}`).click();
-  await expect(tid(page, `cook-${member('m-nadja')}`)).toHaveAttribute('aria-selected', 'true');
+  await expect(tid(page, `cook-${member('m-nadja')}`)).toHaveAttribute('aria-pressed', 'true');
   await tid(page, 'add-entry-save').click();
   await expect(entries(page, TODAY).filter({ hasText: 'Gemischter Salat' })).toHaveCount(1);
 
   await nav(page, 'index');
   const cards = tid(page, 'today-meals').locator('[data-testid^="today-meal-"]');
-  await expect(cards.filter({ hasText: 'Lasagne' })).toContainText(`${ENRICO} kocht`);
+  await expect(cards.filter({ hasText: 'Lasagne' })).toContainText('Du kochst');
   await expect(cards.filter({ hasText: 'Gemischter Salat' })).toContainText(`${NADJA} kocht`);
 });
 
@@ -224,7 +224,7 @@ test('AC-035 / AC-044 (0010): "Bis" before "Von" and nobody chosen save nothing'
   await expect(tid(page, 'trip-to-error')).toHaveText('„Bis“ liegt vor „Von“');
   for (const key of ['m-enrico', 'm-nadja'] as const) {
     const chip = tid(page, `trip-member-${member(key)}`);
-    if ((await chip.getAttribute('aria-selected')) === 'true') await chip.click();
+    if ((await chip.getAttribute('aria-pressed')) === 'true') await chip.click();
   }
   await expect(tid(page, 'trip-save')).toBeDisabled();
   await expect(tid(page, 'trip-who-hint')).toHaveText('Wähle, wer unterwegs ist');
@@ -238,9 +238,9 @@ test('AC-033 / AC-037 (0010), AC-027 (0030): with Enrico away on Saturday both a
   await expect(tid(page, 'trips-screen')).toBeVisible();
   await tid(page, 'trips-new').click();
   const enrico = tid(page, `trip-member-${member('m-enrico')}`);
-  await expect(enrico).toHaveAttribute('aria-selected', 'true');
+  await expect(enrico).toHaveAttribute('aria-pressed', 'true');
   await expect(tid(page, `trip-member-${member('m-nadja')}`)).toHaveAttribute(
-    'aria-selected',
+    'aria-pressed',
     'false',
   );
   await pickRange(page, day(4), SATURDAY);
@@ -255,11 +255,11 @@ test('AC-033 / AC-037 (0010), AC-027 (0030): with Enrico away on Saturday both a
   await tid(page, `add-${SATURDAY}`).click();
   await pickRecipe(page, 'Shakshuka', 'rec-shakshuka');
   // Spec 0030, REQ-008: a trip changes nothing about eating.
-  await expect(tid(page, `eater-${member('m-enrico')}`)).toHaveAttribute('aria-selected', 'true');
-  await expect(tid(page, `eater-${member('m-nadja')}`)).toHaveAttribute('aria-selected', 'true');
+  await expect(tid(page, `eater-${member('m-enrico')}`)).toHaveAttribute('aria-pressed', 'true');
+  await expect(tid(page, `eater-${member('m-nadja')}`)).toHaveAttribute('aria-pressed', 'true');
   await page.keyboard.press('Escape');
 
-  // AC-037 (spec 0036: asks first): deleting a row without a packing list asks, then no undo.
+  // AC-037 (spec 0036: asks first): deleting a row without a packing list asks, then "Rückgängig" (spec 0218).
   await open(page, '/reisen');
   // "Reise löschen" lives in the ⋯ of the trip window (spec 0054, REQ-006).
   const row = tripRow(page, 'Fortbildung Köln');
@@ -272,7 +272,7 @@ test('AC-033 / AC-037 (0010), AC-027 (0030): with Enrico away on Saturday both a
   await tid(page, 'trip-more-delete').click();
   await tid(page, 'confirm-delete-trip-confirm').click();
   await expect(toastMessage(page)).toHaveText('Reise gelöscht');
-  await expect(tid(page, 'toast-action')).toHaveCount(0);
+  await expect(tid(page, 'toast-action')).toHaveText('Rückgängig');
   await expect(tid(page, 'trips-upcoming')).not.toContainText('Fortbildung Köln');
 });
 
@@ -321,7 +321,7 @@ test('AC-021 (0018): the trip window names who is chosen: "Nur Enrico", then "Ga
   await openManaged(page, 'trips');
   await tid(page, 'trips-new').click();
   await expect(tid(page, `trip-member-${member('m-enrico')}`)).toHaveAttribute(
-    'aria-selected',
+    'aria-pressed',
     'true',
   );
   await expect(tid(page, 'trip-who-hint')).toHaveText(`Nur ${ENRICO}`);

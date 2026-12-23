@@ -110,6 +110,13 @@ describe('SwitchRow (AC-029)', () => {
     expect(toggle.disabled).toBe(true);
   });
 
+  it('spec 0192, REQ-009: disabled looks greyed out like other disabled controls', () => {
+    render(<SwitchRow label="Entwurf" value onValueChange={() => undefined} disabled />);
+    let element: HTMLElement | null = screen.getByRole('switch', { name: 'Entwurf' });
+    while (element && element.style.opacity === '') element = element.parentElement;
+    expect(element?.style.opacity).toBe('0.45');
+  });
+
   it('with details: the text is a button of its own beside the switch', () => {
     const onDetail = vi.fn();
     render(
@@ -145,14 +152,28 @@ describe('keyboard focus ring (spec 0019, REQ-002)', () => {
     expect(keyboardFocusRing(theme, true)).toMatchObject({ outlineWidth: 2, outlineOffset: 2 });
   });
 
-  it('a click focus (not :focus-visible) gets no ring', () => {
+  it("a click focus (not :focus-visible) gets no ring, not even the browser's own", () => {
     render(<Button label="Speichern" />);
     const button = screen.getByRole('button', { name: 'Speichern' });
     act(() => button.focus());
     const matches = vi.spyOn(button, 'matches').mockReturnValue(false);
     expect(keyboardFocused(true)).toBe(false);
-    expect(keyboardFocusRing(theme, true)).toBeNull();
+    expect(keyboardFocusRing(theme, true)).toEqual({ outlineStyle: 'none' });
     matches.mockRestore();
+  });
+
+  it('spec 0203, AC-013 (T12-03): a focus by script after a tap shows no ring, also where the browser counts it :focus-visible', () => {
+    render(<Button label="Weiter bearbeiten" />);
+    const button = screen.getByRole('button', { name: 'Weiter bearbeiten' });
+    document.dispatchEvent(new Event('pointerdown'));
+    act(() => button.focus());
+    const matches = vi.spyOn(button, 'matches').mockReturnValue(true);
+    expect(keyboardFocused(true)).toBe(false);
+    expect(keyboardFocusRing(theme, true)).toEqual({ outlineStyle: 'none' });
+    expect(button.style.outlineStyle).toBe('none');
+    matches.mockRestore();
+    // The keyboard again for the tests after this one.
+    fireEvent.keyDown(document.body, { key: 'Tab' });
   });
 
   it('D-07 (review 0004): while a text field has the cursor no button shows a ring', () => {
@@ -161,7 +182,7 @@ describe('keyboard focus ring (spec 0019, REQ-002)', () => {
     render(<TextField label="Name" testID="name" />);
     act(() => (screen.getByTestId('name') as HTMLInputElement).focus());
     expect(keyboardFocused(true)).toBe(false);
-    expect(keyboardFocusRing(theme, true)).toBeNull();
+    expect(keyboardFocusRing(theme, true)).toEqual({ outlineStyle: 'none' });
   });
 
   it('a control focused by keyboard draws the outline', () => {
@@ -361,7 +382,8 @@ describe('Chip', () => {
     render(<Chip label="Vegan" selected onPress={onPress} icon="leaf" />);
     const chip = screen.getByRole('button', { name: 'Vegan' });
     expect(chip.getAttribute('aria-pressed')).toBe('true');
-    expect(chip.getAttribute('aria-selected')).toBe('true');
+    // Spec 0194, AC-016 (Y11-07): aria-selected is not allowed on a button.
+    expect(chip.getAttribute('aria-selected')).toBeNull();
     fireEvent.click(chip);
     expect(onPress).toHaveBeenCalledTimes(1);
   });
@@ -1221,7 +1243,15 @@ describe('TextField', () => {
       Reflect.deleteProperty(navigator, 'standalone');
     });
 
+    // Fake clocks, no sleeps (spec 0198, C11-05): the caret's correction after the focus runs on
+    // demand.
+    const clockOnDemand = () =>
+      vi.useFakeTimers({
+        toFake: ['setTimeout', 'clearTimeout', 'requestAnimationFrame', 'cancelAnimationFrame'],
+      });
+
     it('spec 0171, AC-014: in Safari a tapped note of a window whose caret iOS left at the start gets it at the end', async () => {
+      clockOnDemand();
       asIPhone();
       render(
         <SheetFocusContext.Provider value={() => () => undefined}>
@@ -1246,13 +1276,14 @@ describe('TextField', () => {
         input.setSelectionRange(0, 0);
       });
       await act(async () => {
-        await new Promise((resolve) => setTimeout(resolve, 50));
+        await vi.advanceTimersByTimeAsync(50);
       });
       expect(input.selectionStart).toBe(8);
       expect(input.selectionEnd).toBe(8);
     });
 
     it('spec 0171, AC-014: a caret Safari placed inside the text stays there', async () => {
+      clockOnDemand();
       asIPhone();
       render(
         <SheetFocusContext.Provider value={() => () => undefined}>
@@ -1269,7 +1300,7 @@ describe('TextField', () => {
         input.setSelectionRange(3, 3);
       });
       await act(async () => {
-        await new Promise((resolve) => setTimeout(resolve, 50));
+        await vi.advanceTimersByTimeAsync(50);
       });
       expect(input.selectionStart).toBe(3);
     });
@@ -1288,6 +1319,7 @@ describe('TextField', () => {
       return seen;
     };
     afterEach(() => {
+      vi.useRealTimers();
       Reflect.deleteProperty(document, 'caretRangeFromPoint');
       Reflect.deleteProperty(navigator, 'standalone');
     });
@@ -1321,6 +1353,7 @@ describe('TextField', () => {
     });
 
     it('spec 0183, AC-003: in Safari a caret iOS put at the start or the end goes where the finger was', async () => {
+      clockOnDemand();
       asIPhone();
       caretLandsAt(9);
       render(
@@ -1346,13 +1379,14 @@ describe('TextField', () => {
         input.setSelectionRange(19, 19);
       });
       await act(async () => {
-        await new Promise((resolve) => setTimeout(resolve, 50));
+        await vi.advanceTimersByTimeAsync(50);
       });
       expect(input.selectionStart).toBe(9);
       expect(input.selectionEnd).toBe(9);
     });
 
     it('spec 0183, AC-003: a selection iOS made stays', async () => {
+      clockOnDemand();
       asIPhone();
       caretLandsAt(9);
       render(
@@ -1375,7 +1409,7 @@ describe('TextField', () => {
         input.setSelectionRange(3, 9);
       });
       await act(async () => {
-        await new Promise((resolve) => setTimeout(resolve, 50));
+        await vi.advanceTimersByTimeAsync(50);
       });
       expect([input.selectionStart, input.selectionEnd]).toEqual([3, 9]);
     });
@@ -1754,6 +1788,30 @@ describe('spec 0173, REQ-002: value controls leave the cursor in the field', () 
   });
 });
 
+describe('spec 0207: "Was fehlt?" keeps its keyboard and says more of a row', () => {
+  it('AC-006 (A13-01): a chip that adds what is typed (a suggestion) is marked with keepsField', () => {
+    render(
+      <Chip label="Nudeln" icon="plus" keepsField onPress={() => undefined} testID="suggest" />,
+    );
+    expect(screen.getByTestId('suggest').dataset.keepsField).toBe('true');
+  });
+
+  it('AC-010 (Y13-01): a checkbox carries what the row shows under its name as its description', () => {
+    render(
+      <Checkbox
+        label="Zucchini"
+        hint="Lasagne (Di) · von Nadja"
+        checked={false}
+        onChange={() => undefined}
+        testID="check"
+      />,
+    );
+    expect(screen.getByTestId('check').getAttribute('aria-description')).toBe(
+      'Lasagne (Di) · von Nadja',
+    );
+  });
+});
+
 describe('spec 0185: a button that ends the input itself keeps the field until it is done', () => {
   it('AC-008: a Button with keepsField is marked, a plain one is not', () => {
     render(
@@ -1786,5 +1844,94 @@ describe('spec 0176, REQ-003: removing a value leaves the cursor in the field (F
     );
     expect(keeps('attachment-remove')).toBe('true');
     expect(keeps('attachment-open')).toBeUndefined();
+  });
+});
+
+describe('spec 0194, REQ-006 (Y11-06): a field and its error', () => {
+  it('AC-015: the error is linked to the field and announced; with a mouse the field takes the focus', () => {
+    pointer.fine = true;
+    const form = (error?: string) => (
+      <>
+        <TextField
+          label="Name"
+          value=""
+          onChangeText={() => undefined}
+          error={error}
+          testID="name"
+        />
+        <Button label="Anlegen" onPress={() => undefined} />
+      </>
+    );
+    const { rerender } = render(form());
+    const field = screen.getByTestId('name');
+    screen.getByRole('button', { name: 'Anlegen' }).focus();
+    rerender(form('Name fehlt'));
+    const described = field.getAttribute('aria-describedby') ?? '';
+    const message = document.getElementById(described);
+    expect(message?.textContent).toBe('Name fehlt');
+    expect(message?.closest('[role="alert"], [aria-live]')).not.toBeNull();
+    expect(document.activeElement).toBe(field);
+  });
+
+  it('AC-015: on a phone the field does not take the focus (no keyboard without a tap)', () => {
+    const form = (error?: string) => (
+      <>
+        <TextField
+          label="Name"
+          value=""
+          onChangeText={() => undefined}
+          error={error}
+          testID="name"
+        />
+        <Button label="Anlegen" onPress={() => undefined} />
+      </>
+    );
+    const { rerender } = render(form());
+    const button = screen.getByRole('button', { name: 'Anlegen' });
+    button.focus();
+    rerender(form('Name fehlt'));
+    expect(document.activeElement).toBe(button);
+  });
+
+  it('a hint under the field describes it', () => {
+    render(<TextField label="Zusatz" hint="Erscheint in Klammern" testID="note" />);
+    const id = screen.getByTestId('note').getAttribute('aria-describedby') ?? '';
+    expect(document.getElementById(id)?.textContent).toBe('Erscheint in Klammern');
+  });
+});
+
+describe('spec 0220, REQ-005 (D15-02): Home and End at the edge of a one-line field', () => {
+  function press(input: HTMLInputElement, key: string, at: number, extra: object = {}) {
+    input.setSelectionRange(at, at);
+    const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...extra });
+    input.dispatchEvent(event);
+    return event.defaultPrevented;
+  }
+
+  it('AC-008: End with the cursor already at the end, Home at the start: the window does not scroll', () => {
+    render(<TextField label="Name" value="F0220 Pfeffer" onChangeText={() => undefined} />);
+    const input = screen.getByRole('textbox', { name: 'Name' }) as HTMLInputElement;
+    expect(press(input, 'End', 13)).toBe(true);
+    expect(press(input, 'Home', 0)).toBe(true);
+    expect(press(input, 'End', 13, { shiftKey: true })).toBe(true);
+  });
+
+  it('AC-008: elsewhere in the text the keys move the cursor as always; with ⌘, Ctrl or a text area too', () => {
+    render(
+      <>
+        <TextField label="Name" value="F0220 Pfeffer" onChangeText={() => undefined} />
+        <TextField label="Notiz" multiline value="Zeile" onChangeText={() => undefined} />
+      </>,
+    );
+    const input = screen.getByRole('textbox', { name: 'Name' }) as HTMLInputElement;
+    expect(press(input, 'End', 3)).toBe(false);
+    expect(press(input, 'Home', 3)).toBe(false);
+    expect(press(input, 'End', 13, { ctrlKey: true })).toBe(false);
+    expect(press(input, 'End', 13, { metaKey: true })).toBe(false);
+    const notes = screen.getByRole('textbox', { name: 'Notiz' }) as HTMLTextAreaElement;
+    notes.setSelectionRange(5, 5);
+    const event = new KeyboardEvent('keydown', { key: 'End', bubbles: true, cancelable: true });
+    notes.dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(false);
   });
 });

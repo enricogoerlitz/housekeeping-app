@@ -7,6 +7,7 @@ import {
   useToday,
 } from '@housekeeping/api';
 import {
+  untilHint,
   checkEntryNote,
   defaultRepeat,
   repeatRule,
@@ -146,7 +147,10 @@ export function PlanPlaceSheet(props: {
               optional
               clearLabel="Uhrzeit entfernen"
               onChange={(time) => setStartsAt(time as TimeOfDay | undefined)}
-              hint={restaurant ? 'Die Uhrzeit, für die ihr reserviert habt.' : 'Wann es losgeht.'}
+              hint={
+                untilHint(startsAt, endsAt) ??
+                (restaurant ? 'Die Uhrzeit, für die ihr reserviert habt.' : 'Wann es losgeht.')
+              }
               until={{
                 value: endsAt,
                 onChange: (time) => setEndsAt(time as TimeOfDay | undefined),

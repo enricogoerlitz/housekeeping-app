@@ -203,6 +203,9 @@ export function SmartComposer(props: {
                       : match.item.name
                   }
                   icon="plus"
+                  // Spec 0207, REQ-006 (A13-01): the cursor stays, so Android's keyboard and the
+                  // tab bar do not move the row before the click lands.
+                  keepsField
                   testID={`suggestion-${match.item.id}`}
                   onPress={() => submit(withName(parsed, match.item.name), true)}
                 />
@@ -221,7 +224,7 @@ export function SmartComposer(props: {
               setError(undefined);
               setBrake(undefined);
             }}
-            placeholder={props.placeholder ?? 'Was fehlt? z. B. 2 Käse (Gouda)'}
+            placeholder={props.placeholder ?? 'Was fehlt? z. B. 2 Käse'}
             accessibilityLabel={props.label ?? 'Artikel hinzufügen'}
             returnKeyType="done"
             blurOnSubmit={false}
@@ -265,6 +268,8 @@ export function SmartComposer(props: {
                     label="Hinzufügen"
                     variant="filled"
                     disabled={empty}
+                    // Spec 0207, REQ-006 (A13-01): as a suggestion; the keyboard stays for the next.
+                    keepsField
                     testID={submitTestID}
                     onPress={() => submit(text, true)}
                   />

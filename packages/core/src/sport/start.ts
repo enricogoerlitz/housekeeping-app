@@ -2,6 +2,8 @@
 // day, what it offers to build on, the plans whose day passed and the calendar of Sport. Pure.
 import type { Activity, ActivityKind, Id, ISODate, MealPlanEntry } from '../types';
 import { activityIconOf } from '../activity-kinds';
+import { choreDayLabel } from '../chore-schedule';
+import { joinNames } from '../calendar';
 import { addDays, weekdayShort } from '../dates';
 import { normalizeText } from '../text';
 import { PLAN_DAYS_AHEAD, type Workout, type WorkoutExercise } from '../workouts';
@@ -42,6 +44,51 @@ export const START_PAST_DAYS = 366;
  */
 export function isStartDay(date: ISODate, today: ISODate): boolean {
   return date >= addDays(today, -START_PAST_DAYS) && date <= addDays(today, PLAN_DAYS_AHEAD);
+}
+
+/**
+ * Spec 0200, REQ-014 (SA11-17): the named days of every Sport sheet with a day: „Heute · Morgen“,
+ * „Gestern“ only where a past day is entered (`past`), and a `suggested` day of its own when it is
+ * none of them. „Datum …“ follows in the sheet.
+ */
+export function sportQuickDays(
+  today: ISODate,
+  options: { past: boolean; suggested?: ISODate },
+): { date: ISODate; label: string }[] {
+  const days = [
+    { date: today, label: 'Heute' },
+    { date: addDays(today, 1), label: 'Morgen' },
+    ...(options.past ? [{ date: addDays(today, -1), label: 'Gestern' }] : []),
+  ];
+  const { suggested } = options;
+  return suggested === undefined || days.some((day) => day.date === suggested)
+    ? days
+    : [...days, { date: suggested, label: choreDayLabel(suggested, today) }];
+}
+
+/**
+ * Spec 0200, REQ-010 (SH11-02): the Sportart `memberId` did last (spec 0150, AC-004); `workouts`
+ * newest first, as the cache lists them. A plan does not count.
+ */
+export function lastSportKey(
+  workouts: readonly Pick<Workout, 'memberId' | 'status' | 'sportKey'>[],
+  memberId: Id | undefined,
+): string | undefined {
+  if (memberId === undefined) return undefined;
+  return workouts.find((workout) => workout.memberId === memberId && workout.status === 'done')
+    ?.sportKey;
+}
+
+/**
+ * Spec 0200, REQ-011 (SH11-11): a default that stays while what it was chosen for (`key`: person,
+ * day, Sportart) stays, so a plan arriving from another device does not rebuild the sheet.
+ */
+export function holdDefault<T>(
+  held: { key: string; value: T } | undefined,
+  key: string,
+  value: T,
+): { key: string; value: T } {
+  return held && held.key === key ? held : { key, value };
 }
 
 /** How many Sportarten the sheet shows on a phone before „Mehr …“ (REQ-001). */
@@ -190,6 +237,30 @@ export function nextTimeExercises(workout: Pick<Workout, 'exercises'>): WorkoutE
     const ticked = exercise.sets.filter((set) => set.doneAt !== undefined);
     return ticked.length > 0 ? { ...exercise, sets: ticked } : exercise;
   });
+}
+
+const exerciseCount = (n: number) => (n === 1 ? '1 Übung' : `${n} Übungen`);
+
+/**
+ * Spec 0201, REQ-007 (SH11-04): what „Nächstes Mal planen“ says it brings: alone the exercises
+ * (unchanged), together the people, each with her own values.
+ */
+export function nextTimeSummary(parts: readonly { name: string; exercises: number }[]): string {
+  const [only] = parts;
+  if (parts.length === 1 && only) {
+    return only.exercises > 0
+      ? `${exerciseCount(only.exercises)} · dieselben Werte, offen zum Abhaken`
+      : 'Ohne Übungen';
+  }
+  const counts = new Set(parts.map((part) => part.exercises));
+  const [same] = counts;
+  if (counts.size === 1 && same !== undefined) {
+    const people = joinNames(parts.map((part) => part.name));
+    return same === 0
+      ? `Für ${people} · ohne Übungen`
+      : `Für ${people} · je ${exerciseCount(same)}, eigene Werte`;
+  }
+  return `Für ${joinNames(parts.map((part) => `${part.name} (${exerciseCount(part.exercises)})`))} · eigene Werte`;
 }
 
 // --- Kalender (REQ-006) ---------------------------------------------------------------------------

@@ -1,14 +1,20 @@
-import { useChoreEvents, useChores, useMembersById } from '@housekeeping/api';
+import {
+  useChoreEvents,
+  useChores,
+  useCurrentMemberId,
+  useMembers,
+  useMembersById,
+} from '@housekeeping/api';
 import {
   choreDueLabel,
   choreDueState,
   choreMemberIds,
   choreReasons,
-  choreTurnLabel,
   choresOfDay,
-  duePoints,
+  choreTurnLabel,
+  doneByLabel,
+  dueLoadLabel,
   flexibleProgress,
-  pointsLabel,
   recurrenceLabel,
   withTime,
   type Chore,
@@ -41,6 +47,7 @@ import { useShowChoreEntries } from '@/features/chores/chore-history-screen';
 import { ChoreSheet } from '@/features/chores/chore-sheet';
 import { DoneEntrySheet } from '@/features/chores/done-entry-sheet';
 import { DoneSheet } from '@/features/chores/done-sheet';
+import { TurnAvatars } from '@/features/chores/turn-avatars';
 import { useChoreAway } from '@/features/chores/use-chore-away';
 import { useOnlineOnly } from '@/features/shell/offline';
 import { usePageParams } from '@/lib/url-state';
@@ -74,7 +81,7 @@ export function TodayChores(props: { shown: ISODate; today: ISODate; title: stri
     <Section
       title={props.title}
       testID="today-chores"
-      meta={day.kind === 'due' ? pointsLabel(duePoints(chores, props.today, away)) : undefined}
+      meta={day.kind === 'due' ? dueLoadLabel(chores, props.today, away) : undefined}
     >
       {day.kind === 'due' ? (
         <DueChores chores={day.chores} done={day.items} today={props.today} />
@@ -136,6 +143,7 @@ function DoneLink() {
 
 function DueChores(props: { chores: Chore[]; done: HouseholdRowItem[]; today: ISODate }) {
   const away = useChoreAway();
+  const events = useChoreEvents();
   const members = away.members;
   const online = useOnlineOnly();
   const check = useChoreCheckWindow(props.chores);
@@ -161,20 +169,40 @@ function DueChores(props: { chores: Chore[]; done: HouseholdRowItem[]; today: IS
             const assignees = choreMemberIds(chore, props.today, away).flatMap((id) =>
               members.filter((member) => member.id === id),
             );
+            const rhythm = recurrenceLabel(chore.recurrence);
+            const dueText =
+              reasons.length > 0 && !overdue ? undefined : choreDueLabel(chore, props.today, away);
             return (
               <RowTransition key={chore.id}>
                 <CheckRow
                   testID={`today-chore-${chore.id}`}
                   title={withTime(chore.title, chore.dueTime)}
+                  // Spec 0194, REQ-007 (Y11-08): as on „Haushalt“, the tick says what it does.
+                  checkLabel={`${chore.title} erledigt`}
                   checked={checked}
                   disabled={online.disabled}
                   onToggle={() => check.toggle(chore)}
                   onPress={() => setOpened(chore.id)}
+                  // Spec 0213, REQ-008 (Y14-01): read like the row in „Haushalt“, with whose turn
+                  // it is: „Bad, wöchentlich Mi, heute, dran: Enrico (1 von 2), Details“.
+                  accessibilityLabel={[
+                    withTime(chore.title, chore.dueTime),
+                    rhythm,
+                    flexible ? undefined : dueText,
+                    ...reasons,
+                    flexible ? flexibleBarLabel(progress) : undefined,
+                    assignees.length > 0
+                      ? choreTurnLabel(chore, props.today, away, events)
+                      : undefined,
+                    'Details',
+                  ]
+                    .filter(Boolean)
+                    .join(', ')}
                   subtitle={
                     flexible ? (
                       <View>
                         <Text variant="small" color="muted">
-                          {recurrenceLabel(chore.recurrence)}
+                          {rhythm}
                         </Text>
                         <DueBar value={progress} label={flexibleBarLabel(progress)} />
                         <Reasons texts={reasons} />
@@ -182,14 +210,7 @@ function DueChores(props: { chores: Chore[]; done: HouseholdRowItem[]; today: IS
                     ) : (
                       <View>
                         <Text variant="small" color="muted">
-                          {[
-                            recurrenceLabel(chore.recurrence),
-                            reasons.length > 0 && !overdue
-                              ? undefined
-                              : choreDueLabel(chore, props.today, away),
-                          ]
-                            .filter(Boolean)
-                            .join(' · ')}
+                          {[rhythm, dueText].filter(Boolean).join(' · ')}
                         </Text>
                         <Reasons texts={reasons} />
                       </View>
@@ -197,9 +218,12 @@ function DueChores(props: { chores: Chore[]; done: HouseholdRowItem[]; today: IS
                   }
                   trailing={
                     assignees.length > 0 ? (
-                      <AvatarStack
+                      <TurnAvatars
+                        chore={chore}
+                        today={props.today}
+                        away={away}
                         members={assignees}
-                        accessibilityLabel={choreTurnLabel(chore, props.today, away)}
+                        testID={`today-chore-${chore.id}-turn`}
                       />
                     ) : undefined
                   }
@@ -270,6 +294,7 @@ function PlannedChores(props: { items: HouseholdRowItem[]; chores: Chore[] }) {
               <CheckRow
                 testID={`today-chore-${item.key}`}
                 title={householdItemTitle(item)}
+                checkLabel={`${householdItemTitle(item)} erledigt`}
                 checked={check.isChecked(chore)}
                 disabled={online.disabled}
                 onToggle={() => check.toggle(chore)}
@@ -312,9 +337,13 @@ function ChoresToLookAt(props: { items: HouseholdRowItem[]; kind: 'planned' | 'd
 function ChoreToLookAt(props: { item: HouseholdRowItem }) {
   const { item } = props;
   const membersById = useMembersById();
+  const members = useMembers();
+  const me = useCurrentMemberId();
   const [doneOpen, setDoneOpen] = useState(false);
   const people = item.memberIds.flatMap((id) => membersById[id] ?? []);
   const title = householdItemTitle(item);
+  // Spec 0191, AC-027: done by someone else says who.
+  const doneBy = item.status === 'done' ? doneByLabel(item.memberIds[0], me, members) : undefined;
   const eventId = item.eventId;
   return (
     <>
@@ -327,6 +356,13 @@ function ChoreToLookAt(props: { item: HouseholdRowItem }) {
           </View>
         }
         title={title}
+        subtitle={
+          doneBy ? (
+            <Text variant="small" color="muted" testID={`today-chore-${item.key}-by`}>
+              {doneBy}
+            </Text>
+          ) : undefined
+        }
         trailing={people.length > 0 ? <AvatarStack members={people} /> : undefined}
         onPress={eventId === undefined ? undefined : () => setDoneOpen(true)}
       />

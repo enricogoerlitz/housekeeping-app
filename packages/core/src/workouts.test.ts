@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  laterEditedAt,
   planDateProblem,
   recentSportKeys,
   sortWorkouts,
@@ -384,5 +385,30 @@ describe('WorkoutSchema with group and origin (spec 0143)', () => {
     expect(valid({ groupId: 5 })).toBe(false);
     expect(valid({ copiedFromId: 'abc' })).toBe(false);
     expect(valid({ copiedFromId: workout.id })).toBe(false);
+  });
+});
+
+describe('laterEditedAt (spec 0201, REQ-004, SC11-06)', () => {
+  it('AC-011: a clock behind the shown state gives the shown state + 1 ms', () => {
+    expect(laterEditedAt('2026-11-20T10:00:02.000Z', '2026-11-20T10:00:05.000Z')).toBe(
+      '2026-11-20T10:00:05.001Z',
+    );
+    // The server's microseconds count: still after them.
+    expect(laterEditedAt('2026-11-20T10:00:02.000Z', '2026-11-20T10:00:05.000700+00:00')).toBe(
+      '2026-11-20T10:00:05.001Z',
+    );
+  });
+
+  it('AC-011: the same time as the shown state is not later', () => {
+    expect(laterEditedAt('2026-11-20T10:00:05.000Z', '2026-11-20T10:00:05.000Z')).toBe(
+      '2026-11-20T10:00:05.001Z',
+    );
+  });
+
+  it('AC-012: a clock after the shown state, or nothing shown, keeps the clock', () => {
+    expect(laterEditedAt('2026-11-20T10:00:09.000Z', '2026-11-20T10:00:05.000Z')).toBe(
+      '2026-11-20T10:00:09.000Z',
+    );
+    expect(laterEditedAt('2026-11-20T10:00:09.000Z', undefined)).toBe('2026-11-20T10:00:09.000Z');
   });
 });

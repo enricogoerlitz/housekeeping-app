@@ -27,11 +27,12 @@ import {
   Surface,
   Text,
   useTheme,
+  useToastAvoid,
   WIDE_GUTTER,
 } from '@housekeeping/ui';
 import { useRouter } from 'expo-router';
-import { useMemo, useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { useMemo, useRef, useState, type ReactNode } from 'react';
+import { Pressable, View, type HostInstance } from 'react-native';
 
 import { confirmFirst } from '@/features/shell/confirm-dialog';
 
@@ -64,6 +65,8 @@ export function WorkoutExercises(props: {
   readOnly: boolean;
   /** „Im Studio“: bigger rows (REQ-008). */
   large?: boolean;
+  /** Spec 0200, REQ-009 (SH11-09): the person shown alone in a training of several. */
+  person?: string;
   onChange: TrainingChange;
 }) {
   const { workout } = props;
@@ -73,20 +76,22 @@ export function WorkoutExercises(props: {
 
   const full = workout.exercises.length >= WORKOUT_EXERCISES_MAX;
   const addButton = props.readOnly ? null : (
-    <Button
-      label="Übung hinzufügen"
-      icon="plus"
-      variant="secondary"
-      full
-      disabled={full}
-      hint={full ? `Höchstens ${WORKOUT_EXERCISES_MAX} Übungen` : undefined}
-      onPress={() => {
-        // Spec 0170, AC-003 (SP-19, F-01): the search has the cursor, so the keyboard comes now.
-        openKeyboardNow();
-        setPicking(true);
-      }}
-      testID="training-add-exercise"
-    />
+    <ToastFree>
+      <Button
+        label="Übung hinzufügen"
+        icon="plus"
+        variant="secondary"
+        full
+        disabled={full}
+        hint={full ? `Höchstens ${WORKOUT_EXERCISES_MAX} Übungen` : undefined}
+        onPress={() => {
+          // Spec 0170, AC-003 (SP-19, F-01): the search has the cursor, so the keyboard comes now.
+          openKeyboardNow();
+          setPicking(true);
+        }}
+        testID="training-add-exercise"
+      />
+    </ToastFree>
   );
 
   return (
@@ -118,6 +123,7 @@ export function WorkoutExercises(props: {
               ticks={props.ticks}
               readOnly={props.readOnly}
               large={props.large === true}
+              person={props.person}
               onChange={props.onChange}
               onNote={notes.open}
             />
@@ -155,6 +161,7 @@ function ExerciseCard(props: {
   ticks: boolean;
   readOnly: boolean;
   large: boolean;
+  person?: string;
   onChange: TrainingChange;
   onNote: (request: NoteRequest) => void;
 }) {
@@ -179,6 +186,7 @@ function ExerciseCard(props: {
               ticks={props.ticks}
               large={props.large}
               position={{ first: props.first, last: props.last }}
+              person={props.person}
               onChange={props.onChange}
               onNote={props.onNote}
             />
@@ -190,12 +198,23 @@ function ExerciseCard(props: {
           ticks={props.ticks}
           readOnly={props.readOnly}
           large={props.large}
+          person={props.person}
           onChange={props.onChange}
           onNote={props.onNote}
         />
       </Stack>
     </Surface>
   );
+}
+
+/**
+ * Spec 0200, REQ-009 (SH11-08): „Übung hinzufügen“ stays clear of the toast at the bottom, as
+ * „Nächstes Mal planen“ does (spec 0170, AC-017).
+ */
+export function ToastFree(props: { children: ReactNode }) {
+  const own = useRef<HostInstance>(null);
+  useToastAvoid(own);
+  return <View ref={own}>{props.children}</View>;
 }
 
 /** Opens the Notiz of an exercise (REQ-006). */

@@ -9,6 +9,7 @@ import {
   type HostInstance,
 } from 'react-native';
 
+import { useBackLayer } from './back-layer';
 import { choiceButtonStyle, useAnchoredPanel, useEscapeCloses } from './choice';
 import { Button } from './controls';
 import { expandableA11y } from './expandable';
@@ -58,6 +59,8 @@ export function Popover(props: PopoverProps) {
     trigger.current?.focus();
   };
   useEscapeCloses(isOpen && !isPhone, hide, trigger);
+  // Spec 0190, REQ-001: the browser's Back closes the panel first; on phones the Sheet does.
+  useBackLayer(isOpen && !isPhone, close);
 
   const top = (anchor?.y ?? 0) + (anchor?.height ?? 0) + GAP;
   const left = Math.max(EDGE, Math.min(anchor?.x ?? 0, window.width - PANEL_WIDTH - EDGE));
@@ -95,7 +98,14 @@ export function Popover(props: PopoverProps) {
           {props.children}
         </Sheet>
       ) : (
-        <Modal visible={isOpen} transparent animationType="fade" onRequestClose={close}>
+        <Modal
+          visible={isOpen}
+          transparent
+          animationType="fade"
+          onRequestClose={close}
+          // Spec 0205, REQ-006 (Y12-06): react-native-web's dialog around the panel has its name.
+          {...({ 'aria-label': props.title } as object)}
+        >
           <Pressable
             testID={id('backdrop')}
             accessibilityRole="button"

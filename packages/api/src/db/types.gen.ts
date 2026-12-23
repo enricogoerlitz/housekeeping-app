@@ -1376,6 +1376,7 @@ export type Database = {
           starts_at: string | null;
           text: string | null;
           updated_at: string;
+          updated_by: string | null;
           variants: NonNullable<Json>;
         };
         ComputedFields: never;
@@ -1405,6 +1406,7 @@ export type Database = {
           starts_at?: string | null;
           text?: string | null;
           updated_at?: string;
+          updated_by?: string | null;
           variants?: NonNullable<Json>;
         };
         Update: {
@@ -1433,6 +1435,7 @@ export type Database = {
           starts_at?: string | null;
           text?: string | null;
           updated_at?: string;
+          updated_by?: string | null;
           variants?: NonNullable<Json>;
         };
         Relationships: [
@@ -1477,6 +1480,13 @@ export type Database = {
             isOneToOne: false;
             referencedRelation: 'restaurants';
             referencedColumns: ['household_id', 'id'];
+          },
+          {
+            foreignKeyName: 'meal_plan_entries_updated_by_fkey';
+            columns: ['household_id', 'updated_by'];
+            isOneToOne: false;
+            referencedRelation: 'household_members';
+            referencedColumns: ['household_id', 'profile_id'];
           },
         ];
       };
@@ -2509,6 +2519,7 @@ export type Database = {
           created_at: string;
           household_id: string;
           id: string;
+          started_by: string | null;
           updated_at: string;
         };
         ComputedFields: never;
@@ -2516,12 +2527,14 @@ export type Database = {
           created_at?: string;
           household_id: string;
           id?: string;
+          started_by?: string | null;
           updated_at?: string;
         };
         Update: {
           created_at?: string;
           household_id?: string;
           id?: string;
+          started_by?: string | null;
           updated_at?: string;
         };
         Relationships: [
@@ -2531,6 +2544,13 @@ export type Database = {
             isOneToOne: true;
             referencedRelation: 'households';
             referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'shopping_runs_started_by_fkey';
+            columns: ['household_id', 'started_by'];
+            isOneToOne: false;
+            referencedRelation: 'household_members';
+            referencedColumns: ['household_id', 'profile_id'];
           },
         ];
       };
@@ -3160,6 +3180,7 @@ export type Database = {
         Returns: Json;
       };
       decline_invitation: { Args: { invitation_id: string }; Returns: undefined };
+      delete_account: { Args: { expected_profile_id: string }; Returns: undefined };
       delete_activity: { Args: { activity_id: string; today: string }; Returns: Json };
       delete_ai_chat: { Args: { chat_id: string }; Returns: undefined };
       delete_article: { Args: { p_article_id: string }; Returns: Json };

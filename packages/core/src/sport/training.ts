@@ -317,6 +317,8 @@ export function workoutDeleteMessage(input: {
   others: readonly string[];
   /** The Termin's name when no other training hangs at it. */
   termin?: string;
+  /** Spec 0201, REQ-006: the Termin made for this training only goes with it (online). */
+  terminGoes?: { name: string; day: string };
 }): string {
   const { others } = input;
   const stays =
@@ -325,7 +327,11 @@ export function workoutDeleteMessage(input: {
       : others.length === 1
         ? `Das Training von ${others[0]} bleibt.`
         : 'Die Trainings der anderen bleiben.';
-  const termin = input.termin ? `Der Termin „${input.termin}“ bleibt im Kalender.` : undefined;
+  const termin = input.terminGoes
+    ? `Der Termin „${input.terminGoes.name}“ am ${input.terminGoes.day} wird mit entfernt.`
+    : input.termin
+      ? `Der Termin „${input.termin}“ bleibt im Kalender.`
+      : undefined;
   return [DELETE_CONTENT[input.content], stays, termin].filter(Boolean).join(' ');
 }
 

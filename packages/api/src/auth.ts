@@ -1,17 +1,19 @@
 // Sign-in (spec 0003, REQ-001/REQ-002, ADR-0003): Google via PKCE, local test accounts behind the
 // developer switch. The local cache belongs to the signed-in user: sign-out and a change of user
 // clear it before anything else happens (AC-003).
+import type { AccountDeletionPlan } from '@housekeeping/core';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { useSyncExternalStore } from 'react';
 import { z } from 'zod';
 
+import { deleteAccountOnServer, SessionChangedError } from './account-deletion';
 import {
   fetchPublishedVersion,
   readMinAppVersion,
   startAppVersionCheck,
   VERSION_FILE_PATH,
 } from './app-version';
-import { browserEnvironment, resetLocalData, startBackend, stopBackend } from './backend';
+import { browserEnvironment, resetLocalData, startBackend } from './backend';
 import { TEST_ACCOUNTS, TEST_PASSWORD, type TestAccountKey } from './dev-accounts';
 import { createIndexedDbStorage, type Storage } from './storage';
 
@@ -19,6 +21,9 @@ export const NOT_INVITED_MESSAGE =
   'Diese Adresse ist nicht eingeladen. Bitte lass dich von jemandem aus deinem Haushalt einladen.';
 export const SIGN_IN_FAILED_MESSAGE = 'Anmelden hat nicht geklappt – bitte noch einmal versuchen.';
 export const ACCOUNT_GONE_MESSAGE = 'Dein Konto gibt es nicht mehr – bitte melde dich neu an.';
+/** Spec 0222: after "Konto löschen" on this device. */
+export const ACCOUNT_DELETED_MESSAGE = 'Dein Konto ist gelöscht.';
+const DELETED_INCOMPLETE_MESSAGE = `${ACCOUNT_DELETED_MESSAGE} Die Daten auf diesem Gerät ließen sich nicht ganz löschen – das passiert beim nächsten Start.`;
 export const SIGN_OUT_INCOMPLETE_MESSAGE =
   'Abgemeldet. Die Daten auf diesem Gerät ließen sich nicht ganz löschen – das passiert beim nächsten Start.';
 
@@ -215,6 +220,15 @@ export interface AuthState {
   user?: AuthUser;
   /** German message for the login screen. */
   error?: string;
+  /** Good news for the login screen: "Dein Konto ist gelöscht." (spec 0222). */
+  notice?: string;
+  /**
+   * Spec 0203, REQ-003 (L12-04): while loading, the cache of the signed-in user takes longer than
+   * `loadPatienceMs` (`slow`, it goes on loading) or could not be loaded (`failed`). The session
+   * stays either way; slow loading never signs out. Spec 0212, REQ-008 (T14-08): still loading after
+   * `LOAD_GIVE_UP_MS` (`stuck`): a reload meets the same hang, so the way out shows too.
+   */
+  stalled?: 'slow' | 'stuck' | 'failed';
 }
 
 export interface AuthControllerOptions {
@@ -226,6 +240,8 @@ export interface AuthControllerOptions {
   redirectError?: string;
   /** Loads this user's cache and starts the sync. */
   startData(userId: string): Promise<void>;
+  /** After this long the splash says the cache is still loading (default LOAD_PATIENCE_MS). */
+  loadPatienceMs?: number;
   /** Clears cache, offline queue and outbox on this device. */
   resetData(): Promise<void>;
   /** The user of the session in storage, when it cannot be refreshed for lack of network. */
@@ -248,6 +264,15 @@ export interface AuthController {
   signInWithGoogle(): Promise<void>;
   signInWithTestAccount(key: TestAccountKey): Promise<void>;
   signOut(): Promise<void>;
+  /**
+   * Spec 0222: runs `work`, which deletes the account on the server, then clears this device like a
+   * sign-out; the login says it is deleted. Rejects with the error of `work` while the account is
+   * still there; the session stays then. `stillHer`: whether the session stored now is still this
+   * person's; another tab may have changed it before this one hears of it.
+   */
+  deleteAccount(
+    work: (userId: string, stillHer: () => Promise<boolean>) => Promise<void>,
+  ): Promise<void>;
   /** Asks the server whether the signed-in account still exists (start, back online). */
   checkAccount(): Promise<void>;
   /** The sync found no profile of this user: the account was deleted. */
@@ -263,6 +288,31 @@ const isAccountGone = (error: AuthErrorLike) => error.code === 'user_not_found';
 
 const errorName = (error: unknown) => (error instanceof Error ? error.name : 'unknown');
 
+/** Spec 0093, REQ-002 / spec 0203, REQ-003: when the splash says that loading takes longer. */
+const LOAD_PATIENCE_MS = 10_000;
+/**
+ * Spec 0212, REQ-008 (T14-08): a load still not done after this long hangs, e.g. on WebKit's
+ * IndexedDB held by another tab of the same browser; "Neu laden" met the same hang for minutes.
+ */
+const LOAD_GIVE_UP_MS = 30_000;
+/**
+ * Spec 0212, REQ-009 (T14-08): the clearing of a sign-out waits so long at most; a storage that
+ * never answers must not keep the way out from signing out.
+ */
+const RESET_PATIENCE_MS = 5_000;
+
+/** `work`, or a `TimeoutError` once it took `RESET_PATIENCE_MS` (it goes on in the background). */
+function withinPatience(work: Promise<void>): Promise<void> {
+  let wait: ReturnType<typeof setTimeout> | undefined;
+  const patience = new Promise<never>((_, reject) => {
+    wait = setTimeout(
+      () => reject(Object.assign(new Error('Clearing timed out'), { name: 'TimeoutError' })),
+      RESET_PATIENCE_MS,
+    );
+  });
+  return Promise.race([work, patience]).finally(() => clearTimeout(wait));
+}
+
 const toUser = (session: SessionLike): AuthUser => ({
   id: session.user.id,
   email: session.user.email ?? '',
@@ -272,13 +322,21 @@ export function createAuthController(options: AuthControllerOptions): AuthContro
   const { auth } = options;
   let state: AuthState = { status: 'loading' };
   const listeners = new Set<() => void>();
-  /** The user whose data is loaded on this device right now. */
+  /** The user whose data is loaded on this device right now, or is loading. */
   let active: string | undefined;
+  /** The user whose cache has finished loading (spec 0203). */
+  let loaded: string | undefined;
+  /** Counts the loads, so only the latest one decides. */
+  let loads = 0;
   /** Session changes are applied one after another, never interleaved. */
   let chain: Promise<void> = Promise.resolve();
   let unsubscribe: (() => void) | undefined;
   /** supabase-js's signOut of our last sign-out, while it still runs (spec 0093, AC-009). */
   let signingOut: Promise<void> | undefined;
+  /** The user whose account is being deleted from here (spec 0222). */
+  let deleting: string | undefined;
+  /** Counts the clearings of this device, so only the latest one may remove the marker. */
+  let clearings = 0;
 
   function set(next: AuthState): void {
     state = next;
@@ -290,8 +348,43 @@ export function createAuthController(options: AuthControllerOptions): AuthContro
     return chain;
   }
 
+  /** Clears this device (`options.resetData`), counted. */
+  function resetData(): Promise<void> {
+    clearings += 1;
+    return options.resetData();
+  }
+
+  /**
+   * Spec 0212, REQ-009: a clearing that waits at most RESET_PATIENCE_MS; true when it ended in
+   * time. Spec 0219, REQ-005 (C15-03): IndexedDB runs the requests in order, so one that answers
+   * later still empties the device before anything this start writes. The marker goes then, unless
+   * a newer clearing started meanwhile; before, the next start cleared again and took with it what
+   * this one had written (an offline-queue entry not sent yet).
+   */
+  async function clearPatiently(): Promise<boolean> {
+    const work = resetData();
+    const run = clearings;
+    try {
+      await withinPatience(work);
+      return true;
+    } catch (error) {
+      console.warn(`Clearing the local data failed: ${errorName(error)}`);
+      const marked = options.clearMarker?.set().catch(() => undefined);
+      void work.then(
+        async () => {
+          await marked;
+          if (run === clearings) await options.clearMarker?.unset().catch(() => undefined);
+        },
+        () => undefined,
+      );
+      return false;
+    }
+  }
+
   async function enter(user: AuthUser): Promise<void> {
     if (active === user.id) {
+      // Its cache still loads: that load opens the app (spec 0203, AC-006).
+      if (loaded !== user.id) return;
       if (state.status !== 'signedIn' || state.user?.email !== user.email) {
         set({ status: 'signedIn', user });
       }
@@ -301,25 +394,55 @@ export function createAuthController(options: AuthControllerOptions): AuthContro
     // the new one is ready the gate shows the splash, never the previous user's screens.
     if (active !== undefined) {
       set({ status: 'loading' });
-      await options.resetData();
+      loaded = undefined;
+      await resetData();
     }
     active = user.id;
-    try {
-      await options.startData(user.id);
-    } catch (error) {
-      active = undefined;
-      console.warn(`Loading the local data failed: ${errorName(error)}`);
-      set({ status: 'signedOut', error: SIGN_IN_FAILED_MESSAGE });
-      return;
-    }
-    set({ status: 'signedIn', user });
+    loaded = undefined;
+    loads += 1;
+    const load = loads;
+    // Only while this load is the one of the user on this device (a sign-out meanwhile wins).
+    const current = () => active === user.id && loads === load;
+    // Spec 0203, REQ-003 (L12-04): a slow or failed load of the cache never signs out; the session
+    // stays and the splash says so (before, an emergency brake after 10 s showed the login with
+    // "Anmelden hat nicht geklappt", also under a busy device).
+    const loading = options.startData(user.id).then(
+      () => {
+        if (!current()) return;
+        loaded = user.id;
+        set({ status: 'signedIn', user });
+      },
+      (error: unknown) => {
+        if (!current()) return;
+        console.warn(`Loading the local data failed: ${errorName(error)}`);
+        set({ status: 'loading', stalled: 'failed' });
+      },
+    );
+    // The queue waits so long at most: a sign-out or a rejected session must not wait for a load
+    // that hangs (spec 0093, AC-009).
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const patience = new Promise<void>((resolve) => {
+      timer = setTimeout(() => {
+        if (current() && loaded !== user.id && state.stalled === undefined)
+          set({ status: 'loading', stalled: 'slow' });
+        resolve();
+      }, options.loadPatienceMs ?? LOAD_PATIENCE_MS);
+    });
+    const giveUp = setTimeout(() => {
+      if (current() && loaded !== user.id && state.stalled === 'slow')
+        set({ status: 'loading', stalled: 'stuck' });
+    }, LOAD_GIVE_UP_MS);
+    void loading.then(() => clearTimeout(giveUp));
+    await Promise.race([loading, patience]);
+    clearTimeout(timer);
   }
 
   async function leave(error?: string): Promise<void> {
     if (active !== undefined) {
       active = undefined;
+      loaded = undefined;
       set({ status: 'loading' });
-      await options.resetData();
+      await resetData();
     } else if (state.status === 'signedOut' && !error) {
       // Our own signOut already showed the login (maybe with a message); its event changes nothing.
       return;
@@ -331,13 +454,19 @@ export function createAuthController(options: AuthControllerOptions): AuthContro
    * Clears this device and removes the session. The session goes in any case: a cache that cannot
    * be cleared must not keep the user signed in (the clearing is retried on the next start).
    */
-  async function signOutHere(message?: string): Promise<void> {
+  async function signOutHere(message?: string, deleted = false): Promise<void> {
+    // Spec 0212, REQ-009: only the way out of a load that hangs or failed stops waiting for the
+    // clearing.
+    const stalled = state.stalled === 'stuck' || state.stalled === 'failed';
     active = undefined;
+    loaded = undefined;
     set({ status: 'loading' });
     let cleared = true;
     try {
-      // AC-003: local data first, so nothing of it outlives the session.
-      await options.resetData();
+      // AC-003: local data first, so nothing of it outlives the session. Spec 0212, REQ-009: out of a
+      // stalled load at most RESET_PATIENCE_MS; a storage that never answers counts as not cleared.
+      if (stalled) cleared = await clearPatiently();
+      else await resetData();
     } catch (error) {
       cleared = false;
       console.warn(`Clearing the local data failed: ${errorName(error)}`);
@@ -356,25 +485,32 @@ export function createAuthController(options: AuthControllerOptions): AuthContro
         if (signingOut === ending) signingOut = undefined;
       });
     }
-    const error = cleared ? message : SIGN_OUT_INCOMPLETE_MESSAGE;
+    if (deleted && cleared) {
+      set({ status: 'signedOut', notice: ACCOUNT_DELETED_MESSAGE });
+      return;
+    }
+    const incomplete = deleted ? DELETED_INCOMPLETE_MESSAGE : SIGN_OUT_INCOMPLETE_MESSAGE;
+    const error = cleared ? message : incomplete;
     set(error ? { status: 'signedOut', error } : { status: 'signedOut' });
   }
 
   async function retryPendingClear(): Promise<void> {
     const marker = options.clearMarker;
     if (!marker || !(await marker.isSet().catch(() => false))) return;
-    try {
-      await options.resetData();
-      await marker.unset();
-    } catch (error) {
-      console.warn(`Clearing the local data failed again: ${errorName(error)}`);
-    }
+    // Spec 0212, REQ-009: set after a storage that never answered, the retry must not hold the
+    // start (and the way out behind it) for good; the marker stays until it answered (spec 0219,
+    // REQ-005), and a cache of another user is cleared by its load anyway.
+    if (await clearPatiently()) await marker.unset().catch(() => undefined);
   }
 
   function accountGone(userId: string): Promise<void> {
     return enqueue(async () => {
       if (active !== userId) return;
-      await signOutHere(ACCOUNT_GONE_MESSAGE);
+      // Another tab signed someone else in: that session is not ours to end (spec 0222, AC-023);
+      // its event brings this tab along.
+      const stored = await options.storedUser();
+      if (stored && stored.id !== userId) return;
+      await signOutHere(ACCOUNT_GONE_MESSAGE, deleting === userId);
     });
   }
 
@@ -498,6 +634,29 @@ export function createAuthController(options: AuthControllerOptions): AuthContro
       await enqueue(() => signOutHere());
     },
 
+    async deleteAccount(work) {
+      const userId = active;
+      if (userId === undefined) throw new Error('Du bist nicht angemeldet.');
+      deleting = userId;
+      try {
+        try {
+          await work(
+            userId,
+            async () =>
+              active === userId && (await options.storedUser())?.id === userId && active === userId,
+          );
+        } catch (error) {
+          // A pull after a lost answer may have found the account gone (AC-016).
+          await chain;
+          if (active === userId || error instanceof SessionChangedError) throw error;
+          return;
+        }
+        await accountGone(userId);
+      } finally {
+        deleting = undefined;
+      }
+    },
+
     checkAccount,
 
     accountMissing(userId) {
@@ -574,8 +733,6 @@ async function readStoredUser(storage: SessionStorage | undefined): Promise<Auth
 
 /** Spec 0093, REQ-002: a request to Supabase Auth that has not answered by then is aborted. */
 const AUTH_REQUEST_LIMIT_MS = 10_000;
-/** Spec 0093, REQ-002: the emergency brake on loading the cache from the device. */
-const CACHE_LOAD_LIMIT_MS = 10_000;
 
 /**
  * The client's fetch: requests to Supabase Auth (`/auth/v1/`) end after AUTH_REQUEST_LIMIT_MS, so
@@ -595,17 +752,6 @@ function fetchWithAuthLimit(input: RequestInfo | URL, init?: RequestInit): Promi
     clearTimeout(timer);
     own?.removeEventListener('abort', forward);
   });
-}
-
-/** Rejects when `work` has not settled after `ms`; `onLate` runs then (spec 0093, AC-011). */
-function withinLimit<T>(work: Promise<T>, ms: number, onLate: () => Promise<void>): Promise<T> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const late = new Promise<never>((_resolve, reject) => {
-    timer = setTimeout(() => {
-      void onLate().finally(() => reject(new Error('Loading the local data took too long')));
-    }, ms);
-  });
-  return Promise.race([work, late]).finally(() => clearTimeout(timer));
 }
 
 /**
@@ -659,16 +805,12 @@ export function startAuth(
       return `${location?.origin ?? ''}/`;
     },
     startData: async (userId) => {
-      await withinLimit(
-        startBackend({
-          supabase,
-          storage: cacheStorage,
-          userId,
-          onAccountMissing: () => controller?.accountMissing(userId),
-        }),
-        CACHE_LOAD_LIMIT_MS,
-        stopBackend,
-      );
+      await startBackend({
+        supabase,
+        storage: cacheStorage,
+        userId,
+        onAccountMissing: () => controller?.accountMissing(userId),
+      });
     },
     resetData: async () => {
       options.clearDevice?.();
@@ -710,6 +852,11 @@ export const signInWithGoogle = () => requireController().signInWithGoogle();
 export const signInWithTestAccount = (key: TestAccountKey) =>
   requireController().signInWithTestAccount(key);
 export const signOut = () => requireController().signOut();
+/** "Konto löschen" (spec 0222): deletes what `confirmed` named, then signs out on this device. */
+export const deleteAccount = (confirmed: AccountDeletionPlan) =>
+  requireController().deleteAccount((userId, stillHer) =>
+    deleteAccountOnServer(userId, confirmed, stillHer),
+  );
 
 /** Sign-in state for the auth gate; "loading" until startAuth has read the session. */
 export function useAuth(): AuthState {

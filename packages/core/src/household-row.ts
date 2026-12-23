@@ -7,14 +7,17 @@ import {
 } from './chore-reasons';
 import {
   canDoChoreOn,
+  choreDueOn,
   choreIsPaused,
   choreMemberIds,
+  choreDayLabel,
   choreTurn,
   firstFreeDay,
+  scheduledDayAfterTrips,
   storedDueOn,
   type ChoreAway,
 } from './chore-schedule';
-import { nextAssignee, nextDueAfter } from './chores';
+import { choreDoneRun, nextAssignee, nextDueAfter } from './chores';
 import { addDays } from './dates';
 import { withTime } from './notifications';
 import type { Chore, ChoreEvent, Id, ISODate, Member, Trip } from './types';
@@ -57,12 +60,16 @@ function avatarsOn(chore: Chore, day: ISODate, away: ChoreAway): Id[] {
   return choreMemberIds(chore, day, away);
 }
 
-/** Open today: its date is reached and somebody who can do it is at home (AC-028, AC-037). */
+/**
+ * Open today: its Zähltag is reached and somebody who can do it is at home (AC-028, AC-037). The
+ * Zähltag is the one of list, window and „Zu tun“ (choreDueOn): a date a trip moved to a later
+ * weekday is not open today, even when the person is back (spec 0213, REQ-001, A14-02).
+ */
 function isOpenToday(chore: Chore, today: ISODate, away: ChoreAway): boolean {
   // "bei Bedarf" is never due, even with a stray date (spec 0011, AC-043).
   if (chore.recurrence.type === 'asNeeded' || choreIsPaused(chore, today)) return false;
-  const stored = storedDueOn(chore);
-  return stored !== undefined && stored <= today && canDoChoreOn(chore, today, away);
+  const due = choreDueOn(chore, away);
+  return due !== undefined && due <= today && canDoChoreOn(chore, today, away);
 }
 
 interface FutureDate {
@@ -80,18 +87,30 @@ const withReasons = (reasons: ChoreReason[]) =>
  * does it. The rhythm goes on as if it was done on that day by that person, so dates of a trip
  * that land on the same day show once (AC-034, AC-048).
  */
-function futureDates(chore: Chore, today: ISODate, to: ISODate, away: ChoreAway): FutureDate[] {
+function futureDates(
+  chore: Chore,
+  today: ISODate,
+  to: ISODate,
+  away: ChoreAway,
+  events: readonly ChoreEvent[],
+): FutureDate[] {
   const result: FutureDate[] = [];
   let date = storedDueOn(chore);
   if (date === undefined) return result;
   let current: Chore = chore;
+  // Who did it last how often in a row, so Durchgänge go on from the history (spec 0206, REQ-003).
+  let run = choreDoneRun(chore, events);
   const advance = (doneOn: ISODate) => {
     const doer = choreTurn(current, doneOn, away).actingId;
     const scheduled: Chore = { ...current, nextDueOn: date };
-    const nextAssigneeId =
-      doer !== undefined
-        ? (nextAssignee(scheduled, doer) ?? current.nextAssigneeId)
-        : current.nextAssigneeId;
+    let nextAssigneeId = current.nextAssigneeId;
+    if (doer !== undefined) {
+      const counts =
+        chore.assignment.type === 'rotating' && chore.assignment.memberIds.includes(doer);
+      const inARow = run?.memberId === doer ? run.count + 1 : 1;
+      nextAssigneeId = nextAssignee(scheduled, doer, inARow) ?? current.nextAssigneeId;
+      if (counts) run = { memberId: doer, count: inARow };
+    }
     date =
       chore.recurrence.type === 'flexible'
         ? addDays(doneOn, Math.max(1, Math.floor(chore.recurrence.everyDays)))
@@ -102,7 +121,11 @@ function futureDates(chore: Chore, today: ISODate, to: ISODate, away: ChoreAway)
   // Due or overdue and done today: the rhythm goes on from today (OFFEN in spec 0010's plan).
   if (date <= today && isOpenToday(chore, today, away)) advance(today);
   for (let step = 0; step < MAX_STEPS && date !== undefined; step++) {
-    const shown = firstFreeDay(current, date > today ? date : addDays(today, 1), away);
+    // A date moves past trips like the Zähltag (spec 0196, REQ-007); one not done by today waits
+    // for the first free day from tomorrow on. A date due today that a trip moves to its next
+    // weekday stands there only, as in list and window (spec 0211, REQ-002, L13-02).
+    const moved = scheduledDayAfterTrips(current, date, away);
+    const shown = moved > today ? moved : firstFreeDay(current, addDays(today, 1), away);
     if (shown > to) break;
     result.push({
       date: shown,
@@ -182,7 +205,13 @@ export function householdRow(input: {
     for (const chore of chores) {
       if (chore.recurrence.type === 'asNeeded') continue;
       const approximate = chore.recurrence.type === 'flexible';
-      for (const { date, scheduled, memberIds, reasons } of futureDates(chore, today, to, away)) {
+      for (const { date, scheduled, memberIds, reasons } of futureDates(
+        chore,
+        today,
+        to,
+        away,
+        events,
+      )) {
         if (date < from || choreIsPaused(chore, date)) continue;
         planned.push({
           date,
@@ -210,4 +239,46 @@ export function householdRow(input: {
     for (const { date, item } of planned) push(date, item);
   }
   return row;
+}
+
+/**
+ * Spec 0218, REQ-006 (L15-05; spec 0215, REQ-017): who takes over which chore on which day when the
+ * trips change from `before` to `after`, for every time a chore shows up until the last day of
+ * the trips: "Müll (Do 7.1.)", done by Nadja. Computed like the calendar (`futureDates`); a time
+ * counts when somebody stands in for it afterwards and was not the one to do it on that day before.
+ */
+export function tripStandIns(input: {
+  chores: readonly Chore[];
+  events: readonly ChoreEvent[];
+  today: ISODate;
+  before: ChoreAway;
+  after: ChoreAway;
+}): { title: string; name: string }[] {
+  const { today, before, after } = input;
+  const ends = [...before.trips, ...after.trips].map((trip) => trip.to);
+  const to = ends.reduce((last, end) => (end > last ? end : last), today);
+  const times = (chore: Chore, away: ChoreAway) => {
+    const shown = isOpenToday(chore, today, away)
+      ? [
+          {
+            date: today,
+            memberIds: avatarsOn(chore, today, away),
+            reasons: choreReasons(chore, today, away),
+          },
+        ]
+      : [];
+    return [...shown, ...futureDates(chore, today, to, away, input.events)];
+  };
+  return input.chores.flatMap((chore) => {
+    if (chore.recurrence.type === 'asNeeded' || chore.assignment.type !== 'rotating') return [];
+    const was = new Map(times(chore, before).map((time) => [time.date, time.memberIds.join()]));
+    return times(chore, after).flatMap(({ date, memberIds, reasons }) => {
+      if (choreIsPaused(chore, date) || !reasons.some((reason) => reason.key === 'standIn')) {
+        return [];
+      }
+      if (was.get(date) === memberIds.join()) return [];
+      const name = after.members.find((member) => member.id === memberIds[0])?.name;
+      return name ? [{ title: `${chore.title} (${choreDayLabel(date, today)})`, name }] : [];
+    });
+  });
 }

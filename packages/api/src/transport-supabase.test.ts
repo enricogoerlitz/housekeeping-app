@@ -261,6 +261,21 @@ describe('supabase transport', () => {
     ]);
   });
 
+  it('spec 0223, AC-017: the base goes out as a key of the document, and only when there is one', async () => {
+    const { client, calls } = stubClient([ok('saved'), ok('stale'), ok('saved')]);
+    const transport = createSupabaseTransport(client);
+    const workout = { id: 'w1', householdId: 'h1', exercises: [] } as unknown as Parameters<
+      typeof transport.saveWorkout
+    >[1];
+    await transport.saveWorkout('h1', workout, false, '2026-12-23T10:00:00.123456+00:00');
+    await transport.saveWorkout('h1', workout, false, null);
+    await transport.saveWorkout('h1', workout, false);
+    const sent = calls.map((call) => (call.args as { p_workout: object }).p_workout);
+    expect(sent[0]).toHaveProperty('base_edited_at', '2026-12-23T10:00:00.123456+00:00');
+    expect(sent[1]).toHaveProperty('base_edited_at', null);
+    expect(sent[2]).not.toHaveProperty('base_edited_at');
+  });
+
   it('spec 0111: the refusals of save_workout are permanent', async () => {
     const { client } = stubClient([
       { data: null, error: { message: 'workout_member_left', code: 'P0001' }, status: 400 },

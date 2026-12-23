@@ -767,8 +767,9 @@ export function TabSwipeArea(props: {
         style={[{ flex: 1, paddingHorizontal: gutter }, style]}
       >
         <RowExitGate gate={rowGate}>
-          {props.children}
+          {/* Spec 0220 (Y15-02): first, so it comes before the content in the tab order. */}
           {props.over}
+          {props.children}
         </RowExitGate>
         {Object.entries(panes).map(([step, node]) => pane(Number(step), node))}
       </Animated.View>

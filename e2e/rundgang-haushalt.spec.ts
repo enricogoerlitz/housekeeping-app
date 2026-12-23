@@ -132,10 +132,10 @@ test.describe('Haushalt and Übersicht at phone width', () => {
     for (const chip of await tidPrefix(page, 'wd-').all()) {
       const id = await chip.getAttribute('data-testid');
       if (id === 'wd-error') continue;
-      const selected = (await chip.getAttribute('aria-selected')) === 'true';
+      const selected = (await chip.getAttribute('aria-pressed')) === 'true';
       if ((id === `wd-${weekday}`) !== selected) await chip.click();
     }
-    await expect(tid(page, `wd-${weekday}`)).toHaveAttribute('aria-selected', 'true');
+    await expect(tid(page, `wd-${weekday}`)).toHaveAttribute('aria-pressed', 'true');
     await tid(page, 'as-rotating').click();
     await tid(page, 'chore-save').click();
     await expect(tid(page, 'chore-new-sheet')).toBeHidden();

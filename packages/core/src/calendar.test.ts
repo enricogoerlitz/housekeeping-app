@@ -30,6 +30,7 @@ import {
   switchView,
   weekRangeLabel,
   yearMonths,
+  yearColumns,
 } from './calendar';
 import { collectionEntryLabel } from './collections';
 import {
@@ -453,15 +454,16 @@ describe('spec 0021: the calendar on the desktop and the phone header', () => {
   it('AC-046: the phone header names the period and offers "Heute ›" outside today’s', () => {
     const now = '2026-11-22';
     expect(periodNavLabel('week', '2026-11-16', now)).toEqual({
-      label: '16.–22. Nov',
+      // Spec 0196, AC-020: the week names its KW on phones too.
+      label: 'KW 47 · 16.–22. Nov',
       today: true,
     });
     expect(periodNavLabel('week', '2026-11-23', now)).toEqual({
-      label: '23.–29. Nov',
+      label: 'KW 48 · 23.–29. Nov',
       today: false,
     });
     expect(periodNavLabel('week', '2026-11-30', now)).toEqual({
-      label: '30. Nov – 6. Dez',
+      label: 'KW 49 · 30. Nov – 6. Dez',
       today: false,
     });
     expect(periodNavLabel('month', '2026-11-01', now)).toEqual({
@@ -471,5 +473,21 @@ describe('spec 0021: the calendar on the desktop and the phone header', () => {
     expect(periodNavLabel('month', '2026-12-01', now).today).toBe(false);
     expect(periodNavLabel('year', '2026-01-01', now)).toEqual({ label: '2026', today: true });
     expect(periodNavLabel('year', '2027-01-01', now)).toEqual({ label: '2027', today: false });
+  });
+});
+
+describe('yearColumns (spec 0197, REQ-003)', () => {
+  it('AC-007: below 400 px two months a row, so a day is at least 18 px wide', () => {
+    expect(yearColumns(360)).toBe(2);
+    expect(yearColumns(399)).toBe(2);
+    // 360 px less the page's 2 × 16 px and the gap between the months, over 2 × 7 days.
+    expect((360 - 32 - 16) / 2 / 7).toBeGreaterThanOrEqual(18);
+  });
+
+  it('AC-008: three months a row from 400 px, four from the desktop width (1100 px)', () => {
+    expect(yearColumns(400)).toBe(3);
+    expect(yearColumns(412)).toBe(3);
+    expect(yearColumns(1099)).toBe(3);
+    expect(yearColumns(1100)).toBe(4);
   });
 });

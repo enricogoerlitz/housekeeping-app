@@ -1,6 +1,6 @@
 // The one shopping list (spec 0006): Herkunft, + and −, "kauft gerade ein" and the store that
 // "Einkaufen" starts with.
-import { weekdayShort } from './dates';
+import { addDays, formatShortDate, startOfWeek, weekdayShort } from './dates';
 import { listProgress, originLabel, summarizeItem } from './shopping';
 import { runProgress } from './shopping-mode';
 import type {
@@ -51,6 +51,55 @@ function entryDayLabel(date: ISODate | null): string {
  */
 export function relabelForDay(label: string, date: ISODate | null): string {
   return label.replace(/ \([^()]*\)$/, ` (${entryDayLabel(date)})`);
+}
+
+/**
+ * Spec 0202, REQ-003 (L12-07): the stored label says only the weekday, "Chili (Di)"; for a plan
+ * entry outside the week of `today` the shown label gets its date, "Chili (Di 29.12.)". Labels of
+ * entries gone, without a day or without an entry stay; an item with nothing to change is returned
+ * as it is.
+ */
+export function withOriginDates(
+  item: ShoppingItem,
+  dateOf: (entryId: Id) => ISODate | null | undefined,
+  today: ISODate,
+): ShoppingItem {
+  let changed = false;
+  const contributions = item.contributions.map((contribution) => {
+    const { source } = contribution;
+    if (source.kind !== 'recipe' || source.entryId === undefined) return contribution;
+    const date = dateOf(source.entryId);
+    // Spec 0215, REQ-018 (L14-10): the dish was taken off the plan and its share kept ("Nur
+    // entfernen"): "Nudeln (Mo, entfernt)". A Termin of a series has no row of its own.
+    const label =
+      date === undefined && !source.entryId.includes(':')
+        ? goneOriginLabel(source.label)
+        : datedOriginLabel(source.label, date, today);
+    if (label === source.label) return contribution;
+    changed = true;
+    return { ...contribution, source: { ...source, label } };
+  });
+  return changed ? { ...item, contributions } : item;
+}
+
+/** "Nudeln (Mo)" → "Nudeln (Mo, entfernt)"; without a day "Nudeln (entfernt)". */
+function goneOriginLabel(label: string): string {
+  return / \([^()]*\)$/.test(label) ? label.replace(/\)$/, ', entfernt)') : `${label} (entfernt)`;
+}
+
+/**
+ * One dish's label as the list shows it (spec 0202, REQ-003): "Chili (Di)" this week, "Chili (Di
+ * 29.12.)" on a `date` outside it; without a date as it is. Spec 0207, REQ-016 (L13-04): the pantry
+ * check and the question on removing a dish say it the same way.
+ */
+export function datedOriginLabel(
+  label: string,
+  date: ISODate | null | undefined,
+  today: ISODate,
+): string {
+  const from = startOfWeek(today);
+  if (!date || (date >= from && date <= addDays(from, 6))) return label;
+  return label.replace(/ \([^()]*\)$/, ` (${weekdayShort(date)} ${formatShortDate(date)})`);
 }
 
 /**
@@ -125,6 +174,10 @@ export interface ListDish {
   title: string;
   /** Open items with a contribution from it. */
   items: number;
+  /** "Do", "Sa 2.1.": the days of its contributions as their labels say (spec 0207, REQ-017). */
+  days: string[];
+  /** Its earliest planned date, for the order; undefined without one. */
+  first?: ISODate;
 }
 
 export interface ListHeadline {
@@ -148,6 +201,12 @@ function dishTitleFromLabel(label: string): string {
 export function listHeadline(
   items: readonly ShoppingItem[],
   recipesById: Readonly<Record<Id, Recipe>>,
+  options: {
+    /** `false` while the Einkaufsgang's banner counts (spec 0202, REQ-004): dishes only. */
+    count?: boolean;
+    /** The date of a plan entry, for the order of the dishes (spec 0207, REQ-017). */
+    dateOf?: (entryId: Id) => ISODate | null | undefined;
+  } = {},
 ): ListHeadline {
   const openItems = items
     .filter((item) => !item.checked)
@@ -156,28 +215,79 @@ export function listHeadline(
   for (const item of openItems) {
     const seen = new Set<Id>();
     for (const { source } of item.contributions) {
-      if (source.kind !== 'recipe' || seen.has(source.recipeId)) continue;
-      seen.add(source.recipeId);
+      if (source.kind !== 'recipe') continue;
       const dish = dishes.get(source.recipeId) ?? {
         recipeId: source.recipeId,
         title: recipesById[source.recipeId]?.title ?? dishTitleFromLabel(source.label),
         items: 0,
+        days: [],
       };
-      dishes.set(source.recipeId, { ...dish, items: dish.items + 1 });
+      const day = / \(([^()]*)\)$/.exec(source.label)?.[1];
+      const date = source.entryId ? (options.dateOf?.(source.entryId) ?? undefined) : undefined;
+      dishes.set(source.recipeId, {
+        ...dish,
+        items: dish.items + (seen.has(source.recipeId) ? 0 : 1),
+        days: day && !dish.days.includes(day) ? [...dish.days, day] : dish.days,
+        ...(date && (!dish.first || date < dish.first) ? { first: date } : {}),
+      });
+      seen.add(source.recipeId);
     }
   }
-  const list = [...dishes.values()];
-  const count = `${openItems.length} offen`;
-  const label =
-    list.length === 0
-      ? count
-      : `${count} · aus ${list.length} ${list.length === 1 ? 'Gericht' : 'Gerichten'}`;
+  // Spec 0207, REQ-017 (L13-04): by date like the calendar; dishes without one keep the order they
+  // were added in, after them.
+  const list = [...dishes.values()].sort((a, b) =>
+    a.first && b.first ? a.first.localeCompare(b.first) : a.first ? -1 : b.first ? 1 : 0,
+  );
+  const parts = [
+    options.count === false ? '' : `${openItems.length} offen`,
+    list.length === 0 ? '' : `aus ${list.length} ${list.length === 1 ? 'Gericht' : 'Gerichten'}`,
+  ];
+  const label = parts.filter(Boolean).join(' · ');
   return { open: openItems.length, dishes: list, label };
 }
 
-/** A row of "Aus diesen Gerichten": "Grillabend · 6 Posten". */
+/**
+ * The banner of the running Einkaufsgang on the list (spec 0202, REQ-004, L12-08): the glossary's
+ * "Im Wagen" and what the gang still has open, so both numbers add up.
+ */
+/**
+ * The hint when an item went from the list while its window was open (spec 0025, AC-027). Spec
+ * 0207, REQ-014 (Z13-04): a typed Zusatz or amount went with it; the hint names it so it can be
+ * typed again.
+ */
+export function itemGoneMessage(name: string, typed: string | undefined): string {
+  const gone = `${name} steht nicht mehr auf der Liste`;
+  const kept = typed?.trim();
+  return kept ? `${gone}. Nicht gespeichert: „${kept}“` : gone;
+}
+
+export function runBannerText(progress: { done: number; total: number }): string {
+  return `Einkauf läuft · ${progress.done} im Wagen, ${progress.total - progress.done} offen`;
+}
+
+/**
+ * The line under a pantry-check row (spec 0196, REQ-003): what the recipes ask for in total and,
+ * when every dish brings 1× (Einkaufsregel "Anzahl"), that the count is one per dish. Several
+ * sources stand with commas, so "Grillabend · Nudelsalat (Sa)" stays one.
+ */
+export function pantrySourceLine(row: {
+  recipeAmount?: string;
+  sources: readonly string[];
+  /** Every contribution is 1× from a dish. */
+  perDish: boolean;
+}): string {
+  const sources = row.sources.join(', ');
+  if (row.sources.length <= 1) {
+    return row.recipeAmount ? `${row.recipeAmount} für ${sources}` : sources;
+  }
+  const list = row.perDish ? `1× je Gericht: ${sources}` : sources;
+  return row.recipeAmount ? `Rezepte: ${row.recipeAmount} · ${list}` : list;
+}
+
+/** A row of "Aus diesen Gerichten": "Grillabend (Sa 2.1.) · 6 Posten" (spec 0207, REQ-017). */
 export function dishLabel(dish: ListDish): string {
-  return `${dish.title} · ${dish.items} Posten`;
+  const days = dish.days.length > 0 ? ` (${dish.days.join(', ')})` : '';
+  return `${dish.title}${days} · ${dish.items} Posten`;
 }
 
 /**
@@ -341,6 +451,15 @@ export function activeShopper(
     const member = members.find((candidate) => candidate.id === item.checkedBy);
     if (member && (latest === undefined || time > latest.time)) latest = { member, time };
   }
+  // Spec 0191, AC-026: starting the gang counts like a check, so the name stands from the start.
+  const starter =
+    run?.startedBy !== undefined && run.startedBy !== currentMemberId
+      ? members.find((candidate) => candidate.id === run.startedBy)
+      : undefined;
+  const started = run ? Date.parse(run.startedAt) : Number.NaN;
+  if (starter && started > since && (latest === undefined || started > latest.time)) {
+    latest = { member: starter, time: started };
+  }
   if (latest === undefined) return undefined;
 
   const { done, total } = run ? runProgress(run, items) : listProgress([...items]);
@@ -348,7 +467,8 @@ export function activeShopper(
     member: latest.member,
     done,
     total,
-    label: `${latest.member.name} kauft gerade ein · ${done} von ${total}`,
+    // Spec 0207, REQ-012 (A13-05): "7 von 14" stays on one line (no-break spaces).
+    label: `${latest.member.name} kauft gerade ein · ${done}\u00a0von\u00a0${total}`,
   };
 }
 
@@ -358,7 +478,7 @@ export function activeShopper(
  * The store "Einkaufen" starts with (D26): the one last chosen on this device, else the
  * household's default store. `deviceChoice` is undefined when nothing was chosen on this device
  * and null for "Ohne Markt – nach Bereichen". A store that no longer exists counts as not chosen.
- * Undefined means without store.
+ * With neither, a household's only store (spec 0220, REQ-001). Undefined means without store.
  */
 export function resolveShoppingStore(
   stores: readonly Store[],
@@ -367,5 +487,48 @@ export function resolveShoppingStore(
 ): Store | undefined {
   if (deviceChoice === null) return undefined;
   const chosen = stores.find((store) => store.id === deviceChoice);
-  return chosen ?? stores.find((store) => store.id === defaultStoreId);
+  // Spec 0220, REQ-001 (L15-10): the only store of the household needs no choosing.
+  const only = stores.length === 1 ? stores[0] : undefined;
+  return chosen ?? stores.find((store) => store.id === defaultStoreId) ?? only;
+}
+
+/**
+ * Spec 0215, REQ-022 (Z14-04): the articles of `cleared` that stand on the list again under a new
+ * item (`now`, added meanwhile, e.g. by the partner after „Liste leeren“). „Rückgängig“ joins them
+ * with the item it brings back (spec 0036, AC-037), so their amounts add up.
+ */
+export function rejoinedOnRestore(
+  cleared: readonly Pick<ShoppingItem, 'id' | 'articleId'>[],
+  now: readonly Pick<ShoppingItem, 'id' | 'articleId'>[],
+): Id[] {
+  const clearedIds = new Set(cleared.map((item) => item.id));
+  const added = new Set(
+    now.filter((item) => !clearedIds.has(item.id)).map((item) => item.articleId),
+  );
+  return [...new Set(cleared.map((item) => item.articleId))].filter((id) => added.has(id));
+}
+
+/** The toast after such a „Rückgängig“ (spec 0215, REQ-022); undefined when nothing joined. */
+export function rejoinedNotice(names: readonly string[]): string | undefined {
+  const tail = 'wieder auf der Liste – die Mengen sind zusammengezählt';
+  if (names.length === 0) return undefined;
+  if (names.length === 1) return `„${names[0]}“ stand schon ${tail}`;
+  if (names.length === 2) return `„${names[0]}“ und „${names[1]}“ standen schon ${tail}`;
+  return `${names.length} Posten standen schon ${tail}`;
+}
+
+/**
+ * Spec 0220, REQ-011 (C15-06): „Rückgängig“ after „Liste leeren“ in its order. The newcomers are
+ * taken before `restore` joins them with the items it brings back (spec 0215, REQ-022); the
+ * notice comes only when the restore was not refused. `now` reads the list at that moment.
+ */
+export function undoClearedList(
+  cleared: readonly Pick<ShoppingItem, 'id' | 'articleId'>[],
+  now: () => readonly Pick<ShoppingItem, 'id' | 'articleId'>[],
+  restore: () => boolean,
+  nameOf: (articleId: Id) => string,
+): string | undefined {
+  const joined = rejoinedOnRestore(cleared, now());
+  if (!restore()) return undefined;
+  return rejoinedNotice(joined.map(nameOf));
 }

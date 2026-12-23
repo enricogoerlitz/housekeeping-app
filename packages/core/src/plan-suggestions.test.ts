@@ -5,6 +5,7 @@ import {
   dishBase,
   distributeWeek,
   entriesNotOnList,
+  awayEvenings,
   freeEvenings,
   slotSuggestions,
   suggestionsHeading,
@@ -17,7 +18,7 @@ import {
   type PlanSuggestion,
   type SuggestionInput,
 } from './plan-suggestions';
-import { makeRecipe } from './test-fixtures';
+import { makeRecipe, trip } from './test-fixtures';
 import type {
   Article,
   Diet,
@@ -608,6 +609,38 @@ describe('freeEvenings (REQ-008)', () => {
   });
 });
 
+describe('spec 0196, REQ-001: evenings the whole household is away are not free', () => {
+  const mallorca = trip('mallorca', BOTH, '2026-11-29', '2026-12-05', 'Urlaub Mallorca');
+  const away = { members: [enrico, nadja], trips: [mallorca] };
+
+  it('AC-001: a trip of everyone leaves only Sunday; the line names the evenings away', () => {
+    expect(freeEvenings([], WEEK, EVENING, TODAY, away)).toEqual(['2026-12-06']);
+    expect(awayEvenings(WEEK, TODAY, away)).toHaveLength(6);
+    expect(weekLineLabel(1, 6)).toBe('1 Abend frei · 6 verreist');
+    expect(weekLineLabel(5)).toBe('5 Abende frei');
+  });
+
+  it('AC-002: one person away, a draft or "Urlaub" keep the evening free', () => {
+    const onlyNadja = trip('nadja', [nadja.id], '2026-11-29', '2026-12-05');
+    expect(
+      freeEvenings([], WEEK, EVENING, TODAY, { members: [enrico, nadja], trips: [onlyNadja] }),
+    ).toHaveLength(7);
+    const draft = { ...mallorca, draft: true };
+    expect(
+      freeEvenings([], WEEK, EVENING, TODAY, { members: [enrico, nadja], trips: [draft] }),
+    ).toHaveLength(7);
+    const holiday = { ...mallorca, kind: 'holiday' as const };
+    expect(
+      freeEvenings([], WEEK, EVENING, TODAY, { members: [enrico, nadja], trips: [holiday] }),
+    ).toHaveLength(7);
+    expect(awayEvenings(WEEK, TODAY, { members: [enrico, nadja], trips: [holiday] })).toEqual([]);
+  });
+
+  it('days before today are neither free nor away', () => {
+    expect(awayEvenings(WEEK, '2026-12-04', away)).toEqual(['2026-12-04', '2026-12-05']);
+  });
+});
+
 describe('weekMenu (REQ-009)', () => {
   const big = () => [...pool('a'), ...pool('b')];
 
@@ -837,5 +870,20 @@ describe('assignmentPrepNote (REQ-010)', () => {
     const marinated = dish('m', ['tofu'], { leadTime: { text: 'marinieren', hoursBefore: 4 } });
     expect(assignmentPrepNote(marinated, THURSDAY, 'Abend')).toBe('Vorlauf Do ab 13 Uhr');
     expect(assignmentPrepNote(dish('x', ['reis']), THURSDAY, 'Abend')).toBeUndefined();
+  });
+});
+
+describe('spec 0208 REQ-004 (L13-10): suggestions only for a free evening', () => {
+  it('AC-009: an evening with a dish, a restaurant, free text or leftovers gets none', () => {
+    for (const kind of ['recipe', 'restaurant', 'text', 'leftovers'] as const) {
+      const entries = [entry({ id: `taken-${kind}`, kind, recipeId: 'pizza' })];
+      const result = slotSuggestions(input({ entries }), thursdayEvening);
+      expect(result.suggestions).toEqual([]);
+    }
+  });
+
+  it('AC-009: an activity leaves the evening free for a dish', () => {
+    const entries = [entry({ id: 'boulder', kind: 'activity', activityId: 'a' })];
+    expect(slotSuggestions(input({ entries }), thursdayEvening).suggestions).toHaveLength(3);
   });
 });

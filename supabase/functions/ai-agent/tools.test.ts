@@ -29,6 +29,17 @@ describe('loadToolBase (AC-025)', () => {
     expect(base.today).toBe('2026-11-27');
   });
 
+  it('spec 0193, AC-001: the name of the chat’s household, never another one’s', async () => {
+    const base = householdTables();
+    const client = fakeClient({
+      tables: {
+        ...base,
+        households: [{ id: 'other-household', name: 'Großhaushalt' }, ...base.households!],
+      },
+    });
+    expect((await loadToolBase(client, HOUSEHOLD_ID, new Date())).name).toBe('Zuhause');
+  });
+
   it('a household without a zone, or with a broken one, counts in Europe/Berlin', async () => {
     const now = new Date('2026-11-27T23:30:00Z');
     expect((await loadToolBase(fakeClient({ tables: tables() }), HOUSEHOLD_ID, now)).today).toBe(

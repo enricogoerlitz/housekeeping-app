@@ -226,6 +226,8 @@ test('AC-004 (0029): closed and at once opened again (Back, Forward), the window
   const height = page.viewportSize()?.height ?? 0;
   await expect.poll(() => sheetBottom(page, 'pantry-check-sheet')).toBeCloseTo(height, 0);
   await page.goBack();
+  // Back has arrived, the window is still fading; both in one go never left the page.
+  await expect(page).toHaveURL(/\/liste$/);
   await page.goForward();
   await expect(page).not.toHaveURL(/\/liste$/);
   await expect.poll(() => sheetBottom(page, 'pantry-check-sheet')).toBeCloseTo(height, 0);

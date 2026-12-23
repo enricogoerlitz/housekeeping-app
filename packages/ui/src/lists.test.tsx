@@ -2,7 +2,17 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 import { IconButton } from './controls';
-import { CheckRow, GhostRow, GroupLabel, List, ListRow, Section, SelectRow } from './lists';
+import {
+  CheckRow,
+  GhostRow,
+  GroupLabel,
+  List,
+  ListRow,
+  NAME_MIN_WIDTH,
+  RowLine,
+  Section,
+  SelectRow,
+} from './lists';
 import { Text } from './primitives';
 import { ThemeProvider } from './theme-context';
 import { getTheme, type ThemeId } from './themes';
@@ -29,6 +39,55 @@ describe('ListRow', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Milch' }));
     expect(open).toHaveBeenCalledTimes(1);
     expect(screen.getByTestId('item-open')).toBeTruthy();
+  });
+
+  it('spec 0197 REQ-002: a name keeps its longest word and stays within the row (valid CSS, no min())', () => {
+    // `min(min-content, 100%)` was dropped by the browser; the flex minimum `auto` capped by
+    // `max-width` is the valid way to say the same.
+    expect(NAME_MIN_WIDTH).toEqual({ minWidth: 'auto', maxWidth: '100%' });
+  });
+
+  it('spec 0202 AC-004: a one-line text under the name fills the column without widening it', () => {
+    render(
+      <ListRow
+        title="Knoblauch"
+        subtitle={
+          <RowLine testID="origins">für Lasagne (Di) · Chili sin Carne (Di 29.12.)</RowLine>
+        }
+        onPress={() => undefined}
+        controls={<IconButton icon="minus" label="Eins weniger" />}
+      />,
+    );
+    const line = screen.getByTestId('origins');
+    // Width 0 keeps it out of the column's minimum (spec 0197's longest word); min-width fills it.
+    expect(getComputedStyle(line).width).toBe('0px');
+    expect(getComputedStyle(line).minWidth).toBe('100%');
+    expect(getComputedStyle(line).whiteSpace).toBe('nowrap');
+  });
+
+  it('spec 0197 AC-019, AC-020: a row with text to copy is a button for readers but no <button> element, and a press that leaves a selection in it opens nothing', () => {
+    const open = vi.fn();
+    render(
+      <ListRow
+        title={<Text selectable>Rote Linsen</Text>}
+        accessibilityLabel="150 g Rote Linsen"
+        selectable
+        testID="ingredient"
+        onPress={open}
+        controls={<IconButton icon="ellipsis" label="Mehr" />}
+      />,
+    );
+    const row = screen.getByRole('button', { name: '150 g Rote Linsen' });
+    expect(row.tagName).not.toBe('BUTTON');
+    fireEvent.click(row);
+    expect(open).toHaveBeenCalledTimes(1);
+    const range = document.createRange();
+    range.selectNodeContents(screen.getByText('Rote Linsen'));
+    window.getSelection()?.removeAllRanges();
+    window.getSelection()?.addRange(range);
+    fireEvent.click(row);
+    expect(open).toHaveBeenCalledTimes(1);
+    window.getSelection()?.removeAllRanges();
   });
 
   it('AC-028: a checkable row with controls is one checkbox beside its buttons', () => {
@@ -65,6 +124,14 @@ describe('Section', () => {
     expect(screen.getByRole('heading', { name: 'Zutaten' })).toBeTruthy();
     expect(screen.getByText('ca. 4 Punkte')).toBeTruthy();
     expect(screen.getByTestId('section').textContent).toContain('Mehl');
+  });
+
+  it('spec 0197 REQ-002: with a large font the action moves below the title instead of being cut off', () => {
+    render(
+      <Section title="Zutaten" action={<IconButton icon="plus" label="Eine Portion mehr" />} />,
+    );
+    const header = screen.getByRole('heading', { name: 'Zutaten' }).parentElement;
+    expect(header && getComputedStyle(header).flexWrap).toBe('wrap');
   });
 
   it('an action takes the place of meta', () => {
@@ -210,7 +277,7 @@ describe('ListRow', () => {
   it('review 0031: selected and the hint reach the browser', () => {
     render(<ListRow title="Curry" selected hint="Öffnet das Rezept" onPress={() => undefined} />);
     const row = screen.getByRole('button', { name: 'Curry' });
-    expect(row.getAttribute('aria-selected')).toBe('true');
+    expect(row.getAttribute('aria-current')).toBe('true');
     expect(row.getAttribute('aria-description')).toBe('Öffnet das Rezept');
   });
 
@@ -299,6 +366,22 @@ describe('ListRow', () => {
 });
 
 describe('CheckRow', () => {
+  it('spec 0213, AC-018 (Y14-01): a row that opens details reads its own name, like „Haushalt“', () => {
+    render(
+      <CheckRow
+        testID="bad"
+        title="Bad"
+        checked={false}
+        onToggle={() => undefined}
+        onPress={() => undefined}
+        accessibilityLabel="Bad, wöchentlich Mi, heute, dran: Enrico (1 von 2), Details"
+      />,
+    );
+    expect(screen.getByTestId('bad').getAttribute('aria-label')).toBe(
+      'Bad, wöchentlich Mi, heute, dran: Enrico (1 von 2), Details',
+    );
+  });
+
   it('a checkbox named by the title toggles; a checked row is struck through', () => {
     const toggle = vi.fn();
     render(<CheckRow testID="milk" title="Milch" note="1 l" checked onToggle={toggle} />);
@@ -366,6 +449,49 @@ describe('CheckRow', () => {
   });
 });
 
+describe('spec 0194: rows for screen readers', () => {
+  it('AC-017 (Y11-08): a row that opens has its checkbox beside the button, not inside it', () => {
+    const toggle = vi.fn();
+    const open = vi.fn();
+    render(
+      <CheckRow
+        testID="chore"
+        title="Fenster Wohnzimmer"
+        checkLabel="Fenster Wohnzimmer erledigt"
+        checked={false}
+        onToggle={toggle}
+        onPress={open}
+      />,
+    );
+    const box = screen.getByRole('checkbox', { name: 'Fenster Wohnzimmer erledigt' });
+    expect(box.parentElement?.closest('[role="button"], button')).toBeNull();
+    fireEvent.click(box);
+    expect(toggle).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByTestId('chore'));
+    expect(open).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId('chore').getAttribute('aria-label')).toBe('Fenster Wohnzimmer');
+  });
+
+  it('AC-019 (Y11-10): the name of a row holds its visible title and subtitle', () => {
+    render(
+      <ListRow
+        title="Bad putzen"
+        subtitle="alle 7 Tage"
+        accessibilityLabel="Bad putzen, Details"
+        onPress={() => undefined}
+      />,
+    );
+    expect(screen.getByRole('button').getAttribute('aria-label')).toBe(
+      'Bad putzen, Details, alle 7 Tage',
+    );
+  });
+
+  it('AC-019 (Y11-10): a name that holds them already stays as it is', () => {
+    render(<ListRow title="Milch" subtitle="1 l" onPress={() => undefined} />);
+    expect(screen.getByRole('button').getAttribute('aria-label')).toBe('Milch, 1 l');
+  });
+});
+
 describe('SelectRow (spec 0009, E16)', () => {
   it('the whole row is one checkbox named by title and subtitle; a tap toggles it', () => {
     const toggle = vi.fn();
@@ -398,7 +524,7 @@ describe('SelectRow (spec 0009, E16)', () => {
       />,
     );
     expect(screen.getByText('30 Min · schon enthalten')).toBeTruthy();
-    const row = screen.getByRole('checkbox', { name: 'Curry, 30 Min' });
+    const row = screen.getByRole('checkbox', { name: 'Curry, 30 Min · schon enthalten' });
     fireEvent.click(row);
     fireEvent.keyDown(row, { key: ' ' });
     expect(toggle).not.toHaveBeenCalled();

@@ -7,8 +7,14 @@ import {
   useHouseholdClock,
   useSyncState,
 } from '@housekeeping/api';
-import { dietPreferenceLabel, syncRow, type AppView } from '@housekeeping/core';
 import {
+  dietPreferenceLabel,
+  syncDoneAnnouncement,
+  syncRow,
+  type AppView,
+} from '@housekeeping/core';
+import {
+  announce,
   Avatar,
   Button,
   ChoiceChips,
@@ -41,6 +47,7 @@ import { openOtherApp } from '@/lib/open-link';
 import { useOpenerBack, usePageParams } from '@/lib/url-state';
 import { useSettings, type AppearancePreference } from '@/lib/settings';
 
+import { DeleteAccountButton } from './delete-account';
 import { ProfileSheet } from './profile-sheet';
 import { useSignOut } from './sign-out';
 import { ThemePicker } from './theme-picker';
@@ -85,7 +92,8 @@ export function SettingsScreen(props: { experience?: 'home' | 'sport' }) {
   // nothing of Zuhause (view, theme, AI) and no content pages.
   const sport = props.experience === 'sport';
   const withAi = hasAiSection && !sport;
-  const { isPhone } = useBreakpoint();
+  // Spec 0197, REQ-001: the sections side by side only from the split width.
+  const { split } = useBreakpoint();
   const address = usePageParams('einstellungen');
   const slug = address.params.abschnitt;
   const chosen: SettingsSection = slug ? SECTION_OF_SLUG[slug] : 'profile';
@@ -94,9 +102,9 @@ export function SettingsScreen(props: { experience?: 'home' | 'sport' }) {
 
   // Named like every other page, back where it was opened from (review 03.12., finding 44).
   const back = useOpenerBack(sport ? 'sport' : 'verwalten');
-  const header = <ScreenHeader title="Einstellungen" onBack={back.back} backLabel={back.label} />;
+  const header = <ScreenHeader title="Einstellungen" {...back.header} />;
 
-  if (isPhone) {
+  if (!split) {
     return (
       <Screen testID="settings" clearFab={false} header={header}>
         <ProfileSection withSignOut sport={sport} />
@@ -242,6 +250,10 @@ function ProfileSection(props: { withSignOut?: boolean; sport?: boolean }) {
           ) : null}
           <SyncLine />
         </View>
+        {/* Spec 0222: last in the section, away from "Abmelden". */}
+        <View style={{ alignItems: 'flex-start' }}>
+          <DeleteAccountButton />
+        </View>
         {signOut.dialog}
       </Stack>
     </Section>
@@ -298,6 +310,9 @@ function SyncLine() {
     setSyncing(true);
     try {
       await syncNow();
+      // Spec 0205, REQ-008 (Y12-10): screen readers hear that it is done; the row only changes
+      // its time.
+      announce(syncDoneAnnouncement(clock().now, household.timeZone));
     } catch (error) {
       toast.show({
         message: errorMessage(error),

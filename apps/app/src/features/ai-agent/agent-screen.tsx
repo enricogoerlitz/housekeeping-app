@@ -9,6 +9,7 @@ import {
   addBadge,
   AGENT_LIMITS,
   agentSearchOf,
+  answerToAnnounce,
   chatTitle,
   imageAddress,
   imageLink,
@@ -47,6 +48,8 @@ import {
   useBreakpoint,
   useChatKeyboard,
   useKeyboard,
+  useKeptDraft,
+  moveKeptDraft,
   WIDE_GUTTER,
 } from '@housekeeping/ui';
 import {
@@ -143,6 +146,9 @@ const FADE = (
   Platform.OS === 'web' ? { transitionProperty: 'opacity', transitionDuration: '150ms' } : null
 ) as ViewStyle | null;
 
+/** The kept draft of a chat's field (spec 0203, REQ-010). */
+const draftKey = (chatId: Id | undefined) => `ki-agent:${chatId ?? 'neu'}`;
+
 const isPhoto = (file: File | undefined) => file?.type.startsWith('image/') === true;
 
 /**
@@ -198,7 +204,13 @@ function AgentPage(props: { chatId: Id | undefined }) {
   const bottom = useBottomInset(10);
   const online = useOnlineOnly();
   const chats = useAiChats();
-  const chat = useAgentChat(props.chatId, (chatId) => address.replace({ chat: chatId }));
+  // Spec 0224, REQ-002: the page itself goes on in another chat (the new one got its id, or the
+  // handover made one): what stands in the field goes along.
+  const goOnIn = (to: Id) => {
+    moveKeptDraft(draftKey(props.chatId), draftKey(to));
+    address.replace({ chat: to });
+  };
+  const chat = useAgentChat(props.chatId, goOnIn);
   // Until the server names a new chat, the title it will give it: else the header grows a line
   // later and moves the message just sent.
   const first = chat.chatId === undefined ? chat.turns[0]?.text : undefined;
@@ -211,7 +223,9 @@ function AgentPage(props: { chatId: Id | undefined }) {
   // Beside an entry the chat can be as narrow as a phone; its header then uses the phone's icons.
   const [chatWidth, setChatWidth] = useState(0);
   const narrow = isPhone || (chatWidth > 0 && chatWidth < NARROW_CHAT);
-  const [text, setText] = useState('');
+  // Spec 0203, REQ-010 (T12-05): what was typed and not sent stays for its chat when the agent
+  // closes (✕, Zurück) and opens again, like a comment (spec 0187, REQ-001); gone with sign-out.
+  const [text, setText] = useKeptDraft(draftKey(props.chatId));
   // Spec 0101: the window of the saved prompts, from "+" or from a message.
   const [prompts, setPrompts] = useState<PromptsStart | undefined>();
   // Spec 0075, REQ-008: a command stays for its chat until it is removed: what the person chose
@@ -222,7 +236,7 @@ function AgentPage(props: { chatId: Id | undefined }) {
   const handing = useHandover(chat.chatId, (made) => {
     setBadges(badges);
     setOpened(undefined);
-    address.replace({ chat: made });
+    goOnIn(made);
   });
   /** No message goes: the agent answers, or the handover is being written. */
   const occupied = chat.busy || handing.running;
@@ -500,7 +514,11 @@ function AgentPage(props: { chatId: Id | undefined }) {
     onText: takeImageLink,
   });
 
-  const newChat = () => {
+  /**
+   * Spec 0210, AC-012 (K13-05): out of a chat (`back`) the new one is a history entry like a
+   * window, so Back returns to the chat before; otherwise the address changes in place.
+   */
+  const newChat = ({ back = false }: { back?: boolean } = {}) => {
     chat.reset();
     clearInput();
     searches.clear();
@@ -509,11 +527,16 @@ function AgentPage(props: { chatId: Id | undefined }) {
     setOpened(undefined);
     setBadges(undefined);
     clearDraftPhoto();
-    address.replace({ chat: undefined });
+    if (back) address.open({ chat: undefined });
+    else address.replace({ chat: undefined });
   };
   // Spec 0107, REQ-003: "Neuer Chat" puts the cursor into the field within the tap, so iOS opens
   // the keyboard too.
-  const startNewChat = () => focusAfterChange(newChat, () => input.current);
+  const startNewChat = () =>
+    focusAfterChange(
+      () => newChat({ back: chat.chatId !== undefined }),
+      () => input.current,
+    );
   const openChat = (chatId: Id) => {
     address.replace({ chat: chatId });
     if (chatId !== chat.chatId) setBadges(undefined);
@@ -634,8 +657,7 @@ function AgentPage(props: { chatId: Id | undefined }) {
             : undefined
         }
         subtitleStays
-        backLabel={showBack && !isPhone ? origin.label : undefined}
-        onBack={showBack && !isPhone ? origin.back : undefined}
+        {...(showBack && !isPhone ? origin.header : null)}
         right={right}
         testID="agent-title"
       />
@@ -848,6 +870,7 @@ function AgentPage(props: { chatId: Id | undefined }) {
             // short enough to leave the composer under the title.
             growLines={isPhone && keyboard.open && hasHints ? 4 : 7}
             editable={editable}
+            typing={!atLimit}
             placeholder={
               searchCommand
                 ? agentSearchOf(searchCommand).placeholder
@@ -957,6 +980,16 @@ function AgentPage(props: { chatId: Id | undefined }) {
               onOpenChat={openChat}
             />
           ) : null}
+          {/* A screen reader hears an answer once it is complete, not token by token (Spec 0194,
+              REQ-011, Y11-18). Hidden: 1 px, no pointer. */}
+          <View
+            accessibilityLiveRegion="polite"
+            pointerEvents="none"
+            style={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', opacity: 0 }}
+            testID="agent-live-answer"
+          >
+            <Text>{answerToAnnounce(turns) ?? ''}</Text>
+          </View>
           <AgentMessages
             turns={turns}
             onExchange={(node) => {

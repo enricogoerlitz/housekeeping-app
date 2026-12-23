@@ -1,6 +1,5 @@
-// Spec 0187 (C10-06): what the keyboard's mechanisms ask of the page, answered in one place, so a
-// change reaches all of them. The copies in chat-keyboard.ts follow after spec 0185, which rewrites
-// that file.
+// Spec 0187 (C10-06), spec 0198 (C11-02): what the keyboard's mechanisms ask of the page, answered
+// in one place, so a change reaches all of them: the engine, the chat, the overlay and the controls.
 
 /** A field that takes typed text and brings the keyboard on a phone. */
 export function isTextField(element: unknown): element is HTMLInputElement | HTMLTextAreaElement {
@@ -12,7 +11,12 @@ export function isTextField(element: unknown): element is HTMLInputElement | HTM
   );
 }
 
-/** The app from the home screen (`standalone` is Safari's own property). */
+/**
+ * The app from the home screen of an iPhone or iPad: only the iOS half of the question, because
+ * only iOS needs it here (its keyboard and Safari's toolbar differ in the installed app).
+ * `standalone` is Safari's own property. The app's full answer, Android included, is
+ * `installedWebApp` in apps/app/src/lib (spec 0198, C11-06).
+ */
 export function installedApp(): boolean {
   return (
     typeof navigator !== 'undefined' &&

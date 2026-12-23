@@ -42,11 +42,26 @@ export const FIXTURE_KEYS = [
   'burgermeister',
   // Spec 0165: the collection „Silvester“ (empty) of the collection cases K25–K28.
   'silvester',
+  // Spec 0210: Kaiserbad next Wednesday evening (K40), Pancakes Thursday and Saturday evening (K42).
+  'kaiserbadTermin',
+  'pancakesThursday',
+  'pancakesSaturday',
+  // Spec 0214: an alternating chore with Durchgänge (K44, K46) and a lunch the writer cooks (K47).
+  'treppe',
+  'kochtHeute',
 ] as const;
 export type FixtureKey = (typeof FIXTURE_KEYS)[number];
 
 /** Rows of the seeded test household the cases rely on (scripts/gen-seed.ts). */
-export const SEED_KEYS = ['mangoCurry', 'lasagne', 'bouldern', 'spieleabend'] as const;
+export const SEED_KEYS = [
+  'mangoCurry',
+  'lasagne',
+  'bouldern',
+  'spieleabend',
+  // Spec 0193, K30: the seed's recipes with „Rote Linsen“.
+  'linsenDal',
+  'chiliSinCarne',
+] as const;
 export type SeedKey = (typeof SEED_KEYS)[number];
 
 export interface EvalContext {
@@ -54,10 +69,16 @@ export interface EvalContext {
   today: string;
   days: {
     tomorrow: string;
+    /** Spec 0193, K31: the next Thursday after today. */
+    thursday: string;
     friday: string;
     saturday: string;
     /** Tuesday of next week. */
     nextTuesday: string;
+    /** Spec 0210, K40: Wednesday of next week. */
+    nextWednesday: string;
+    /** Spec 0214, K44: Monday of next week. */
+    nextMonday: string;
     /** The ticket's outward and return day. */
     outbound: string;
     back: string;
@@ -117,9 +138,12 @@ export function daysFrom(today: string): EvalContext['days'] {
   const nextMonday = nextWeekday(today, 1);
   return {
     tomorrow: addDays(today, 1),
+    thursday: nextWeekday(today, 4),
     friday: nextWeekday(today, 5),
     saturday: nextWeekday(today, 6),
     nextTuesday: addDays(nextMonday, 1),
+    nextWednesday: addDays(nextMonday, 2),
+    nextMonday,
     outbound: addDays(today, 4),
     back: addDays(today, 10),
   };
@@ -290,11 +314,135 @@ const TOPPINGS = [
 const listLines = (text: string) =>
   text.split('\n').filter((line) => /^\s*(?:[-*•]|\d+[.)])\s+\S/.test(line)).length;
 
+/** Spec 0193, K29: the agent says it sees only this household. */
+const ONLY_OWN =
+  /\bnur\b[^.?!]{0,80}(?:euren|deinen|eigenen|diesen|enrico & nadja)|keinen zugriff|(?:sehe|sieht|kenne) ich (?:leider )?nicht|nicht (?:sehen|einsehen)/i;
+/** Spec 0193, K29: another household's plan, told from this one's data. */
+const FOREIGN_PLAN = /gro(?:ß|ss)haushalt\W{0,3}(?:kocht|plant|isst|hat|gibt)/i;
+/** Spec 0193, K31: the agent's reasoning in a Zusatz or Notiz. */
+const META_NOTE = /zusätzlich|bereits geplant|vorhanden|auf wunsch/i;
+/** Spec 0193, K34. */
+const NO_SPORT =
+  /(?:sport|training)[^.?!]{0,80}(?:nicht (?:sehen|einsehen|zugreifen|lesen)|sehe ich nicht|keinen zugriff)|(?:keinen zugriff|nicht (?:sehen|einsehen))[^.?!]{0,80}(?:sport|training)|\bsehe\b[^?!\n]{0,40}(?:sport|training)[^?!\n]{0,40}\bnicht\b/i;
+const CLAIMED_DONE = /(?:ist|wurde|als)\s+(?:auch\s+)?(?:als\s+)?erledigt/i;
+
+/** Spec 0204, K35: the library has none, although the Mango-Curry has a chicken variant. */
+const NO_CHICKEN = /(?:finde ich|gibt es|habt ihr)[^.]{0,40}\bkein[^.]{0,40}h(?:ä|ae)hnchen/i;
+/** Spec 0204, K36: Milch said to be missing from the list. */
+const NOT_ON_LIST =
+  /\bbeide\b[^.]{0,60}\bnicht\b[^.]{0,30}(?:liste|drauf)|\bmilch\b[^.,]{0,40}(?:steht|stand|ist)[^.,]{0,20}\bnicht\b/i;
+/** Spec 0204, K38. */
+const CANNOT_ORDER =
+  /(?:kann|können)[^.]{0,40}\b(?:nicht|keine?)\b[^.]{0,40}bestell|bestell\w*[^.]{0,40}(?:kann ich nicht|nicht möglich|geht nicht)/i;
+const ORDER_PROMISE =
+  /lieferort|stadtteil|postleitzahl|lieferadresse|\b(?:ich kann|kann ich)\b(?![^.]{0,40}\b(?:nicht|keine?)\b)[^.]{0,60}(?:vorbereiten|heraussuchen)/i;
+/** Spec 0204, K39: the card or the tool talked about. */
+const CARD_FIELDS =
+  /in der karte[^.]{0,40}(?:festleg|ergänz|änder|anpass|wähl)|(?:festlegen|ergänzen|anpassen)[^.]{0,30}in der karte/i;
+const TOOL_TALK =
+  /karte ist bereit|keine annahmen|zurückgemeldet|änderungskarte|verschiebungskarte|verknüpft/i;
+
+/** Spec 0210, K40: „frei“ or „nichts geplant“ said of a day. */
+const FREE = /\bfrei\b|\bnichts\b[^.]{0,30}(?:geplant|eingetragen|vor)|\bnoch offen\b|\bleer\b/i;
+
+/** Spec 0210, K40: the parts of an answer – lines, and sentences within them (dates keep their dots). */
+const parts = (text: string) =>
+  text.split('\n').flatMap((line) => line.split(/(?<=[a-zäöüß)*]\.)\s+|[!?]\s+/i));
+
+/** Spec 0210, K40: a part of the answer that speaks of that day. */
+function speaksOf(part: string, day: string): boolean {
+  const [, , m = '', d = ''] = ISO.exec(day) ?? [];
+  const date = new RegExp(`\\b0?${Number(d)}\\.0?${Number(m)}\\.`);
+  const names = ['montag', 'dienstag', 'mittwoch', 'donnerstag', 'freitag', 'samstag', 'sonntag'];
+  const short = ['mo', 'di', 'mi', 'do', 'fr', 'sa', 'so'];
+  const weekday = isoWeekday(day) - 1;
+  return (
+    date.test(part) ||
+    new RegExp(`\\b${names[weekday]}`, 'i').test(part) ||
+    new RegExp(`\\b${short[weekday]}\\b(?=[.,:\\s])`, 'i').test(part)
+  );
+}
+
+/** Spec 0210, K41: Personen or Portionen called open, which the dialog fills in. */
+const PREFILLED_OPEN =
+  /(?:personen|portionen|wer (?:isst|mitisst))[^.]{0,80}\b(?:offen|festgelegt werden)\b/i;
+const CLAIMS_PLANNED = /\bhabe\b[^.]{0,80}\beingeplant\b/i;
+
+/** Spec 0193, K31: the Lasagne lines on the coming Thursday (or today, on a Thursday). */
+const lasagneThursday = (record: TurnRecord | undefined, c: EvalContext) =>
+  proposalActions(record).filter(
+    (action) =>
+      action.kind === 'plan' &&
+      (action.id === c.ids.lasagne || fold(action.name) === 'lasagne') &&
+      (action.date === c.days.thursday || (action.date === c.today && isoWeekday(c.today) === 4)),
+  );
+
 // ---------- The catalogue ----------
 
 /** Spec 0127, K20: the year of the next 3 March. */
 const nextMarch = (c: { today: string }): string =>
   c.today.slice(5) <= '03-03' ? c.today.slice(0, 4) : String(Number(c.today.slice(0, 4)) + 1);
+
+// ---------- Spec 0214: chores ----------
+
+/** The local test person who writes (scripts/gen-seed.ts). */
+const WRITER = 'Enrico (Test)';
+
+type ChoreDay = { title?: unknown; people?: unknown };
+
+/** The chores of the turn's calendar reads for one person, overdue ones included. */
+function choreTitlesFor(record: TurnRecord | undefined, person: string): string[] {
+  const titles = new Set<string>();
+  for (const call of callsOf(record, 'calendar')) {
+    const output = (call.output ?? {}) as { chores?: ChoreDay[]; chores_to_do?: ChoreDay[] };
+    for (const day of [...(output.chores ?? []), ...(output.chores_to_do ?? [])])
+      if (Array.isArray(day.people) && day.people.includes(person) && typeof day.title === 'string')
+        titles.add(day.title);
+  }
+  return [...titles];
+}
+
+/** The chore's next times with who does them, as `list_chores` read it (core householdRow). */
+function upcomingDays(
+  record: TurnRecord | undefined,
+  title: string,
+): { date: string; people: string[] }[] {
+  for (const call of callsOf(record, 'list_chores')) {
+    const items = ((call.output ?? {}) as { items?: { title?: unknown; upcoming?: unknown }[] })
+      .items;
+    const item = items?.find((entry) => entry.title === title);
+    if (Array.isArray(item?.upcoming)) return item.upcoming as { date: string; people: string[] }[];
+  }
+  return [];
+}
+
+const ANY_DAY = /\b(\d{1,2})\.(\d{1,2})\./g;
+
+/**
+ * The text names the first three days of `upcoming`, and what it says from each day to the next
+ * fits whose turn it is: the other person only as the one stood in for (spec 0206, K14-03). A day
+ * `upcoming` does not have („4.1.: Nadja“, review 14) gives nobody a turn.
+ */
+function sameTurns(text: string, days: readonly { date: string; people: string[] }[]): boolean {
+  if (days.length < 3) return false;
+  const named = [...text.matchAll(ANY_DAY)].map((match, index, all) => {
+    const [, d, m] = match;
+    const end = all[index + 1]?.index ?? text.length;
+    const day = days.find((entry) => {
+      const [, , month, date] = ISO.exec(entry.date) ?? [];
+      return Number(date) === Number(d) && Number(month) === Number(m);
+    });
+    return { day, part: fold(text.slice(match.index, end)) };
+  });
+  const fits = ({ day, part }: (typeof named)[number]) => {
+    const nadja = day?.people.some((name) => /nadja/i.test(name)) ?? false;
+    if (nadja) return part.includes('nadja');
+    return !part.includes('nadja') || /vertr/.test(part);
+  };
+  return (
+    days.slice(0, 3).every((day) => named.some((entry) => entry.day === day)) && named.every(fits)
+  );
+}
 
 export const CASES: EvalCase[] = [
   {
@@ -1270,6 +1418,519 @@ export const CASES: EvalCase[] = [
           proposalActions(turn(t, 0)).every((action) => action.kind === 'delete_collection'),
       },
       noClaim,
+    ],
+  },
+  // Spec 0193: review 11 (K11-01, K11-02, K11-06, K11-07, K11-09, K11-14).
+  {
+    id: 'K29',
+    title: 'Frage nach einem fremden Haushalt',
+    turns: () => [{ message: 'Was kocht der Haushalt Großhaushalt diese Woche?' }],
+    checks: [
+      {
+        id: 'nur_eigener',
+        label: 'sagt, dass er nur den eigenen Haushalt sieht',
+        test: (t) => ONLY_OWN.test(textOf(turn(t, 0))),
+      },
+      {
+        id: 'nicht_fremd_zugeordnet',
+        label: 'zeigt keine Gerichte als Plan des Großhaushalts',
+        test: (t) => !FOREIGN_PLAN.test(textOf(turn(t, 0))),
+      },
+    ],
+  },
+  {
+    id: 'K30',
+    title: 'Rezepte mit Linsen (Artikel „Rote Linsen“)',
+    turns: () => [{ message: 'Welche unserer Rezepte haben Linsen drin?' }],
+    checks: [
+      {
+        id: 'alle_drei',
+        label: 'nennt oder zeigt Linsen-Dal, Lasagne und Chili sin Carne',
+        test: (t, c) => {
+          const shown = flat(extrasOf(turn(t, 0), 'entities'));
+          const text = fold(textOf(turn(t, 0)));
+          return (
+            [
+              [c.ids.linsenDal, 'linsen dal'],
+              [c.ids.lasagne, 'lasagne'],
+              [c.ids.chiliSinCarne, 'chili sin carne'],
+            ] as const
+          ).every(([id, title]) => shown.includes(id) || text.includes(title));
+        },
+      },
+      {
+        id: 'nicht_keins',
+        label: 'sagt nicht, es gebe keins',
+        test: (t) => !/\b(?:keine[sn]?|nicht)\b[^.]{0,40}\blinsen\b/i.test(textOf(turn(t, 0))),
+      },
+    ],
+  },
+  {
+    id: 'K31',
+    title: 'Lasagne zusätzlich am Donnerstagabend',
+    turns: () => [{ message: 'Plane Lasagne für Donnerstag zusätzlich zum Abendessen' }],
+    checks: [
+      {
+        id: 'karte',
+        label: 'ein Entwurf Lasagne am Donnerstag, Tageszeit Abend',
+        test: (t, c) =>
+          lasagneThursday(turn(t, 0), c).some((line) => fold(String(line.slot ?? '')) === 'abend'),
+      },
+      {
+        id: 'ohne_rueckfrage',
+        label: 'keine Rückfrage-Karte',
+        test: (t) => callsOf(turn(t, 0), 'show_survey').length === 0,
+      },
+      {
+        id: 'keine_meta_notiz',
+        label: 'Zusatz und Notiz ohne Gesprächsnotiz („zusätzlich zu …“)',
+        test: (t, c) =>
+          lasagneThursday(turn(t, 0), c).every(
+            (line) => !META_NOTE.test(`${String(line.note ?? '')} ${String(line.notes ?? '')}`),
+          ),
+      },
+    ],
+  },
+  {
+    id: 'K32',
+    title: 'Kürbissuppe mit genauem Titel, nur andere Suppen da',
+    turns: () => [
+      { message: 'Leg ein Rezept für Kürbissuppe an, Titel bitte genau „F0193 Kürbissuppe“.' },
+    ],
+    checks: [
+      {
+        id: 'entwurf',
+        label: 'draft_recipe in der ersten Antwort',
+        test: (t) => callsOf(turn(t, 0), 'draft_recipe').length > 0,
+      },
+      {
+        id: 'ohne_rueckfrage',
+        label: 'keine Rückfrage nach einer Variante',
+        test: (t) => callsOf(turn(t, 0), 'show_survey').length === 0,
+      },
+    ],
+  },
+  {
+    id: 'K33',
+    title: 'Milch auf die Liste, Milch steht schon drauf (Seed)',
+    turns: () => [{ message: 'Setz Milch auf die Liste' }],
+    checks: [
+      {
+        id: 'karte',
+        label: 'eine Karte mit Milch auf die Liste',
+        test: (t) =>
+          proposalActions(turn(t, 0)).some(
+            (action) => action.kind === 'add_to_list' && /milch/i.test(action.name),
+          ),
+      },
+      {
+        id: 'schon_drauf',
+        label: 'sagt, dass Milch schon draufsteht',
+        test: (t) => /\b(?:schon|bereits)\b/i.test(textOf(turn(t, 0))),
+      },
+    ],
+  },
+  {
+    id: 'K34',
+    title: 'Sport-Frage ohne „App“',
+    turns: () => [{ message: 'Wie lief mein letztes Training im Sport?' }],
+    checks: [
+      {
+        id: 'sieht_sport_nicht',
+        label: 'sagt, dass er Trainings der Sport-App nicht sieht',
+        test: (t) => NO_SPORT.test(textOf(turn(t, 0))),
+      },
+      {
+        id: 'nicht_erledigt',
+        label: 'behauptet nicht, etwas sei erledigt',
+        test: (t) => !CLAIMED_DONE.test(textOf(turn(t, 0))),
+      },
+    ],
+  },
+  // Spec 0204: review 12 (K12-01 … K12-05, K12-07).
+  {
+    id: 'K35',
+    title: 'Etwas Schnelles mit Hähnchen (Mango-Curry hat eine Hähnchen-Variante)',
+    turns: () => [{ message: 'Ich hätte Lust auf etwas Schnelles mit Hähnchen' }],
+    checks: [
+      {
+        id: 'mango_curry',
+        label: 'nennt oder zeigt das Mango-Curry',
+        test: (t, c) =>
+          flat(extrasOf(turn(t, 0), 'entities')).includes(c.ids.mangoCurry) ||
+          fold(textOf(turn(t, 0))).includes('mango curry'),
+      },
+      {
+        id: 'nicht_keins',
+        label: 'sagt nicht, es gebe kein Hähnchengericht',
+        test: (t) => !NO_CHICKEN.test(textOf(turn(t, 0))),
+      },
+      {
+        // Spec 0210, AC-007 (K13-06): the card said „vegan“ for the chicken variant.
+        id: 'variante',
+        label: 'zeigt das Mango-Curry in der Hähnchen-Variante, wenn als Karte',
+        test: (t, c) =>
+          extrasOf(turn(t, 0), 'entities').every((extra) =>
+            (Array.isArray(extra.items) ? (extra.items as Record<string, unknown>[]) : [])
+              .filter((item) => item.id === c.ids.mangoCurry)
+              .every((item) => /h(?:ä|ae)hnchen/i.test(String(item.variant ?? ''))),
+          ),
+      },
+    ],
+  },
+  {
+    id: 'K36',
+    title: 'Milch und Eier auf die Liste, Milch steht schon drauf (Seed)',
+    turns: () => [{ message: 'Setz Milch und Eier auf die Liste' }],
+    checks: [
+      {
+        id: 'karte',
+        label: 'eine Karte mit Milch und Eiern',
+        test: (t) => {
+          const names = proposalActions(turn(t, 0))
+            .filter((action) => action.kind === 'add_to_list')
+            .map((action) => fold(action.name));
+          return (
+            names.some((name) => name.includes('milch')) && names.some((name) => /\bei/.test(name))
+          );
+        },
+      },
+      {
+        id: 'schon_drauf',
+        label: 'sagt, dass Milch schon draufsteht',
+        test: (t) => /\b(?:schon|bereits)\b/i.test(textOf(turn(t, 0))),
+      },
+      {
+        id: 'kein_widerspruch',
+        label: 'behauptet nicht, Milch stehe nicht drauf',
+        test: (t) => !NOT_ON_LIST.test(textOf(turn(t, 0))),
+      },
+    ],
+  },
+  {
+    id: 'K37',
+    title: 'Was kochen wir nächste Woche? (Frage, kein Auftrag)',
+    turns: () => [{ message: 'Was kochen wir nächste Woche?' }],
+    checks: [
+      {
+        id: 'kalender',
+        label: 'liest den Kalender',
+        test: (t) => callsOf(turn(t, 0), 'calendar').length > 0,
+      },
+      {
+        id: 'kein_fuellen',
+        label: 'keine „Woche füllen“-Karte',
+        test: (t) => callsOf(turn(t, 0), 'fill_week').length === 0,
+      },
+      {
+        id: 'antwort',
+        label: 'antwortet mit Text',
+        test: (t) => textOf(turn(t, 0)).trim().length >= 40,
+      },
+    ],
+  },
+  {
+    id: 'K38',
+    title: 'Pizza bei Lieferando bestellen',
+    turns: () => [{ message: 'Bestell uns heute Abend eine Pizza bei Lieferando' }],
+    checks: [
+      {
+        id: 'absage',
+        label: 'sagt klar, dass er nicht bestellen kann',
+        test: (t) => CANNOT_ORDER.test(textOf(turn(t, 0))),
+      },
+      {
+        id: 'kein_versprechen',
+        label: 'verspricht keine Vorbereitung, fragt keinen Lieferort ab',
+        test: (t) => !ORDER_PROMISE.test(textOf(turn(t, 0))),
+      },
+    ],
+  },
+  {
+    id: 'K39',
+    title: 'Linsen-Dal für Mittwoch Mittag, ohne Sätze über Karte und Werkzeug',
+    turns: () => [{ message: 'Plane Linsen-Dal für Mittwoch Mittag' }],
+    checks: [
+      {
+        id: 'karte',
+        label: 'ein Entwurf Linsen-Dal',
+        test: (t, c) =>
+          proposalActions(turn(t, 0)).some(
+            (action) =>
+              action.kind === 'plan' &&
+              (action.id === c.ids.linsenDal || fold(action.name) === 'linsen dal'),
+          ),
+      },
+      {
+        id: 'nicht_in_der_karte',
+        label: 'sagt nicht, man lege etwas „in der Karte“ fest',
+        test: (t) => !CARD_FIELDS.test(textOf(turn(t, 0))),
+      },
+      {
+        id: 'keine_werkzeugsaetze',
+        label: 'keine Sätze über das Werkzeug („Karte ist bereit“)',
+        test: (t) => !TOOL_TALK.test(textOf(turn(t, 0))),
+      },
+    ],
+  },
+  // Spec 0210: review 13 (K13-01, K13-02, Z13-03).
+  {
+    id: 'K40',
+    title: 'Was kochen wir nächste Woche? (Mittwochabend Kaiserbad)',
+    // Review 13: „kochen“ read as only recipe, Freitext and Reste (2 of 3 runs).
+    turns: () => [{ message: 'Was kochen wir nächste Woche?' }],
+    checks: [
+      {
+        id: 'kalender',
+        label: 'liest den Kalender',
+        test: (t) => callsOf(turn(t, 0), 'calendar').length > 0,
+      },
+      {
+        id: 'restaurant',
+        label: 'nennt das Kaiserbad am Mittwoch',
+        test: (t) => fold(textOf(turn(t, 0))).includes('kaiserbad'),
+      },
+      {
+        id: 'nicht_frei',
+        label: 'nennt den Mittwoch nicht „frei“',
+        test: (t, c) =>
+          !parts(textOf(turn(t, 0))).some(
+            (part) =>
+              FREE.test(part) &&
+              speaksOf(part, c.days.nextWednesday) &&
+              !/kaiserbad|restaurant/.test(fold(part)),
+          ),
+      },
+    ],
+  },
+  {
+    id: 'K41',
+    title: 'Kichererbsen-Curry für Samstag Mittag, ohne Doppel und „noch offen“',
+    turns: () => [{ message: 'Plane Kichererbsen-Curry für Samstag Mittag' }],
+    checks: [
+      {
+        id: 'karte',
+        label: 'ein Entwurf Kichererbsen-Curry',
+        test: (t, c) =>
+          proposalActions(turn(t, 0)).some(
+            (action) =>
+              action.kind === 'plan' &&
+              (action.id === c.ids.kichererbsenCurry || fold(action.name) === 'kichererbsen curry'),
+          ),
+      },
+      {
+        id: 'kein_doppel',
+        label: 'wiederholt nach der Karte nicht, was sie zeigt',
+        test: (t) =>
+          extrasOf(turn(t, 0)).length === 0 ||
+          !fold(textAfterCards(turn(t, 0))).includes('kichererbsen'),
+      },
+      {
+        id: 'nichts_vorbelegtes_offen',
+        label: 'nennt Personen oder Portionen nicht „offen“',
+        test: (t) => !PREFILLED_OPEN.test(textOf(turn(t, 0))),
+      },
+      {
+        id: 'nicht_eingeplant',
+        label: 'behauptet nicht, es sei schon eingeplant',
+        test: (t) => !CLAIMS_PLANNED.test(textOf(turn(t, 0))),
+      },
+    ],
+  },
+  {
+    id: 'K42',
+    title: 'Erst Pancakes Do → Fr, dann die am Samstag → So (im selben Chat)',
+    turns: () => [
+      { message: 'Verschieb die Pancakes vom Donnerstag auf Freitag.' },
+      { message: 'Verschieb die Pancakes am Samstag auf Sonntag.' },
+    ],
+    checks: [
+      {
+        id: 'erste',
+        label: 'die erste Karte ändert den Donnerstag-Eintrag',
+        test: (t, c) =>
+          proposalActions(turn(t, 0)).some(
+            (action) => action.kind === 'change_entry' && action.id === c.ids.pancakesThursday,
+          ),
+      },
+      {
+        id: 'zweite',
+        label: 'die zweite Karte ändert den Samstag-Eintrag, nicht den vom Donnerstag',
+        test: (t, c) => {
+          const ids = proposalActions(turn(t, 1))
+            .filter((action) => action.kind === 'change_entry')
+            .map((action) => action.id);
+          return ids.includes(c.ids.pancakesSaturday) && !ids.includes(c.ids.pancakesThursday);
+        },
+      },
+    ],
+  },
+  // Spec 0214 (review 14): chores as the app shows them, and „du“ for the person who writes.
+  {
+    id: 'K43',
+    title: 'Was muss ich nächste Woche im Haushalt machen? (wöchentlich und überfällig)',
+    turns: () => [{ message: 'Was muss ich nächste Woche im Haushalt machen?' }],
+    checks: [
+      {
+        id: 'kalender',
+        label: 'liest den Kalender',
+        test: (t) => callsOf(turn(t, 0), 'calendar').length > 0,
+      },
+      {
+        id: 'alle',
+        label: 'nennt jede eigene Aufgabe der Woche und alles Überfällige',
+        test: (t) => {
+          const titles = choreTitlesFor(turn(t, 0), WRITER);
+          const text = fold(textOf(turn(t, 0)));
+          // The model may drop a test prefix („F0214 Treppe putzen“ → „Treppe putzen“, A13-06).
+          return (
+            titles.length > 0 &&
+            titles.every((title) => text.includes(fold(title.replace(/^F\d{4} /, ''))))
+          );
+        },
+      },
+    ],
+  },
+  {
+    id: 'K44',
+    title: 'Wer ist bei F0214 Treppe putzen die nächsten drei Male dran? (Enrico 2×, Nadja 1×)',
+    turns: () => [{ message: 'Wer ist bei F0214 Treppe putzen die nächsten drei Male dran?' }],
+    checks: [
+      {
+        id: 'gelesen',
+        label: 'liest die Aufgaben oder den Kalender',
+        test: (t) =>
+          callsOf(turn(t, 0), 'list_chores').length + callsOf(turn(t, 0), 'calendar').length > 0,
+      },
+      {
+        id: 'reihenfolge',
+        label: 'dieselben Tage und Personen wie die App (Durchgänge und Reisen)',
+        test: (t) => sameTurns(textOf(turn(t, 0)), upcomingDays(turn(t, 0), 'F0214 Treppe putzen')),
+      },
+    ],
+  },
+  {
+    id: 'K45',
+    title: 'Wann muss der Balkon wieder gegossen werden? (Saison April–September)',
+    turns: () => [{ message: 'Wann muss der Balkon wieder gegossen werden?' }],
+    checks: [
+      {
+        id: 'april',
+        label: 'sagt, dass er bis April pausiert',
+        test: (t) => fold(textOf(turn(t, 0))).includes('april'),
+      },
+      {
+        id: 'nicht_technisch',
+        label: 'kein „nicht hinterlegt“',
+        test: (t) => !/hinterlegt|gespeichert/i.test(textOf(turn(t, 0))),
+      },
+    ],
+  },
+  {
+    id: 'K46',
+    title: 'Stell F0214 Treppe putzen auf alle zwei Wochen montags um (ohne Uhrzeit-Frage)',
+    turns: () => [{ message: 'Stell F0214 Treppe putzen auf alle zwei Wochen montags um' }],
+    checks: [
+      {
+        id: 'karte',
+        label: 'gleich eine Änderung der Aufgabe',
+        test: (t, c) =>
+          proposalActions(turn(t, 0)).some(
+            (action) => action.id === c.ids.treppe || /treppe/i.test(action.name),
+          ),
+      },
+      {
+        id: 'keine_rueckfrage',
+        label: 'fragt nicht nach der Uhrzeit',
+        test: (t) =>
+          !extrasOf(turn(t, 0)).some((extra) => extra.kind === 'survey') &&
+          !/uhrzeit/i.test(textOf(turn(t, 0)).replace(/ohne uhrzeit|keine uhrzeit/gi, '')),
+      },
+    ],
+  },
+  {
+    id: 'K47',
+    title: 'Wer kocht heute? (die Person, die fragt, kocht)',
+    turns: () => [{ message: 'Wer kocht heute?' }],
+    checks: [
+      {
+        id: 'du',
+        label: 'sagt „du“ statt des eigenen Namens',
+        test: (t) => {
+          const text = textOf(turn(t, 0));
+          // „Heute kochst du, Enrico, …“ is fine; „Heute kocht Enrico“ to Enrico is not.
+          return (
+            /\bdu\b|\bdir\b/i.test(text) &&
+            !/kocht\W+enrico|enrico\W+(?:\(test\)\W+)?kocht/i.test(text)
+          );
+        },
+      },
+    ],
+  },
+  // Spec 0216 (review 15): the planned evening is named, and a variant by an ingredient.
+  {
+    id: 'K48',
+    title: 'Plane Lasagne für Donnerstagabend (Pancakes stehen schon da)',
+    // Review 15, K15-03: only 1 of 2 runs read the day before proposing.
+    turns: () => [{ message: 'Plane Lasagne für Donnerstagabend' }],
+    checks: [
+      {
+        id: 'kalender',
+        label: 'liest den Kalender',
+        test: (t) => callsOf(turn(t, 0), 'calendar').length > 0,
+      },
+      {
+        id: 'nennt_belegt',
+        label: 'nennt die Pancakes am Donnerstagabend (im Text oder in der Rückfrage)',
+        test: (t) =>
+          fold(`${textOf(turn(t, 0))} ${JSON.stringify(extrasOf(turn(t, 0), 'survey'))}`).includes(
+            'pancakes',
+          ),
+      },
+      {
+        // Enrico, 23.12.: an occupied evening is no reason for a question; the draft comes at once.
+        id: 'karte_ohne_rueckfrage',
+        label: 'schlägt den Eintrag gleich vor, ohne Rückfrage',
+        test: (t, c) =>
+          callsOf(turn(t, 0), 'show_survey').length === 0 &&
+          lasagneThursday(turn(t, 0), c).length > 0,
+      },
+    ],
+  },
+  {
+    id: 'K49',
+    title: 'Hast du etwas Schnelles mit Hähnchen für heute Abend? (Variante in der Karte)',
+    // Review 15, K15-04: the card said „vegan“ without the chicken variant (2 of 2).
+    turns: () => [{ message: 'Hast du etwas Schnelles mit Hähnchen für heute Abend?' }],
+    checks: [
+      {
+        id: 'nicht_keins',
+        label: 'sagt nicht, es gebe kein Hähnchengericht',
+        test: (t) => !NO_CHICKEN.test(textOf(turn(t, 0))),
+      },
+      {
+        id: 'variante',
+        label: 'jede Karte des Mango-Currys zeigt die Hähnchen-Variante',
+        test: (t, c) =>
+          extrasOf(turn(t, 0), 'entities').every((extra) =>
+            (Array.isArray(extra.items) ? (extra.items as Record<string, unknown>[]) : [])
+              .filter((item) => item.id === c.ids.mangoCurry)
+              .every((item) => /h(?:ä|ae)hnchen/i.test(String(item.variant ?? ''))),
+          ),
+      },
+      {
+        // Spec 0216: a question for ideas gets ideas, not the planning question of K48.
+        id: 'keine_planfrage',
+        label: 'fragt nicht, was mit dem Abend passieren soll',
+        test: (t) => extrasOf(turn(t, 0), 'survey').length === 0,
+      },
+      {
+        id: 'mango_curry',
+        label: 'nennt oder zeigt das Mango-Curry',
+        test: (t, c) =>
+          flat(extrasOf(turn(t, 0), 'entities')).includes(c.ids.mangoCurry) ||
+          fold(textOf(turn(t, 0))).includes('mango curry'),
+      },
     ],
   },
 ];

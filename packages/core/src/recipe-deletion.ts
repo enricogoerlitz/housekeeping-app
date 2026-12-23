@@ -1,4 +1,5 @@
-import type { CollectionRecipe, Id, ISODate, MealPlanEntry, Recipe } from './types';
+import { visitCommentCount } from './place-deletion';
+import type { CollectionRecipe, Id, ISODate, ItemComment, MealPlanEntry, Recipe } from './types';
 
 // What deleting a recipe does to the meal plan (spec 0008, E3). The server's delete_recipe applies
 // the same rules in one transaction; the device uses this to show the deletion at once.
@@ -115,4 +116,57 @@ export function deletionListQuestion(counts: { entries: number; ingredients: num
     counts.entries === 1 ? '1 geplanten Eintrag' : `${counts.entries} geplante Einträge`;
   const verb = counts.ingredients === 1 ? 'steht' : 'stehen';
   return `Für ${entries} ${verb} ${zutaten(counts.ingredients)} auf der Einkaufsliste.`;
+}
+
+/**
+ * Spec 0215, REQ-013 (L14-03): what the question before deleting a recipe says it does: "1
+ * geplanter Eintrag entfällt. 2 Einträge bis heute bleiben als Text im Kalender. 1 Bewertung und 1
+ * Kommentar werden gelöscht." Parts at 0 are left out; undefined when nothing else changes.
+ */
+export function recipeDeletionQuestion(counts: {
+  removed: number;
+  kept: number;
+  ratings: number;
+  comments: number;
+}): string | undefined {
+  const { removed, kept, ratings, comments } = counts;
+  const lost = [
+    ratings > 0 ? (ratings === 1 ? '1 Bewertung' : `${ratings} Bewertungen`) : undefined,
+    comments > 0 ? (comments === 1 ? '1 Kommentar' : `${comments} Kommentare`) : undefined,
+  ].filter((part): part is string => part !== undefined);
+  const sentences = [
+    removed === 1 ? '1 geplanter Eintrag entfällt.' : undefined,
+    removed > 1 ? `${removed} geplante Einträge entfallen.` : undefined,
+    kept === 1 ? '1 Eintrag bis heute bleibt als Text im Kalender.' : undefined,
+    kept > 1 ? `${kept} Einträge bis heute bleiben als Text im Kalender.` : undefined,
+    lost.length > 0
+      ? `${lost.join(' und ')} ${ratings + comments === 1 ? 'wird' : 'werden'} gelöscht.`
+      : undefined,
+  ].filter(Boolean);
+  return sentences.length > 0 ? sentences.join(' ') : undefined;
+}
+
+/** What `recipeDeletionQuestion` names, counted for one recipe (spec 0215, REQ-013). */
+export function recipeDeletionCounts(input: {
+  recipe: Pick<Recipe, 'id' | 'title' | 'ratings'>;
+  entries: readonly MealPlanEntry[];
+  today: ISODate;
+  collectionRecipes: readonly CollectionRecipe[];
+  comments: readonly ItemComment[];
+}): { removed: number; kept: number; ratings: number; comments: number } {
+  const effect = recipeDeletionEffect(
+    input.entries,
+    input.recipe,
+    input.today,
+    input.collectionRecipes,
+  );
+  return {
+    removed: effect.removedIds.length,
+    kept: effect.converted.length,
+    ratings: Object.keys(input.recipe.ratings).length,
+    // Spec 0218, REQ-004 (L15-07): the comments of its visits go with their stars.
+    comments:
+      input.comments.filter((comment) => comment.recipeId === input.recipe.id).length +
+      visitCommentCount(input.entries.filter((entry) => entry.recipeId === input.recipe.id)),
+  };
 }

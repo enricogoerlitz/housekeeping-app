@@ -933,6 +933,14 @@ export function packingListBagToRow(householdId: string, bag: PackingListBag): R
   return row;
 }
 
+/** The row of a trip and those of its people as inserts of `apply_changes` take them. */
+export function tripToRows(householdId: string, trip: Trip): { trip: Row; members: Row[] } {
+  const rows = tripRows(householdId, trip);
+  const row = rows.trips?.[0];
+  if (!row) throw new Error('trip row missing');
+  return { trip: row, members: rows.trip_members ?? [] };
+}
+
 function householdRows(household: Household): HouseholdRows {
   return rowsOf(household.id, household, () => ({
     households: [
@@ -1304,7 +1312,7 @@ function toAiChat(row: Row): AiChat | undefined {
 
 function toShoppingRun(row: Row): ShoppingRun {
   const r = row as Cached<'shopping_runs'>;
-  return { id: r.id, startedAt: r.created_at ?? '' };
+  return { id: r.id, startedAt: r.created_at ?? '', startedBy: opt(r.started_by) };
 }
 
 const bodyPartsOf = (values: readonly string[] | null | undefined): BodyPart[] =>
@@ -1420,6 +1428,14 @@ function capturePhotosOf(r: Cached<'workouts'>): Pick<Workout, 'capturePhotos'> 
     ? r.capture_photos.filter((path): path is string => typeof path === 'string')
     : [];
   return photos.length > 0 ? { capturePhotos: photos } : {};
+}
+
+/**
+ * Spec 0223: a training to build on or to merge with; undefined when this version cannot read its
+ * exercises (`toWorkout` shows it without them, which would look like deleted ones).
+ */
+export function readableWorkout(row: Row | undefined): Workout | undefined {
+  return row && ExercisesSchema.safeParse(row.exercises).success ? toWorkout(row) : undefined;
 }
 
 function toWorkout(row: Row): Workout {
@@ -1651,6 +1667,9 @@ function toPlanEntry(row: Row, ratings: Row[]): MealPlanEntry {
     reminder: toReminder(r),
     ratings: ratings.length === 0 ? undefined : starsOf(ratings),
     comments: commentsOf(ratings),
+    // Spec 0191: read only, never written back (not in planEntryRow).
+    createdAt: opt(r.created_at),
+    updatedBy: opt(r.updated_by),
   };
 }
 
@@ -1709,6 +1728,7 @@ function toChoreEvent(row: Row): ChoreEvent {
     doneOn: r.done_on ?? '',
     doneBy: r.done_by ?? '',
     createdAt: opt(r.created_at),
+    ...(r.kind === 'done' && r.prev_chore_id ? { onceDone: true as const } : {}),
     previous: r.prev_recorded
       ? {
           nextDueOn: opt(r.prev_next_due_on),

@@ -1,10 +1,12 @@
+import { proposedLine } from './agent-card-rows';
 import { resolveChange, type ChangeCommand } from './agent-change-apply';
-import { isDeleteKind, type AgentAction } from './agent-proposals';
+import { isDeleteKind, type AgentAction, type AgentEntityRef } from './agent-proposals';
 import { findTarget } from './agent-target';
 import { parseSmartInput } from './amounts';
 import { findArticleByName } from './articles';
 import { formatShortDate, weekdayShort, weekdayLong } from './dates';
 import { matchMealSlot } from './meal-slot-match';
+import { summarizeItem } from './shopping';
 import { normalizeText } from './text';
 import { isUnfinishedRecipe } from './unfinished-recipes';
 import type {
@@ -256,6 +258,17 @@ function openItemOf(action: AgentAction, data: ProposalData): ShoppingItem | und
     : undefined;
 }
 
+/**
+ * Spec 0193, REQ-007: an article open on the list already says so, with what it has
+ * ("Auf die Liste · steht schon drauf (2×)"); the new amount is added to it.
+ */
+function listDetail(action: AgentAction, data: ProposalData): string {
+  const open = openItemOf(action, data);
+  if (!open) return 'Auf die Liste';
+  const { amount } = summarizeItem(open);
+  return `Auf die Liste · steht schon drauf${amount ? ` (${amount})` : ''}`;
+}
+
 /** "jeden Samstag", "alle 2 Wochen samstags". */
 function ruleText(rule: RecurringRule): string {
   if (rule.type !== 'weekly') return 'monatlich';
@@ -277,7 +290,7 @@ export function resolveAction(action: AgentAction, data: ProposalData): Resolved
       if (!parseSmartInput(action.name)) return failed(action.name, 'Auf die Liste', 'Leer');
       return {
         title: action.name,
-        detail: 'Auf die Liste',
+        detail: listDetail(action, data),
         destructive: false,
         command: { type: 'addToList', text: action.name },
         seen: '',
@@ -559,6 +572,48 @@ export function namedEntity(
   return undefined;
 }
 
+/** Spec 0216 (K15-01): the change of this entry is what the household has now. */
+export const standsSo = (entry: ResolvedEntry): boolean => entry.problem === 'Ist schon so';
+
+/**
+ * Spec 0216 (K15-01): the line of a card from "Verlauf". It is read against today's data and the
+ * card does not know whether it was applied: a change that stands so says that, anything else
+ * says what was proposed – never „Keine Änderung“.
+ */
+export function loadedEntryDetail(entry: ResolvedEntry): string {
+  if (standsSo(entry)) return 'Steht so in der App';
+  return proposedLine(entry.detail);
+}
+
+/** Entities a change of these kinds makes or changes, shown as its tile (agent-actions runChange). */
+const TILE_ENTITIES = new Set(['recipe', 'restaurant', 'activity', 'collection']);
+
+/**
+ * Spec 0216 (K15-01): the tiles under a card from "Verlauf" – what applying it made or changed,
+ * as the live card shows them; a moved calendar entry or a chore is no tile of a recipe.
+ */
+export function loadedEntityRefs(
+  actions: readonly AgentAction[],
+  data: ProposalData,
+): AgentEntityRef[] {
+  const refs = actions.flatMap((action): AgentEntityRef[] => {
+    if (isDeleteKind(action.kind) || action.kind === 'add_to_list' || action.kind === 'chore_done')
+      return [];
+    const entry = action.kind === 'change_entry' || action.kind === 'create_entry';
+    if (entry && !TILE_ENTITIES.has(action.entity ?? '')) return [];
+    if (action.entity === 'collection') {
+      // Spec 0165: a collection line shows the collection (by id, else by its title).
+      const collection =
+        data.recipes.find((row) => row.kind === 'collection' && row.id === action.id) ??
+        data.recipes.find((row) => row.kind === 'collection' && row.title === action.name);
+      return collection ? [{ kind: 'collection', id: collection.id }] : [];
+    }
+    const target = namedEntity(action.name, data);
+    return target ? [{ kind: target.kind, id: target.id }] : [];
+  });
+  return refs.filter((ref, index) => refs.findIndex((other) => other.id === ref.id) === index);
+}
+
 /** What "Als Foto nehmen" of an agent image goes to (REQ-011). */
 export type ImageTarget =
   | { kind: 'draft' }
@@ -602,4 +657,15 @@ export function imageTarget(
     subject === 'restaurant' ? data.restaurants : data.activities;
   const row = byPhotoName(rows, (candidate) => candidate.name, name);
   return row ? { kind: subject, id: row.id, title: row.name } : undefined;
+}
+
+/**
+ * "Alle zurücknehmen" of an agent card (spec 0204, AC-005, C12-01): `onUndone` changes the card
+ * only when the undo took something back; when someone changed a row meanwhile the undo says so
+ * itself and the card stays. An error of the undo passes on with the card unchanged.
+ */
+export function undoAll(restore: (() => boolean) | undefined, onUndone: () => void): boolean {
+  if (!restore || !restore()) return false;
+  onUndone();
+  return true;
 }

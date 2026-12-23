@@ -1,11 +1,12 @@
 import { stripeLabel, stripesOn, tripEndLabel, tripStripes } from './trips';
-import { dayKinds, entryKindRole, monthName, type KindRole } from './calendar';
+import { dayKinds, entryKindRole, type KindRole } from './calendar';
 import { choresWaitNotice, dueChores } from './chore-schedule';
 import {
   addDays,
   daysBetween,
   formatLongDate,
   formatShortDate,
+  monthName,
   parseISODate,
   weekdayLong,
   weekdayShort,
@@ -107,10 +108,13 @@ function isInTodaysSection(shown: ISODate, today: ISODate): boolean {
 export function overviewNav(
   shown: ISODate,
   today: ISODate,
-): { label: string; a11yLabel: string; todayActive: boolean } {
+): { label: string; shortLabel: string; a11yLabel: string; todayActive: boolean } {
   const { from, to } = overviewSection(shown, today);
+  const sameMonth = from.slice(0, 7) === to.slice(0, 7);
   return {
     label: `${weekdayShort(from)} ${formatShortDate(from)} – ${weekdayShort(to)} ${formatShortDate(to)}`,
+    // Spec 0208, REQ-011 (A13-03): narrow phones and large type, "21.–27.12.".
+    shortLabel: `${sameMonth ? `${Number(from.slice(8))}.` : formatShortDate(from)}–${formatShortDate(to)}`,
     a11yLabel: `${formatLongDate(from)}, bis ${formatLongDate(to)}`,
     // Spec 0071, AC-022: active on every day but today (replaces spec 0020, Entscheidung 1).
     todayActive: shown !== today,

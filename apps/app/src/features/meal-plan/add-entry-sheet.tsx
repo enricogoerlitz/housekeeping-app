@@ -10,6 +10,7 @@ import {
   useArticlesById,
   useHousehold,
   useMembers,
+  usePlanEntries,
   useRecipesById,
   useRestaurantsById,
   useToday,
@@ -22,14 +23,20 @@ import {
   addEntryRequest,
   addEntrySeriesInput,
   addedNotice,
+  draftDayDetail,
   draftProblemLine,
   defaultRepeat,
   duplicateEntryState,
+  eatingSlotIds,
+  freeSlotFor,
   initialAddEntryState,
+  isSelectableMoveDay,
+  moveBounds,
   offersReminder,
   parkedMoveTarget,
   repeatRule,
   seriesPlanButtonLabel,
+  seriesRuleLabel,
   type RepeatDraft,
   type AddEntryAction,
   type AddEntryChoice,
@@ -71,7 +78,7 @@ import { OFFLINE_EDIT_HINT, undoAction, useOnlineOnly } from '@/features/shell/o
 import { AddEntryCreateBody, addEntryCreateAction, useAddEntryCreate } from './add-entry-create';
 import { AddEntryDetails } from './add-entry-details';
 import { AddEntrySearch, AddEntrySearchHeader, addEntryTabs } from './add-entry-search';
-import { addSheetTitle } from './labels';
+import { addSheetTitle, draftSheetTitle } from './labels';
 import { PLAN_ONLINE_HINT } from './plan-suggestions';
 import { useReminderForm } from './reminder-block';
 
@@ -102,8 +109,11 @@ export function AddEntrySheet(props: {
   duplicateOf?: MealPlanEntry;
   /** Spec 0123, REQ-005: an agent's draft, "Vorschlag prüfen" (agent-draft-seed.ts). */
   seed?: CalendarDraftSeed;
-  /** Spec 0123: called once the entry or series is saved. */
-  onSaved?: () => void;
+  /**
+   * Spec 0123: called once the entry or series is saved; spec 0193: with what takes it back
+   * ("Rückgängig" of the agent's card, REQ-010) and the day it was saved on (AC-016).
+   */
+  onSaved?: (undo: () => boolean, detail: string) => void;
 }) {
   const online = useOnlineOnly();
   const today = useToday();
@@ -126,6 +136,7 @@ export function AddEntrySheet(props: {
   };
   const activities = useActivities();
   const members = useMembers();
+  const planEntries = usePlanEntries();
   const articlesById = useArticlesById();
   const recipesById = useRecipesById();
   const restaurantsById = useRestaurantsById();
@@ -185,12 +196,30 @@ export function AddEntrySheet(props: {
   });
   const remindable = offersReminder(date, today);
 
+  const slotOrder = [...slots].sort((a, b) => a.sort - b.sort).map((slot) => slot.id);
+  /**
+   * Spec 0215, REQ-016 (L14-07): leftovers for a day as a whole start in a meal free of dishes and
+   * restaurants that lies after their dish; else as before.
+   */
+  const freeSlotOf = (next: AddEntryChoice): Id | undefined => {
+    const day = state.target.date;
+    if (next.kind !== 'leftovers' || state.target.slotChosen !== false || !day) return undefined;
+    const bounds = moveBounds(
+      { ...next.source, id: 'new', kind: 'leftovers', leftoversOfEntryId: next.source.id },
+      planEntries,
+      slotOrder,
+    );
+    return freeSlotFor(slotOrder, eatingSlotIds(planEntries, day), state.target.slotId, (slotId) =>
+      isSelectableMoveDay(bounds, day, slotId),
+    );
+  };
   const chooseAction = (next: AddEntryChoice): AddEntryAction => ({
     type: 'choose',
     choice: next,
     eaterIds: defaultEaterIds(),
     context,
-    firstSlotId: [...slots].sort((a, b) => a.sort - b.sort)[0]?.id,
+    firstSlotId: slotOrder[0],
+    freeSlotId: freeSlotOf(next),
   });
   const choose = (next: AddEntryChoice) => {
     dispatch(chooseAction(next));
@@ -244,6 +273,17 @@ export function AddEntrySheet(props: {
     // Spec 0123, decision 7: the series as "n übernehmen" writes it, with the Notiz.
     const series =
       rule && date ? addEntrySeriesInput(request, rule, date, repeat.until) : undefined;
+    // Spec 0193, decision 7: taken right before the write, so it undoes only this one.
+    const undo = props.onSaved ? snapshot() : undefined;
+    const saved = [
+      draftDayDetail({
+        date,
+        ...(state.startsAt ? { startsAt: state.startsAt } : {}),
+        ...(state.endsAt ? { endsAt: state.endsAt } : {}),
+        ...(slotName ? { slotName } : {}),
+      }),
+      ...(rule && date ? [seriesRuleLabel(rule, date)] : []),
+    ].join(' · ');
     if (rule && date && series) {
       try {
         createActivitySeries(series);
@@ -252,7 +292,7 @@ export function AddEntrySheet(props: {
         return;
       }
       takeFromSelection(pickOf(choice));
-      props.onSaved?.();
+      if (undo) props.onSaved?.(undo, saved);
       props.onClose();
       return;
     }
@@ -274,7 +314,7 @@ export function AddEntrySheet(props: {
       return;
     }
     takeFromSelection(pickOf(choice));
-    props.onSaved?.();
+    if (undo) props.onSaved?.(undo, saved);
     props.onClose();
   };
 
@@ -384,6 +424,18 @@ export function AddEntrySheet(props: {
       planHint={online.offline ? PLAN_ONLINE_HINT : online.hint}
     />
   );
+  const stopCreating = () =>
+    focusAfterChange(
+      () => dispatch({ type: 'stopCreating' }),
+      () => searchField.current,
+    );
+  // Spec 0220 (A15-04): Android's back key in a step does what its "‹ Zurück" does.
+  const presetDetails = props.activityId !== undefined || props.duplicateOf !== undefined;
+  const stepBack = creating
+    ? stopCreating
+    : choice && !presetDetails
+      ? () => dispatch({ type: 'backToSearch' })
+      : undefined;
   // Beside a swipe the neighbouring tab's hits, as the tab would show them.
   const tabsSwipe = tabSwipe(tabOptions, state.tab, chooseTab, (tab) => search({ ...state, tab }));
   return (
@@ -395,10 +447,11 @@ export function AddEntrySheet(props: {
           ? props.onClose()
           : discardFirst(addEntryChanged(state, opened) || repeat.kind !== 'none', props.onClose)
       }
-      title={props.seed ? 'Vorschlag prüfen' : addSheetTitle(date, slotName, slotChosen)}
+      title={props.seed ? draftSheetTitle(date) : addSheetTitle(date, slotName, slotChosen)}
       testID="add-entry-sheet"
       // Spec 0180, REQ-008 (E8-10): a new step starts at the top, not mid-form.
       contentKey={addEntryStepKey(state)}
+      stepBack={stepBack}
       size="l"
       // Search and tabs stay at the top; switching tabs keeps the window's size (AC-022).
       header={
@@ -435,12 +488,7 @@ export function AddEntrySheet(props: {
           dispatch={dispatch}
           create={create}
           onChoose={choose}
-          onBack={() =>
-            focusAfterChange(
-              () => dispatch({ type: 'stopCreating' }),
-              () => searchField.current,
-            )
-          }
+          onBack={stopCreating}
         />
       ) : choice ? (
         <AddEntryDetails
@@ -450,7 +498,9 @@ export function AddEntrySheet(props: {
           slots={slots}
           today={today}
           // A duplicate chooses its day like "Einplanen" on an activity (spec 0096, AC-012).
-          preset={props.activityId !== undefined || props.duplicateOf !== undefined}
+          preset={presetDetails}
+          // Spec 0193, REQ-009: an agent's draft shows its day and lets it be changed.
+          pickDay={props.seed !== undefined}
           reminder={reminder}
           remindable={remindable}
           online={online}

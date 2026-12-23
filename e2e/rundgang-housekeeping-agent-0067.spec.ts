@@ -96,7 +96,7 @@ test('AC-001, AC-003: "KI zuerst" puts the agent in the middle and "Haushalt" fi
   await expect(tid(page, 'tab-haushalt')).toBeVisible();
   await chooseView(page, 'ai_first');
   await open(page, '/');
-  const tabs = page.locator('[role="tab"]');
+  const tabs = page.locator('[role="navigation"] [data-testid^="tab-"]');
   await expect(tabs).toHaveCount(5);
   await expect(tabs.nth(2)).toHaveAttribute('data-testid', 'tab-agent');
   await expect(tid(page, 'tab-agent')).toHaveAccessibleName('KI-Agent');
@@ -106,7 +106,7 @@ test('AC-001, AC-003: "KI zuerst" puts the agent in the middle and "Haushalt" fi
   await expect(tid(page, 'agent-screen')).toBeVisible();
   // The agent is a tab; on phones it opens as a focus view without the bar (spec 0069, AC-002).
   if (isPhone(page)) await expect(tid(page, 'agent-close')).toBeVisible();
-  else await expect(tid(page, 'nav-agent')).toHaveAttribute('aria-selected', 'true');
+  else await expect(tid(page, 'nav-agent')).toHaveAttribute('aria-current', 'page');
   await open(page, '/verwalten');
   await expect(page.locator('[data-testid^="manage-entry-"]').first()).toHaveAttribute(
     'data-testid',

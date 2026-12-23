@@ -125,8 +125,72 @@ export function cutStillNeeded(
   width: number,
   measure: (piece: string) => number,
   slack = 1,
+  /** Spec 0220 (A15-02): how far a piece ending in "-" may stand past the line (`hyphenHang`). */
+  hyphenRoom = 0,
 ): boolean {
   const pieces = text.split(/\s+/).flatMap((word) => word.split(/(?<=-)/));
-  const widest = Math.max(0, ...pieces.map(measure));
-  return widest > width + slack;
+  return pieces.some(
+    (piece) => measure(piece) > width + slack + (piece.endsWith('-') ? hyphenRoom : 0),
+  );
+}
+
+/**
+ * The first line of a two-line title with a word too wide for the line (spec 0205, REQ-014,
+ * A12-06): the whole words from the start that fit, and the rest for the second line, which is cut
+ * with "…". Undefined when the title fits whole or already its first word is too wide: then it
+ * stays one line with "…" (spec 0057, REQ-004).
+ */
+export function firstLineWords(
+  text: string,
+  width: number,
+  measure: (piece: string) => number,
+  slack = 1,
+): { lead: string; rest: string } | undefined {
+  return titleLines(text, width, measure, slack, 2);
+}
+
+/**
+ * The lines of a title of up to `lines` lines with a word too wide for the line (spec 0208,
+ * REQ-003, D13-01): whole words, and a word's parts up to a hyphen, fill the lines as the browser
+ * would break them (`lead`, lines joined by "\n"); the first piece that does not fit alone, or what
+ * is left when only the last line remains, is the `rest` for one last line cut with "…". So no line
+ * ever starts with the rest of a word. Undefined when the title fits whole, fits when broken at
+ * spaces and hyphens, or already its first piece is too wide (one line with "…", spec 0057).
+ */
+export function titleLines(
+  text: string,
+  width: number,
+  measure: (piece: string) => number,
+  slack = 1,
+  lines = 2,
+): { lead: string; rest: string } | undefined {
+  const words = text.trim().split(/\s+/);
+  const fits = (piece: string) => measure(piece) <= width + slack;
+  if (fits(words.join(' '))) return undefined;
+  const pieces = words.flatMap((word, index) =>
+    word.split(/(?<=-)/).map((part, at) => ({ text: part, sep: at > 0 || index === 0 ? '' : ' ' })),
+  );
+  const done: string[] = [];
+  let current = '';
+  for (let index = 0; index < pieces.length; index += 1) {
+    const piece = pieces[index] as { text: string; sep: string };
+    if (current !== '' && fits(current + piece.sep + piece.text)) {
+      current += piece.sep + piece.text;
+      continue;
+    }
+    if (current !== '') {
+      done.push(current);
+      current = '';
+    }
+    if (done.length >= lines - 1 || !fits(piece.text)) {
+      if (done.length === 0) return undefined;
+      const rest = pieces
+        .slice(index)
+        .map((part, at) => (at === 0 ? part.text : part.sep + part.text))
+        .join('');
+      return { lead: done.join('\n'), rest };
+    }
+    current = piece.text;
+  }
+  return undefined;
 }

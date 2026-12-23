@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
 
-import { revealScrollTop, scrollPlaceOf } from './scroll-reveal';
+import { revealScrollTop, scrollPlaceOf, scrollToTopOf } from './scroll-reveal';
 
 const view = { top: 100, bottom: 700 };
 
@@ -71,5 +71,20 @@ describe('scrollPlaceOf (spec 0180, REQ-007)', () => {
     expect(scrollPlaceOf(row)).toBeUndefined();
     expect(scrollPlaceOf(null)).toBeUndefined();
     row.remove();
+  });
+});
+
+describe('scrollToTopOf (spec 0207, REQ-019)', () => {
+  it('AC-019 (L13-08): the next step of a window starts at its top, not where the last one stood', () => {
+    const area = document.createElement('div');
+    area.style.overflowY = 'auto';
+    const row = document.createElement('div');
+    area.append(row);
+    document.body.append(area);
+    area.scrollTop = 420;
+    scrollToTopOf(row);
+    expect(area.scrollTop).toBe(0);
+    area.remove();
+    expect(() => scrollToTopOf(null)).not.toThrow();
   });
 });

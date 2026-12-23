@@ -27,6 +27,7 @@ export * from './commands-recurring';
 export * from './commands-places';
 export * from './commands-packing';
 export * from './commands-training';
+export * from './commands-training-termin';
 export * from './commands-together';
 export * from './commands-workouts';
 export * from './commands-notices';
@@ -66,10 +67,11 @@ export {
   VIDEO_LOAD_FAILED_MESSAGE,
   VIDEO_SAVE_FAILED_MESSAGE,
 } from './recipe-video';
-export { snapshot, OfflineError } from './store';
+export { commitHeld, NotSavedError, OfflineError, snapshot } from './store';
 export { useAddressedObject, type AddressedKind } from './addressed';
 export { useAppVersionState } from './app-version';
 export {
+  deviceSession,
   onWriteRejected,
   syncNow,
   unsentStoreChangeCount,
@@ -77,7 +79,9 @@ export {
   WRITE_REJECTED_MESSAGE,
 } from './backend';
 export { TransportError } from './transport';
+export { currentAccountDeletionPlan } from './account-deletion';
 export {
+  deleteAccount,
   readAuthConfig,
   signInWithGoogle,
   signInWithTestAccount,

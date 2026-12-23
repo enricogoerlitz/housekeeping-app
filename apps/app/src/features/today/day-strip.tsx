@@ -9,12 +9,11 @@ import {
 import {
   tripStripes,
   dayDots,
-  dayMonthLongLabel,
+  monthName,
   overviewSection,
   parseISODate,
   stripeSegment,
   tileEntry,
-  weekdayLong,
   weekdayShort,
   type TripStripe,
   type ISODate,
@@ -37,11 +36,13 @@ import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 
 import { stripeA11y, stripeLine, useStripeColors } from '@/features/calendar/calendar-parts';
+import { stripeWho } from '@/features/calendar/calendar-data';
 import { EntryPicture } from '@/features/meal-plan/entry-picture';
 import { usePlanEntriesWithSeries } from '@/features/meal-plan/series-entries';
 import { KIND_LABELS } from '@/features/meal-plan/kind-badges';
 import { OFFLINE_EDIT_HINT, useOnlineOnly } from '@/features/shell/offline';
 
+import { dayStripLabel } from './day-strip-label';
 import { plannedTitle } from './planned-title';
 
 type PressState = { pressed: boolean; hovered?: boolean; focused?: boolean };
@@ -84,6 +85,23 @@ export function DayStrip(props: DayStripProps) {
     return segment ? [{ stripe, start: segment.start, end: segment.end }] : [];
   });
   const reserve = isPhone && !props.tiles;
+  const membersById = useMembersById();
+  // Spec 0205, REQ-005 (Y12-05): each day names the trips that touch it.
+  const tripsOn = (date: ISODate) => [
+    ...new Set(
+      stripes
+        .filter(({ stripe }) => stripe.from <= date && date <= stripe.to)
+        .map(({ stripe }) =>
+          [
+            `${stripeWho(stripe, membersById)} ${stripe.kind === 'holiday' ? 'im Urlaub' : 'unterwegs'}`,
+            stripe.note ? `(${stripe.note})` : undefined,
+            stripe.draft ? 'Entwurf' : undefined,
+          ]
+            .filter(Boolean)
+            .join(' '),
+        ),
+    ),
+  ];
 
   return (
     // On phones it ends the bar at the top; no gap of its own below it (review 03.12., 38).
@@ -91,9 +109,9 @@ export function DayStrip(props: DayStripProps) {
       <View style={{ flexDirection: 'row', gap: props.tiles ? 10 : 0 }}>
         {section.dates.map((date) =>
           props.tiles ? (
-            <DayTile key={date} date={date} {...props} entries={entries} />
+            <DayTile key={date} date={date} {...props} entries={entries} trips={tripsOn(date)} />
           ) : (
-            <DayColumn key={date} date={date} {...props} entries={entries} />
+            <DayColumn key={date} date={date} {...props} entries={entries} trips={tripsOn(date)} />
           ),
         )}
       </View>
@@ -113,15 +131,34 @@ export function DayStrip(props: DayStripProps) {
 interface DayProps extends DayStripProps {
   date: ISODate;
   entries: MealPlanEntry[];
+  /** The trips touching the day, for its name: "Ganzer Haushalt unterwegs". */
+  trips: string[];
 }
 
+/** "Für Montag, 21. Dezember hinzufügen": the long form of a day for the "+" of an empty tile. */
 function dayName(date: ISODate, today: ISODate): string {
-  return `${date === today ? 'Heute, ' : ''}${weekdayLong(date)}, ${dayMonthLongLabel(date)}`;
+  const parsed = parseISODate(date);
+  return `${date === today ? 'heute, ' : ''}${weekdayShort(date)} ${parsed.getDate()}. ${monthName(parsed.getMonth())}`;
 }
 
-function dayLabel(date: ISODate, today: ISODate, dots: KindRole[]): string {
-  const kinds = dots.map((role) => KIND_LABELS[role]).join(', ');
-  return `${dayName(date, today)}: ${kinds || 'nichts geplant'}`;
+/**
+ * The name starts with the visible text (Spec 0194, REQ-009, Y11-10) and says the date once, the
+ * further entries in words and the trips (spec 0205, REQ-005); "gewählt" is aria-pressed.
+ */
+function dayLabel(
+  props: DayProps,
+  dots: KindRole[],
+  shown: { head: string; title?: string; more?: number },
+): string {
+  return dayStripLabel({
+    head: shown.head,
+    day: String(parseISODate(props.date).getDate()),
+    month: monthName(parseISODate(props.date).getMonth()),
+    title: shown.title,
+    more: shown.more ?? 0,
+    kinds: dots.map((role) => KIND_LABELS[role]).join(', '),
+    trips: props.trips,
+  });
 }
 
 /** Phone: weekday, date in a circle (filled when chosen, ringed for today), the kinds' dots. */
@@ -137,8 +174,11 @@ function DayColumn(props: DayProps) {
     <Pressable
       testID={`today-week-${date}`}
       accessibilityRole="button"
-      accessibilityLabel={`${dayLabel(date, props.today, dots)}${selected ? ', gewählt' : ''}`}
-      aria-selected={selected}
+      accessibilityLabel={dayLabel(props, dots, {
+        head: weekdayShort(date),
+        title: isToday ? 'heute' : undefined,
+      })}
+      aria-pressed={selected}
       onPress={() => props.onSelect(date)}
       // Hover only with a mouse, the ring only with the keyboard (spec 0019, REQ-002, REQ-003).
       style={(state) => [
@@ -225,8 +265,8 @@ function DayTile(props: DayProps) {
       <Pressable
         testID={`today-week-${date}`}
         accessibilityRole="button"
-        accessibilityLabel={`${dayLabel(date, props.today, dots)}${selected ? ', gewählt' : ''}`}
-        aria-selected={selected}
+        accessibilityLabel={dayLabel(props, dots, { head, title: title ?? 'frei', more })}
+        aria-pressed={selected}
         onPress={() => props.onSelect(date)}
         style={(state) => [
           {
@@ -340,6 +380,8 @@ function StripeLine(props: { stripe: TripStripe; start: number; end: number; day
   return (
     <View
       testID={`today-week-stripe-${props.stripe.tripId}`}
+      // A picture with its name, so the label is read (spec 0205, REQ-005, Y12-05).
+      role="img"
       accessibilityLabel={stripeA11y(props.stripe, membersById)}
     >
       <View style={{ height: 4 }}>

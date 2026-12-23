@@ -837,6 +837,18 @@ beliebiges Mitglied, bei „Zu zweit“ beide. An nicht freien Tagen ist die Auf
 - **Nicht verwenden:** Ruhetag, Anwesenheitstag
 - **Abgrenzung:** Der _Termin nach Reisen_ ist der erste freie Tag ab dem gespeicherten Termin.
 
+### Durchgänge
+
+Bei „Abwechselnd“, wie oft eine Person hintereinander dran ist, bevor die nächste der Reihenfolge
+drankommt (1–9, Standard 1), angezeigt als „Enrico 2×, dann Nadja 1×“ und an der Aufgabe als
+„dran: Enrico (1 von 2)“. Gezählt wird aus dem Verlauf; Übersprungen und Helfende außerhalb der
+Reihenfolge zählen nicht (Spec 0206).
+
+- **Im Code:** `turns` in `Assignment` (`rotating`), `rotationTurns`, `choreDoneRun`,
+  `choreTurnPosition` (`packages/core/src/chores.ts`)
+- **Nicht verwenden:** Gewichtung, Turnus, Runde
+- **Abgrenzung:** Nicht der [Satz](#satz) im Sport.
+
 ### Vertretung
 
 Bei „Abwechselnd“ die nächste Person der Reihenfolge, die zu Hause ist, wenn die reguläre Person auf
@@ -1077,6 +1089,15 @@ Einladungen ist die **Einladungsliste** (ADR-0003: „Allowlist“).
 
 - **Im Code:** `Invitation`, `household_invitations` (ohne `accepted_at`, Spec 0027)
 - **Nicht verwenden:** Whitelist, Freischaltung, angenommene Einladung
+
+### Konto
+
+Der Zugang einer Person mit ihrer Google-Adresse, samt Profil. „Konto löschen“ (Spec 0222) entfernt
+ihn mit allen persönlichen Daten; Haushalte ohne andere Mitglieder gehen mit.
+
+- **Im Code:** `auth.users`, `profiles`, `delete_account`, `AccountDeletionPlan`
+- **Nicht verwenden:** Account, Benutzerkonto
+- **Abgrenzung:** „Haushalt verlassen“ behält das Konto.
 
 ### Testkonto
 
@@ -1822,8 +1843,9 @@ Person, wählbar über Personen-Chips. Am Desktop in der Seitenleiste unter „A
 
 Ein Training einer Person an einem Tag: Sportart, optional Name („Oberkörper“), Datum, Dauer,
 [Notiz](#notiz), [Mitschrift](#mitschrift), Übungen und Sätze. Kurz „Training“. Ein Training ist
-**ein Dokument**: Übungen und Sätze liegen als JSON in der Zeile; je Training gewinnt der zuletzt
-geänderte Stand, Löschen gewinnt (ADR-0024). Geht ohne Netz anlegen, ändern und löschen (Spec 0111).
+**ein Dokument**: Übungen und Sätze liegen als JSON in der Zeile. Ändern zwei Geräte dasselbe
+Training, wird je Satz und Feld zusammengeführt; derselbe Satz: der spätere gilt, Löschen des Trainings
+gewinnt (ADR-0024, Spec 0223). Geht ohne Netz anlegen, ändern und löschen (Spec 0111).
 Es ist „geplant“ oder „gemacht“; der Zustand folgt dem Inhalt: gemacht, sobald ein Satz abgehakt
 ist, eine Route einen Versuch hat oder – ohne Übungen – Dauer oder Strecke eingetragen ist
 (Spec 0148). Nichts läuft, nichts muss beendet werden. Seine Seite ist die

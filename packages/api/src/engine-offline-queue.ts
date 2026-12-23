@@ -4,24 +4,39 @@
 // a refused training is kept, marked, instead of being dropped.
 import {
   applyQueue,
+  confirmBase,
   discardRejected,
+  dispatched,
   enqueue,
   isWorkoutEntry,
   markRejected,
+  mergeWorkouts,
   remapQueue,
   requeue,
+  sameTraining,
   workoutIdOf,
+  workoutMergedMessage,
+  workoutNotSavedMessage,
+  WorkoutSchema,
   type PackEntry,
   type Row,
   type OfflineQueueEntry,
   type TableRows,
+  type Workout,
 } from '@housekeeping/core';
 
+import { readableWorkout } from './db/mapping';
 import type { EngineContext } from './engine-context';
 import { unsent } from './engine-context';
 import { persistQueue } from './engine-persistence';
 import type { StoreAction } from './store';
-import { isNetworkFailure, isTransient, TransportError, type AddEntry } from './transport';
+import {
+  isNetworkFailure,
+  isTransient,
+  TransportError,
+  type AddEntry,
+  type WorkoutSaveResult,
+} from './transport';
 
 function toAddEntry(entry: Extract<OfflineQueueEntry, { kind: 'add' }>): AddEntry {
   const first = entry.contributions[0];
@@ -113,9 +128,12 @@ export async function sendEntry(
   run: readonly PackEntry[],
 ): Promise<boolean> {
   const { transport } = ctx;
-  const sent: OfflineQueueEntry[] = run.length > 0 ? [...run] : [entry];
   // Refused trainings before them stay where they are (spec 0111, AC-026).
-  const leaving = new Set(sent);
+  const leaving = new Set<OfflineQueueEntry>(run.length > 0 ? run : [entry]);
+  // Spec 0223, AC-013: a training on its way may arrive although its answer gets lost.
+  const sent = [...leaving].map((leaves) => withSeq(ctx, dispatched(leaves), leaves));
+  let done = sent;
+  let untaken = false;
   ctx.queue = ctx.queue.filter((candidate) => !leaving.has(candidate));
   ctx.inFlight = sent;
   void persistQueue(ctx);
@@ -154,7 +172,19 @@ export async function sendEntry(
       await transport.setItemLater(entry.itemId, entry.runId, entry.later);
     } else if (entry.kind === 'saveWorkout') {
       // saved, stale and deleted all complete the entry; the pull brings the valid state.
-      await transport.saveWorkout(entry.householdId, entry.workout, entry.restore === true);
+      const { result, workout, lost } = await sendTraining(ctx, entry);
+      if (workout !== entry.workout) done = [{ ...entry, workout }];
+      else if (result === 'saved') {
+        rewriteQueue(ctx, (entries) => confirmBase(entries, workout.id));
+      }
+      untaken = result !== 'saved';
+      if (entry.restore === true && result !== 'deleted') await restorePhotos(ctx, entry);
+      if (lost.length > 0) tellLost(ctx, workout, lost);
+      // Spec 0201, REQ-001 (SA11-02): a change that was not taken is said, so nothing claims
+      // „gesendet“; a „Rückgängig“ the server already has is the wanted state (AC-006).
+      if (result !== 'saved' && entry.restore !== true) {
+        ctx.options.onWriteRejected?.(workoutNotSavedMessage(entry.workout, result));
+      }
     } else if (entry.kind === 'deleteWorkout') {
       await transport.deleteWorkout(entry.householdId, entry.id, entry.editedAt);
     } else if (entry.kind === 'pack') {
@@ -193,7 +223,9 @@ export async function sendEntry(
     if (Object.keys(ids).length > 0) rewriteQueue(ctx, (entries) => remapQueue(entries, ids));
     noteSuccess(ctx);
     ctx.retryAttempt = 0;
-    for (const done of sent) ctx.settling.push({ entry: done, confirmedAt: ctx.startedGeneration });
+    for (const settled of done) {
+      ctx.settling.push({ entry: settled, confirmedAt: ctx.startedGeneration, untaken });
+    }
     ctx.inFlight = [];
     void persistQueue(ctx);
     ctx.rebuild();
@@ -201,10 +233,11 @@ export async function sendEntry(
     return true;
   } catch (error) {
     ctx.inFlight = [];
-    if (isTransient(error)) {
+    // Spec 0201, REQ-002 (SC11-04): a token not renewed yet is no refusal of a training.
+    if (isTransient(error) || (isWorkoutEntry(entry) && isAuthFailure(error))) {
       noteFailure(ctx, error);
       // Back in front, merged with entries queued meanwhile, so counter entries cancel.
-      ctx.queue = requeue(sent, ctx.queue);
+      ctx.queue = requeue(sent, ctx.queue).map((candidate) => withSeq(ctx, candidate, entry));
       void persistQueue(ctx);
       ctx.rebuild();
       scheduleRetry(ctx);
@@ -214,15 +247,130 @@ export async function sendEntry(
     if (isWorkoutEntry(entry) && ctx.cache?.householdIds.includes(entry.householdId)) {
       // Spec 0111, AC-026: kept as "Nicht gespeichert" until changed again or discarded; never
       // blocking the queue. A household the user does not belong to keeps nothing.
-      ctx.queue = markRejected(ctx.queue, entry);
+      ctx.queue = markRejected(ctx.queue, entry).map((candidate) => withSeq(ctx, candidate, entry));
       console.warn(`Training not saved: ${code}`);
+      ctx.options.onWriteRejected?.(
+        entry.kind === 'saveWorkout'
+          ? workoutNotSavedMessage(entry.workout, 'rejected')
+          : DROPPED_MESSAGE,
+      );
     } else {
       // Permanent: dropped and logged, never blocking the queue (sync.md). No row data in logs.
       console.warn(`Store action dropped: ${code}`);
+      // Spec 0201, REQ-001 (AC-004): no „Alle Änderungen gesendet“ after a dropped one. Nothing
+      // of a household the user does not belong to is named.
+      ctx.options.onWriteRejected?.(DROPPED_MESSAGE);
     }
     void persistQueue(ctx);
     ctx.rebuild();
     return true;
+  }
+}
+
+/** Spec 0223, REQ-002: names the places where this device's change does not count. */
+export function tellLost(ctx: EngineContext, workout: Workout, lost: readonly string[]): void {
+  const other = ctx.appState?.members.find(
+    (member) => member.id === workout.memberId && member.id !== ctx.userId,
+  );
+  ctx.options.onWriteRejected?.(workoutMergedMessage(workout, lost, other?.name));
+}
+
+/** Spec 0223, Entscheidung 9: so often a training is merged and saved again in one go. */
+const MERGE_TRIES = 5;
+
+/**
+ * Spec 0223 (ADR-0024, Nachtrag 2026-12-23): saves a training on the state it was built on. When
+ * the server has another one, that state is pulled, merged with this device's changes and saved
+ * again; so is an entry whose base the server never confirmed, before anything is sent
+ * (Entscheidung 16). Throws a permanent error when it cannot be merged or the tries are used up: the
+ * entry then stays „Nicht gespeichert“ as this device has it. An entry without a base (an older app
+ * version) goes out once, and the later state wins as a whole.
+ */
+async function sendTraining(
+  ctx: EngineContext,
+  entry: Extract<OfflineQueueEntry, { kind: 'saveWorkout' }>,
+): Promise<{ result: WorkoutSaveResult; workout: Workout; lost: string[] }> {
+  let { workout, base } = entry;
+  let lost: string[] = [];
+  let mergeFirst = entry.baseUnconfirmed === true;
+  for (let tries = 0; tries < MERGE_TRIES;) {
+    if (!mergeFirst) {
+      tries += 1;
+      const result = await ctx.transport.saveWorkout(
+        entry.householdId,
+        workout,
+        entry.restore === true,
+        base === undefined ? undefined : (base?.editedAt ?? null),
+      );
+      if (result !== 'stale' || base === undefined) {
+        return { result, workout, lost: result === 'saved' ? lost : [] };
+      }
+    }
+    mergeFirst = false;
+    const row = await pulledWorkoutRow(ctx, entry);
+    // Deleted between the answer and the pull: the next try hears it from the server.
+    if (!row) continue;
+    const theirs = readableWorkout(row);
+    // Always from this device's own state, so a second round repeats no decision of the first.
+    const merged =
+      theirs &&
+      mergeWorkouts({
+        known: [entry.base ?? null, ...(entry.maybeSent ?? [])],
+        mine: entry.workout,
+        theirs,
+        times: entry.times,
+      });
+    if (!merged) throw new TransportError('permanent', 'merge_impossible');
+    lost = merged.lost;
+    // Nothing of mine is missing there, e.g. it had arrived and only the answer got lost.
+    if (sameTraining(merged.workout, theirs)) return { result: 'saved', workout: theirs, lost };
+    if (!WorkoutSchema.safeParse(merged.workout).success) {
+      throw new TransportError('permanent', 'merge_invalid');
+    }
+    workout = merged.workout;
+    base = theirs;
+  }
+  throw new TransportError('permanent', 'merge_tries');
+}
+
+/** The training as the server has it now, by the normal pull; waits like offline when it fails. */
+async function pulledWorkoutRow(
+  ctx: EngineContext,
+  entry: Extract<OfflineQueueEntry, { kind: 'saveWorkout' }>,
+): Promise<Row | undefined> {
+  const before = ctx.startedGeneration;
+  await ctx.pullFresh();
+  if (ctx.appliedGeneration <= before) throw new TransportError('transient', 'pull_failed');
+  return ctx.cache?.households[entry.householdId]?.tables.workouts?.[entry.workout.id];
+}
+
+/** Spec 0201, REQ-001 (AC-004): a queue entry that was dropped for good. */
+const DROPPED_MESSAGE = 'Eine Änderung ohne Netz wurde nicht übernommen.';
+
+/** HTTP 401, `not_authenticated` and PostgREST's JWT errors: the token was not renewed yet. */
+const AUTH_CODES = new Set(['not_authenticated', 'PGRST301', 'PGRST303']);
+function isAuthFailure(error: unknown): boolean {
+  return error instanceof TransportError && (error.status === 401 || AUTH_CODES.has(error.code));
+}
+
+/**
+ * Spec 0201, REQ-003 (SC11-05): the pictures of the Mitschrift are no part of the document, so a
+ * training created again by „Rückgängig“ gets them back here (idempotent). A refusal keeps the
+ * training saved: only the pictures are lost (AC-010); a transient failure sends the entry again.
+ */
+async function restorePhotos(
+  ctx: EngineContext,
+  entry: Extract<OfflineQueueEntry, { kind: 'saveWorkout' }>,
+): Promise<void> {
+  const photos = entry.workout.capturePhotos ?? [];
+  if (photos.length === 0) return;
+  try {
+    await ctx.transport.addWorkoutCapturePhotos(entry.householdId, entry.workout.id, photos);
+  } catch (error) {
+    // An expired token is retried with the training (REQ-002), as a network failure.
+    if (isTransient(error) || isAuthFailure(error)) throw error;
+    const code = error instanceof TransportError ? error.code : 'unknown';
+    console.warn(`Pictures of a restored training not kept: ${code}`);
   }
 }
 
@@ -245,6 +393,24 @@ function expectedRow(
   return {};
 }
 
+/**
+ * Spec 0223: the state a change is built on, null for a training not there yet; undefined (the old
+ * rule) for one this version cannot read in full. Its pictures are no part of the document.
+ */
+function baseOf(row: Row | undefined): Workout | null | undefined {
+  if (!row) return null;
+  const workout = WorkoutSchema.safeParse({ ...readableWorkout(row), capturePhotos: undefined });
+  return workout.success ? workout.data : undefined;
+}
+
+/** The training as shown is a state being sent, or one the server did not take. */
+function isUnderWay(ctx: EngineContext, workoutId: string): boolean {
+  return [
+    ...ctx.inFlight,
+    ...ctx.settling.flatMap(({ entry, untaken }) => (untaken ? [entry] : [])),
+  ].some((entry) => isWorkoutEntry(entry) && workoutIdOf(entry) === workoutId);
+}
+
 export function enqueueStoreAction(ctx: EngineContext, action: StoreAction): void {
   let entry: OfflineQueueEntry;
   let baseRow: Row | undefined;
@@ -264,8 +430,11 @@ export function enqueueStoreAction(ctx: EngineContext, action: StoreAction): voi
     baseRow = expectedRow(ctx, 'articles', action.articleId).expected;
   } else if (action.kind === 'saveWorkout' || action.kind === 'deleteWorkout') {
     // Known to the server, or on its way there: deleting it must be sent (ADR-0024, 2).
-    entry = action;
     baseRow = expectedRow(ctx, 'workouts', workoutIdOf(action)).expected;
+    // Spec 0223: what this change was built on; an entry already waiting keeps its own (enqueue).
+    const base = baseOf(baseRow);
+    const unconfirmed = base !== undefined && isUnderWay(ctx, workoutIdOf(action));
+    entry = { ...action, base, ...(unconfirmed && { baseUnconfirmed: true as const }) };
   } else if (action.kind === 'pack') {
     // The counter the device last saw: the cached row, or a newer answer to its own pack entry.
     // The expected row includes the run in flight, so an unpack queued meanwhile ("Rückgängig")

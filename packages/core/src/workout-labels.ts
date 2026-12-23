@@ -91,3 +91,39 @@ export function durationMinutesError(text: string): string | undefined {
   if (minutes > 1440) return 'Höchstens 1440 Minuten';
   return undefined;
 }
+
+/**
+ * Spec 0201, REQ-001 (SA11-02): what the device says when a training that waited for the network
+ * was not taken — deleted or changed newer meanwhile, or refused.
+ */
+export function workoutNotSavedMessage(
+  workout: Pick<Workout, 'name' | 'sportKey'>,
+  reason: 'deleted' | 'stale' | 'rejected',
+): string {
+  const title = `„${workout.name ?? sportTypeOf(workout.sportKey, []).name}“`;
+  if (reason === 'rejected') return `${title} wurde nicht gespeichert.`;
+  const what = reason === 'deleted' ? 'gelöscht' : 'anders geändert';
+  return `${title} wurde inzwischen ${what} – deine Änderung ist nicht gespeichert.`;
+}
+
+/**
+ * Spec 0223, REQ-002: some places of a training were changed on another device too, and there the
+ * change counts; everything else was merged. `person`: whose training it is, when it is not the
+ * reader's (two people have the same exercises in a training gone through together).
+ */
+export function workoutMergedMessage(
+  workout: Pick<Workout, 'name' | 'sportKey'>,
+  lost: readonly string[],
+  person?: string,
+): string {
+  const name = `„${workout.name ?? sportTypeOf(workout.sportKey, []).name}“`;
+  const title = person ? `${name} von ${person.split(' ')[0]}` : name;
+  if (lost.length === 1) {
+    return `${title}: ${lost[0]} wurde inzwischen anders geändert – deine Änderung dort gilt nicht, alles andere ist gespeichert.`;
+  }
+  const places =
+    lost.length > 3
+      ? `${lost.length} Stellen`
+      : `${lost.slice(0, -1).join(', ')} und ${lost.at(-1) ?? ''}`;
+  return `${title}: ${places} wurden inzwischen anders geändert – deine Änderungen dort gelten nicht, alles andere ist gespeichert.`;
+}

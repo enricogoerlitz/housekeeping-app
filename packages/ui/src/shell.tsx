@@ -46,9 +46,13 @@ import { RowExitGate } from './check';
 import { IconButton, keyboardFocusRing } from './controls';
 import { CountBadge } from './count-badge';
 import { useKeyboard } from './keyboard';
+import { useLayoutKeyboard } from './use-layout-keyboard';
 import { useKeyboardGlide } from './keyboard-glide';
+import { linkPress } from './link-press';
 import { useHover } from './pointer';
+import { scrollFade, scrollFadeMask } from './scroll-fade';
 import { scrollableNode, useTopScroller } from './scroll-top';
+import { linkEnter } from './space-key';
 import { tabSwipeTouchAction, type TabSwipe } from './tab-swipe';
 import { TabPreviewContext } from './tab-preview';
 import { TabSwipeArea, arrivingChrome } from './tab-swipe-area';
@@ -134,6 +138,8 @@ interface PhoneChrome {
 const ScreenChromeContext = createContext<{
   collapsed: boolean;
   titleUnder?: boolean;
+  /** The page shows its title big in the content (spec 0205, REQ-003): the bar's is no heading. */
+  largeTitle?: boolean;
   phone?: PhoneChrome;
 }>({
   collapsed: false,
@@ -314,6 +320,12 @@ function scrollNodeTo(node: unknown, top: number): void {
  */
 // A page's root, for what changes the whole page at once (crossfade.ts, spec 0090).
 const SCREEN_PART = { dataSet: { screen: 'true' } } as object;
+/**
+ * Spec 0194, REQ-013 (Y11-11): a page is the main landmark; the skip link („Zum Inhalt“) gives it
+ * the focus by script, without a ring.
+ */
+const MAIN = { role: 'main', tabIndex: -1 } as object;
+const NO_RING = { outlineStyle: 'none' } as unknown as ViewStyle;
 
 export function Screen(props: ScreenProps) {
   // Drawn beside another tab during a swipe: only the content, in that page's frame.
@@ -432,6 +444,17 @@ export function Screen(props: ScreenProps) {
       },
     };
   });
+
+  // Spec 0205, REQ-003 (Y12-03): on every width the page says that it shows its title big, so the
+  // bar's small title is no second heading; the measuring only matters on phones.
+  const [largeTitled, setLargeTitled] = useState(false);
+  const registerTitle = useCallback(
+    (next: unknown) => {
+      setLargeTitled(next !== null);
+      if (overlay) largeTitle.register(next);
+    },
+    [overlay, largeTitle],
+  );
 
   // Also after each render: the bar is laid out after the title registered, and the page may
   // have changed under it.
@@ -871,11 +894,17 @@ export function Screen(props: ScreenProps) {
         props.style,
       ]}
     >
-      <LargeTitleContext.Provider value={overlay ? largeTitle.register : undefined}>
+      <LargeTitleContext.Provider value={registerTitle}>
         <StickyTopContext.Provider value={stickyTop}>{props.children}</StickyTopContext.Provider>
       </LargeTitleContext.Provider>
     </View>
   );
+  // Spec 0220, REQ-004 (Y15-02, WCAG 2.4.11): a row reached with Tab scrolls clear of the floating
+  // footer instead of stopping under it.
+  const clearFooter =
+    props.footerFloats && Platform.OS === 'web'
+      ? ({ scrollPaddingBottom: footerHeight + 12 } as unknown as ViewStyle)
+      : null;
   const scrolling =
     props.scroll === false ? (
       <PageScrollContext.Provider
@@ -888,7 +917,7 @@ export function Screen(props: ScreenProps) {
     ) : (
       <Animated.ScrollView
         ref={scrollView}
-        style={[{ flex: 1, marginTop: top, opacity: measured ? 1 : 0 }, pullStyle]}
+        style={[{ flex: 1, marginTop: top, opacity: measured ? 1 : 0 }, pullStyle, clearFooter]}
         contentContainerStyle={{ paddingTop: inset }}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
@@ -997,6 +1026,8 @@ export function Screen(props: ScreenProps) {
             right: 0,
             paddingTop: 8,
             paddingBottom: 8,
+            // Spec 0220 (Y15-02): first in the document, over the content, under the head.
+            zIndex: 1,
           },
           pageFill(theme, height, chrome.now),
           toolbarSwipes ? touch : undefined,
@@ -1056,6 +1087,7 @@ export function Screen(props: ScreenProps) {
       value={{
         collapsed: overlay && collapsed,
         titleUnder: overlay ? titleUnder : undefined,
+        largeTitle: largeTitled,
         phone,
       }}
     >
@@ -1106,8 +1138,9 @@ export function Screen(props: ScreenProps) {
         <RowExitGate>
           <View
             {...SCREEN_PART}
+            {...MAIN}
             testID={props.testID}
-            style={[{ flex: 1, paddingTop: insets.top }, fill]}
+            style={[{ flex: 1, paddingTop: insets.top }, fill, NO_RING]}
           >
             {hasChrome ? (
               <View style={{ zIndex: 1, paddingTop: 8 }}>
@@ -1136,12 +1169,12 @@ export function Screen(props: ScreenProps) {
   return (
     <AreaToneContext.Provider value={props.tone}>
       <RowExitGate>
-        <View {...SCREEN_PART} testID={props.testID} style={[{ flex: 1 }, fill]}>
+        <View {...SCREEN_PART} {...MAIN} testID={props.testID} style={[{ flex: 1 }, fill, NO_RING]}>
           <View style={{ flex: 1, overflow: 'hidden' }}>
-            {body}
-            {toolbarSwipes ? null : toolbar}
             {/* Spec 0086: transparent itself, so the content shows where the big part slid away;
-              the bar, the big part and the tabs paint the page ground. */}
+              the bar, the big part and the tabs paint the page ground. Spec 0194, REQ-013
+              (Y11-12): first in the document, so the head comes before the content when read or
+              tabbed through; it lies above it anyway. */}
             <View
               ref={chromeNode}
               testID="screen-chrome"
@@ -1154,7 +1187,8 @@ export function Screen(props: ScreenProps) {
                   left: 0,
                   right: 0,
                   paddingTop: insets.top,
-                  zIndex: 1,
+                  // Over the toolbar sliding under it (spec 0220, Y15-02).
+                  zIndex: 2,
                 },
                 chrome.bar === undefined ? fill : null,
               ]}
@@ -1177,12 +1211,16 @@ export function Screen(props: ScreenProps) {
               {header}
               {tabs}
             </View>
+            {/* Spec 0220 (Y15-02): search and filters before the content, so Tab reaches them
+              first instead of after every card, hidden under the head by then. */}
+            {toolbarSwipes ? null : toolbar}
+            {body}
             {/* Spec 0187, REQ-003 (B10-02): a panel pulled to full height covers the page head
               instead of sliding its own head, handle and ✕ under it. */}
             {aside ? (
               <View
                 pointerEvents="box-none"
-                style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, zIndex: 2 }}
+                style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, zIndex: 3 }}
               >
                 {aside}
               </View>
@@ -1339,7 +1377,11 @@ function PhoneHeader(props: ScreenHeaderProps & { chrome: PhoneChrome }) {
                 <View
                   aria-hidden={chrome.label}
                   pointerEvents={chrome.label ? 'none' : 'box-none'}
-                  style={[{ alignSelf: 'flex-start' }, blurShown(!chrome.label, reduced)]}
+                  // Never wider than the bar beside its buttons (spec 0208, REQ-011).
+                  style={[
+                    { alignSelf: 'flex-start', maxWidth: '100%' },
+                    blurShown(!chrome.label, reduced),
+                  ]}
                 >
                   {props.above}
                 </View>
@@ -1419,7 +1461,7 @@ const COMPACT_LABEL: ViewStyle = {
 /** The header beside the sidebar, and wherever no phone Screen holds it. */
 function WideHeader(props: ScreenHeaderProps) {
   const { isPhone } = useBreakpoint();
-  const { collapsed, titleUnder } = useContext(ScreenChromeContext);
+  const { collapsed, titleUnder, largeTitle } = useContext(ScreenChromeContext);
   const theme = useTheme();
   const oneLine = props.titleOneLine === true && isPhone && !collapsed;
   const { ref: titleRef, onRoom } = useShrinkingTitle(
@@ -1429,6 +1471,7 @@ function WideHeader(props: ScreenHeaderProps) {
     return (
       <TitleBar
         {...props}
+        heading={!largeTitle}
         fade={isPhone && titleUnder !== undefined}
         showTitle={!isPhone || (titleUnder ?? collapsed)}
       />
@@ -1503,7 +1546,9 @@ const TITLE_BAR_GAP = 12;
  * thirds, and is cut with "…" below that. It no longer takes a line of its own (review 0003): the
  * bar grew and the page moved as the editor opened (spec 0088, REQ-006, U-34).
  */
-function TitleBar(props: ScreenHeaderProps & { showTitle: boolean; fade: boolean }) {
+function TitleBar(
+  props: ScreenHeaderProps & { showTitle: boolean; fade: boolean; heading: boolean },
+) {
   const reduced = useReducedMotion();
   const theme = useTheme();
   const shrinks = !props.fade && props.showTitle;
@@ -1514,7 +1559,7 @@ function TitleBar(props: ScreenHeaderProps & { showTitle: boolean; fade: boolean
     <Text
       ref={titleRef}
       variant="cardTitle"
-      heading
+      heading={props.heading}
       numberOfLines={1}
       testID={props.testID ?? 'screen-title'}
     >
@@ -1657,6 +1702,14 @@ export const KEYBOARD_HIDES = (
 ) as object;
 
 /**
+ * The room of the tab bar under a page: gives way to the keyboard like `KEYBOARD_HIDES`, and to
+ * Android's keyboard with the tab bar (spec 0197, REQ-012, `layout-keyboard.ts`).
+ */
+export const TAB_BAR_ROOM = (
+  Platform.OS === 'web' ? { dataSet: { keyboardHides: '', barRoom: '' } } : {}
+) as object;
+
+/**
  * The tab bar hides with the keyboard; a page leaving as a copy ends above it (spec 0186, REQ-003,
  * `holdPageCopy`), so the bar stays one and still.
  */
@@ -1671,22 +1724,28 @@ export interface TabBarProps {
   items: NavItem[];
   activeKey: string;
   onSelect: (key: string) => void;
+  /** Name of the navigation, e.g. "Hauptnavigation" (spec 0194, REQ-013). */
+  label?: string;
 }
 
 /** Bottom navigation for phones. */
 export function TabBar(props: TabBarProps) {
   const theme = useTheme();
   const bottom = useBottomInset();
-  // While typing the tab bar gives its room to the page (spec 0032, AC-001).
+  // While typing the tab bar gives its room to the page (spec 0032, AC-001), on Android too
+  // (spec 0197, REQ-012).
   const keyboard = useKeyboard();
+  useLayoutKeyboard();
   const c = theme.colors;
   // Spec 0091, AC-004: a keyboard only expected leaves it, until the keyboard comes (U-09).
   // Spec 0168, AC-002: on the web it stays mounted and goes and comes back with the page height
   // (`data-keyboard-hides`), not 200 ms later with the render.
   if (Platform.OS !== 'web' && keyboard.open && !keyboard.expected) return null;
   return (
+    // Spec 0194, REQ-013 (Y11-11): the bar leads to pages: a navigation of links, not tabs.
     <View
-      accessibilityRole="tablist"
+      role="navigation"
+      aria-label={props.label}
       {...TAB_BAR_MARK}
       style={{
         flexDirection: 'row',
@@ -1723,7 +1782,12 @@ export function TabBar(props: TabBarProps) {
                   keyboardFocusRing(theme, (state as { focused?: boolean }).focused),
                 ]}
               >
-                <Plus size={26} color={c.fabText} strokeWidth={theme.shape.stroke + 0.5} />
+                <Plus
+                  aria-hidden
+                  size={26}
+                  color={c.fabText}
+                  strokeWidth={theme.shape.stroke + 0.5}
+                />
               </Pressable>
             </View>
           );
@@ -1739,12 +1803,11 @@ export function TabBar(props: TabBarProps) {
           <Pressable
             key={item.key}
             testID={`tab-${item.key}`}
-            accessibilityRole="tab"
+            accessibilityRole="link"
             accessibilityLabel={item.label}
-            accessibilityState={{ selected: active }}
-            // react-native-web ignores accessibilityState.
-            aria-selected={active}
+            aria-current={active ? 'page' : undefined}
             onPress={() => props.onSelect(item.key)}
+            {...linkEnter(() => props.onSelect(item.key))}
             style={(state) => [
               {
                 flex: 1,
@@ -1773,6 +1836,7 @@ export function TabBar(props: TabBarProps) {
               }}
             >
               <Glyph
+                aria-hidden
                 size={featured && active ? 27 : 24}
                 color={tint}
                 strokeWidth={featured && active ? theme.shape.stroke + 0.5 : theme.shape.stroke}
@@ -1803,6 +1867,8 @@ export interface SidebarEntry {
   icon: IconName;
   active?: boolean;
   onPress: () => void;
+  /** Its page: on the web the entry is a real link, ⌘-click opens a new tab (spec 0197, REQ-010). */
+  href?: string;
   testID?: string;
 }
 
@@ -1834,6 +1900,8 @@ export interface SidebarProps extends TabBarProps {
   groups?: SidebarGroup[];
   /** testID of the scrolling part. */
   groupsTestID?: string;
+  /** The page of an area, so its entry is a real link (spec 0197, REQ-010). */
+  itemHref?: (key: string) => string | undefined;
   /** Bottom area, e.g. the profile entry. */
   footer?: ReactNode;
 }
@@ -1848,8 +1916,16 @@ export function Sidebar(props: SidebarProps) {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   const c = theme.colors;
+  // Spec 0197, REQ-007 (D11-06): the groups fade where more follows, so a low window shows that
+  // they scroll (macOS draws no scroll bar).
+  const [groupsScroll, setGroupsScroll] = useState({ offset: 0, content: 0, view: 0 });
+  const groupsMask =
+    Platform.OS === 'web' ? scrollFadeMask(scrollFade(groupsScroll), 'to bottom') : undefined;
   return (
+    // Spec 0194, REQ-013 (Y11-11): the whole bar is the navigation.
     <View
+      role="navigation"
+      aria-label={props.label}
       style={{
         width: SIDEBAR_WIDTH,
         paddingTop: insets.top + 24,
@@ -1901,19 +1977,20 @@ export function Sidebar(props: SidebarProps) {
           </Pressable>
           {props.brandAccessory}
         </View>
-        <View accessibilityRole="tablist" style={{ gap: 4 }}>
+        <View style={{ gap: 4 }}>
           {props.items
             .filter((item) => !item.action)
             .map((item) => (
               <SidebarRow
                 key={item.key}
-                tab
+                area
                 entry={{
                   key: item.key,
                   label: item.label,
                   icon: item.icon,
                   active: item.key === props.activeKey,
                   onPress: () => props.onSelect(item.key),
+                  href: props.itemHref?.(item.key),
                   testID: `nav-${item.key}`,
                 }}
               />
@@ -1923,9 +2000,26 @@ export function Sidebar(props: SidebarProps) {
       </View>
 
       <ScrollView
-        style={{ flex: 1, marginTop: 20 }}
+        style={[
+          { flex: 1, marginTop: 20 },
+          groupsMask
+            ? ({ maskImage: groupsMask, WebkitMaskImage: groupsMask } as unknown as ViewStyle)
+            : null,
+        ]}
         contentContainerStyle={{ paddingHorizontal: 14, paddingBottom: 12, gap: 20 }}
         showsVerticalScrollIndicator={false}
+        scrollEventThrottle={16}
+        onLayout={(event) => {
+          const view = event.nativeEvent.layout.height;
+          setGroupsScroll((now) => (now.view === view ? now : { ...now, view }));
+        }}
+        onContentSizeChange={(_, content) =>
+          setGroupsScroll((now) => (now.content === content ? now : { ...now, content }))
+        }
+        onScroll={(event) => {
+          const offset = event.nativeEvent.contentOffset.y;
+          setGroupsScroll((now) => (now.offset === offset ? now : { ...now, offset }));
+        }}
         testID={props.groupsTestID}
       >
         {props.groups?.map((group) => (
@@ -1961,8 +2055,8 @@ export function Sidebar(props: SidebarProps) {
   );
 }
 
-/** One row of the sidebar: an area (role tab) or a page in a group (a link). */
-function SidebarRow(props: { entry: SidebarEntry; tab?: boolean }) {
+/** One row of the sidebar, a link: an area or a page in a group. */
+function SidebarRow(props: { entry: SidebarEntry; area?: boolean }) {
   const hover = useHover();
   const theme = useTheme();
   const c = theme.colors;
@@ -1974,12 +2068,14 @@ function SidebarRow(props: { entry: SidebarEntry; tab?: boolean }) {
   return (
     <Pressable
       testID={entry.testID}
-      accessibilityRole={props.tab ? 'tab' : 'link'}
+      // A real link on the web (spec 0197, REQ-010); without an address Enter follows it too
+      // (spec 0194, REQ-013).
+      {...(entry.href
+        ? linkPress(entry.href, entry.onPress)
+        : { onPress: entry.onPress, ...linkEnter(entry.onPress) })}
+      accessibilityRole="link"
       accessibilityLabel={entry.label}
-      accessibilityState={props.tab ? { selected: active } : undefined}
-      aria-selected={props.tab ? active : undefined}
-      aria-current={!props.tab && active ? 'page' : undefined}
-      onPress={entry.onPress}
+      aria-current={active ? 'page' : undefined}
       style={(state) => {
         const { hovered, focused } = state as { hovered?: boolean; focused?: boolean };
         return [
@@ -1987,7 +2083,7 @@ function SidebarRow(props: { entry: SidebarEntry; tab?: boolean }) {
             flexDirection: 'row',
             alignItems: 'center',
             gap: 12,
-            minHeight: props.tab ? 46 : 44,
+            minHeight: props.area ? 46 : 44,
             paddingHorizontal: 12,
             borderRadius: theme.shape.radius.control,
             backgroundColor: active
@@ -2001,7 +2097,8 @@ function SidebarRow(props: { entry: SidebarEntry; tab?: boolean }) {
       }}
     >
       <Glyph
-        size={props.tab ? 21 : 19}
+        aria-hidden
+        size={props.area ? 21 : 19}
         color={active ? activeFg : c.textMuted}
         strokeWidth={theme.shape.stroke}
       />

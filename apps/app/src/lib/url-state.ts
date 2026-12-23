@@ -1,13 +1,17 @@
 import {
   CLOSING_LOCK_MAX_MS,
+  createHistoryLayers,
+  type HistoryEntry,
+  type HistoryLayers,
   closingPatch,
   forgetPlace,
   EMPTY_PLACE,
-  isOwnWindowOnTop,
   openedFromTab,
   openerOf,
   keptOpener,
+  manageEntryHref,
   originBackPlan,
+  backLeadsToHub,
   originFor as originForPlace,
   pageTransition,
   pageParamsBefore,
@@ -17,13 +21,11 @@ import {
   replacingPlace,
   readPageParams,
   tabPressAction,
-  windowClosedByBack,
   type KeptOpener,
   type Origin,
   type PageKey,
   type PageParams,
   type PlaceState,
-  type WindowEntry,
 } from '@housekeeping/core';
 import { useToday } from '@housekeeping/api';
 import {
@@ -48,7 +50,13 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from 'react';
-import { scrollShownToTop } from '@housekeeping/ui';
+import {
+  openBackLayers,
+  scrollShownToTop,
+  subscribeBackLayers,
+  useBreakpoint,
+  type BackLayer,
+} from '@housekeeping/ui';
 import { leaveToStartPage } from '@/features/shell/stack-transition';
 import { Platform } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
@@ -66,14 +74,30 @@ type Query = Record<string, string | string[] | undefined>;
 
 const isWeb = Platform.OS === 'web' && typeof window !== 'undefined';
 
-// ---------- Windows in the browser history ----------
+// ---------- Windows and layers in the browser history ----------
 
-const windows: WindowEntry[] = [];
-// Between ✕ (history back) and the popstate that restores the page, a change of parameters would
-// be undone by that restore: it waits and applies after it (e.g. selecting what the window
-// just created).
-let closingWindow = false;
-const afterClose: (() => void)[] = [];
+/** The Navigation API's part used here (Chromium; Safari since 26.2). */
+interface NavigationKeys {
+  currentEntry: HistoryEntry | null;
+  entries(): HistoryEntry[];
+  addEventListener(
+    type: 'navigate',
+    listener: (
+      event: Event & {
+        navigationType: string;
+        destination: { key: string };
+        cancelable: boolean;
+      },
+    ) => void,
+  ): void;
+}
+const navigationApi = (): NavigationKeys | undefined =>
+  (window as unknown as { navigation?: NavigationKeys }).navigation;
+
+// Spec 0075, AC-078 (Enrico on the iPhone): in the chat, the swipe from the right edge of the
+// installed app (Forward) opened "Verlauf" again. There, Forward to a closed window's entry changes
+// nothing; elsewhere Back and Forward reopen a window as before (spec 0029, AC-004).
+const NO_FORWARD_INTO_WINDOWS: ReadonlySet<PageKey> = new Set(['ki-agent']);
 
 // Spec 0174, REQ-004 (F6-05, E6-04): the parameters a window closed by ✕ leaves behind, read by its
 // page from the tap on until the address has them (`paramsWhileClosing`).
@@ -103,101 +127,76 @@ const closingNow = () =>
 const ADDRESS_SETTLE_MS = 250;
 const notClosing = () => undefined;
 
-function location(): string {
-  return window.location.pathname + window.location.search + window.location.hash;
-}
-function entryId(): unknown {
-  return (window.history.state as { id?: unknown } | null)?.id;
-}
+// Spec 0190 and spec 0203, REQ-004 (C12-02): the history glue (windows, layers, the router's writes)
+// is `createHistoryLayers` in core, tested there; here only the browser is wired to it.
+const historyGlue: HistoryLayers | undefined = isWeb ? wireHistory() : undefined;
 
-/** The Navigation API's part used here (Chromium; Safari since 26.2). */
-interface NavigationKeys {
-  currentEntry: { key: string } | null;
-  addEventListener(
-    type: 'navigate',
-    listener: (event: Event & { navigationType: string; destination: { key: string } }) => void,
-  ): void;
-}
-const navigationApi = (): NavigationKeys | undefined =>
-  (window as unknown as { navigation?: NavigationKeys }).navigation;
-/** The browser's key of the current history entry; the router's id is shared by a window's copy. */
-function entryKey(): string | undefined {
-  return navigationApi()?.currentEntry?.key;
-}
-
-// Spec 0075, AC-078 (Enrico on the iPhone): a closed window's entry stays in the history ahead of
-// the page; in the chat, the swipe from the right edge of the installed app (Forward) opened
-// "Verlauf" again. There, Forward to such an entry changes nothing: it is cancelled where the
-// browser lets it be, else the page goes back at once, and neither step reaches the router.
-// Elsewhere Back and Forward reopen a window as before (spec 0029, AC-004).
-const NO_FORWARD_INTO_WINDOWS: ReadonlySet<PageKey> = new Set(['ki-agent']);
-const closedWindows = new Set<string>();
-let bouncing = false;
-
-// The router does not know a history entry that only differs in a window's parameters (it would
-// remount the page to restore it). The window entry is a copy of the page's own entry; going back
-// to that copy is caught here first, before the router's own listener, and only closes the window.
-if (isWeb) {
-  navigationApi()?.addEventListener('navigate', (event) => {
-    if (
-      event.navigationType === 'traverse' &&
-      event.cancelable &&
-      closedWindows.has(event.destination.key)
-    )
-      event.preventDefault();
-  });
-  window.addEventListener(
-    'popstate',
-    (event) => {
-      if (bouncing) {
-        bouncing = false;
-        event.stopImmediatePropagation();
-        return;
-      }
-      const key = entryKey();
-      if (key !== undefined && closedWindows.has(key)) {
-        event.stopImmediatePropagation();
-        bouncing = true;
-        window.history.back();
-        return;
-      }
-      const top = windowClosedByBack(windows, entryId(), location());
-      closingWindow = false;
-      // A Back of the router's own: no window of ours closes.
-      if (!top) setClosing(undefined);
-      if (top) {
-        windows.pop();
-        if (top.key !== undefined) closedWindows.add(top.key);
-        event.stopImmediatePropagation();
-        top.close();
-      }
-      afterClose.splice(0).forEach((apply) => apply());
+function wireHistory(): HistoryLayers {
+  const navigation = navigationApi();
+  const withKeys = navigation !== undefined && typeof navigation.entries === 'function';
+  const browser = window.history;
+  const raw = {
+    push: browser.pushState.bind(browser),
+    replace: browser.replaceState.bind(browser),
+    go: browser.go.bind(browser),
+    back: browser.back.bind(browser),
+  };
+  const glue = createHistoryLayers({
+    state: () => browser.state,
+    location: () => window.location.pathname + window.location.search + window.location.hash,
+    push: (state, url) => raw.push(state, '', url),
+    replace: (state, url) => raw.replace(state, '', url),
+    go: (delta) => raw.go(delta),
+    back: () => raw.back(),
+    navigation: withKeys
+      ? {
+          currentEntry: () => navigation.currentEntry ?? undefined,
+          entries: () => navigation.entries(),
+        }
+      : undefined,
+    openLayers: openBackLayers,
+    later: (run, ms) => {
+      const timer = setTimeout(run, ms);
+      return () => clearTimeout(timer);
     },
-    true,
-  );
+    // A Back of the router's own: no window of ours closes.
+    onRouterBack: () => setClosing(undefined),
+  });
+  if (glue.layersInHistory) {
+    subscribeBackLayers((change: { kind: 'open' | 'close'; layer: BackLayer }) =>
+      change.kind === 'open' ? glue.layerOpened(change.layer) : glue.layerClosed(change.layer),
+    );
+    // The router writes the history too: its writes wait for the app's own Back (decision 4).
+    browser.pushState = (data: unknown, _unused: string, url?: string | URL | null) =>
+      glue.pushState(data, url);
+    browser.replaceState = (data: unknown, _unused: string, url?: string | URL | null) =>
+      glue.replaceState(data, url);
+    browser.go = (delta?: number) => glue.go(delta);
+    browser.back = () => glue.go(-1);
+    browser.forward = () => glue.go(1);
+  }
+  // The router does not know a history entry that only differs in a window's parameters (it would
+  // remount the page to restore it). Going back to a window's copy is caught here first, before
+  // the router's own listener, and only closes the window.
+  navigation?.addEventListener('navigate', (event) => glue.onNavigate(event));
+  window.addEventListener('popstate', (event) => glue.onPopState(event), true);
+  return glue;
 }
 
 /** Runs `apply` once a window closing by ✕ has left the history, or at once when none is. */
 export function afterWindowClosed(apply: () => void): void {
-  if (closingWindow) afterClose.push(apply);
+  if (historyGlue) historyGlue.afterWindowClosed(apply);
   else apply();
 }
 
 function openWindowEntry(apply: () => void, close: () => void, page: PageKey): void {
-  if (!isWeb) return apply();
-  const base = location();
-  window.history.pushState(window.history.state, '', base);
-  windows.push({
-    entryId: entryId(),
-    base,
-    close,
-    key: NO_FORWARD_INTO_WINDOWS.has(page) ? entryKey() : undefined,
-  });
-  apply();
+  if (!historyGlue) return apply();
+  historyGlue.openWindowEntry(apply, close, NO_FORWARD_INTO_WINDOWS.has(page));
 }
 
-function ownWindowOnTop(): boolean {
-  return isWeb && isOwnWindowOnTop(windows, entryId(), location());
+/** The browser's Back for the app's own "‹" and leaving a deleted entry (spec 0190, AC-005). */
+function historyBack(): void {
+  historyGlue?.historyBack();
 }
 
 // ---------- Reading and writing a page's parameters ----------
@@ -318,11 +317,12 @@ export function usePageParams<K extends PageKey>(page: K): PageAddress<K> {
     (patch: PageParams<K>) => {
       // A second tap before the browser went back (a quick double tap on ✕ or beside the window)
       // would go back once more, out of the page.
-      if (closingWindow) return;
-      if (ownWindowOnTop()) {
-        closingWindow = true;
-        setClosing({ page, patch: patch as Record<string, unknown> });
-        window.history.back();
+      if (historyGlue?.closingWindow()) return;
+      if (historyGlue?.ownWindowOnTop()) {
+        // Spec 0190, AC-005: past a question still standing over the window, in one step.
+        historyGlue.closeTopWindow(() =>
+          setClosing({ page, patch: patch as Record<string, unknown> }),
+        );
       } else {
         // A window opened by a link (no entry of its own) leaves through the same guard.
         setClosing({ page, patch: patch as Record<string, unknown> });
@@ -358,6 +358,11 @@ export function forgetCurrentPlace(): void {
   place = forgetPlace(place);
 }
 
+/** The address an entry under "Verwalten" opens: a section's start page as last left (spec 0190). */
+export function manageHref(href: string): string {
+  return manageEntryHref(place, href);
+}
+
 /**
  * Call right before `router.replace` of the page by a neighbour (a swipe through a list's entries):
  * its "Zurück" keeps the opener of the page replaced (spec 0169, REQ-005).
@@ -383,6 +388,12 @@ export function PlaceTracker(): null {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the parameters' content
   }, [pathname, key]);
   return null;
+}
+
+/** The `ansicht` of the address shown, e.g. for the tab's title (spec 0194, REQ-013). */
+export function useShownView(): string {
+  const params = useGlobalSearchParams<Raw>();
+  return typeof params.ansicht === 'string' ? params.ansicht : '';
 }
 
 /** The section highlighted in the tab bar and the sidebar (REQ-006). */
@@ -468,6 +479,11 @@ export interface OriginBack {
    * an entry, the page's own entry is replaced, so the browser's Back never shows it again.
    */
   leave: () => void;
+  /**
+   * For the page's header: on wide screens nothing where "Zurück" would only lead to the page
+   * "Verwalten", which repeats the sidebar (spec 0197, REQ-006).
+   */
+  header: { backLabel?: string; onBack?: () => void };
 }
 
 /**
@@ -485,6 +501,8 @@ export function useOriginBack(
    * its own section, e.g. a collection (spec 0088, REQ-008).
    */
   titleOf?: (openerPath: string) => string | undefined,
+  /** Spec 0201, REQ-009: back only to the section's start page (`originBackPlan`). */
+  listOnly?: boolean,
 ): OriginBack {
   const router = useRouter();
   const pathname = usePathname();
@@ -492,8 +510,10 @@ export function useOriginBack(
   // address (spec 0186, REQ-002: the stack may show the page again for another entry).
   const opener = useKeptOpener(pathname);
   const openerTitle = opener ? titleOf?.(opener.href.split('?')[0] ?? opener.href) : undefined;
-  const plan = originBackPlan({ von, own, opener, place, home, openerTitle });
-  const { historyBack, href } = plan;
+  const plan = originBackPlan({ von, own, opener, place, home, openerTitle, listOnly });
+  const { historyBack: backInHistory, href } = plan;
+  const toHub = backLeadsToHub(plan);
+  const { isWide } = useBreakpoint();
   const back = useCallback(() => {
     // Also where it opens the origin anew: still a way back (spec 0082, REQ-004). The page left
     // slides out as a copy, frame by frame, also inside its own section (spec 0186, REQ-004,
@@ -501,21 +521,22 @@ export function useOriginBack(
     // first frames were all that showed of it. By the router, no Back of the browser, it slides
     // out all the same (spec 0088, REQ-003).
     leaveToStartPage();
-    if (!historyBack) router.navigate(href as never);
-    else if (isWeb) window.history.back();
+    if (!backInHistory) router.navigate(href as never);
+    else if (isWeb) historyBack();
     else router.back();
-  }, [historyBack, href, router]);
+  }, [backInHistory, href, router]);
   const leave = useCallback(() => {
     // Spec 0114, REQ-002 (R-20): the page slides out as a copy, frame by frame, while the deletion
     // re-renders the lists below; the stack's own slide lost its frames to that and jumped.
     // Spec 0186, REQ-007 (N10-08): the copy covers the page at once, with the question that
     // deleted it, so that question never vanishes and comes back in the copy.
     leaveToStartPage({ cover: true });
-    if (!historyBack) router.replace(href as never);
-    else if (isWeb) window.history.back();
+    if (!backInHistory) router.replace(href as never);
+    else if (isWeb) historyBack();
     else router.back();
-  }, [historyBack, href, router]);
-  return { section: plan.section, label: plan.label, back, leave };
+  }, [backInHistory, href, router]);
+  const header = isWide && toHub ? {} : { backLabel: plan.label, onBack: back };
+  return { section: plan.section, label: plan.label, back, leave, header };
 }
 
 /**
@@ -523,9 +544,9 @@ export function useOriginBack(
  * page ("‹ Übersicht"); "‹ Verwalten" when it was loaded directly (the settings, review 03.12.,
  * finding 44).
  */
-export function useOpenerBack(fallback: Origin): OriginBack {
+export function useOpenerBack(fallback: Origin, options?: { listOnly?: boolean }): OriginBack {
   const opener = useKeptOpener(usePathname());
-  return useOriginBack(opener?.section, fallback);
+  return useOriginBack(opener?.section, fallback, undefined, undefined, options?.listOnly);
 }
 
 /**

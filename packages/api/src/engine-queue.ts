@@ -4,6 +4,8 @@ import {
   packBatch,
   rejectFrom,
   sendableEntries,
+  undoConflict,
+  undoRefusedMessage,
   type RowOp,
   type OfflineQueueEntry,
 } from '@housekeeping/core';
@@ -23,6 +25,28 @@ import { isTransient } from './transport';
 
 const HISTORY_LIMIT = 100;
 
+/**
+ * Drops a refused change and the ones built on it, telling each caller. True when one of the
+ * dropped changes has no window of its own to say it (only the toast tells).
+ */
+function takeBack(ctx: EngineContext, entry: OutboxCommit, error: unknown): boolean {
+  const { dropped } = rejectFrom(
+    ctx.commits.map((candidate) => candidate.changeset),
+    entry.changeset.id,
+  );
+  const droppedIds = new Set(dropped.map((changeset) => changeset.id));
+  let unheld = false;
+  for (const candidate of ctx.commits) {
+    if (!droppedIds.has(candidate.changeset.id)) continue;
+    candidate.rejected = true;
+    if (!candidate.held) unheld = true;
+    report(candidate, error);
+  }
+  ctx.commits = ctx.commits.filter((candidate) => !droppedIds.has(candidate.changeset.id));
+  ctx.rebuild();
+  return unheld;
+}
+
 async function sendCommit(ctx: EngineContext, entry: OutboxCommit): Promise<void> {
   entry.changeset = { ...entry.changeset, status: 'sent' };
   try {
@@ -35,7 +59,13 @@ async function sendCommit(ctx: EngineContext, entry: OutboxCommit): Promise<void
     };
     report(entry);
   } catch (error) {
-    if (isTransient(error)) {
+    if (isTransient(error) && entry.held) {
+      // Spec 0192, REQ-005: the window keeps what was typed; if the call did arrive, the next
+      // pull brings it (upsert), and sending it again sets the same value.
+      noteFailure(ctx, error);
+      const announce = takeBack(ctx, entry, error);
+      if (announce) ctx.options.onWriteRejected?.(WRITE_REJECTED_MESSAGE);
+    } else if (isTransient(error)) {
       noteFailure(ctx, error);
       entry.unknownOutcome = true;
       entry.changeset = {
@@ -44,18 +74,7 @@ async function sendCommit(ctx: EngineContext, entry: OutboxCommit): Promise<void
         confirmedAt: ctx.startedGeneration,
       };
     } else {
-      const { dropped } = rejectFrom(
-        ctx.commits.map((candidate) => candidate.changeset),
-        entry.changeset.id,
-      );
-      const droppedIds = new Set(dropped.map((changeset) => changeset.id));
-      for (const candidate of ctx.commits) {
-        if (!droppedIds.has(candidate.changeset.id)) continue;
-        candidate.rejected = true;
-        report(candidate, error);
-      }
-      ctx.commits = ctx.commits.filter((candidate) => !droppedIds.has(candidate.changeset.id));
-      ctx.rebuild();
+      takeBack(ctx, entry, error);
       ctx.options.onWriteRejected?.(entry.rejectedMessage?.(error) ?? WRITE_REJECTED_MESSAGE);
       return;
     }
@@ -139,6 +158,7 @@ export function recordChange<T>(
   const entry: OutboxCommit = {
     seq,
     onOutcome,
+    held: spec.held,
     rejectedMessage: spec.rejectedMessage,
     changeset: { id: `changeset-${seq}`, householdId, ops: change.ops, status: 'pending' },
     send:
@@ -173,12 +193,32 @@ export function recordChange<T>(
   void drain(ctx);
 }
 
-/** "Rückgängig": sends the inverse of every own change since now, newest first. */
-export function undoable(ctx: EngineContext): () => void {
+/**
+ * "Rückgängig": sends the inverse of every own change since now, newest first. True when it did;
+ * false when someone changed or deleted one of their rows since (spec 0191, REQ-003): then nothing
+ * is taken back and onWriteRejected says why.
+ */
+export function undoable(ctx: EngineContext): () => boolean {
   const mark = ctx.seq;
   return () => {
     if (writesDisabled(ctx)) throw new OfflineError();
     const own = ctx.history.filter((entry) => entry.seq > mark && !entry.rejected).reverse();
+    // Per household, newest first: a row's newest own change is the one that counts (AC-009).
+    const conflict = [...new Set(own.map((entry) => entry.changeset.householdId))]
+      .map((householdId) => {
+        const base = ctx.baseTables(householdId);
+        const entries = own
+          .filter((entry) => entry.changeset.householdId === householdId)
+          .map((entry) => ({ ops: entry.changeset.ops, settled: entry.settled }));
+        return base ? undoConflict(entries, base) : undefined;
+      })
+      .find((found) => found !== undefined);
+    if (conflict) {
+      ctx.options.onWriteRejected?.(
+        undoRefusedMessage(conflict, ctx.userId, ctx.appState?.members ?? []),
+      );
+      return false;
+    }
     const now = new Date();
     for (const entry of own) {
       const { inverse } = entry;
@@ -206,5 +246,6 @@ export function undoable(ctx: EngineContext): () => void {
     }
     ctx.rebuild();
     void drain(ctx);
+    return true;
   };
 }

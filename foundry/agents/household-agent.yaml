@@ -141,7 +141,7 @@ definition:
             type:
               - string
               - 'null'
-            description: Freitext-Suche
+            description: Freitext-Suche; mehrere Dinge mit Komma („Milch, Eier“)
           missing:
             type:
               - array
@@ -205,6 +205,7 @@ definition:
                 - cuisine
                 - tags
                 - diet
+                - variant_diets
                 - total_minutes
                 - servings
                 - last_cooked_on
@@ -271,7 +272,7 @@ definition:
                 - fish
                 - meat
                 - unknown
-            description: Ernährung der Standard-Variante, eine davon; vegetarisch = vegan und vegetarian
+            description: Ernährung, eine davon; es genügt eine passende Variante (variant_diets); vegetarisch = vegan und vegetarian
           cuisine:
             type:
               - string
@@ -356,7 +357,7 @@ definition:
             type:
               - string
               - 'null'
-            description: Freitext-Suche
+            description: Freitext-Suche; mehrere Dinge mit Komma („Milch, Eier“)
           missing:
             type:
               - array
@@ -500,7 +501,7 @@ definition:
             type:
               - string
               - 'null'
-            description: Freitext-Suche
+            description: Freitext-Suche; mehrere Dinge mit Komma („Milch, Eier“)
           missing:
             type:
               - array
@@ -609,8 +610,8 @@ definition:
       name: calendar
       description:
         'Liest den Kalender eines Zeitraums (höchstens 62 Tage): Einträge je Tag und Tageszeit
-        (Rezepte, Restaurants, Aktivitäten auch aus Serien, Freitext, Reste), dazu fällige Aufgaben,
-        Urlaub und Reisen.'
+        (Rezepte, Restaurants, Aktivitäten auch aus Serien, Freitext, Reste), dazu die Aufgaben je Tag
+        wie im Haushalt-Streifen, Überfälliges, Urlaub und Reisen.'
       strict: true
       parameters:
         type: object
@@ -653,7 +654,7 @@ definition:
             type:
               - string
               - 'null'
-            description: Freitext-Suche
+            description: Freitext-Suche; mehrere Dinge mit Komma („Milch, Eier“)
           sort:
             type:
               - string
@@ -727,7 +728,7 @@ definition:
             type:
               - string
               - 'null'
-            description: Freitext-Suche
+            description: Freitext-Suche; mehrere Dinge mit Komma („Milch, Eier“)
           sort:
             type:
               - string
@@ -800,7 +801,7 @@ definition:
             type:
               - string
               - 'null'
-            description: Freitext-Suche
+            description: Freitext-Suche; mehrere Dinge mit Komma („Milch, Eier“)
           sort:
             type:
               - string
@@ -852,7 +853,7 @@ definition:
             description: pausiert; null = egal
     - type: function
       name: list_chores
-      description: 'Liest die Aufgaben im Haushalt: fällig am, wer dran ist, Rhythmus, zuletzt erledigt.'
+      description: 'Liest die Aufgaben im Haushalt: fällig am, Stand wie im Fenster, wer dran ist (mit Durchgang), die nächsten Male, Rhythmus, zuletzt erledigt.'
       strict: true
       parameters:
         type: object
@@ -873,7 +874,7 @@ definition:
             type:
               - string
               - 'null'
-            description: Freitext-Suche
+            description: Freitext-Suche; mehrere Dinge mit Komma („Milch, Eier“)
           sort:
             type:
               - string
@@ -925,6 +926,9 @@ definition:
                 - notice_days
                 - remind
                 - overdue
+                - status
+                - turn
+                - upcoming
             description: Felder der Antwort; nur anfragen, was gebraucht wird
           room:
             type:
@@ -970,7 +974,7 @@ definition:
             type:
               - string
               - 'null'
-            description: Freitext-Suche
+            description: Freitext-Suche; mehrere Dinge mit Komma („Milch, Eier“)
           sort:
             type:
               - string
@@ -1052,7 +1056,7 @@ definition:
             type:
               - string
               - 'null'
-            description: Freitext-Suche
+            description: Freitext-Suche; mehrere Dinge mit Komma („Milch, Eier“)
           missing:
             type:
               - array
@@ -1268,7 +1272,7 @@ definition:
                 - fish
                 - meat
                 - unknown
-            description: 'nur Rezepte: Ernährung, eine davon; vegetarisch = vegan und vegetarian'
+            description: 'nur Rezepte: Ernährung, eine davon; es genügt eine passende Variante (variant_diets); vegetarisch = vegan und vegetarian'
           max_minutes:
             type:
               - integer
@@ -2191,6 +2195,7 @@ definition:
               required:
                 - kind
                 - id
+                - variant
               properties:
                 kind:
                   type: string
@@ -2202,6 +2207,13 @@ definition:
                 id:
                   type: string
                   description: die id aus dem Werkzeug-Ergebnis
+                variant:
+                  type:
+                    - string
+                    - 'null'
+                  description:
+                    'nur bei einem Rezept in einer bestimmten Variante: ihr Name (aus variant_diets),
+                    sonst null'
     - type: function
       name: change_recipe
       description:

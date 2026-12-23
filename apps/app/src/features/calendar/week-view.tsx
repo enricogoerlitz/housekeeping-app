@@ -23,7 +23,7 @@ import {
   useHover,
   useTheme,
 } from '@housekeeping/ui';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Pressable, View } from 'react-native';
 
 import { OFFLINE_EDIT_HINT, useOnlineOnly } from '@/features/shell/offline';
@@ -85,6 +85,8 @@ function DayHead(props: { date: ISODate; today: ISODate; upper?: boolean }) {
       <Text
         variant="smallStrong"
         heading
+        // Under the page title (h1) each day is a section (spec 0194, REQ-013).
+        level={2}
         color={isToday ? 'accent' : props.date < props.today ? 'muted' : 'text'}
       >
         {props.upper ? label.toUpperCase() : label}
@@ -114,7 +116,13 @@ function AddToDay(props: { date: ISODate; slotId: Id | undefined; onAdd: WeekVie
 }
 
 /** An empty or filled cell of the desktop grid: "+" shows on hover and on focus. */
-function AddCell(props: { date: ISODate; slotId: Id; onAdd: WeekViewProps['onAdd'] }) {
+function AddCell(props: {
+  date: ISODate;
+  slotId: Id;
+  /** "Do 24. Dez, Abend": which cell it is (spec 0218, REQ-011, Y15-06). */
+  place: string;
+  onAdd: WeekViewProps['onAdd'];
+}) {
   const theme = useTheme();
   const hover = useHover();
   const online = useOnlineOnly();
@@ -122,7 +130,7 @@ function AddCell(props: { date: ISODate; slotId: Id; onAdd: WeekViewProps['onAdd
     <Pressable
       testID={`add-${props.date}-${props.slotId}`}
       accessibilityRole="button"
-      accessibilityLabel="Hinzufügen"
+      accessibilityLabel={`Hinzufügen, ${props.place}`}
       accessibilityHint={online.hint}
       // Greyed out offline but still pressable, so a press says why (spec 0031, review U-2).
       ref={ariaRef({
@@ -270,6 +278,7 @@ function WeekGrid(props: WeekViewProps) {
                 items={chores[date] ?? []}
                 data={data}
                 peopleBelow
+                place={dayMonthLabel(date)}
                 onOpenChore={props.onOpenChore}
               />
             </View>
@@ -305,10 +314,16 @@ function WeekGrid(props: WeekViewProps) {
                     entry={entry}
                     data={data}
                     withReminder
+                    place={`${dayMonthLabel(date)}, ${slot.name}`}
                     onPress={props.onOpenEntry}
                   />
                 ))}
-              <AddCell date={date} slotId={slot.id} onAdd={props.onAdd} />
+              <AddCell
+                date={date}
+                slotId={slot.id}
+                place={`${dayMonthLabel(date)}, ${slot.name}`}
+                onAdd={props.onAdd}
+              />
             </SlotTarget>
           ))}
         </View>
@@ -362,10 +377,18 @@ function StripeBar(props: { stripe: TripStripe; on: boolean; data: CalendarData 
   );
 }
 
+/**
+ * A day's head that stays at the top until the next day pushes it out (spec 0030, AC-002), below
+ * the tabs and the week's line (spec 0092, REQ-007). Its own component: while the week's line
+ * glides, only the heads follow the tabs' height, not the whole week (spec 0195, P11-07).
+ */
+function StickyDayHead(props: { background: string; children: ReactNode }) {
+  const sticky = usePeriodSticky();
+  return <View style={sticky(props.background)}>{props.children}</View>;
+}
+
 function WeekList(props: WeekViewProps) {
   const theme = useTheme();
-  // Spec 0092, REQ-007: below the tabs and the week's line, which stay over the list.
-  const sticky = usePeriodSticky();
   const { data } = props;
   const dates = weekDates(props.weekStart);
   const first = dates[0] ?? props.weekStart;
@@ -418,9 +441,11 @@ function WeekList(props: WeekViewProps) {
             >
               {/* Spec 0030, AC-002: the day's head stays at the top until the next day pushes it
                   out; on the day's own colour. */}
-              <View style={sticky(date === data.today ? theme.colors.accentSoft : theme.colors.bg)}>
+              <StickyDayHead
+                background={date === data.today ? theme.colors.accentSoft : theme.colors.bg}
+              >
                 <DayHead date={date} today={data.today} upper />
-              </View>
+              </StickyDayHead>
               {labelled.map((stripe) => (
                 <TripStripeView
                   key={stripe.key}

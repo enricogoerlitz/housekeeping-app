@@ -18,6 +18,7 @@ export function NotesSection(props: { recipe: Recipe; editor: PageEditor }) {
             value={draft.notes}
             onChangeText={(notes) => editor.change({ ...draft, notes })}
             error={editor.problem('notes')}
+            inputRef={editor.fieldRef('notes')}
             multiline
             testID="recipe-notes-input"
           />

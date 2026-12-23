@@ -4,6 +4,7 @@ import { keyboardFocusRing } from './controls';
 import type { IconName } from './icons';
 import { useHover } from './pointer';
 import { Icon } from './primitives';
+import { useRadioKeys } from './radio-keys';
 import { useTheme } from './theme-context';
 
 export interface ViewSwitchOption<T extends string> {
@@ -35,6 +36,11 @@ export function ViewSwitch<T extends string>(props: ViewSwitchProps<T>) {
   const theme = useTheme();
   const hover = useHover();
   const c = theme.colors;
+  const keys = useRadioKeys(
+    props.options.map((option) => option.value),
+    props.value,
+    props.onChange,
+  );
   return (
     <View
       testID={props.testID}
@@ -51,11 +57,12 @@ export function ViewSwitch<T extends string>(props: ViewSwitchProps<T>) {
         backgroundColor: c.surface,
       }}
     >
-      {props.options.map((option) => {
+      {props.options.map((option, index) => {
         const selected = option.value === props.value;
         return (
           <Pressable
             key={option.value}
+            {...keys(option.value, index)}
             role="radio"
             accessibilityRole="radio"
             accessibilityLabel={option.label}

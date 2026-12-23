@@ -9,6 +9,8 @@ interface PersistedMeta {
   version: number;
   userId: string;
   householdIds: string[];
+  /** Spec 0192, REQ-003: `serverTime` of the last pull applied (older meta lacks it). */
+  lastSyncedAt?: string;
 }
 
 function isMeta(value: unknown): value is PersistedMeta {
@@ -39,22 +41,33 @@ function meta(ctx: EngineContext): PersistedMeta {
     version: ctx.cacheVersion,
     userId: ctx.userId,
     householdIds: ctx.cache?.householdIds ?? [],
+    // Only the time whose data reached the device (persistCache), never ahead of it.
+    ...(ctx.persistedSyncedAt === undefined ? {} : { lastSyncedAt: ctx.persistedSyncedAt }),
   };
 }
 
+/**
+ * Spec 0192, REQ-004 (C11-01): a refused write (storage full, private Safari) is no unhandled
+ * rejection. The entries stay in memory, and every later write carries the whole queue.
+ */
 export async function persistQueue(ctx: EngineContext): Promise<void> {
   if (ctx.cleared) return;
-  await ctx.storage.setMany([
-    ['meta', meta(ctx)],
-    ['queue', unsent(ctx)],
-  ]);
+  try {
+    await ctx.storage.setMany([
+      ['meta', meta(ctx)],
+      ['queue', unsent(ctx)],
+    ]);
+  } catch (error) {
+    console.warn(`Storing the queue failed: ${error instanceof Error ? error.name : 'unknown'}`);
+  }
 }
 
 /** One sync step is written in one transaction: meta, small tables, changed households, queue. */
 export async function persistCache(ctx: EngineContext, next: SyncCache): Promise<void> {
   const { persisted, storage } = ctx;
+  const syncedAt = ctx.lastSyncedAt;
   const entries: [string, unknown][] = [
-    ['meta', meta(ctx)],
+    ['meta', { ...meta(ctx), ...(syncedAt === undefined ? {} : { lastSyncedAt: syncedAt }) }],
     ['small', next.small],
     ['queue', unsent(ctx)],
   ];
@@ -78,6 +91,7 @@ export async function persistCache(ctx: EngineContext, next: SyncCache): Promise
     entries.push(['store-choices', ctx.storeChoices]);
   }
   await storage.setMany(entries);
+  ctx.persistedSyncedAt = syncedAt;
   // Signed out meanwhile (the write hung, spec 0188): the storage belongs to the next start.
   if (ctx.cleared) return;
   const gone = removed.map(householdKey);
@@ -96,14 +110,18 @@ async function readDeviceState(ctx: EngineContext): Promise<void> {
   // Kept across cache versions and app updates, so an entry may no longer parse: it is dropped,
   // and the user is told that an action got lost.
   const { entries, dropped } = parseStoredQueue(await storage.get('queue'));
+  // Spec 0203 (security check): signed out while this read; the storage stays empty.
+  if (ctx.cleared) return;
   ctx.queue = entries;
   if (dropped > 0) {
     await storage.setMany([['queue', ctx.queue]]);
     ctx.options.onWriteRejected?.(WRITE_REJECTED_MESSAGE);
   }
   const chosen = await storage.get('active');
+  const choices = await storage.get('store-choices');
+  if (ctx.cleared) return;
   ctx.chosenHouseholdId = typeof chosen === 'string' ? chosen : undefined;
-  ctx.storeChoices = storeChoicesFrom(await storage.get('store-choices'));
+  ctx.storeChoices = storeChoicesFrom(choices);
   for (const entry of ctx.queue) ctx.entrySeq.set(entry, ++ctx.seq);
 }
 
@@ -122,7 +140,11 @@ export async function load(ctx: EngineContext): Promise<void> {
     // Mitschrift (spec 0135).
     await readDeviceState(ctx);
     const captureImages = await storage.get(CAPTURE_IMAGES_KEY);
+    // Spec 0203 (security check): the start no longer waits for a slow load, so a sign-out can
+    // come meanwhile; what it cleared is not written back.
+    if (ctx.cleared) return;
     await storage.clear();
+    if (ctx.cleared) return;
     const kept: [string, unknown][] = [
       ['meta', meta(ctx)],
       ['queue', ctx.queue],
@@ -143,6 +165,10 @@ export async function load(ctx: EngineContext): Promise<void> {
         ctx.persisted.set(householdId, household);
       }
     }
+    if (typeof stored.lastSyncedAt === 'string') {
+      ctx.lastSyncedAt = stored.lastSyncedAt;
+      ctx.persistedSyncedAt = stored.lastSyncedAt;
+    }
     ctx.cache = {
       version: cacheVersion,
       householdIds: stored.householdIds,
@@ -154,8 +180,16 @@ export async function load(ctx: EngineContext): Promise<void> {
   ctx.rebuild();
 }
 
-export function rememberActiveHousehold(ctx: EngineContext, householdId: string): void {
-  if (ctx.cleared || ctx.chosenHouseholdId === householdId) return;
+export function rememberActiveHousehold(
+  ctx: EngineContext,
+  householdId: string,
+  /**
+   * Spec 0215, REQ-012 (L14-17): stored even when this tab chose it before. Another tab of the
+   * same browser may have stored its own household since; the tab in front says which one counts.
+   */
+  again = false,
+): void {
+  if (ctx.cleared || (!again && ctx.chosenHouseholdId === householdId)) return;
   ctx.chosenHouseholdId = householdId;
   // meta binds the choice to this user: another user's start clears the whole storage.
   void ctx.storage

@@ -14,8 +14,8 @@ import {
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { createEngine, unsentStoreChangeCount, type Engine } from './backend';
-import { fakeEnvironment, withBackend } from './backend-test-helpers';
-import { changeTraining, startTraining } from './commands-training';
+import { fakeEnvironment, withBackend, startToday } from './backend-test-helpers';
+import { changeTraining } from './commands-training';
 import { saveWorkout } from './commands-workouts';
 import { createMemoryStorage } from './storage';
 import { getData, getState } from './store';
@@ -66,7 +66,7 @@ async function online() {
 describe('starting a training (REQ-001)', () => {
   it('AC-001: a started training is a planned one of today and reaches the server', async () => {
     await start();
-    const started = startTraining({ sportKey: 'strength', name: 'Oberkörper' });
+    const started = startToday({ sportKey: 'strength', name: 'Oberkörper' });
     expect(started).toMatchObject({
       householdId: SPORT,
       memberId: ENRICO,
@@ -86,7 +86,7 @@ describe('starting a training (REQ-001)', () => {
 
   it('0148 AC-001: ticking a set through changeTraining makes it done, taking it back planned', async () => {
     await start();
-    const { id } = startTraining({ sportKey: 'strength', name: null });
+    const { id } = startToday({ sportKey: 'strength', name: null });
     const exerciseId = uuid(1001);
     changeTraining(id, (w) =>
       addExercise(w, { name: 'Latzug', logType: 'weight_reps' }, exerciseId),
@@ -114,14 +114,14 @@ describe('starting a training (REQ-001)', () => {
       logType: 'weight_reps',
       sets: [{ id: uuid(1501), reps: 8, weightKg: 75, doneAt: '2026-11-01T10:00:00.000Z' }],
     } as WorkoutExercise;
-    const started = startTraining({ sportKey: 'strength', name: 'Push', exercises: [exercise] });
+    const started = startToday({ sportKey: 'strength', name: 'Push', exercises: [exercise] });
     expect(started).toMatchObject({ status: 'planned', date: getState().today, memberId: ENRICO });
     expect(started.exercises).toHaveLength(1);
     expect(started.exercises[0]?.id).not.toBe(exercise.id);
     expect(started.exercises[0]?.sets).toHaveLength(1);
     expect(started.exercises[0]?.sets[0]).toMatchObject({ reps: 8, weightKg: 75 });
     expect(started.exercises[0]?.sets[0]?.doneAt).toBeUndefined();
-    const second = startTraining({ sportKey: 'strength', name: null });
+    const second = startToday({ sportKey: 'strength', name: null });
     expect(second.id).not.toBe(started.id);
     await fx.settle();
     expect(getData().workouts).toHaveLength(2);
@@ -130,7 +130,7 @@ describe('starting a training (REQ-001)', () => {
   it('AC-005: offline it starts as well and waits as „Wird gesendet“', async () => {
     await start();
     offline();
-    const started = startTraining({ sportKey: 'tennis', name: null });
+    const started = startToday({ sportKey: 'tennis', name: null });
     expect(mark(started.id)).toBe('pending');
     await online();
     expect(mark(started.id)).toBeUndefined();
@@ -139,7 +139,7 @@ describe('starting a training (REQ-001)', () => {
 
   it('REQ-001: an unknown sport is refused before anything is queued', async () => {
     await start();
-    expect(() => startTraining({ sportKey: 'padel', name: null })).toThrow('Unbekannte Sportart.');
+    expect(() => startToday({ sportKey: 'padel', name: null })).toThrow('Unbekannte Sportart.');
     expect(unsentStoreChangeCount()).toBe(0);
   });
 });
@@ -148,7 +148,7 @@ describe('every tap saves the whole training (REQ-013)', () => {
   it('AC-048: offline a whole training is one entry, and Nadja sees exactly that state', async () => {
     await start();
     offline();
-    const { id } = startTraining({ sportKey: 'strength', name: 'Oberkörper' });
+    const { id } = startToday({ sportKey: 'strength', name: 'Oberkörper' });
     const exerciseId = uuid(1001);
     changeTraining(id, (w) =>
       addExercise(
@@ -183,7 +183,7 @@ describe('every tap saves the whole training (REQ-013)', () => {
 
   it('a change that changes nothing queues nothing', async () => {
     await start();
-    const { id } = startTraining({ sportKey: 'strength', name: null });
+    const { id } = startToday({ sportKey: 'strength', name: null });
     await fx.settle();
     expect(changeTraining(id, (w) => w)).toBeUndefined();
     expect(changeTraining(uuid(999), (w) => setCapture(w, 'x'))).toBeUndefined();
@@ -193,7 +193,7 @@ describe('every tap saves the whole training (REQ-013)', () => {
 
   it('AC-050: a refused state shows „Nicht gespeichert“ and the next tap sends again', async () => {
     await start();
-    const { id } = startTraining({ sportKey: 'strength', name: null });
+    const { id } = startToday({ sportKey: 'strength', name: null });
     await fx.settle();
     fx.server.failNext('save_workout', new TransportError('permanent', 'invalid_workout', 400));
     changeTraining(id, (w) => setCapture(w, 'bank 2x8 75'));
@@ -210,7 +210,7 @@ describe('every tap saves the whole training (REQ-013)', () => {
 
   it('AC-052: Nadja changes Enrico’s training: „zuletzt geändert“ is Nadja on every device', async () => {
     const engine = await start();
-    const { id } = startTraining({ sportKey: 'strength', name: null });
+    const { id } = startToday({ sportKey: 'strength', name: null });
     await fx.settle();
     expect(visible(id)?.updatedBy).toBe(ENRICO);
     await fx.server.transport(NADJA).saveWorkout(
@@ -255,7 +255,7 @@ describe('every tap saves the whole training (REQ-013)', () => {
 
   it('REQ-012: „Bearbeiten“ of a training keeps its sets and Mitschrift', async () => {
     await start();
-    const { id } = startTraining({ sportKey: 'strength', name: null });
+    const { id } = startToday({ sportKey: 'strength', name: null });
     changeTraining(id, (w) =>
       setCapture(addExercise(w, { name: 'Latzug', logType: 'reps' }, uuid(1002)), 'notiert'),
     );

@@ -1,6 +1,7 @@
 import {
   addPlanEntry,
   useArticlesById,
+  useCurrentMemberId,
   useHousehold,
   useMembers,
   usePlanEntries,
@@ -11,14 +12,16 @@ import {
 import {
   cookedToday,
   cookingIngredients,
-  cookingKeyStep,
+  cookingKey,
   cookingStepFromParam,
   defaultPlanChoice,
   flatGroups,
   groupIngredients,
+  ingredientArticleName,
   ingredientLine,
   isTimerFinished,
   isTimerRunning,
+  leaveCookingPrompt,
   otherStepTimers,
   pauseStepTimer,
   resetStepTimer,
@@ -40,11 +43,14 @@ import {
   Chip,
   EmptyState,
   expandableA11y,
+  focusMark,
+  focusQuietly,
   Icon,
   List,
   ListRow,
   Menu,
   READING_WIDTH,
+  returnFocusWhenShown,
   Row,
   Screen,
   Stack,
@@ -56,17 +62,26 @@ import {
   useBottomInset,
   useWakeLock,
   Unfold,
+  useBackLayer,
 } from '@housekeeping/ui';
 import { Redirect, useIsFocused, useRouter } from 'expo-router';
-import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from 'react';
+import {
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+  type ComponentRef,
+  type ReactNode,
+} from 'react';
 import { Platform, Pressable, View } from 'react-native';
 
-import { ConfirmDialog } from '@/features/shell/confirm-dialog';
+import { ConfirmDialog, confirmFirst } from '@/features/shell/confirm-dialog';
 import { errorMessage, FAILED_MESSAGE } from '@/features/shell/error-message';
 import { useOnlineOnly } from '@/features/shell/offline';
 import { ringChime, unlockChime } from '@/lib/chime';
 import { usePageParams } from '@/lib/url-state';
 
+import { cookedTodayEntry } from './cooked-today-entry';
 import { IngredientGroupTree } from './ingredient-group-tree';
 import { VideoPlayer } from './recipe-video';
 import { ServingsStepper } from './servings-stepper';
@@ -156,8 +171,8 @@ function Cooking(props: {
   const [footerHeight, setFooterHeight] = useState<number | undefined>();
   useToastClearance(footerHeight === undefined ? undefined : footerHeight - bottomEdge);
   // Only while it is the page on screen, not while a page lies above it.
-  useWakeLock(useIsFocused());
-  useArrowKeys(index, steps.length, setIndex);
+  const focused = useIsFocused();
+  useWakeLock(focused);
   const step = steps[Math.min(index, steps.length - 1)];
   const last = index >= steps.length - 1;
   const others = otherStepTimers(timers, step?.id, now);
@@ -168,6 +183,30 @@ function Cooking(props: {
   const videos = recipe.videos;
   useTimerChime(timers, now);
   const cooked = useCookedToday(recipe, variant?.id, props.servings, props.onLeave);
+  // Spec 0196, REQ-002: the timers end with the cooking mode, so "Fertig" asks while one runs.
+  const unlessTimerRuns = (leave: () => void) => () => {
+    const prompt = leaveCookingPrompt(timers, Date.now());
+    if (!prompt) {
+      leave();
+      return;
+    }
+    confirmFirst({
+      ...prompt,
+      needsNetwork: false,
+      onConfirm: leave,
+      testID: 'cook-leave-timer',
+    });
+  };
+  // Spec 0203, REQ-001 (L12-03): the browser's Back, Android's back gesture and the swipe from the
+  // edge ask like "Fertig" while a timer runs; without one they leave at once as before.
+  const timerRuns = leaveCookingPrompt(timers, now) !== undefined;
+  useBackLayer(focused && timerRuns, unlessTimerRuns(props.onLeave));
+  // Spec 0209, REQ-004 (Y13-03): Escape leaves like ✕, the arrows page.
+  useCookingKeys(index, steps.length, setIndex, unlessTimerRuns(props.onLeave));
+  const title = useCookingFocus();
+  // Spec 0203, REQ-002 (L12-05): on the last step both "Fertig" do the same, asking "Heute gekocht
+  // eintragen?" where the one below does.
+  const finish = unlessTimerRuns(last ? cooked.finish : props.onLeave);
 
   // One step's page; the steps beside it stand next to it while a finger moves it (spec 0116,
   // REQ-012, R-07).
@@ -196,17 +235,21 @@ function Cooking(props: {
       </Stack>
     );
   };
-  // A swipe on the step pages like "Zurück" and "Weiter" (code review 03.12.; spec 0016, REQ-006).
-  const stepPart = step ? (
+  // A swipe on the step pages like "Zurück" and "Weiter" (code review 03.12.; spec 0016, REQ-006);
+  // in one column also on the ingredients below the step (spec 0197, REQ-013).
+  const swipeStep = (page: (at: number) => ReactNode) => (
     <SwipeArea
       onSwipe={(direction) => setIndex(Math.min(steps.length - 1, Math.max(0, index + direction)))}
       // Before the first and after the last step the page only gives a little (spec 0090).
       canSwipe={(direction) => index + direction >= 0 && index + direction < steps.length}
-      neighbours={{ page: index, render: (direction) => stepPage(index + direction) }}
+      neighbours={{ page: index, render: (direction) => page(index + direction) }}
       testID="cook-step-swipe"
     >
-      {stepPage(index)}
+      {page(index)}
     </SwipeArea>
+  );
+  const stepPart = step ? (
+    swipeStep(stepPage)
   ) : (
     <EmptyState
       icon="chef-hat"
@@ -222,6 +265,32 @@ function Cooking(props: {
     ingredients.length > 0 ? <CookingIngredients ingredients={ingredients} /> : null;
   // Spec 0095, REQ-006: the stepper of the recipe page; amounts and "Heute gekocht" follow it.
   const stepper = <ServingsStepper value={props.servings} onChange={props.onServings} />;
+  // One column: the ingredients fold under the step.
+  const ingredientsColumn = (
+    <View>
+      <Row justify="space-between" gap={8} wrap>
+        <Pressable
+          accessibilityRole="button"
+          {...expandableA11y(ingredientsTitle, ingredientsOpen, Platform.OS, {
+            expanded: 'aufgeklappt',
+            collapsed: 'zugeklappt',
+          })}
+          onPress={() => setIngredientsOpen(!ingredientsOpen)}
+          style={{ flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44 }}
+          testID="cook-ingredients-toggle"
+        >
+          <Text variant="bodyStrong">{ingredientsTitle}</Text>
+          <Icon name={ingredientsOpen ? 'chevron-up' : 'chevron-down'} size={18} color="muted" />
+        </Pressable>
+        {stepper}
+      </Row>
+      <Unfold open={ingredientsOpen}>
+        <View style={{ marginTop: 4 }} testID="cook-ingredients">
+          {ingredientList}
+        </View>
+      </Unfold>
+    </View>
+  );
 
   return (
     <Screen
@@ -256,13 +325,7 @@ function Cooking(props: {
               </View>
               <View style={{ flex: 1 }}>
                 {last ? (
-                  <Button
-                    label="Fertig"
-                    icon="check"
-                    full
-                    onPress={cooked.finish}
-                    testID="cook-done"
-                  />
+                  <Button label="Fertig" icon="check" full onPress={finish} testID="cook-done" />
                 ) : (
                   <Button
                     label="Weiter"
@@ -285,7 +348,8 @@ function Cooking(props: {
               .filter(Boolean)
               .join(' · ')}
           </Text>
-          <Text variant="heading" heading numberOfLines={1}>
+          {/* The page's title (spec 0209, REQ-004, Y13-03): the focus starts here. */}
+          <Text ref={title} variant="heading" heading level={1} numberOfLines={1}>
             {recipe.title}
           </Text>
         </View>
@@ -318,7 +382,7 @@ function Cooking(props: {
             variant="secondary"
             size="sm"
             hint="Kochmodus beenden"
-            onPress={props.onLeave}
+            onPress={finish}
             testID="cook-close"
           />
         </Row>
@@ -365,38 +429,18 @@ function Cooking(props: {
             </View>
           ) : null}
         </Row>
+      ) : step && ingredientList ? (
+        // The ingredients are the same on every step: they move along with it.
+        swipeStep((at) => (
+          <Stack gap={32}>
+            {stepPage(at)}
+            {ingredientsColumn}
+          </Stack>
+        ))
       ) : (
         <Stack gap={32}>
           {stepPart}
-          {ingredientList ? (
-            <View>
-              <Row justify="space-between" gap={8} wrap>
-                <Pressable
-                  accessibilityRole="button"
-                  {...expandableA11y(ingredientsTitle, ingredientsOpen, Platform.OS, {
-                    expanded: 'aufgeklappt',
-                    collapsed: 'zugeklappt',
-                  })}
-                  onPress={() => setIngredientsOpen(!ingredientsOpen)}
-                  style={{ flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44 }}
-                  testID="cook-ingredients-toggle"
-                >
-                  <Text variant="bodyStrong">{ingredientsTitle}</Text>
-                  <Icon
-                    name={ingredientsOpen ? 'chevron-up' : 'chevron-down'}
-                    size={18}
-                    color="muted"
-                  />
-                </Pressable>
-                {stepper}
-              </Row>
-              <Unfold open={ingredientsOpen}>
-                <View style={{ marginTop: 4 }} testID="cook-ingredients">
-                  {ingredientList}
-                </View>
-              </Unfold>
-            </View>
-          ) : null}
+          {ingredientList ? ingredientsColumn : null}
         </Stack>
       )}
     </Screen>
@@ -423,7 +467,11 @@ function CookingIngredients(props: { ingredients: RecipeIngredient[] }) {
           // The Hinweis after "·" ("Zwiebeln · fein gehackt"); the amount stands in front.
           title={ingredientLine(
             { prepNote: ingredient.prepNote },
-            articlesById[ingredient.articleId]?.name ?? '',
+            // Spec 0196, AC-008: "1 Zwiebel"; the amount is already scaled.
+            ingredientArticleName(
+              articlesById[ingredient.articleId]?.name ?? '',
+              ingredient.amount,
+            ),
           )}
           testID={`cook-ingredient-${ingredient.id}`}
           leading={
@@ -495,6 +543,7 @@ function useCookedToday(
   const today = useToday();
   const household = useHousehold();
   const members = useMembers();
+  const me = useCurrentMemberId();
   const [asking, setAsking] = useState(false);
   const finish = () => {
     if (online.disabled || cookedToday(entries, book.collectionRecipes, recipe.id, today)) {
@@ -512,16 +561,17 @@ function useCookedToday(
     );
     if (!choice.slotId) return FAILED_MESSAGE;
     try {
-      addPlanEntry({
-        date: today,
-        slotId: choice.slotId,
-        kind: 'recipe',
-        recipeId: recipe.id,
-        eaterIds: choice.eaterIds,
-        guests: 0,
-        portions: servings,
-        variants: variantId ? [{ variantId, portions: servings }] : undefined,
-      });
+      addPlanEntry(
+        cookedTodayEntry({
+          today,
+          slotId: choice.slotId,
+          eaterIds: choice.eaterIds,
+          recipeId: recipe.id,
+          servings,
+          variantId,
+          cookId: me,
+        }),
+      );
     } catch (error) {
       return errorMessage(error, FAILED_MESSAGE);
     }
@@ -549,10 +599,41 @@ function useCookedToday(
 }
 
 /** Arrow right = "Weiter", arrow left = "Zurück" on the web, unless typing or a window is open. */
-function useArrowKeys(index: number, count: number, onStep: (index: number) => void): void {
-  const step = useEffectEvent((key: string) => {
-    const next = cookingKeyStep(key, index, count);
-    if (next !== undefined) onStep(next);
+/**
+ * Spec 0209, REQ-004 (Y13-03): the cooking mode starts with the focus on its title (the "Kochen"
+ * that opened it is gone with the page) and gives it back to that "Kochen" once the recipe page
+ * shows again.
+ */
+function useCookingFocus() {
+  const title = useRef<ComponentRef<typeof Text>>(null);
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof document === 'undefined') return undefined;
+    const opener = focusMark(document.activeElement);
+    const node = title.current as unknown;
+    if (node instanceof HTMLElement) focusQuietly(node);
+    return () => {
+      if (opener) returnFocusWhenShown(opener);
+    };
+  }, []);
+  return title;
+}
+
+function useCookingKeys(
+  index: number,
+  count: number,
+  onStep: (index: number) => void,
+  onLeave: () => void,
+): void {
+  const press = useEffectEvent((event: KeyboardEvent) => {
+    const action = cookingKey(event.key, index, count);
+    if (!action) return;
+    // The arrows page as they go down; Escape acts as it comes up, like the windows of
+    // react-native-web, so the question it may open does not take the same key as its own.
+    if ('step' in action) {
+      if (event.type === 'keydown') onStep(action.step);
+    } else if (event.type === 'keyup') {
+      onLeave();
+    }
   });
   useEffect(() => {
     if (Platform.OS !== 'web' || typeof window === 'undefined') return;
@@ -560,11 +641,16 @@ function useArrowKeys(index: number, count: number, onStep: (index: number) => v
       if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return;
       const target = event.target as { tagName?: string } | null;
       if (target?.tagName === 'INPUT' || target?.tagName === 'TEXTAREA') return;
+      // A window, menu or question over the page handles its own Escape (and stops it).
       if (document.querySelector('[aria-modal="true"]')) return;
-      step(event.key);
+      press(event);
     };
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    window.addEventListener('keyup', onKey);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('keyup', onKey);
+    };
   }, []);
 }
 

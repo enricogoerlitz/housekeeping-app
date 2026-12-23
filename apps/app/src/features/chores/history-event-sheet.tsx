@@ -67,7 +67,8 @@ function useHistoryEvent(props: HistoryEventProps): { title: string; body: React
         <Text color="muted" testID="history-event-day">
           {event.kind === 'skipped' ? 'Übersprungen am' : 'Erledigt am'}{' '}
           {dayWithDate(event.doneOn, today)}
-          {choreExists ? '' : ' · Aufgabe gelöscht'}
+          {/* Spec 0196, REQ-010: a one-off chore goes when it is done; that is no deletion. */}
+          {choreExists ? '' : event.onceDone ? ' · einmalige Aufgabe' : ' · Aufgabe gelöscht'}
         </Text>
         <Stack gap={8}>
           <Text variant="smallStrong">

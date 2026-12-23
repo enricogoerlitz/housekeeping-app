@@ -68,7 +68,9 @@ test('AC-019: the Sport manifest starts in /sport with its own id and the whole 
   assert.equal(manifest.start_url, '/sport');
   assert.equal(manifest.scope, '/');
   assert.equal(manifest.orientation, 'portrait');
-  assert.equal(manifest.background_color, '#0E1013');
+  // Spec 0200, REQ-019: light ground first, the dark one under color_scheme_dark.
+  assert.equal(manifest.background_color, '#F2F2EE');
+  assert.equal(manifest.color_scheme_dark.background_color, '#0E1013');
   for (const icon of manifest.icons) {
     assert.ok(existsSync(path.join(appDir, 'public-sport', icon.src)), icon.src);
   }

@@ -3,11 +3,12 @@ import {
   clearCheckedItems,
   clearShoppingList,
   dictatedItems,
-  setItemChecked,
   snapshot,
   splitItems,
   useAreas,
   useArticlesById,
+  useCurrentMemberId,
+  useMembers,
   useRecipesById,
   useShoppingItems,
   useShoppingRun,
@@ -16,16 +17,20 @@ import {
 } from '@housekeeping/api';
 import {
   dishLabel,
+  doneByLabel,
   groupItems,
   itemCount,
+  itemGoneMessage,
   listHeadline,
   originLine,
+  runBannerText,
   runProgress,
   summarizeItem,
   weekDates,
   type Article,
   type ItemGroup,
   type ShoppingItem,
+  undoClearedList,
 } from '@housekeeping/core';
 import {
   Button,
@@ -47,6 +52,7 @@ import {
   toast,
   useBreakpoint,
   useListDragDismiss,
+  useShortWindow,
   useToastAvoid,
   useTheme,
   type MenuOption,
@@ -68,10 +74,12 @@ import { usePageParams } from '@/lib/url-state';
 import { useDictation } from '@/lib/use-dictation';
 
 import { useActiveShopper } from './active-shopper';
+import { rowToFocusAfterMove } from './focus-after-removal';
+import { focusIsIn, focusWhenThere } from './focus-row';
 import { CountStepper, removeAfterAsking } from './item-controls';
-import { checkOnList, ItemSheet } from './item-sheet';
+import { checkOnList, ItemSheet, reopenOnList } from './item-sheet';
 import { ClearListSheet, DishesSheet } from './list-sheets';
-import { OriginLine } from './origin-line';
+import { OriginLine, useDatedOrigins, usePlanDates } from './origin-line';
 import { PantryCheckSheet } from './pantry-check-sheet';
 import { askToEndRun } from './shopping-run';
 import { SmartComposer } from './smart-composer';
@@ -82,7 +90,7 @@ function PendingDot(props: { itemId: string }) {
     <View
       testID={`item-${props.itemId}-pending`}
       accessible
-      accessibilityLabel="Wird synchronisiert"
+      accessibilityLabel="Wartet auf Netz"
       style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: theme.colors.accent }}
     />
   );
@@ -103,6 +111,7 @@ function ItemRow(props: {
   onOpen: (itemId: string, name: string) => void;
 }) {
   const { item } = props;
+  const dated = useDatedOrigins();
   const name = props.article?.name ?? 'Unbekannter Artikel';
   const summary = summarizeItem(item);
   const count = itemCount(item);
@@ -118,7 +127,7 @@ function ItemRow(props: {
       subtitle={<OriginLine item={item} testID={`item-${item.id}-origins`} />}
       accessibilityLabel={label}
       // The name stays the article (helpers and screen readers find it by it); the origins are its description.
-      hint={originLine(item)}
+      hint={originLine(dated(item))}
       onPress={() => props.onOpen(item.id, name)}
       trailing={
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
@@ -158,13 +167,40 @@ function ItemRow(props: {
 }
 
 /** A checked item under "Erledigt": taking the check out reopens it at once (AC-010). */
-function DoneRow(props: { item: ShoppingItem; article: Article | undefined }) {
+function DoneRow(props: {
+  item: ShoppingItem;
+  article: Article | undefined;
+  /** The rows under „Erledigt“, in their order. */
+  doneIds: readonly string[];
+}) {
   const { item } = props;
-  const reopen = () => setItemChecked(item.id, false);
+  const members = useMembers();
+  const me = useCurrentMemberId();
+  const reopen = () => {
+    // Spec 0220, REQ-003 (Y15-01): the focus stays under „Erledigt“, on the row sliding up, or
+    // follows the last one to the open list; the toast says „wieder offen“ (spec 0215, REQ-020).
+    const onBox = focusIsIn(`[data-testid="item-${item.id}-check"]`);
+    const keyboard = onBox || focusIsIn(`[data-testid="item-${item.id}"]`);
+    reopenOnList(item.id, props.article?.name ?? 'Posten');
+    if (!keyboard) return;
+    const target = rowToFocusAfterMove(props.doneIds, item.id);
+    const underDone = target !== item.id;
+    focusWhenThere(() =>
+      Array.from(
+        document.querySelectorAll<HTMLElement>(
+          `[data-testid="item-${target}${onBox ? '-check' : ''}"]`,
+        ),
+      ).find((node) => !!node.closest('[data-testid="done-section"]') === underDone),
+    );
+  };
+  const note = summarizeItem(item).notes.join(', ');
   return (
     <CheckRow
       title={props.article?.name ?? 'Unbekannter Artikel'}
-      note={summarizeItem(item).notes.join(', ') || undefined}
+      note={note || undefined}
+      // Spec 0191, AC-023: who else checked it; a line of its own, not struck through (spec 0202,
+      // REQ-005).
+      subtitle={doneByLabel(item.checkedBy, me, members)}
       checked
       onToggle={reopen}
       onPress={reopen}
@@ -201,11 +237,26 @@ type MoreAction = 'from-plan' | 'clear-done' | 'clear-list' | 'recurring';
 const MENU_GONE_MS = 400;
 /** The round buttons of the app (`Fab`) are this wide. */
 const FAB_SIZE = 58;
+/**
+ * A column of the list is at least this wide: a name of 14 letters, "− 2× +" and the row's padding
+ * (spec 0207, REQ-003).
+ */
+const LIST_COLUMN_MIN = 300;
+/** Below this window height "Was fehlt?" is not fixed (Spec 0194, REQ-015). */
+const SHORT_WINDOW = 500;
+
 /** "Was fehlt?" is this high: the basket beside it takes no more room in its row. */
 const FIELD_SIZE = 48;
 
 export function ListScreen() {
   const items = useShoppingItems();
+  // The list as it stands when "Rückgängig" is tapped, seconds after the toast came (Z14-04).
+  const itemsNow = useRef(items);
+  useEffect(() => {
+    itemsNow.current = items;
+  });
+  const datedOrigins = useDatedOrigins();
+  const planDates = usePlanDates();
   const articlesById = useArticlesById();
   const recipesById = useRecipesById();
   const areas = useAreas();
@@ -217,6 +268,10 @@ export function ListScreen() {
   const router = useRouter();
   const openManageEntry = useOpenManageEntry();
   const { isPhone, isWide } = useBreakpoint();
+  // Spec 0194, REQ-015 (Y11-15): in a short window (200 % zoom of a desktop) the fixed field would
+  // take most of the height; it then scrolls with the list. Spec 0202, REQ-001: short without the
+  // keyboard, or the focused field would be moved and lose it.
+  const short = useShortWindow(SHORT_WINDOW);
   // A finger moving the list puts the keyboard of "Was fehlt?" away (spec 0107, REQ-002).
   const dragDismiss = useListDragDismiss();
   // A toast ("Milch steht auf der Liste", "3 gekauft …") stands above "Was fehlt?", not on it.
@@ -255,9 +310,15 @@ export function ListScreen() {
   const [nothingHeard, setNothingHeard] = useState(false);
 
   const { open, done } = splitItems(items);
+  const doneIds = done.map((item) => item.id);
   // Areas in their own order: the store only counts in "Einkaufen" (AC-009).
   const groups = groupItems(open, articlesById, areas);
-  const headline = listHeadline(items, recipesById);
+  // Spec 0202, REQ-004: while the banner counts the Einkaufsgang, the head names the dishes only.
+  // Spec 0207, REQ-017 (L13-04): "Aus diesen Gerichten" with the days as the rows say them, by date.
+  const headline = listHeadline(items.map(datedOrigins), recipesById, {
+    count: !runShown,
+    dateOf: planDates,
+  });
 
   const openItemId = params.posten;
   const openItemRow = items.find((item) => item.id === openItemId);
@@ -271,19 +332,24 @@ export function ListScreen() {
   // with its own toast and "Rückgängig" (AC-025), which this must not replace. Opening an item
   // again forgets that it was closed here.
   const [closedHere, setClosedHere] = useState<string | undefined>();
+  // Spec 0207, REQ-014 (Z13-04): what is typed in the open window, named if the item goes.
+  const typedInItem = useRef<string | undefined>(undefined);
   const openItem = (itemId: string) => {
     setClosedHere(undefined);
+    typedInItem.current = undefined;
     address.open({ posten: itemId });
   };
   const setEditing = (next: undefined) => address.close({ posten: next });
-  const clearItem = () => address.replace({ posten: undefined });
+  // Spec 0207, REQ-013 (Z13-02): the window's own entry goes with it, as with ✕; replaced in
+  // place, the list stood twice in the history and the first Back did nothing.
+  const clearItem = () => address.close({ posten: undefined });
   useMissingObject(
     openItemId,
     openItemRow !== undefined,
     'Diesen Posten gibt es nicht mehr',
     clearItem,
     lastName && closedHere !== openItemId
-      ? `${lastName} steht nicht mehr auf der Liste`
+      ? () => itemGoneMessage(lastName, typedInItem.current)
       : undefined,
   );
   const itemGone = clearItem;
@@ -347,6 +413,7 @@ export function ListScreen() {
   const clearList = () => {
     setConfirmClear(false);
     const restore = snapshot();
+    const cleared = items;
     const count = clearShoppingList();
     if (count === 0) return;
     toast.show({
@@ -355,7 +422,18 @@ export function ListScreen() {
           ? 'Einkaufsliste geleert · 1 Posten'
           : `Einkaufsliste geleert · ${count} Posten`,
       actionLabel: 'Rückgängig',
-      onAction: undoAction(restore),
+      // Spec 0215, REQ-022 (Z14-04): an item added again meanwhile (the partner saw the empty
+      // list) joins the one brought back and its amount adds up (AC-037); said, not silent.
+      // Refused (changed meanwhile), the engine says so itself.
+      onAction: undoAction(() => {
+        const notice = undoClearedList(
+          cleared,
+          () => itemsNow.current,
+          restore,
+          (articleId) => articlesById[articleId]?.name ?? 'Posten',
+        );
+        if (notice) toast.show({ message: notice });
+      }),
     });
   };
 
@@ -483,7 +561,8 @@ export function ListScreen() {
     runShown ? (
       <Notice
         icon="shopping-basket"
-        text={shopper?.label ?? `Einkauf läuft · ${progress.done} von ${progress.total}`}
+        // Spec 0202, REQ-004 (L12-08): "Im Wagen" as in "Einkaufen", numbers of the gang that add up.
+        text={shopper?.label ?? runBannerText(progress)}
         testID={shopper ? 'list-active-shopper' : 'list-run'}
         action={
           <Button
@@ -650,9 +729,11 @@ export function ListScreen() {
             Alles erledigt.
           </Text>
         ) : isWide ? (
-          <View style={{ flexDirection: 'row', gap: 24 }}>
-            <View style={{ flex: 1, minWidth: 0 }}>{left.map(renderGroup)}</View>
-            <View style={{ flex: 1, minWidth: 0 }}>{right.map(renderGroup)}</View>
+          // Spec 0207, REQ-003 (D13-02): two columns only where a row keeps name and stepper on
+          // one line; narrower (beside the sidebar at 768–900 px) the second goes under the first.
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: 24 }}>
+            <View style={{ flex: 1, minWidth: LIST_COLUMN_MIN }}>{left.map(renderGroup)}</View>
+            <View style={{ flex: 1, minWidth: LIST_COLUMN_MIN }}>{right.map(renderGroup)}</View>
           </View>
         ) : (
           groups.map(renderGroup)
@@ -681,7 +762,12 @@ export function ListScreen() {
             {showDone ? (
               <List>
                 {done.map((item) => (
-                  <DoneRow key={item.id} item={item} article={articlesById[item.articleId]} />
+                  <DoneRow
+                    key={item.id}
+                    item={item}
+                    article={articlesById[item.articleId]}
+                    doneIds={doneIds}
+                  />
                 ))}
               </List>
             ) : null}
@@ -691,6 +777,26 @@ export function ListScreen() {
     );
   }
 
+  const composerField = (
+    <View ref={composer} pointerEvents="box-none">
+      <SmartComposer
+        draftKey="liste"
+        beside={basket}
+        inputRef={field}
+        onDictate={features.ai && speech.available ? dictate : undefined}
+        dictating={speech.status === 'listening'}
+        dictateDisabled={
+          online.disabled || speech.status === 'starting' || speech.status === 'stopping'
+        }
+        onAssistant={features.ai ? () => assistant.open() : undefined}
+        // Feedback as in "Einkaufen": the row may be off screen or merged into one already there.
+        onAdded={(added) =>
+          toast.show({ message: `${added.articleName} steht auf der Liste`, duration: 2500 })
+        }
+      />
+    </View>
+  );
+
   return (
     <Screen
       tone="liste"
@@ -698,29 +804,12 @@ export function ListScreen() {
       header={header}
       // Floats like the agent's field, so it rides with the iPhone keyboard (spec 0025, AC-066).
       footerFloats
-      footer={
-        <View ref={composer} pointerEvents="box-none">
-          <SmartComposer
-            draftKey="liste"
-            beside={basket}
-            inputRef={field}
-            onDictate={features.ai && speech.available ? dictate : undefined}
-            dictating={speech.status === 'listening'}
-            dictateDisabled={
-              online.disabled || speech.status === 'starting' || speech.status === 'stopping'
-            }
-            onAssistant={features.ai ? () => assistant.open() : undefined}
-            // Feedback as in "Einkaufen": the row may be off screen or merged into one already there.
-            onAdded={(added) =>
-              toast.show({ message: `${added.articleName} steht auf der Liste`, duration: 2500 })
-            }
-          />
-        </View>
-      }
+      footer={short ? undefined : composerField}
     >
       <View {...dragDismiss}>
         {actions}
         <Stack gap={0}>{body}</Stack>
+        {short ? composerField : null}
       </View>
       {editing ? (
         <ItemSheet
@@ -732,6 +821,9 @@ export function ListScreen() {
             setEditing(undefined);
           }}
           onGone={itemGone}
+          onTyped={(typed) => {
+            typedInItem.current = typed;
+          }}
         />
       ) : null}
       {confirmClear ? (

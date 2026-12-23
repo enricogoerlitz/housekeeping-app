@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   findDuplicateRestaurant,
+  isAppleTouchDevice,
   isInstalledIosApp,
   priceLabel,
   restaurantVisits,
@@ -86,6 +87,19 @@ describe('routeOpening (spec 0029, REQ-004)', () => {
       kind: 'new-tab',
       url: 'https://maps.google.com.evil.example/x',
     });
+  });
+
+  it('spec 0198, AC-004: an Apple touch device is an iPhone or an iPad, never a Mac or Android', () => {
+    expect(isAppleTouchDevice({ userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 26_1)' })).toBe(
+      true,
+    );
+    const mac = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15';
+    expect(isAppleTouchDevice({ userAgent: mac, maxTouchPoints: 5 })).toBe(true);
+    expect(isAppleTouchDevice({ userAgent: mac, maxTouchPoints: 0 })).toBe(false);
+    expect(isAppleTouchDevice({ userAgent: mac })).toBe(false);
+    expect(
+      isAppleTouchDevice({ userAgent: 'Mozilla/5.0 (Linux; Android 15)', maxTouchPoints: 5 }),
+    ).toBe(false);
   });
 
   it('AC-015: recognises the installed web app on iPhone and iPad only', () => {

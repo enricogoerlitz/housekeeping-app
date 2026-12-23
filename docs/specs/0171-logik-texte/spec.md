@@ -141,6 +141,10 @@ neben „Vorlage hochladen“ direkt unter den Stilen; „Neu“ hat eine eigene
 weg, solange eine Seite im Bearbeiten-Modus ist. Quelle: BL-08, BL-10, BL-12, BL-13, BL-14.
 Offline: offline lesend („Neu“ ist offline grau wie bisher).
 
+> **Nachtrag 23.12.2026 (Enrico):** Der Schalter „Auswahlmodus“ in „Erleben“ hat wieder das
+> Klemmbrett mit Liste wie der schwebende Auswahl-Knopf; ⊕ steht nur an den einzelnen Einträgen.
+> Ersetzt den Teil zu BL-12.
+
 - AC-024: Angenommen „Neu“ auf der Übersicht · Wenn ich es öffne · Dann stehen die Gruppen
   „Kalender“ (Kalendereintrag), „Erleben“, „Haushalt“ (Aufgabe), „Liste“, „Verwalten“; „Aufgabe“
   öffnet „Aufgabe anlegen“ über der Übersicht (`/?fenster=neu-aufgabe`)

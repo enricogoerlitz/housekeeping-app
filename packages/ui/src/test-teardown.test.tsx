@@ -25,6 +25,8 @@ describe('a test ends with nothing of its own still to run (spec 0187, C10-10)',
   });
 
   it('AC-022: the next test finds neither run nor held', async () => {
+    // Real time on purpose (spec 0198, C11-05): what the last test left ran on the real clock, and
+    // only real time shows it does not run. Load can only make this pass, never fail.
     await new Promise((resolve) => setTimeout(resolve, 30));
     expect(ran.idle).toBe(false);
     expect(HTMLElement.prototype.focus).toBe(nativeFocus);

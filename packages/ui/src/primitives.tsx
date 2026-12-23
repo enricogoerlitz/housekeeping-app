@@ -21,7 +21,7 @@ import {
 import { icons, type IconName } from './icons';
 import { ToneContext, useTheme } from './theme-context';
 import type { TextVariant, Theme } from './themes';
-import { cutStillNeeded, hyphenHang, wordOverflows } from './title-fit';
+import { cutStillNeeded, hyphenHang, titleLines, wordOverflows } from './title-fit';
 
 export type ColorToken =
   | 'text'
@@ -100,6 +100,13 @@ export interface TextProps {
   testID?: string;
   /** Marks the text as a heading for screen readers. */
   heading?: boolean;
+  /**
+   * The heading's level (spec 0194, REQ-013, Y11-11); without it the variant decides: a page title
+   * is 1, a section or window title 2, a row title 3.
+   */
+  level?: 1 | 2 | 3 | 4;
+  /** The element's id, e.g. for a window's `aria-labelledby`. */
+  nativeID?: string;
   selectable?: boolean;
   /**
    * For narrow cards (spec 0057, REQ-004): words are never cut inside; when one is wider than the
@@ -114,12 +121,28 @@ export interface TextProps {
   hangingHyphens?: boolean;
 }
 
+const PAGE_TITLES = new Set<TextVariant>(['display', 'title']);
+const SECTION_TITLES = new Set<TextVariant>(['heading', 'cardTitle', 'sectionLabel', 'groupLabel']);
+
+/** The level a heading of this variant gets unless it names one (spec 0194, REQ-013). */
+function headingLevel(variant: TextVariant | undefined): 1 | 2 | 3 {
+  const shown = variant ?? 'body';
+  return PAGE_TITLES.has(shown) ? 1 : SECTION_TITLES.has(shown) ? 2 : 3;
+}
+
 export function Text({ ref, ...props }: TextProps) {
   const theme = useTheme();
   const color = useColor(props.color);
   const variant = theme.type[props.variant ?? 'body'];
   const hang = props.hangingHyphens ? hyphenHang(variant.fontSize ?? 16) : 0;
-  const fit = useWholeWords(props.wholeWords === true, props.children, hang + 1);
+  const fit = useWholeWords(
+    props.wholeWords === true,
+    props.children,
+    hang,
+    props.numberOfLines ?? 1,
+  );
+  // Spec 0205, REQ-014 (A12-06): the whole words that fit on line 1, the rest cut on line 2.
+  const split = fit?.cut ? fit.split : undefined;
   const fitNode = fit?.node;
   const setRef = useCallback(
     (instance: HostInstance | null) => {
@@ -130,14 +153,25 @@ export function Text({ ref, ...props }: TextProps) {
     [fitNode, ref],
   );
   // The line keeps its width; the padding is the hyphen's room, the overflow clip leaves it seen.
-  const hanging = fit && !fit.cut && hang > 0 ? { paddingRight: hang, marginRight: -hang } : null;
+  // Spec 0220 (A15-02): Chrome cuts a line running into that room with "…" ("Kichererbs…" over
+  // "Eintopf" on three cards), so the line ends clipped; the last line's "…" is the line clamp's.
+  const hanging =
+    fit && !fit.cut && hang > 0
+      ? ({ paddingRight: hang, marginRight: -hang, textOverflow: 'clip' } as TextStyle)
+      : null;
   return (
     <RNText
       ref={setRef}
       testID={props.testID}
-      numberOfLines={fit?.cut ? 1 : props.numberOfLines}
+      // Spec 0208, REQ-003 (D13-01): the cut word's line is the last one, so its rest never
+      // starts another line ("(Hohensch|önhausen)").
+      numberOfLines={
+        fit?.cut ? (split ? split.lead.split('\n').length + 1 : 1) : props.numberOfLines
+      }
       selectable={props.selectable}
       accessibilityRole={props.heading ? 'header' : undefined}
+      aria-level={props.heading ? (props.level ?? headingLevel(props.variant)) : undefined}
+      nativeID={props.nativeID}
       onLayout={fit?.onLayout}
       style={[
         variant,
@@ -150,7 +184,7 @@ export function Text({ ref, ...props }: TextProps) {
         props.style,
       ]}
     >
-      {props.children}
+      {split ? `${split.lead}\n${split.rest}` : props.children}
     </RNText>
   );
 }
@@ -165,16 +199,17 @@ export function Text({ ref, ...props }: TextProps) {
  * Titles cut before, with the width of their cut box: a title that mounts again (after a tab or
  * day swipe) starts cut instead of showing two lines for a frame (spec 0070, AC-041).
  */
-const cutTitles = new Map<string, number>();
+type Split = { lead: string; rest: string };
+const cutTitles = new Map<string, { width: number; split?: Split }>();
 const CUT_TITLES_KEPT = 500;
 
-function rememberCut(text: string, width: number | undefined): void {
+function rememberCut(text: string, width: number | undefined, split?: Split): void {
   if (width === undefined) {
     cutTitles.delete(text);
     return;
   }
   cutTitles.delete(text);
-  cutTitles.set(text, width);
+  cutTitles.set(text, { width, split });
   if (cutTitles.size > CUT_TITLES_KEPT) {
     const oldest = cutTitles.keys().next().value;
     if (oldest !== undefined) cutTitles.delete(oldest);
@@ -198,53 +233,80 @@ function textMeasurer(node: unknown): ((piece: string) => number) | undefined {
 function useWholeWords(
   enabled: boolean,
   children: ReactNode,
-  slack: number,
+  /** The room a hyphen may stand past the line (`hangingHyphens`), 0 without. */
+  hang: number,
+  lines: number,
 ):
   | {
       cut: boolean;
+      split?: Split;
       onLayout: (event: LayoutChangeEvent) => void;
       node: (instance: HostInstance | null) => void;
     }
   | undefined {
   const text = typeof children === 'string' || typeof children === 'number' ? String(children) : '';
-  const [cutAt, setCutAt] = useState<{ text: string; width?: number } | undefined>(() => {
-    const width = enabled ? cutTitles.get(text) : undefined;
-    return width === undefined ? undefined : { text, width };
-  });
+  const [cutAt, setCutAt] = useState<{ text: string; width?: number; split?: Split } | undefined>(
+    () => {
+      const kept = enabled ? cutTitles.get(text) : undefined;
+      return kept === undefined ? undefined : { text, ...kept };
+    },
+  );
   const element = useRef<unknown>(null);
   const [node] = useState(() => (instance: HostInstance | null) => {
     element.current = instance;
   });
   const active = enabled && Platform.OS === 'web';
   const cut = cutAt !== undefined && cutAt.text === text;
+  const slack = hang + 1;
+  // Spec 0220 (A15-02): only a hyphen may use the room past the line; a word running into it is
+  // too wide (its end was clipped). Without a canvas the room counts for every word, as before.
+  const overflows = (target: unknown): boolean => {
+    const box = target as { scrollWidth?: number; clientWidth?: number } | null;
+    if (!wordOverflows(box, 1)) return false;
+    if (hang === 0 || wordOverflows(box, slack)) return true;
+    const measure = textMeasurer(target);
+    return measure ? cutStillNeeded(text, (box?.clientWidth ?? 0) - hang, measure, 1, hang) : false;
+  };
+  // Spec 0205, REQ-014 (A12-06): with two lines, the words that fit stay whole on the first;
+  // spec 0208, REQ-003 (D13-01): on every line but the last. A cut title has no hanging hyphen,
+  // so only the rounding pixel counts.
+  const splitAt = (target: unknown, width: number | undefined): Split | undefined => {
+    if (lines < 2 || !width) return undefined;
+    const measure = textMeasurer(target);
+    return measure ? titleLines(text, width, measure, 1, lines) : undefined;
+  };
   // Spec 0082, AC-003: a title that mounts (the neighbouring day beside a swipe, the day it
   // brings) or gets a new text is measured before the browser paints it; the layout event comes
   // a frame or two later, so it would show two lines first and then one with "…".
   useLayoutEffect(() => {
     if (!active || cut) return;
-    if (wordOverflows(element.current as { scrollWidth?: number; clientWidth?: number }, slack))
-      setCutAt({ text });
-  }, [active, cut, text, slack]);
+    const target = element.current as { scrollWidth?: number; clientWidth?: number };
+    if (overflows(target)) setCutAt({ text, split: splitAt(target, target.clientWidth) });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `splitAt`, `overflows` read only these
+  }, [active, cut, text, hang, lines]);
   if (!active) return undefined;
   return {
     cut,
+    split: cut ? cutAt.split : undefined,
     node,
     onLayout: (event) => {
       const width = event.nativeEvent.layout.width;
+      const target = (event.nativeEvent as { target?: unknown }).target;
       if (cut) {
         // The first layout of the cut text gives its width; only a later change measures again.
         if (cutAt.width === undefined) {
-          setCutAt({ text, width });
-          rememberCut(text, width);
+          const split = cutAt.split ?? splitAt(target, width);
+          setCutAt({ text, width, split });
+          rememberCut(text, width, split);
         } else if (width !== cutAt.width) {
           // Spec 0070, AC-051: measured with the canvas, a title stays cut while the window is
           // dragged as long as a word is still too wide; only without the canvas it measures by
           // showing it whole again.
-          const node = (event.nativeEvent as { target?: unknown }).target;
-          const measure = textMeasurer(node);
-          if (measure && cutStillNeeded(text, width, measure, slack)) {
-            setCutAt({ text, width });
-            rememberCut(text, width);
+          const measure = textMeasurer(target);
+          if (measure && cutStillNeeded(text, width, measure, 1, hang)) {
+            const split = splitAt(target, width);
+            setCutAt({ text, width, split });
+            rememberCut(text, width, split);
           } else {
             setCutAt(undefined);
             rememberCut(text, undefined);
@@ -253,9 +315,7 @@ function useWholeWords(
         return;
       }
       // On the web the layout event carries the text's element.
-      const node = (event.nativeEvent as { target?: unknown }).target;
-      if (wordOverflows(node as { scrollWidth?: number; clientWidth?: number } | null, slack))
-        setCutAt({ text });
+      if (overflows(target)) setCutAt({ text, split: splitAt(target, width) });
     },
   };
 }
@@ -280,6 +340,8 @@ export function Icon(props: IconProps) {
       color={color}
       strokeWidth={theme.shape.stroke}
       fill={props.filled ? color : 'none'}
+      // Spec 0194, REQ-008 (Y11-09): a symbol is decoration; the control around it has the name.
+      aria-hidden
     />
   );
 }

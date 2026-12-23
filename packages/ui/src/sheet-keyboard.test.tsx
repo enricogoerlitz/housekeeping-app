@@ -17,10 +17,18 @@ import { Text } from './primitives';
 import { KEYBOARD_RISE, KEYBOARD_SINK, type KeyboardMotion } from './keyboard-motion';
 
 // Spec 0179: the keyboard's motion as the app foresees it; none unless a test sets one.
-const engine = vi.hoisted(() => ({ motion: undefined as KeyboardMotion | undefined }));
+const engine = vi.hoisted(() => ({
+  motion: undefined as KeyboardMotion | undefined,
+  // Spec 0217, REQ-001: the rides handed over to start with an earlier reported keyboard.
+  followed: [] as Animation[],
+}));
 vi.mock('./keyboard', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./keyboard')>()),
   keyboardMotion: () => engine.motion,
+  startsWithKeyboard: (animation: Animation, _hold: number) => {
+    engine.followed.push(animation);
+    return () => undefined;
+  },
 }));
 
 const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 26_1 like Mac OS X) AppleWebKit/605.1.15';
@@ -55,6 +63,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   engine.motion = undefined;
+  engine.followed.length = 0;
   report(undefined);
   act(() => vi.runOnlyPendingTimers());
   act(() => vi.advanceTimersByTime(HANDOVER_MS + 50));
@@ -251,8 +260,49 @@ describe('"Weiter bearbeiten" in a tall window (spec 0184, REQ-002)', () => {
     // "Weiter bearbeiten": the field and the keyboard come back, the question goes.
     act(() => focusFieldBelow());
     act(() => view.rerender(<Draft asking={false} />));
-    expect(layer()).toBe('380px');
+    // Its top stays on the keyboard; until the keyboard has arrived it reaches down into the
+    // keyboard's room by what it showed at rest (spec 0212, AC-004).
+    expect(layer()).toBe('144px');
     report(464);
+    expect(layer()).toBe('144px');
+    act(() => vi.advanceTimersByTime(600));
+    expect(layer()).toBe('380px');
+  });
+
+  it('spec 0212, AC-004 (T14-03): riding up with the foreseen keyboard, it shows its content down to its resting bottom until the keyboard has arrived', () => {
+    asIPhone();
+    setWindow(390, 844);
+    render(<Draft asking={false} />);
+    act(() => vi.advanceTimersByTime(400));
+    // Height and delay of the keyboard known (spec 0179).
+    act(() => expectKeyboard(1500));
+    report(464);
+    report(undefined);
+    act(() => vi.advanceTimersByTime(1500));
+    window.localStorage.setItem(
+      'housekeeping.keyboard-timing.v1',
+      JSON.stringify({ 'safari-tall': [110, 110, 110] }),
+    );
+    // 700 high at rest: taller than the 452 above the keyboard.
+    const panel = screen.getByTestId('sheet') as HTMLElement & {
+      __reactLayoutHandler?: (event: {
+        nativeEvent: { layout: { x: number; y: number; width: number; height: number } };
+      }) => void;
+    };
+    act(() => {
+      panel.__reactLayoutHandler?.({
+        nativeEvent: { layout: { x: 0, y: 144, width: 390, height: 700 } },
+      });
+    });
+    act(() => screen.getByTestId('title').focus());
+    // Until the keyboard has arrived the window reaches down into the keyboard's room by what it
+    // showed at rest (688 of content less the 452 above the keyboard): cut at the keyboard's top
+    // with the tap, the part below the tapped field stood empty until the keyboard covered it.
+    expect(layer()).toBe('144px');
+    report(464);
+    expect(layer()).toBe('144px');
+    act(() => vi.advanceTimersByTime(600));
+    // Arrived: on the keyboard, the part under it cut off unseen.
     expect(layer()).toBe('380px');
   });
 
@@ -336,6 +386,35 @@ function DraggedDraft() {
     </>
   );
 }
+
+describe('a window opened with the keyboard, under a question (spec 0212, REQ-006)', () => {
+  it("AC-006 (T14-06): as the keyboard goes it shows its content down to the question, not cut at the keyboard's old edge", () => {
+    asIPhone();
+    setWindow(390, 844);
+    // Opened with the keyboard up: it never stood at rest.
+    act(() => expectKeyboard(1500));
+    report(464);
+    act(() => vi.advanceTimersByTime(1500));
+    const view = render(<Draft asking={false} />);
+    const panel = screen.getByTestId('sheet');
+    const area = screen.getByTestId('sheet-content');
+    Object.defineProperty(panel, 'offsetHeight', { configurable: true, value: 452 });
+    Object.defineProperty(area, 'clientHeight', { configurable: true, value: 380 });
+    Object.defineProperty(area, 'scrollHeight', { configurable: true, value: 680 });
+    act(() => screen.getByTestId('title').focus());
+    act(() => vi.advanceTimersByTime(600));
+    expect(layer()).toBe('380px');
+    // "Abbrechen" asks first: the question takes the focus, the keyboard goes.
+    act(() => view.rerender(<Draft asking />));
+    act(() => screen.getByTestId('keep').focus());
+    act(() => vi.advanceTimersByTime(10));
+    report(undefined);
+    act(() => vi.advanceTimersByTime(600));
+    // 300 of its content were hidden: it reaches down by them into the keyboard's room, as far as
+    // its frame (760 at rest, 748 of content) lets it: 296.
+    expect(layer()).toBe('84px');
+  });
+});
 
 describe('"Weiter bearbeiten" after dragging with a draft (spec 0174, REQ-003)', () => {
   /** `meanwhile`: what happens while the finger is down (the keyboard going). */
@@ -536,6 +615,8 @@ describe('the window moving with the keyboard it foresees (spec 0179)', () => {
     report(464);
     expect(moves(made)).toEqual([['translateY(380px)', 'translateY(380px)', 'translateY(0px)']]);
     expect(glides).toEqual([]);
+    // Spec 0217, AC-001: it starts with a keyboard reported earlier than foreseen.
+    expect(engine.followed).toHaveLength(1);
   });
 
   it('AC-010: with the keyboard going it sinks with it, from its place on the keyboard', () => {
@@ -587,6 +668,9 @@ describe('the window moving with the keyboard it foresees (spec 0179)', () => {
     expect(made[0]?.keyframes).toHaveLength(3);
     expect(made[0]?.keyframes.at(-1)?.transform).toBe('translateY(0px)');
     expect(made[0]?.paused).toBe(false);
+    // Spec 0217, AC-001 (T15-01): reported before its prediction, the keyboard starts earlier and
+    // the window with it; held for the prediction, the field stood behind it for 130–170 ms.
+    expect(engine.followed).toHaveLength(1);
     Reflect.deleteProperty(HTMLElement.prototype, 'animate');
   });
 });

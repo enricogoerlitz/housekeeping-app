@@ -2,6 +2,7 @@ import {
   adjustItemCount as countAdjustment,
   AMOUNT_NOT_RECOGNIZED,
   applyContributionChanges,
+  collapseSpaces,
   itemCount,
   collectionContributions,
   contentsInBook,
@@ -16,6 +17,7 @@ import {
   recurringSource,
   replacePlannedOnList,
   summarizeItem,
+  kitchenAmount,
   swapPlannedArticle,
   weekdayShort,
   type Article,
@@ -102,7 +104,7 @@ function putOnList<T>(run: () => { result: T; entries: AddEntry[] }): T {
  */
 function queueAdd(name: string, contribution: ShoppingContribution): AddedItem {
   const data = getData();
-  const trimmed = name.trim().replace(/\s+/g, ' ');
+  const trimmed = collapseSpaces(name);
   const existing = findArticleByName(trimmed, data.articles);
   const articleName = existing?.name ?? trimmed;
   const clientItemId = newId();
@@ -492,14 +494,12 @@ function rowAmount(row: Pick<PantryCheckRow, 'articleId' | 'contributions'>): {
     ),
   );
   const count = itemCount(item);
-  // The recipes' amounts, added up like on the list: "250 ml" + "250 ml" → "500 ml".
-  const needed = row.contributions.flatMap((contribution, index) =>
-    contribution.recipeAmount
-      ? [{ id: `need-${index}`, source: { kind: 'manual' as const }, ...contribution.recipeAmount }]
-      : [],
+  // The recipes' amounts, added up like on the list: "250 ml" + "250 ml" → "500 ml"; pieces in
+  // kitchen amounts as in the recipe, "½ Bund" (spec 0202, REQ-006).
+  const needed = row.contributions.flatMap((contribution) =>
+    contribution.recipeAmount ? [contribution.recipeAmount] : [],
   );
-  const recipeAmount =
-    count !== undefined && needed.length > 0 ? summarizeItem(preview(needed)).amount : '';
+  const recipeAmount = count !== undefined && needed.length > 0 ? kitchenAmount(needed) : '';
   return {
     amount: summarizeItem(item).amount,
     ...(count === undefined ? {} : { count }),
@@ -542,7 +542,7 @@ export function withPantrySwap(row: PantryCheckRow, articleId: Id): PantryCheckR
     name: article.name,
     contributions,
     ...rowAmount({ articleId: article.id, contributions }),
-    ...(open ? { onList: summarizeItem(open).amount } : {}),
+    ...(onListBesides(open, contributions) ? { onList: onListBesides(open, contributions) } : {}),
     swappedFrom: original,
   };
 }
@@ -557,6 +557,12 @@ export interface PantryRecipe {
   portions: number;
   /** Portions per variant, like a plan entry; empty or missing = the default variant. */
   variants?: PlanEntryVariant[];
+  /**
+   * Spec 0218, REQ-001 (L15-01): from the window of this plan entry. Its contributions belong to
+   * the entry ("Nudeln (Mi)"), with the portions and variants given here; an entry not in the
+   * cache counts as none.
+   */
+  entryId?: Id;
 }
 
 /**
@@ -566,6 +572,7 @@ export interface PantryRecipe {
 export function pantryRecipeFor(recipe: PantryRecipe, portions: number): PantryRecipe {
   const to = Math.max(1, Math.round(portions));
   const next: PantryRecipe = { recipeId: recipe.recipeId, portions: to };
+  if (recipe.entryId !== undefined) next.entryId = recipe.entryId;
   if (recipe.variants) {
     next.variants = recipe.variants.map((variant) => ({
       ...variant,
@@ -593,7 +600,15 @@ function collectionPlanned(
   });
 }
 
-/** What a chosen recipe brings, with the title alone as Herkunft ("Mango-Curry", no day). */
+/** The day of an entry in its Herkunft: "Mi", or "vorgemerkt" without a day. */
+function entryDayLabel(entry: MealPlanEntry): string {
+  return entry.date ? weekdayShort(entry.date) : 'vorgemerkt';
+}
+
+/**
+ * What a chosen recipe brings, with the title alone as Herkunft ("Mango-Curry", no day); from an
+ * entry's window as the entry's, with its day (spec 0218, REQ-001).
+ */
 function recipeContributions(
   chosen: PantryRecipe,
   data: ReturnType<typeof getData>,
@@ -602,6 +617,20 @@ function recipeContributions(
   const recipe = book.recipesById[chosen.recipeId];
   if (!recipe) return [];
   const articlesById = indexById(data.articles);
+  const planned = chosen.entryId
+    ? data.planEntries.find((candidate) => candidate.id === chosen.entryId)
+    : undefined;
+  if (planned) {
+    const entry: MealPlanEntry = {
+      ...planned,
+      portions: chosen.portions,
+      variants: chosen.variants ?? [],
+    };
+    if (recipe.kind === 'collection') {
+      return collectionPlanned(recipe, book, articlesById, chosen.portions, entry);
+    }
+    return contributionsFromEntry(entry, recipe, articlesById, entryDayLabel(entry));
+  }
   if (recipe.kind === 'collection') {
     return collectionPlanned(recipe, book, articlesById, chosen.portions);
   }
@@ -649,8 +678,7 @@ export function pantryCheckRows(
       planned.push(...collectionPlanned(recipe, book, articlesById, entry.portions, entry));
       continue;
     }
-    const dayLabel = entry.date ? weekdayShort(entry.date) : 'vorgemerkt';
-    planned.push(...contributionsFromEntry(entry, recipe, articlesById, dayLabel));
+    planned.push(...contributionsFromEntry(entry, recipe, articlesById, entryDayLabel(entry)));
   }
   for (const chosen of recipes) planned.push(...recipeContributions(chosen, data, book));
   // Spec 0060, AC-024: chosen under "Regelmäßig"; kept like what is needed, never "Vorrat".
@@ -696,10 +724,28 @@ export function pantryCheckRows(
     data.items.filter((item) => !item.checked).map((item) => [item.articleId, item]),
   );
   return [...rows.values()].map((row) => {
-    const open = openByArticle.get(row.articleId);
-    const onList = open ? summarizeItem(open).amount : undefined;
+    const onList = onListBesides(openByArticle.get(row.articleId), row.contributions);
     return { ...row, ...rowAmount(row), ...(onList ? { onList } : {}) };
   });
+}
+
+/**
+ * "schon auf der Liste: 1×" of an open item, without what the row's own plan entries brought: those
+ * are replaced, not added (spec 0031, REQ-027; spec 0218, AC-002). Undefined when nothing else is
+ * on it.
+ */
+function onListBesides(
+  open: ShoppingItem | undefined,
+  planned: readonly PlannedContribution[],
+): string | undefined {
+  if (!open) return undefined;
+  const entries = new Set(planned.flatMap((contribution) => contribution.entryId || []));
+  const others = open.contributions.filter(
+    (contribution) =>
+      !(contribution.source.kind === 'recipe' && entries.has(contribution.source.entryId ?? '')),
+  );
+  if (others.length === 0) return undefined;
+  return summarizeItem({ ...open, contributions: others }).amount;
 }
 
 function toContribution(planned: PlannedContribution, id: Id): ShoppingContribution {

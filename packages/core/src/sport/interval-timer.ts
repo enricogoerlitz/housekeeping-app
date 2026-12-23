@@ -52,7 +52,10 @@ export const REST_MAX_S = 3600;
 
 const moments = {
   id: z.string().min(1).max(64),
-  /** When „Starten“ was tapped; the total time counts from here. */
+  /**
+   * When „Starten“ was tapped; the total time counts from here. A move inside the Vorlauf moves it
+   * along, because the Vorlauf never counts (spec 0201, REQ-015).
+   */
   firstStartedAt: z.number(),
   /** Where elapsed time 0 lies on the clock; „Überspringen“ and „Zurück“ move it. */
   startedAt: z.number(),
@@ -203,7 +206,10 @@ export interface TimerState {
   stations: number;
   /** The station of the next work, while a countdown or a rest runs. */
   nextStation?: number;
-  /** From „Starten“ to the end without paused time (Entscheidung 6). */
+  /**
+   * From „Starten“ to the end without paused time and without the Vorlauf (Entscheidung 6 of spec
+   * 0131, the Vorlauf left out by spec 0201, REQ-015).
+   */
   totalTimeMs: number;
 }
 
@@ -233,13 +239,31 @@ export function timerState(run: TimerRun, now: number): TimerState {
     station: shown?.station ?? 1,
     stations: run.mode === 'circuit' ? run.config.stations : 1,
     ...(nextWork ? { nextStation: nextWork.station } : {}),
-    totalTimeMs: Math.min(elapsedMs, totalMs) + run.startedAt - run.firstStartedAt,
+    totalTimeMs: Math.max(
+      0,
+      Math.min(elapsedMs, totalMs) -
+        Math.min(elapsedMs, countdownMs(phases)) +
+        run.startedAt -
+        run.firstStartedAt,
+    ),
   };
 }
 
-/** Moves the run so that `elapsed` is where it stands now (or at its pause). */
+const countdownMs = (phases: readonly TimerPhase[]) =>
+  phases[0]?.kind === 'countdown' ? phases[0].durationMs : 0;
+
+/**
+ * Moves the run so that `elapsed` is where it stands now (or at its pause). A move from inside the
+ * Vorlauf takes the start of the total time along: the Vorlauf is no part of it.
+ */
 function moveTo(run: TimerRun, elapsed: number, now: number): TimerRun {
-  return { ...run, startedAt: reference(run, now) - run.pausedMs - elapsed };
+  const startedAt = reference(run, now) - run.pausedMs - elapsed;
+  const inCountdown = elapsedOf(run, now) < countdownMs(runPhases(run));
+  return {
+    ...run,
+    startedAt,
+    ...(inCountdown ? { firstStartedAt: run.firstStartedAt + startedAt - run.startedAt } : {}),
+  };
 }
 
 export function pauseTimer(run: TimerRun, now: number): TimerRun {

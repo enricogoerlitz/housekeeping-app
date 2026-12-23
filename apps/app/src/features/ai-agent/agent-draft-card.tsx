@@ -25,20 +25,25 @@ import {
 import {
   applyLabel,
   calendarDraftSeed,
+  declinedSubject,
   draftEntryWrite,
   draftPlaceChoice,
   draftProblemLine,
   draftRow,
+  draftRowDetail,
+  draftSavedOtherDay,
   formProblemLine,
   formRow,
   formSeed,
   formWrite,
   normalizeText,
+  proposedLine,
   resolveCardDrafts,
   resolveCardForms,
   type AddEntryChoice,
   type AgentExtra,
   type CalendarDraftSeed,
+  type DraftRowState,
   type DraftSeedData,
   type FormSeed,
   type FormSeedData,
@@ -46,6 +51,8 @@ import {
   type Id,
   type ResolvedDraft,
   type ResolvedForm,
+  undoAll,
+  undoneDraftRows,
 } from '@housekeeping/core';
 import {
   Button,
@@ -80,11 +87,7 @@ import { AgentFormWindow } from './agent-form-window';
 // opens its own real window (agent-form-window.tsx) and "n übernehmen" writes what its "Anlegen"
 // would (agent-form-seed.ts).
 
-type RowState =
-  | { phase: 'open'; selected: boolean }
-  | { phase: 'done' }
-  | { phase: 'failed'; reason: string }
-  | { phase: 'undone' };
+type RowState = DraftRowState;
 
 type Item =
   | { kind: 'calendar'; line: number; row: ResolvedDraft }
@@ -138,6 +141,9 @@ function itemLine(item: Item) {
     ),
   };
 }
+
+/** „Fr 11.12. · 07:10–11:40“ and its status; a found target has none (spec 0204, AC-009). */
+const withStatus = (detail: string, status: string) => [detail, status].filter(Boolean).join(' · ');
 
 /** The edge's check and the card's own one can name the same problem: show it once. */
 const unique = (lines: string[]): string[] => [...new Set(lines)];
@@ -203,11 +209,17 @@ export function AgentDraftCard(props: { extra: DraftsExtra; loaded: boolean; tes
     | { kind: 'calendar'; index: number; seed: CalendarDraftSeed }
     | { kind: 'form'; index: number; seed: FormSeed }
   >();
-  const [restore, setRestore] = useState<(() => void) | undefined>();
+  const [restore, setRestore] = useState<(() => boolean) | undefined>();
   const [busy, setBusy] = useState(false);
   const calendarOnly = items.every((item) => item.kind === 'calendar');
   const single = items.length === 1;
-  const decline = useDecline(extra.title ?? (calendarOnly ? 'Termine' : 'Vorschläge'), testID);
+  const decline = useDecline(
+    declinedSubject(
+      extra.title ?? (calendarOnly ? 'Termine' : 'Vorschläge'),
+      items.map((item) => itemLine(item)),
+    ),
+    testID,
+  );
 
   const setState = (index: number, next: RowState) =>
     setStates((current) => current.map((state, at) => (at === index ? next : state)));
@@ -362,14 +374,14 @@ export function AgentDraftCard(props: { extra: DraftsExtra; loaded: boolean; tes
     setBusy(false);
   };
 
-  const undoAll = () => {
-    if (!restore) return;
+  const undoAllRows = () => {
     try {
-      restore();
-      setStates((current) =>
-        current.map((state) => (state.phase === 'done' ? { phase: 'undone' } : state)),
-      );
-      setRestore(undefined);
+      // Spec 0204, AC-005 (C12-01): someone changed a row meanwhile – nothing was taken back, the
+      // toast says so, the card stays as it is.
+      undoAll(restore, () => {
+        setStates((current) => undoneDraftRows(current));
+        setRestore(undefined);
+      });
     } catch (error) {
       toast.show({ message: errorMessage(error) });
     }
@@ -377,6 +389,12 @@ export function AgentDraftCard(props: { extra: DraftsExtra; loaded: boolean; tes
 
   if (decline.line) return decline.line;
   const openRows = states.some((state) => state.phase === 'open');
+  // Spec 0204, AC-009 (K12-05): the agent's head names the drafted day („Lasagne am Donnerstag“);
+  // once the dialog saved another day it would contradict the row.
+  const movedDay = draftSavedOtherDay(
+    states,
+    items.map((item) => itemLine(item).detail),
+  );
   const first = items[0];
   const firstLine = first ? itemLine(first) : undefined;
 
@@ -388,14 +406,14 @@ export function AgentDraftCard(props: { extra: DraftsExtra; loaded: boolean; tes
           size={18}
           color="accent"
         />
-        <Text variant="bodyStrong" style={{ flex: 1 }}>
-          {extra.title ??
+        <Text variant="bodyStrong" heading level={2} style={{ flex: 1 }}>
+          {(movedDay ? undefined : extra.title) ??
             (calendarOnly ? (single ? 'Termin' : 'Termine') : single ? 'Vorschlag' : 'Vorschläge')}
         </Text>
       </View>
       {props.loaded ? (
         <Text variant="small" color="muted" testID={`${testID}-loaded`}>
-          Vorschlag aus diesem Chat – zum Übernehmen frag noch einmal.
+          Früherer Vorschlag – Übernommenes steht schon in der App. Für Neues frag noch einmal.
         </Text>
       ) : null}
       <View>
@@ -414,7 +432,7 @@ export function AgentDraftCard(props: { extra: DraftsExtra; loaded: boolean; tes
           const body = selectable ? (
             <SelectRow
               title={line.title}
-              subtitle={`${line.detail} · ${status}`}
+              subtitle={withStatus(line.detail, status)}
               hint={line.saves}
               selected={state.selected}
               disabled={busy}
@@ -449,7 +467,10 @@ export function AgentDraftCard(props: { extra: DraftsExtra; loaded: boolean; tes
               <View style={{ flex: 1 }}>
                 <Text variant="rowTitle">{line.title}</Text>
                 <Text variant="small" color="muted" testID={`${rowId}-status`}>
-                  {`${line.detail} · ${status}`}
+                  {/* Spec 0216 (K15-01): from "Verlauf" what was proposed, not today's check. */}
+                  {props.loaded
+                    ? proposedLine(line.detail)
+                    : withStatus(draftRowDetail(state, line.detail), status)}
                 </Text>
                 {line.saves ? (
                   <Text variant="small" color="muted" testID={`${rowId}-saves`}>
@@ -484,7 +505,7 @@ export function AgentDraftCard(props: { extra: DraftsExtra; loaded: boolean; tes
                   />
                 ) : null}
               </View>
-              {state.phase === 'open'
+              {state.phase === 'open' && !props.loaded
                 ? line.problems.map((problem, at) => (
                     <Text
                       key={problem}
@@ -555,7 +576,7 @@ export function AgentDraftCard(props: { extra: DraftsExtra; loaded: boolean; tes
               size="sm"
               disabled={busy || online.disabled}
               hint={online.hint}
-              onPress={undoAll}
+              onPress={undoAllRows}
               testID={`${testID}-undo`}
             />
           ) : busy ? null : (
@@ -567,7 +588,11 @@ export function AgentDraftCard(props: { extra: DraftsExtra; loaded: boolean; tes
         <AddEntrySheet
           target={editing.seed.state.target}
           seed={editing.seed}
-          onSaved={() => setState(editing.index, { phase: 'done' })}
+          onSaved={(undo, detail) => {
+            setState(editing.index, { phase: 'done', detail });
+            // Spec 0193, REQ-010: "Rückgängig" as after "n übernehmen".
+            setRestore((current) => current ?? undo);
+          }}
           onClose={() => setEditing(undefined)}
         />
       ) : null}

@@ -1,5 +1,6 @@
 import {
   useActivitiesById,
+  useCurrentMemberId,
   useMembersById,
   usePlanEntries,
   useRecipesById,
@@ -29,6 +30,7 @@ import {
   keyboardFocusRing,
   useHover,
   useTheme,
+  useTooltip,
   type IconName,
 } from '@housekeeping/ui';
 import { useIsFocused } from 'expo-router';
@@ -383,8 +385,11 @@ function PlannedCard(props: {
         <Text
           variant="cardTitle"
           numberOfLines={2}
-          // Whole words only, too long ones cut with "…" (spec 0057, REQ-004).
+          // Whole words only, too long ones cut with "…" (spec 0057, REQ-004). Spec 0215, REQ-011
+          // (A14-03): "Kichererbsen-" a pixel wider than three cards' line breaks after its
+          // hyphen; Chrome cut line 1 to "Kichererbse…" and went on with "Eintopf".
           wholeWords
+          hangingHyphens
           style={{ minHeight: theme.type.cardTitle.lineHeight * 2 }}
         >
           {props.title}
@@ -498,38 +503,49 @@ function CircleButton(props: {
   testID: string;
 }) {
   const theme = useTheme();
+  // A bare symbol says what it is with a mouse (spec 0205, REQ-010, D12-04); "Eintrag" says it.
+  const { onTarget, hoverProps, tooltip } = useTooltip(
+    props.text ? undefined : props.label,
+    props.testID,
+    true,
+  );
   return (
-    <Pressable
-      testID={props.testID}
-      accessibilityRole="button"
-      accessibilityLabel={props.label}
-      onPress={props.onPress}
-      style={(state) => ({
-        minWidth: 44,
-        height: 44,
-        paddingHorizontal: props.text ? 5 : 0,
-        alignItems: 'center',
-        justifyContent: 'center',
-        opacity: state.pressed ? 0.6 : 1,
-      })}
-    >
-      <View
-        style={{
-          minWidth: 34,
-          height: 34,
-          borderRadius: 17,
-          flexDirection: 'row',
-          gap: 6,
-          paddingHorizontal: props.text ? 10 : 0,
+    <>
+      <Pressable
+        ref={onTarget}
+        testID={props.testID}
+        accessibilityRole="button"
+        accessibilityLabel={props.label}
+        {...hoverProps}
+        onPress={props.onPress}
+        style={(state) => ({
+          minWidth: 44,
+          height: 44,
+          paddingHorizontal: props.text ? 5 : 0,
           alignItems: 'center',
           justifyContent: 'center',
-          backgroundColor: theme.colors.surface,
-        }}
+          opacity: state.pressed ? 0.6 : 1,
+        })}
       >
-        <Icon name={props.icon} size={18} color="text" />
-        {props.text ? <Text variant="smallStrong">{props.text}</Text> : null}
-      </View>
-    </Pressable>
+        <View
+          style={{
+            minWidth: 34,
+            height: 34,
+            borderRadius: 17,
+            flexDirection: 'row',
+            gap: 6,
+            paddingHorizontal: props.text ? 10 : 0,
+            alignItems: 'center',
+            justifyContent: 'center',
+            backgroundColor: theme.colors.surface,
+          }}
+        >
+          <Icon name={props.icon} size={18} color="text" />
+          {props.text ? <Text variant="smallStrong">{props.text}</Text> : null}
+        </View>
+      </Pressable>
+      {tooltip}
+    </>
   );
 }
 
@@ -576,6 +592,7 @@ function MealCard(props: {
 }) {
   const { entry, recipe } = props;
   const membersById = useMembersById();
+  const me = useCurrentMemberId();
   const planEntries = usePlanEntries();
   const collection = recipe?.kind === 'collection';
   const cook = entry.cookId ? membersById[entry.cookId] : undefined;
@@ -594,7 +611,8 @@ function MealCard(props: {
     <Row gap={6} style={{ minWidth: 0 }}>
       <Avatar name={cook.name} color={cook.color} size="xs" />
       <Text variant="caption" color="muted" numberOfLines={1} style={{ flexShrink: 1 }}>
-        {cook.name} kocht
+        {/* Spec 0208, REQ-007 (Z13-05): the own name is "Du", as in comments and ratings. */}
+        {cook.id === me ? 'Du kochst' : `${cook.name} kocht`}
       </Text>
     </Row>
   ) : source?.date ? (

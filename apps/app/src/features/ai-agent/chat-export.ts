@@ -1,6 +1,7 @@
 import {
   chatMarkdown,
-  messageMarkdown,
+  markdownPlainText,
+  messagePlainText,
   surveyText,
   type ChatExportMessage,
   type ChatExportPart,
@@ -18,13 +19,19 @@ function turnParts(turn: ChatTurn): ChatExportPart[] {
       return block.title ? [`**${block.title}**`, names] : [names];
     }
     const extra = turn.extras[block.index];
-    return extra?.kind === 'survey' ? [surveyText(extra.survey)] : [];
+    if (extra?.kind !== 'survey') return [];
+    // Spec 0193: a question with its own "**…**" would break the bold of surveyText.
+    const questions = extra.survey.questions.map((question) => ({
+      ...question,
+      text: markdownPlainText(question.text),
+    }));
+    return [surveyText({ ...extra.survey, questions })];
   });
 }
 
-/** "Kopieren" under a message. */
+/** "Kopieren" under a message: plain text (spec 0193, REQ-012); the ⋯ menu copies Markdown. */
 export function turnText(turn: ChatTurn): string {
-  return messageMarkdown(turnParts(turn));
+  return messagePlainText(turnParts(turn));
 }
 
 /** "Als Markdown kopieren" and "Teilen" of the whole chat. */

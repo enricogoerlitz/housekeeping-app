@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { StarterCatalogEntry } from './article-catalog';
-import { ingredientDrafts, type IngredientDraft } from './ingredient-drafts';
+import { ingredientDrafts, type IngredientDraft, withNewArticles } from './ingredient-drafts';
 import type { Article, Id } from './types';
 
 function article(id: Id, name: string, rest: Partial<Article> = {}): Article {
@@ -72,5 +72,19 @@ describe('ingredientDrafts', () => {
     const [draft] = ingredientDrafts('Salz', household, starter, keys());
     expect(draft?.line).toMatchObject({ name: 'Salz' });
     expect(draft?.line.amount).toBeUndefined();
+  });
+});
+
+describe('spec 0196, REQ-005: "(neu)" lines come in as new articles', () => {
+  it('AC-009: a line without any hit gets a new article; look-alikes keep asking', () => {
+    const drafts = withNewArticles(
+      ingredientDrafts('1 R11L Kürbis\n200 ml Kokosmilsch\n1 Mango', household, starter, keys()),
+    );
+    expect(drafts.map((draft) => draft.article)).toEqual([
+      { kind: 'new', name: 'R11L Kürbis' },
+      undefined,
+      expect.objectContaining({ kind: 'hit' }),
+    ]);
+    expect(drafts[1]?.suggestion?.name).toBe('Kokosmilch');
   });
 });

@@ -111,7 +111,8 @@ export function parseTrackTime(text: string): number | undefined {
 export function trackTimeError(text: string): string | undefined {
   if (text.trim() === '' || parseTrackTime(text) !== undefined) return undefined;
   const seconds = readTime(text);
-  if (seconds === undefined) return 'Zeit wie 28:30 oder 1:28:30';
+  // Spec 0200, REQ-016 (SA11-14): as the number pad writes it; „28:30“ is still read.
+  if (seconds === undefined) return 'Zeit wie 28,30 oder 1,28,30';
   return seconds < WORKOUT_DURATION_MIN_S ? 'Mindestens 1:00' : 'Höchstens 24 Stunden';
 }
 
@@ -332,7 +333,7 @@ export function enterTrackCell(workout: Workout, cell: TrackCell, text: string):
       if (value === '') return { workout: { ...workout, durationS: null } };
       const durationS = parseTrackTime(value);
       return durationS === undefined
-        ? { error: trackTimeError(value) ?? 'Zeit wie 28:30' }
+        ? { error: trackTimeError(value) ?? 'Zeit wie 28,30' }
         : { workout: { ...workout, durationS } };
     }
     case 'distance': {

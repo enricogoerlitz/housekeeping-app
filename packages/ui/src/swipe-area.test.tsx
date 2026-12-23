@@ -113,6 +113,8 @@ describe('SwipeArea (spec 0016, REQ-006)', () => {
     // Since the content follows the finger (spec 0090, REQ-009) the button under the pointer
     // travels with it, so the browser's click after the release lands on it: in the day window a
     // swipe from Sa went to Fr and then chose Sa.
+    // The fake clock gives the release's timer (spec 0198, C11-05).
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     const { onPress, onSwipe, area } = renderArea();
     drag(area, [
       [300, 100],
@@ -124,7 +126,8 @@ describe('SwipeArea (spec 0016, REQ-006)', () => {
     expect(onSwipe).toHaveBeenCalledWith(1);
     expect(onPress).not.toHaveBeenCalled();
     // The next tap is a tap again.
-    await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+    act(() => vi.advanceTimersByTime(0));
+    vi.useRealTimers();
     fireEvent.click(area);
     expect(onPress).toHaveBeenCalledTimes(1);
   });

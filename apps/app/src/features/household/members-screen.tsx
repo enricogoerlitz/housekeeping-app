@@ -38,7 +38,8 @@ const SWITCH_FAILED = 'Wechseln hat nicht geklappt – bitte noch einmal.';
  * the actions behave as in spec 0003, AC-008 to AC-010.
  */
 export function MembersScreen() {
-  const { isWide } = useBreakpoint();
+  // Spec 0197, REQ-001: two columns only from the split width.
+  const { split: isWide } = useBreakpoint();
   const households = useHouseholdsMap();
   const activeId = useActiveHouseholdId();
   const active = households[activeId]?.household;
@@ -77,8 +78,7 @@ export function MembersScreen() {
         <ScreenHeader
           title={active?.name ?? 'Haushalt'}
           kicker="Haushalt & Mitglieder"
-          backLabel={back.label}
-          onBack={back.back}
+          {...back.header}
           right={
             <IconButton
               icon="pencil"
@@ -88,7 +88,8 @@ export function MembersScreen() {
               hint={online.hint}
               onPress={() => {
                 // "Name" has the cursor (iPhone: the keyboard with the tap).
-                openKeyboardNow();
+                // Spec 0199, REQ-001: with the name field's suggestion bar at once.
+                openKeyboardNow({ autoCorrect: true });
                 address.open({ fenster: 'umbenennen' });
               }}
               testID="household-rename"

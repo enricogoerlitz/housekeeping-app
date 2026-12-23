@@ -6,6 +6,7 @@ import { groupProblem } from './ingredient-groups';
 import {
   changedSections,
   copyIngredientsFrom,
+  fieldToFocus,
   fillPageDraft,
   pageDraft,
   pageDraftChanged,
@@ -16,6 +17,7 @@ import {
   validatePageDraft,
   withNewContents,
   withSection,
+  type OpenDraftProblem,
   type PageDraft,
   type PageEditorState,
 } from './page-editor';
@@ -831,5 +833,30 @@ describe('"Rückgängig" after "Mit KI ändern" (spec 0062, REQ-008)', () => {
   it('changes nothing when nothing was changed', () => {
     const revert = revertPageDraft(pageDraft(chili, []), pageDraft(chili, []));
     expect(pageDraftChanged(revert)).toBe(false);
+  });
+});
+
+describe('fieldToFocus (spec 0189, REQ-002)', () => {
+  const fields = new Set<OpenDraftProblem['field']>(['title', 'leadTimeText', 'leadTimeHours']);
+  const withSteps = (patch: Partial<NonNullable<PageDraft['steps']>>): PageDraft => {
+    const page = pageDraft(mangoCurry, []);
+    return withSection(page, { ...page.steps!, ...patch });
+  };
+
+  it('AC-002: an invalid "Stunden vorher" gets the cursor', () => {
+    const page = withSteps({ leadTimeText: 'Bohnen einweichen', leadTimeHours: '999' });
+    expect(fieldToFocus(validatePageDraft(page), fields)).toBe('leadTimeHours');
+  });
+
+  it('AC-002: the first problem in the order of the page wins ("Titel fehlt" above)', () => {
+    const page = withSteps({ leadTimeText: 'Bohnen einweichen', leadTimeHours: '999' });
+    const untitled = withSection(page, { ...page.head, title: '' });
+    expect(fieldToFocus(validatePageDraft(untitled), fields)).toBe('title');
+  });
+
+  it('AC-003: a problem no text field shows (a row, a list) moves no cursor', () => {
+    expect(fieldToFocus([{ field: 'step', key: 's1', message: 'x' }], fields)).toBeUndefined();
+    expect(fieldToFocus([{ field: 'ingredients', message: 'x' }], fields)).toBeUndefined();
+    expect(fieldToFocus([], fields)).toBeUndefined();
   });
 });

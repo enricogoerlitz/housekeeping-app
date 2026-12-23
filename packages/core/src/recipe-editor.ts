@@ -4,7 +4,7 @@ import { groupPath, groupProblem, isInGroup, renamedGroupPath } from './ingredie
 import type { DraftArticle, IngredientDraft } from './ingredient-drafts';
 import { cuisineFacets, spellingFacets } from './recipe-list';
 import { matchSearchOrCreate, type SearchOrCreateResult } from './search-or-create';
-import { normalizeText } from './text';
+import { collapseSpaces, normalizeText } from './text';
 import type {
   Article,
   Course,
@@ -627,10 +627,6 @@ function changed(next: RecipePatch, before: RecipePatch): RecipePatch {
   return patch as RecipePatch;
 }
 
-function collapse(text: string): string {
-  return text.replace(/\s+/g, ' ').trim();
-}
-
 /**
  * The stored ingredient of a row: the stored amount while its text is unchanged (so a quantity is
  * not parsed anew), the row's rule or the article's (defaultShoppingRuleFor), notes trimmed.
@@ -649,9 +645,9 @@ function ingredientFromRow(
     shoppingRule: row.shoppingRule ?? defaultShoppingRuleFor(article, amount),
   };
   if (amount) ingredient.amount = amount;
-  const shoppingNote = collapse(row.shoppingNote);
+  const shoppingNote = collapseSpaces(row.shoppingNote);
   if (shoppingNote !== '') ingredient.shoppingNote = shoppingNote;
-  const prepNote = collapse(row.prepNote);
+  const prepNote = collapseSpaces(row.prepNote);
   if (prepNote !== '') ingredient.prepNote = prepNote;
   if (row.variantId !== undefined) ingredient.variantId = row.variantId;
   const group = groupPath(row.group);
@@ -880,7 +876,7 @@ export function valueSuggestions(
  * for an empty field.
  */
 export function valueOnEnter(query: string, values: readonly string[]): string | undefined {
-  const name = query.replace(/\s+/g, ' ').trim();
+  const name = collapseSpaces(query);
   if (name === '') return undefined;
   const key = normalizeText(name);
   return values.find((value) => normalizeText(value) === key) ?? name;

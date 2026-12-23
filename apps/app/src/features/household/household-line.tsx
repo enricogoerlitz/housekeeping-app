@@ -36,6 +36,8 @@ export function HouseholdLine(props: { name: string }) {
             alignItems: 'center',
             gap: 4,
             alignSelf: 'flex-start',
+            // Spec 0208, REQ-011 (A13-03): a long name ends in "…" before the bell.
+            maxWidth: '100%',
             minHeight: 28,
             marginBottom: 2,
             borderRadius: theme.shape.radius.control,
@@ -44,7 +46,7 @@ export function HouseholdLine(props: { name: string }) {
           keyboardFocusRing(theme, (state as { focused?: boolean }).focused),
         ]}
       >
-        <Text variant="smallStrong" color="muted" numberOfLines={1}>
+        <Text variant="smallStrong" color="muted" numberOfLines={1} style={{ flexShrink: 1 }}>
           {props.name}
         </Text>
         <Icon name="chevron-down" size={16} color="muted" />

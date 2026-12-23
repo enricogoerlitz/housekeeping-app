@@ -91,9 +91,9 @@ test.describe('the highlight stays with the origin (REQ-003)', () => {
     await open(page, '/');
     await page.locator(`[data-testid^="today-meal-"]${ACTIVE}`).first().click();
     await expect(page).toHaveURL(/von=uebersicht/);
-    await expect(tab(page, 'index')).toHaveAttribute('aria-selected', 'true');
+    await expect(tab(page, 'index')).toHaveAttribute('aria-current', 'page');
     for (const key of ['rezepte', 'kalender', 'liste', 'haushalt'])
-      await expect(tab(page, key)).not.toHaveAttribute('aria-selected', 'true');
+      await expect(tab(page, key)).not.toHaveAttribute('aria-current', 'page');
     await tab(page, 'index').click();
     await settle(page);
     await expect(page).toHaveURL(/\/$/);
@@ -107,15 +107,15 @@ test.describe('the highlight stays with the origin (REQ-003)', () => {
       page,
       `/erleben?ansicht=aktivitaeten&aktivitaet=${seedIds['act-bouldern']}&von=kalender`,
     );
-    await expect(tid(page, 'nav-kalender')).toHaveAttribute('aria-selected', 'true');
-    await expect(tid(page, 'nav-rezepte')).toHaveAttribute('aria-selected', 'false');
+    await expect(tid(page, 'nav-kalender')).toHaveAttribute('aria-current', 'page');
+    await expect(tid(page, 'nav-rezepte')).not.toHaveAttribute('aria-current', 'page');
     await expect(tid(page, 'back-label')).toHaveText('Kalender');
     await tid(page, 'back').click();
     await expect(tid(page, 'calendar-screen')).toBeVisible();
     // Spec 0070: activities live in "Erleben" now, no longer under "Verwalten".
     await open(page, `/erleben?ansicht=aktivitaeten&aktivitaet=${seedIds['act-bouldern']}`);
-    await expect(tid(page, 'nav-rezepte')).toHaveAttribute('aria-selected', 'true');
-    await expect(tid(page, 'nav-kalender')).toHaveAttribute('aria-selected', 'false');
+    await expect(tid(page, 'nav-rezepte')).toHaveAttribute('aria-current', 'page');
+    await expect(tid(page, 'nav-kalender')).not.toHaveAttribute('aria-current', 'page');
   });
 });
 

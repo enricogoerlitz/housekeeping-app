@@ -1,7 +1,14 @@
 // Generated from packages/core/src/agent-tools.ts by `pnpm gen:edge` — do not edit.
 import { z } from 'zod';
 
+import {
+  agentChoreDays,
+  agentChoreStates,
+  agentDueChores,
+  type AgentChoreInput,
+} from './agent-chores.gen.ts';
 import { rhythmText } from './agent-rhythm.gen.ts';
+import { listAmount } from './list-amount.gen.ts';
 
 // Spec 0067 "Housekeeping-Agent", REQ-007/REQ-008: the read tools of the household agent. The
 // edge function `ai-agent` reads the household's rows as the person (her JWT, RLS; the household
@@ -63,6 +70,8 @@ export const TOOL_TABLES = [
   'shopping_contributions',
   'recurring_items',
   'chores',
+  // Spec 0214: the history, for Durchgänge and what was done (core householdRow).
+  'chore_events',
   'articles',
   'areas',
 ] as const;
@@ -384,10 +393,14 @@ const DIET_LABEL: Record<string, string> = {
   non_food: 'kein Lebensmittel',
 };
 
-/** core deriveRecipeDiet for the default variant: base and default ingredients, unknown wins over veg. */
-function recipeDiet(row: ToolRow, articleDiet: Map<string, string>): string {
+/**
+ * core deriveRecipeDiet: base and the variant's ingredients (by default the default variant),
+ * unknown wins over veg.
+ */
+function recipeDiet(row: ToolRow, articleDiet: Map<string, string>, variantId?: string): string {
   const variants = list(row.variants).map(record);
-  const chosen = str((variants.find((variant) => variant.isDefault === true) ?? variants[0])?.id);
+  const chosen =
+    variantId ?? str((variants.find((variant) => variant.isDefault === true) ?? variants[0])?.id);
   const diets = list(row.ingredients)
     .map(record)
     .filter((ingredient) => ingredient.variantId === undefined || ingredient.variantId === chosen)
@@ -529,6 +542,11 @@ interface ListTool {
   extra?: (data: ToolData, args: Args) => Record<string, unknown>;
   /** The step's detail besides the filters (the calendar's range). */
   detail?: (args: Args) => string | undefined;
+  /**
+   * Spec 0204, AC-002 (K12-02): each item is one article, so words no item has all of („Milch
+   * Eier“) are several things, and each word counts on its own.
+   */
+  anyWord?: true;
 }
 
 const read = (table: ToolTable, columns: string, filters: ToolRead['filters'] = []): ToolRead => ({
@@ -543,7 +561,11 @@ const paging = (
   maxLimit: number,
   emptyable: readonly string[] = [],
 ) => ({
-  query: { type: 'string', description: 'Freitext-Suche', max: AGENT_TOOL_LIMITS.query } as Param,
+  query: {
+    type: 'string',
+    description: 'Freitext-Suche; mehrere Dinge mit Komma („Milch, Eier“)',
+    max: AGENT_TOOL_LIMITS.query,
+  } as Param,
   ...(emptyable.length > 0
     ? {
         missing: {
@@ -607,8 +629,16 @@ const textLabel = (value: unknown, long: string): FilterLabel[] =>
   typeof value === 'string' && value !== ''
     ? [{ short: quoted(value), long: `${long} ${quoted(value)}` }]
     : [];
+/** Spec 0204, AC-003 (A12-07): „fällig bis 22. Dez.“ like the calendar's range, not 2026-12-22. */
 const dateLabel = (value: unknown, short: string, long: string): FilterLabel[] =>
-  typeof value === 'string' ? [{ short: `${short} ${value}`, long: `${long} ${value}` }] : [];
+  typeof value === 'string'
+    ? [
+        {
+          short: `${short} ${rangeLabel(value, value)}`,
+          long: `${long} ${rangeLabel(value, value)} ${value.slice(0, 4)}`,
+        },
+      ]
+    : [];
 const tagLabel = (value: unknown): FilterLabel[] => {
   const tags = strings(value);
   return tags.length > 0
@@ -674,6 +704,8 @@ const RECIPE_FIELDS = {
   cuisine: 'Küche',
   tags: 'Schlagworte',
   diet: 'Ernährung',
+  /** Spec 0204, AC-001: the diet of each variant („mit Hähnchen: mit Fleisch“). */
+  variant_diets: 'Ernährung je Variante',
   total_minutes: 'Zeit',
   servings: 'Portionen',
   last_cooked_on: 'zuletzt gekocht',
@@ -804,6 +836,40 @@ function articleNamed(data: ToolData, name: unknown): ToolRow | undefined {
 
 const unitOf = (entry: ToolRow) => fold(str(record(entry.amount).unit) ?? '');
 
+/** The recipes whose ingredients have this article. */
+const recipesWith = (data: ToolData, articleId: unknown) =>
+  (data.rows.recipes ?? []).filter((row) =>
+    list(row.ingredients).some((entry) => record(entry).articleId === articleId),
+  );
+
+const RELATED = { articles: 10, recipes: 20 };
+const RELATED_NOTE =
+  'related_articles: andere Artikel mit diesem Wort im Namen und ihre Rezepte. Meint die Person die Zutat allgemein (Linsen, auch Rote Linsen), gehören sie zur Antwort; nenn dann, welcher Artikel es ist.';
+
+/**
+ * Spec 0193, REQ-002: "Linsen" finds no recipe when they all have "Rote Linsen". The other articles
+ * whose name or synonym holds the word, each with its recipes (only those in a recipe).
+ */
+function relatedArticles(data: ToolData, wanted: string, exact: ToolRow | undefined) {
+  const related = (data.rows.articles ?? [])
+    .filter(
+      (row) =>
+        row.id !== exact?.id &&
+        contains([String(row.name ?? ''), ...strings(row.synonyms)], wanted.trim()),
+    )
+    .map((row) => ({
+      article: String(row.name ?? ''),
+      recipes: recipesWith(data, row.id)
+        .map((recipe) => ({ id: String(recipe.id), title: String(recipe.title ?? '') }))
+        .sort((a, b) => a.title.localeCompare(b.title, 'de'))
+        .slice(0, RELATED.recipes),
+    }))
+    .filter((entry) => entry.recipes.length > 0)
+    .sort((a, b) => a.article.localeCompare(b.article, 'de'))
+    .slice(0, RELATED.articles);
+  return related.length > 0 ? { related_articles: related, related_note: RELATED_NOTE } : {};
+}
+
 const RECIPE_EMPTYABLE = [
   'course',
   'cuisine',
@@ -837,7 +903,7 @@ const listRecipes: ListTool = {
       type: 'enumArray',
       values: DIETS,
       description:
-        'Ernährung der Standard-Variante, eine davon; vegetarisch = vegan und vegetarian',
+        'Ernährung, eine davon; es genügt eine passende Variante (variant_diets); vegetarisch = vegan und vegetarian',
     },
     cuisine: { type: 'string', description: 'Küche, z. B. Indisch' },
     tags: { type: 'stringArray', description: 'Schlagworte, alle müssen passen' },
@@ -925,6 +991,16 @@ const listRecipes: ListTool = {
           tags: strings(row.tags),
           diet_code: recipeDiet(row, diet),
           diet: DIET_LABEL[recipeDiet(row, diet)] ?? 'unbekannt',
+          // Spec 0204, AC-001 (K12-01): the Mango-Curry „mit Hähnchen“ is a dish with meat too.
+          diet_codes: variants.length
+            ? variants.map((variant) => recipeDiet(row, diet, str(variant.id)))
+            : [recipeDiet(row, diet)],
+          variant_diets: variants.length
+            ? variants.map(
+                (variant) =>
+                  `${String(variant.name ?? '')}: ${DIET_LABEL[recipeDiet(row, diet, str(variant.id))] ?? 'unbekannt'}`,
+              )
+            : null,
           total_minutes: num(row.total_minutes) ?? null,
           servings: num(row.servings) ?? null,
           last_cooked_on: last,
@@ -972,7 +1048,8 @@ const listRecipes: ListTool = {
     (typeof args.article !== 'string' || strings(item.article_lines).length > 0) &&
     (strings(args.course).length === 0 ||
       strings(args.course).includes(String(item.course_code))) &&
-    (strings(args.diet).length === 0 || strings(args.diet).includes(String(item.diet_code))) &&
+    (strings(args.diet).length === 0 ||
+      strings(item.diet_codes).some((code) => strings(args.diet).includes(code))) &&
     (typeof args.cuisine !== 'string' || contains([str(item.cuisine)], args.cuisine)) &&
     hasTags(item, args.tags) &&
     (typeof args.max_minutes !== 'number' ||
@@ -996,18 +1073,21 @@ const listRecipes: ListTool = {
   entity: (item) => (item.kind === 'collection' ? 'collection' : 'recipe'),
   always: (args) => [
     ...(typeof args.article === 'string' ? ['article_lines'] : []),
+    ...(strings(args.diet).length > 0 ? ['variant_diets'] : []),
     // Spec 0165: to change a collection the agent needs what is in it.
     ...(args.kind === 'collection' ? ['contents'] : []),
   ],
   extra: (data, args) => {
     if (typeof args.article !== 'string') return {};
     const article = articleNamed(data, args.article);
+    const related = relatedArticles(data, args.article, article);
     if (article) {
       // With `amount_not_in` the total counts only those: the whole number stands beside it.
-      const having = (data.rows.recipes ?? []).filter((row) =>
-        list(row.ingredients).some((entry) => record(entry).articleId === article.id),
-      );
-      return { article: String(article.name), recipes_with_article: having.length };
+      return {
+        article: String(article.name),
+        recipes_with_article: recipesWith(data, article.id).length,
+        ...related,
+      };
     }
     const near = (data.rows.articles ?? [])
       .filter((row) =>
@@ -1015,7 +1095,7 @@ const listRecipes: ListTool = {
       )
       .map((row) => String(row.name))
       .sort((a, b) => a.localeCompare(b, 'de'));
-    return { article: null, similar_articles: near.slice(0, 20) };
+    return { article: null, similar_articles: near.slice(0, 20), ...related };
   },
   labels: (args) => [
     ...textLabel(args.article, 'Zutat').map((label) => ({ ...label, short: label.long })),
@@ -1377,6 +1457,51 @@ function tripsIn(data: ToolData, from: string, to: string) {
     }));
 }
 
+const CHORE_COLUMNS =
+  'id,title,room,next_due_on,next_assignee_id,last_done_on,recurrence,assignment,effort,due_time,remind_at_due_time,notice_days_before,active_months,postponed_from,postponed_by,postponed_at';
+
+/** Spec 0214: chores with their history and the trips, as core householdRow needs them. */
+const choreReads = (): ToolRead[] => [
+  read('chores', CHORE_COLUMNS),
+  read('chore_events', 'id,chore_id,title,kind,done_on,done_by,created_at'),
+  read('trips', 'id,from_on,to_on,note,draft,kind'),
+  read('trip_members', 'id,trip_id,member_id'),
+];
+
+const choreInput = (data: ToolData): AgentChoreInput => ({
+  chores: data.rows.chores ?? [],
+  events: data.rows.chore_events ?? [],
+  trips: data.rows.trips ?? [],
+  tripMembers: data.rows.trip_members ?? [],
+  members: data.members,
+  today: data.today,
+});
+
+/** At most this many chore days come along with the calendar. */
+const CALENDAR_CHORES_MAX = 150;
+
+/**
+ * Spec 0214, REQ-001 (K14-01): the calendar's household row day by day, from the same core
+ * function, and what „Zu tun“ shows today when the range reaches today or later.
+ */
+function calendarChores(data: ToolData, from: string, to: string): Record<string, unknown> {
+  const input = choreInput(data);
+  const days = agentChoreDays(input, from, to);
+  const due = to >= data.today ? agentDueChores(input) : [];
+  return {
+    chores: days.slice(0, CALENDAR_CHORES_MAX).map((day) => ({
+      ...day,
+      weekday: weekdayName(day.date),
+    })),
+    ...(days.length > CALENDAR_CHORES_MAX
+      ? { chores_more: days.length - CALENDAR_CHORES_MAX }
+      : {}),
+    ...(due.length > 0 ? { chores_to_do: due } : {}),
+    chores_note:
+      'Aufgaben wie im Haushalt-Streifen des Kalenders: erledigt, offen (heute fällig) oder geplant (aus Rhythmus, Durchgängen und Reisen berechnet; während einer Reise aller steht keine). chores_to_do ist „Zu tun“ von heute (überfällig zuerst, mit „fällig seit …“): nenn es immer mit, wenn die Person fragt, was ansteht, auch für eine spätere Woche. Wer dran ist und wann, nimmst du nur von hier, rechne nie selbst weiter.',
+  };
+}
+
 const calendar: ListTool = {
   label: 'Schaut in den Kalender',
   countNoun: 'Einträge',
@@ -1402,6 +1527,8 @@ const calendar: ListTool = {
     'note',
     'guests',
     'people',
+    // Spec 0193, REQ-004: a planned dish is cooked for its own portions, not the recipe's.
+    'portions',
     'series',
   ],
   sorts: CALENDAR_SORTS,
@@ -1425,9 +1552,7 @@ const calendar: ListTool = {
       'id,activity_id,recipe_id,restaurant_id,rule,starts_on,ends_on,slot_id,starts_at,eater_ids,guests,note',
     ),
     read('activity_series_exceptions', 'id,series_id,on_date,moved_to,slot_id,starts_at'),
-    read('trips', 'id,from_on,to_on,note,draft,kind'),
-    read('trip_members', 'id,trip_id,member_id'),
-    read('chores', 'id,title,room,next_due_on,next_assignee_id'),
+    ...choreReads(),
   ],
   items: (data, args) => {
     const from = String(args.from);
@@ -1571,46 +1696,60 @@ const calendar: ListTool = {
     const from = String(args.from);
     const to = String(args.to);
     return {
-      chores_due: (data.rows.chores ?? [])
-        .filter((row) => {
-          const due = str(row.next_due_on);
-          return due !== undefined && due >= from && due <= to;
-        })
-        .sort((a, b) => String(a.next_due_on).localeCompare(String(b.next_due_on)))
-        .map((row) => ({
-          title: String(row.title ?? ''),
-          room: str(row.room) ?? null,
-          due_on: String(row.next_due_on),
-          assignee: namesOf([String(row.next_assignee_id ?? '')], data)[0] ?? null,
-        })),
+      ...otherKinds(data, args),
+      ...calendarChores(data, from, to),
       trips: tripsIn(data, from, to),
-      note: 'Aufgaben: je Aufgabe nur ihr nächster fälliger Tag.',
     };
   },
 };
 
+/** At most this many entries of other kinds come along with a `kinds` filter. */
+const OTHER_KINDS_MAX = 40;
+
+/**
+ * Spec 0210, REQ-001 (K13-01): filtered by kinds („kochen“ = recipe, text, leftovers), the model
+ * called an evening with a restaurant „frei“. The entries left out come along in short.
+ */
+function otherKinds(data: ToolData, args: Args): Record<string, unknown> {
+  const kinds = strings(args.kinds);
+  if (kinds.length === 0) return {};
+  const others = calendar
+    .items(data, args)
+    .filter((item) => !kinds.includes(String(item.kind_code)))
+    .sort((a, b) => String(a.order).localeCompare(String(b.order)));
+  if (others.length === 0) return {};
+  return {
+    other_kinds: others.slice(0, OTHER_KINDS_MAX).map((item) => ({
+      date: item.date,
+      weekday: item.weekday,
+      slot: item.slot,
+      kind: item.kind,
+      title: item.title,
+    })),
+    ...(others.length > OTHER_KINDS_MAX
+      ? { other_kinds_more: others.length - OTHER_KINDS_MAX }
+      : {}),
+    other_kinds_note:
+      'Weggefiltert, aber eingetragen. Frei ist eine Tageszeit nur ganz ohne Eintrag; nenn diese Einträge mit, wenn die Person nach dem Plan fragt.',
+  };
+}
+
 // ---------- List, Dauerposten, chores, trips, articles ----------
 
+/** Spec 0193, REQ-003: summed as the list shows it, "2× · 500 g (bio)". */
 const amountOf = (rows: readonly ToolRow[]): string | null => {
-  const parts = rows.flatMap((row) => {
-    const count = num(row.count);
-    const qty = num(row.qty);
-    const unit = str(row.unit);
-    const note = str(row.note);
-    const amount = [
-      count !== undefined && qty !== undefined
-        ? `${count} ×`
-        : count !== undefined
-          ? String(count)
-          : '',
-      qty !== undefined ? `${String(qty).replace('.', ',')}${unit ? ` ${unit}` : ''}` : '',
-    ]
-      .filter(Boolean)
-      .join(' ');
-    const text = [amount, note ? `(${note})` : ''].filter(Boolean).join(' ');
-    return text ? [text] : [];
-  });
-  return parts.length > 0 ? parts.join(' + ') : null;
+  const amount = listAmount(
+    rows.map((row) => ({
+      ...(num(row.count) !== undefined ? { count: num(row.count) } : {}),
+      ...(num(row.qty) !== undefined ? { qty: num(row.qty) } : {}),
+      ...(str(row.unit) ? { unit: str(row.unit) } : {}),
+    })),
+  );
+  const notes = [...new Set(rows.flatMap((row) => str(row.note) ?? []))];
+  const text = [amount, ...(notes.length > 0 ? [`(${notes.join(', ')})`] : [])]
+    .filter(Boolean)
+    .join(' ');
+  return text || null;
 };
 
 const SHOPPING_FIELDS = {
@@ -1649,6 +1788,7 @@ function articleArea(data: ToolData) {
 
 const shoppingList: ListTool = {
   label: 'Liest die Einkaufsliste',
+  anyWord: true,
   params: {
     ...paging(SHOPPING_FIELDS, SHOPPING_SORTS, AGENT_TOOL_LIMITS.maxLimit),
     include_checked: { type: 'boolean', description: 'auch Abgehaktes (sonst nur Offenes)' },
@@ -1712,6 +1852,7 @@ const RECURRING_SORTS: Record<string, Sort> = {
 
 const listRecurringItems: ListTool = {
   label: 'Liest die Dauerposten',
+  anyWord: true,
   params: {
     ...paging(RECURRING_FIELDS, RECURRING_SORTS, AGENT_TOOL_LIMITS.maxLimit),
     paused: { type: 'boolean', description: 'pausiert' },
@@ -1764,6 +1905,10 @@ const CHORE_FIELDS = {
   notice_days: 'Vorwarnung in Tagen',
   remind: 'Erinnern',
   overdue: 'überfällig',
+  // Spec 0214: what list and window say, from the same core functions.
+  status: 'Stand',
+  turn: 'Durchgang',
+  upcoming: 'die nächsten Male',
 };
 const CHORE_SORTS: Record<string, Sort> = {
   next_due: {
@@ -1777,16 +1922,6 @@ const CHORE_SORTS: Record<string, Sort> = {
   last_done: lastSort('last_done_on', 'zuletzt erledigt'),
 };
 
-/** "Enrico", "abwechselnd Enrico, Nadja", "zusammen", "egal wer". */
-function assignmentText(value: unknown, data: ToolData): string {
-  const assignment = record(value);
-  if (assignment.type === 'fixed')
-    return namesOf([String(assignment.memberId)], data)[0] ?? 'egal wer';
-  if (assignment.type === 'rotating')
-    return `abwechselnd ${namesOf(strings(assignment.memberIds), data).join(', ')}`;
-  return assignment.type === 'together' ? 'zusammen' : 'egal wer';
-}
-
 const listChores: ListTool = {
   label: 'Liest die Aufgaben',
   params: {
@@ -1797,19 +1932,17 @@ const listChores: ListTool = {
     overdue: { type: 'boolean', description: 'überfällig (fällig vor heute)' },
   },
   fields: CHORE_FIELDS,
-  defaultFields: ['id', 'title', 'room', 'next_due_on', 'assignee'],
+  defaultFields: ['id', 'title', 'room', 'next_due_on', 'status', 'assignee', 'turn'],
   sorts: CHORE_SORTS,
   defaultSort: 'next_due',
   defaultLimit: 20,
-  reads: () => [
-    read(
-      'chores',
-      'id,title,room,next_due_on,next_assignee_id,last_done_on,recurrence,assignment,effort,due_time,remind_at_due_time,notice_days_before,active_months',
-    ),
-  ],
-  items: (data) =>
-    (data.rows.chores ?? []).map((row) => {
-      const due = str(row.next_due_on);
+  reads: choreReads,
+  items: (data) => {
+    const states = agentChoreStates(choreInput(data));
+    return (data.rows.chores ?? []).map((row) => {
+      const state = states.get(String(row.id));
+      // Spec 0214, AC-006: the day list and calendar show (choreDueOn), not the stored one.
+      const due = state?.dueOn ?? str(row.next_due_on);
       return {
         id: String(row.id),
         title: String(row.title ?? ''),
@@ -1820,13 +1953,20 @@ const listChores: ListTool = {
         last_done_on: str(row.last_done_on) ?? null,
         effort: num(row.effort) ?? null,
         due_time: str(row.due_time)?.slice(0, 5) ?? null,
-        assignment: assignmentText(row.assignment, data),
+        assignment: state?.assignment ?? 'egal wer',
         active_months: list(row.active_months),
         notice_days: num(row.notice_days_before) ?? null,
         remind: row.remind_at_due_time !== false,
         overdue: due !== undefined && due < data.today,
+        status: state?.status ?? null,
+        turn: state?.turn ?? null,
+        upcoming: (state?.upcoming ?? []).map((day) => ({
+          ...day,
+          weekday: weekdayName(day.date),
+        })),
       };
-    }),
+    });
+  },
   all: (data) => (data.rows.chores ?? []).length,
   matches: (item, args) =>
     (typeof args.room !== 'string' || contains([str(item.room)], args.room)) &&
@@ -1926,6 +2066,7 @@ const ARTICLE_SORTS: Record<string, Sort> = {
 
 const listArticles: ListTool = {
   label: 'Liest die Artikel',
+  anyWord: true,
   params: {
     ...paging(ARTICLE_FIELDS, ARTICLE_SORTS, AGENT_TOOL_LIMITS.maxLimit, ['area']),
     area: { type: 'string', description: 'Bereich, z. B. Gewürze' },
@@ -2303,13 +2444,23 @@ export function runTool(
     .split(/,|\s+(?:und|oder)\s+/i)
     .map((part) => part.trim().split(/\s+/).filter(Boolean))
     .filter((words) => words.length > 0);
-  const matching = everything.filter(
+  const filtered = everything.filter(
+    (item) => tool.matches(item, args, data) && missingMatch(item, args) && idsMatch(item, args),
+  );
+  const hasAll = (item: Item, words: readonly string[]) =>
+    words.every((word) => contains(tool.search(item), word));
+  // Spec 0204, AC-002: in a list of articles, words that no item has together are several things.
+  const anyWord = tool.anyWord
+    ? wishes.filter((words) => words.length > 1 && !filtered.some((item) => hasAll(item, words)))
+    : [];
+  const matching = filtered.filter(
     (item) =>
-      tool.matches(item, args, data) &&
-      missingMatch(item, args) &&
-      idsMatch(item, args) &&
-      (query === undefined ||
-        wishes.some((words) => words.every((word) => contains(tool.search(item), word)))),
+      query === undefined ||
+      wishes.some((words) =>
+        anyWord.includes(words)
+          ? words.some((word) => contains(tool.search(item), word))
+          : hasAll(item, words),
+      ),
   );
   const sortKey = typeof args.sort === 'string' ? args.sort : tool.defaultSort;
   const sort = tool.sorts[sortKey] ?? tool.sorts[tool.defaultSort]!;
@@ -2329,10 +2480,18 @@ export function runTool(
       : (tool.defaultLimit ?? AGENT_TOOL_LIMITS.defaultLimit);
   const offset = typeof args.offset === 'number' ? args.offset : 0;
   const asked = strings(args.fields).length > 0 ? strings(args.fields) : [...tool.defaultFields];
-  const fields = [...asked, ...(tool.always?.(args) ?? [])];
+  const always = (tool.always?.(args) ?? []).filter((field) => !asked.includes(field));
+  // A field that only comes with a filter stays away where it has nothing to say.
   const page = sorted
     .slice(offset, offset + limit)
-    .map((item) => Object.fromEntries(fields.map((field) => [field, item[field] ?? null])));
+    .map((item) =>
+      Object.fromEntries([
+        ...asked.map((field) => [field, item[field] ?? null]),
+        ...always.flatMap((field) =>
+          item[field] === null || item[field] === undefined ? [] : [[field, item[field]]],
+        ),
+      ]),
+    );
   const extra = tool.extra?.(data, args) ?? {};
   // "asiatisch" with Thai and Vietnamese places: the agent said there were none.
   const worded = ['query', 'cuisine', 'kind', 'tags'].some(
@@ -2343,7 +2502,17 @@ export function runTool(
     tool.entity !== undefined && {
       hint: 'Kein Eintrag mit genau diesem Wort. Such mit search_household, bevor du sagst, dass es nichts gibt.',
     };
-  const fit = fitted({ total: sorted.length, offset, limit, ...extra, ...nothing }, page);
+  const fit = fitted(
+    {
+      total: sorted.length,
+      offset,
+      limit,
+      ...extra,
+      ...nothing,
+      ...(anyWord.length > 0 ? { any_word: true } : {}),
+    },
+    page,
+  );
   const { entity } = tool;
   return {
     output: fit.text,
@@ -2358,6 +2527,11 @@ export function runTool(
       : {}),
   };
 }
+
+/** Spec 0216 (D15-01): a line of a step fits AgentStepSchema, or the whole chat does not load. */
+const STEP_LINE = 200;
+const stepText = (text: string) =>
+  text.length <= STEP_LINE ? text : `${text.slice(0, STEP_LINE - 1)}…`;
 
 function listStep(
   tool: ListTool,
@@ -2381,7 +2555,7 @@ function listStep(
     id: stepId,
     kind: 'tool',
     label: tool.label,
-    ...(detail ? { detail } : {}),
+    ...(detail ? { detail: stepText(detail) } : {}),
     details: [
       ...(long.length > 0 ? [`Filter: ${long.join(', ')}`] : []),
       `Sortiert nach ${sort.label}, ${descending ? sort.down : sort.up}`,
@@ -2389,7 +2563,7 @@ function listStep(
       counts.shown > 0
         ? `Einträge ${counts.offset + 1}–${counts.offset + counts.shown}`
         : 'keine Einträge',
-    ],
+    ].map(stepText),
     count: counts.total,
     countLabel: noun
       ? counts.total === 1

@@ -39,7 +39,7 @@ function BagsList(props: { selectedId?: Id; onSelect: (bagId: Id) => void }) {
   const items = usePackingBagItems();
   const membersById = useMembersById();
   const online = useOnlineOnly();
-  const { isPhone } = useBreakpoint();
+  const { isPhone, split } = useBreakpoint();
 
   const countOf = (bagId: Id) => items.filter((item) => item.bagId === bagId).length;
 
@@ -82,10 +82,10 @@ function BagsList(props: { selectedId?: Id; onSelect: (bagId: Id) => void }) {
                           testID={`bag-${bag.id}-member`}
                         />
                       ) : null}
-                      {isPhone ? <Icon name="chevron-right" color="muted" /> : null}
+                      {!split ? <Icon name="chevron-right" color="muted" /> : null}
                     </View>
                   }
-                  selected={!isPhone && bag.id === props.selectedId}
+                  selected={split && bag.id === props.selectedId}
                   onPress={() => props.onSelect(bag.id)}
                   testID={`bag-${bag.id}`}
                 />
@@ -105,7 +105,8 @@ function BagsList(props: { selectedId?: Id; onSelect: (bagId: Id) => void }) {
 export function PackingBagsScreen() {
   const bags = orderedBags(usePackingBags());
   const router = useRouter();
-  const { isPhone } = useBreakpoint();
+  // Spec 0197, REQ-001: below the split width a bag opens its page, as on phones.
+  const { split } = useBreakpoint();
   // The chosen bag stands in the address (spec 0019, REQ-014); on phones the same `tasche`
   // opens the bag's page.
   const address = usePageParams('reisetaschen');
@@ -114,17 +115,17 @@ export function PackingBagsScreen() {
   const chosenId = address.params.tasche;
   const replace = address.replace;
   useEffect(() => {
-    if (!isPhone || !chosenId) return;
+    if (split || !chosenId) return;
     replace({ tasche: undefined });
     router.push({ pathname: '/reisetasche/[id]', params: { id: chosenId } });
-  }, [isPhone, chosenId, replace, router]);
+  }, [split, chosenId, replace, router]);
 
   // On wide screens a bag is always shown: the chosen one, else the first.
   const selected = bags.find((bag) => bag.id === chosenId) ?? bags[0];
   const online = useOnlineOnly();
   const [creating, setCreating] = useState(false);
   const select = (bagId: Id) => {
-    if (isPhone) router.push({ pathname: '/reisetasche/[id]', params: { id: bagId } });
+    if (!split) router.push({ pathname: '/reisetasche/[id]', params: { id: bagId } });
     else replace({ tasche: bagId });
   };
 
@@ -135,8 +136,7 @@ export function PackingBagsScreen() {
       header={
         <ScreenHeader
           title="Reisetaschen"
-          backLabel={back.label}
-          onBack={back.back}
+          {...back.header}
           right={
             <CreateButton
               label="Reisetasche anlegen"
@@ -152,14 +152,16 @@ export function PackingBagsScreen() {
           testID="bags-title"
         />
       }
-      scroll={isPhone}
-      style={isPhone ? undefined : { flex: 1, paddingBottom: 0 }}
+      scroll={!split}
+      style={split ? { flex: 1, paddingBottom: 0 } : undefined}
     >
-      {isPhone ? (
+      {!split ? (
         <BagsList onSelect={select} />
       ) : (
         <ListDetail
           detailKey={selected?.id}
+          // Spec 0208, REQ-008 (D13-04): a bag chosen in the list; Back shows the first again.
+          onClose={chosenId ? () => replace({ tasche: undefined }) : undefined}
           list={
             <ScrollColumn>
               <BagsList selectedId={selected?.id} onSelect={select} />

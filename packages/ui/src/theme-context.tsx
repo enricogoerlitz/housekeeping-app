@@ -1,4 +1,4 @@
-import { createContext, useContext, useMemo, type ReactNode } from 'react';
+import { createContext, useContext, useMemo, useSyncExternalStore, type ReactNode } from 'react';
 import { Platform, useWindowDimensions, type ViewStyle } from 'react-native';
 
 import { PHONE_MAX_WIDTH } from './sheet-size';
@@ -73,6 +73,43 @@ export function bubbleCorners(theme: Theme): ViewStyle | undefined {
 
 export type Breakpoint = 'phone' | 'tablet' | 'desktop';
 
+/**
+ * From this window width a list and the entry chosen in it stand side by side (spec 0197,
+ * REQ-001): below it the room beside the sidebar is too narrow for two columns (an iPad upright,
+ * half a laptop window), and an entry opens as on phones.
+ */
+const SPLIT_MIN_WIDTH = 900;
+
+/**
+ * Spec 0215, REQ-002 (D14-02): while a window is open the layout keeps the width class it had when
+ * the window opened. Phone and wide pages are different trees; a window resized across the phone
+ * width (half a laptop screen, an Android phone turned) drew its page anew, and what was typed in
+ * the window was gone. The width class follows once the last window has gone.
+ */
+let heldWidth: number | undefined;
+let holders = 0;
+const holdListeners = new Set<() => void>();
+const subscribeHold = (listener: () => void) => {
+  holdListeners.add(listener);
+  return () => holdListeners.delete(listener);
+};
+const heldSnapshot = () => heldWidth;
+
+/** Holds the layout at `width` until the returned release is called (an open window). */
+export function holdLayout(width: number): () => void {
+  if (holders === 0) heldWidth = width;
+  holders += 1;
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
+    holders -= 1;
+    if (holders > 0) return;
+    heldWidth = undefined;
+    holdListeners.forEach((listener) => listener());
+  };
+}
+
 /** Layout decisions come from the window width, never from the platform. */
 export function useBreakpoint(): {
   width: number;
@@ -80,10 +117,22 @@ export function useBreakpoint(): {
   bp: Breakpoint;
   isPhone: boolean;
   isWide: boolean;
+  /** List and detail side by side ("Liste und Detail"). */
+  split: boolean;
 } {
   const { width, height } = useWindowDimensions();
-  const bp: Breakpoint = width < PHONE_MAX_WIDTH ? 'phone' : width < 1100 ? 'tablet' : 'desktop';
-  return { width, height, bp, isPhone: bp === 'phone', isWide: bp !== 'phone' };
+  const held = useSyncExternalStore(subscribeHold, heldSnapshot, heldSnapshot);
+  const layoutWidth = held ?? width;
+  const bp: Breakpoint =
+    layoutWidth < PHONE_MAX_WIDTH ? 'phone' : layoutWidth < 1100 ? 'tablet' : 'desktop';
+  return {
+    width,
+    height,
+    bp,
+    isPhone: bp === 'phone',
+    isWide: bp !== 'phone',
+    split: layoutWidth >= SPLIT_MIN_WIDTH,
+  };
 }
 
 /** Spacing scale in points. Use these instead of ad-hoc numbers. */

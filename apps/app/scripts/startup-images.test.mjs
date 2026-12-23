@@ -64,3 +64,15 @@ for (const [folder, image] of builds.flatMap(([dir, images]) => images.map((one)
     assert.equal(png.last, image.color);
   });
 }
+
+test('spec 0200, AC-025: the Sport manifest starts light, dark in dark mode, like Housekeeping’s', () => {
+  const manifest = JSON.parse(
+    readFileSync(path.join(appDir, 'public-sport/manifest.webmanifest'), 'utf8'),
+  );
+  assert.equal(manifest.background_color, SPORT_STARTUP_COLORS.light);
+  assert.equal(manifest.theme_color, SPORT_STARTUP_COLORS.light);
+  assert.deepEqual(manifest.color_scheme_dark, {
+    background_color: SPORT_STARTUP_COLORS.dark,
+    theme_color: SPORT_STARTUP_COLORS.dark,
+  });
+});

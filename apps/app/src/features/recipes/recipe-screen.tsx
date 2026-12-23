@@ -24,7 +24,7 @@ export function RecipeScreen() {
   // (REQ-017, AC-050); one of another own household switches there first (AC-051).
   const found = useAddressedId('recipes', params.id);
   const router = useRouter();
-  if (found === 'switching') return null;
+  if (found === 'switching' || found === 'left') return null;
   // Spec 0040, AC-001: a recipe that exists only as the AI's draft until "Speichern".
   const draftOnly = params.id !== undefined && unsavedRecipe(params.id) !== undefined;
   const recipeId = found === 'shown' || draftOnly ? (params.id ?? '') : '';

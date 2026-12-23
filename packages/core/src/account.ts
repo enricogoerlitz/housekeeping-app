@@ -8,18 +8,36 @@ import type { DietPreference, FeedbackEntry, Id, Member } from './types';
 
 // ---------- Invitations (REQ-001, REQ-002) ----------
 
-/** Under the field "Einladen" (AC-006, Decision 11). */
-export const INVITE_FIELD_HINT =
-  'Ist die Adresse neu, muss Enrico sie zusätzlich bei Google als Testnutzer eintragen. Sonst zeigt Google beim Anmelden „Zugriff blockiert“.';
+/** Who enters new addresses as Google test users (Decision 11). */
+const GOOGLE_TEST_USERS_BY = 'Enrico';
+
+/**
+ * "muss Enrico sie", for him "musst du sie" (spec 0196, REQ-013). The first word counts, so
+ * "Enrico (Test)" is him too.
+ */
+function whoEnters(meName: string | undefined): string {
+  return meName?.trim().split(/\s+/)[0] === GOOGLE_TEST_USERS_BY
+    ? 'musst du sie'
+    : `muss ${GOOGLE_TEST_USERS_BY} sie`;
+}
+
+/** Under the field "Einladen" (AC-006, Decision 11), for the signed-in member. */
+export function inviteFieldHint(meName: string | undefined): string {
+  return `Ist die Adresse neu, ${whoEnters(meName)} zusätzlich bei Google als Testnutzer eintragen. Sonst zeigt Google beim Anmelden „Zugriff blockiert“.`;
+}
+
+/** The hint for everyone but the one who enters the addresses. */
+export const INVITE_FIELD_HINT = inviteFieldHint(undefined);
 
 /** Offline the offline hint comes first, the Google hint stays (AC-007). */
-export function invitationHint(offlineHint: string | undefined): string {
-  return offlineHint ? `${offlineHint}\n${INVITE_FIELD_HINT}` : INVITE_FIELD_HINT;
+export function invitationHint(offlineHint: string | undefined, meName?: string): string {
+  const hint = inviteFieldHint(meName);
+  return offlineHint ? `${offlineHint}\n${hint}` : hint;
 }
 
 /** The notice after inviting (AC-006). */
-export function invitedNotice(email: string): string {
-  return `${email} ist eingeladen. Ist die Adresse neu, muss Enrico sie bei Google eintragen.`;
+export function invitedNotice(email: string, meName?: string): string {
+  return `${email} ist eingeladen. Ist die Adresse neu, ${whoEnters(meName)} bei Google eintragen.`;
 }
 
 /** The notice after "Zurückziehen" (AC-001). */
@@ -138,6 +156,14 @@ function listed(items: readonly string[]): string {
   return `${items.slice(0, -1).join(', ')} und ${items[items.length - 1]}`;
 }
 
+/** What becomes of the open invitations of households that go; undefined = there are none. */
+export function lapsingInvitations(emails: readonly string[]): string | undefined {
+  if (emails.length === 0) return undefined;
+  return emails.length === 1
+    ? `Die Einladung an ${emails[0]} verfällt.`
+    : `Die Einladungen an ${listed(emails)} verfallen.`;
+}
+
 /** The question before deleting (AC-018). */
 export function deleteHouseholdPrompt(
   name: string,
@@ -146,12 +172,7 @@ export function deleteHouseholdPrompt(
   return {
     title: `„${name}“ endgültig löschen?`,
     message: `Alles aus „${name}“ wird gelöscht: Rezepte, Kalender, Einkaufsliste, Artikel und Märkte, Aufgaben, Urlaub & Reisen, Reisetaschen, Restaurants, Aktivitäten, Feedback und alle Fotos. Das lässt sich nicht rückgängig machen.`,
-    invitations:
-      invitationEmails.length === 0
-        ? undefined
-        : invitationEmails.length === 1
-          ? `Die Einladung an ${invitationEmails[0]} verfällt.`
-          : `Die Einladungen an ${listed(invitationEmails)} verfallen.`,
+    invitations: lapsingInvitations(invitationEmails),
   };
 }
 
@@ -228,4 +249,12 @@ export function syncRow(input: {
     action: input.syncing ? 'Wird abgeglichen …' : 'Jetzt abgleichen',
     accessibilityLabel,
   };
+}
+
+/**
+ * What "Jetzt abgleichen" says when it is done (spec 0205, REQ-008, Y12-10): „Abgeglichen, 18:43“,
+ * in the household's time zone.
+ */
+export function syncDoneAnnouncement(now: Date, timeZone: string): string {
+  return `Abgeglichen, ${clockTime(householdClock(now, timeZone).time)}`;
 }

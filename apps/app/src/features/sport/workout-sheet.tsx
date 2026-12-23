@@ -33,6 +33,8 @@ import {
 } from '@housekeeping/ui';
 import { createContext, useContext, useMemo, useState, type ReactNode } from 'react';
 
+import { discardFirst } from '@/features/shell/confirm-dialog';
+
 import { sportIcon } from './sport-labels';
 
 /**
@@ -120,6 +122,9 @@ function EditSheet(props: {
   const sportTypes = useSportTypes();
   const colors = useSportColors();
   const readOnly = existing.memberId === null;
+  // Spec 0223, REQ-004: what the fields started with; a change that comes meanwhile stays unless
+  // the same field was typed into.
+  const [opened] = useState(existing);
   const [sportKey, setSportKey] = useState(existing.sportKey);
   const [name, setName] = useState(existing.name ?? '');
   const date = existing.date;
@@ -156,8 +161,9 @@ function EditSheet(props: {
             ? null
             : Number(minutes.trim()) * 60,
         note: note.trim() === '' ? null : note.trim(),
-        // AC-019 (0139): another Sportart without Strecke drops it.
+        // AC-019 (0139): another Sportart without Strecke drops it (saveWorkout: only another one).
         ...(!track && existing.track ? { track: null } : {}),
+        opened,
       });
       props.onClose();
     } catch (caught) {
@@ -167,10 +173,18 @@ function EditSheet(props: {
     }
   };
 
+  // Spec 0200, REQ-003 (SC11-03): typed changes are not lost by a swipe or a tap beside it.
+  const dirty =
+    sportKey !== opened.sportKey ||
+    name !== (opened.name ?? '') ||
+    minutes !== (opened.durationS ? String(Math.round(opened.durationS / 60)) : '') ||
+    memberId !== opened.memberId ||
+    note !== (opened.note ?? '');
+
   return (
     <Sheet
       visible={props.visible}
-      onClose={props.onClose}
+      onClose={() => discardFirst(dirty, props.onClose, 'workout-sheet-discard')}
       title={readOnly ? workoutTitle(existing, sportTypes) : 'Training bearbeiten'}
       size="l"
       testID="workout-sheet"

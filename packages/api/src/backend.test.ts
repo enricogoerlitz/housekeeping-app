@@ -496,8 +496,8 @@ describe('a new cache version (AC-018)', () => {
     return itemId;
   }
 
-  it('spec 0163: version 46 with the groups of Packstücke, after 0162 (45)', () => {
-    expect(CACHE_VERSION).toBe(46);
+  it('spec 0191: version 47 with updated_by of plan entries and started_by of the gang, after 0163 (46)', () => {
+    expect(CACHE_VERSION).toBe(47);
   });
 
   it('spec 0012: a queued pack entry survives the version bump and is sent', async () => {
@@ -562,6 +562,35 @@ describe('a new cache version (AC-018)', () => {
     expect(server.row(H, 'shopping_items', itemId)).toMatchObject({ checked: true });
     expect(getData().items.find((item) => item.id === itemId)).toMatchObject({ checked: true });
     expect(getState().storeChoices?.[H]).toBeNull();
+  });
+
+  it('spec 0203, AC-007 (security check): a sign-out while a version bump still loads leaves nothing behind', async () => {
+    await deviceWithOldCache(ENRICO);
+    // The load hangs on the stored store choices, after it read the queue.
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const slow: Storage = {
+      ...storage,
+      get: async (key) => {
+        if (key === 'store-choices') await held;
+        return storage.get(key);
+      },
+    };
+    const starting = startBackend({
+      transport: server.transport(ENRICO),
+      storage: slow,
+      userId: ENRICO,
+      environment,
+    }).catch(() => undefined);
+    await vi.advanceTimersByTimeAsync(0);
+    await resetLocalData();
+    release();
+    await starting;
+    for (const key of ['meta', 'queue', 'store-choices', 'active', `household:${H}`]) {
+      expect(await storage.get(key)).toBeUndefined();
+    }
   });
 
   it('keeps nothing of another user across the version bump', async () => {

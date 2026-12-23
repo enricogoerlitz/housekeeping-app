@@ -59,7 +59,7 @@ export interface CommentLine {
   /** '' when the author left the household. */
   authorId: Id;
   text: string;
-  /** "heute", "gestern", "Do 3.12." for a direct comment; "Besuch am Sa 5.12." for a visit's. */
+  /** "heute", "gestern", "Do 3.12." for a direct comment; "Besuch am Sa 5.12." for a visit's, "Gekocht am …" for a recipe's. */
   when: string;
   /** The author's stars of the visit (visit comments only). */
   stars?: number;
@@ -121,7 +121,8 @@ export function itemCommentLines(input: {
           key: `${entry.id}:${memberId}`,
           authorId: memberId,
           text,
-          when: `Besuch am ${dateLabel(entry.date, today)}`,
+          // Spec 0208, REQ-005 (L13-05): a recipe was cooked that day, not visited.
+          when: `${input.kind === 'recipe' ? 'Gekocht' : 'Besuch'} am ${dateLabel(entry.date, today)}`,
           stars,
           edited: false,
           entry,
@@ -140,4 +141,14 @@ export function itemCommentLines(input: {
  */
 export function commentChanged(text: string, initial: string | undefined): boolean {
   return normalizePastedLines(text).trim() !== normalizePastedLines(initial ?? '').trim();
+}
+
+/**
+ * Spec 0220 (Z15-02): the hint when the page a comment was typed under is deleted elsewhere: the
+ * text went with it and is named word for word, so it can be typed again (like spec 0207, REQ-014
+ * for items and spec 0213, REQ-002 for chores). Nothing typed: no hint, the page says it is gone.
+ */
+export function commentLostMessage(title: string, typed: string | undefined): string | undefined {
+  const kept = typed?.trim();
+  return kept ? `„${title}“ wurde gelöscht. Nicht gespeichert: „${kept}“` : undefined;
 }

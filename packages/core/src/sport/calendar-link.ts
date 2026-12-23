@@ -143,12 +143,21 @@ export function trainingAtEntryLabel(
   /** Spec 0143, AC-033: gone through together with another training („· gemeinsam“). */
   together = false,
 ): string {
+  const label = `${workoutPerson(workout, namesById)} · ${atEntryState(workout, sportTypes, today)}`;
+  return together ? `${label} · gemeinsam` : label;
+}
+
+/** „Push · heute“: the title and state of a training at its entry. */
+export function atEntryState(
+  workout: Workout,
+  sportTypes: readonly SportType[],
+  today: ISODate,
+): string {
   const phase = workoutPhase(workout, today);
   // Spec 0170, REQ-013 (SP-22): ticked today it may still go on, so „heute“.
   const state =
     phase === 'done' ? (workout.date === today ? 'heute' : 'fertig') : workoutPhaseLabel(phase);
-  const label = `${workoutPerson(workout, namesById)} · ${workoutTitle(workout, sportTypes)} · ${state}`;
-  return together ? `${label} · gemeinsam` : label;
+  return `${workoutTitle(workout, sportTypes)} · ${state}`;
 }
 
 /** REQ-009: the trainings at entries and Termine of an activity, newest first. */
@@ -407,7 +416,10 @@ export function entryChoiceDefault(input: {
   if (fitting.length === 1) return fitting[0]?.id;
   const only = candidates.length === 1 ? candidates[0] : undefined;
   if (only && sportKey === undefined) return only.id;
-  if (candidates.length <= 1 && input.online) return NEW_ENTRY;
+  // Spec 0200, REQ-012 (SA11-05): with a Sportart and no fitting Termin, also among several of other
+  // sports, a new one (replaces spec 0170, Entscheidung 15); several fitting ones stay a choice.
+  if (input.online && (candidates.length <= 1 || (sportKey !== undefined && fitting.length === 0)))
+    return NEW_ENTRY;
   return undefined;
 }
 
@@ -510,6 +522,32 @@ export function entryChoiceProblem(
   if (chosen === NEW_ENTRY) return online ? undefined : OFFLINE_NEW_ENTRY;
   if (chosen !== undefined) return undefined;
   return candidateCount === 0 && !online ? OFFLINE_NEW_ENTRY : 'Wähl einen Termin';
+}
+
+/**
+ * Spec 0201, REQ-006 (SA11-04, SH11-13): the Termin was there for this training only, so moving or
+ * deleting the training takes it along: a single activity entry (no series) at which no other
+ * training hangs, with at most the training's person „dabei“, no guests and nothing of its own (no
+ * Notiz, Zusatz, Erinnerung, Sterne or Kommentare). A Termin someone made by hand with more on it
+ * always stays (Entscheidung 4).
+ */
+export function terminOnlyFor(
+  entry: MealPlanEntry,
+  workout: Pick<Workout, 'id' | 'memberId'>,
+  atEntry: readonly Pick<Workout, 'id'>[],
+): boolean {
+  if (entry.kind !== 'activity' || entry.series !== undefined) return false;
+  if (atEntry.some((other) => other.id !== workout.id)) return false;
+  if (entry.eaterIds.some((id) => id !== workout.memberId) || entry.guests > 0) return false;
+  const own = (record: Readonly<Record<string, unknown>> | undefined) =>
+    Object.keys(record ?? {}).length > 0;
+  return (
+    !entry.notes?.trim() &&
+    !entry.note?.trim() &&
+    entry.reminder === undefined &&
+    !own(entry.ratings) &&
+    !own(entry.comments)
+  );
 }
 
 /** REQ-009 „Termin ändern“: the training on another day at another entry or Termin. */

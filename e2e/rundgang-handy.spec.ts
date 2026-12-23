@@ -66,7 +66,7 @@ test.describe('gap above the home bar (REQ-002)', () => {
     page,
   }) => {
     await open(page, '/');
-    const bar = await page.locator('[role="tablist"]').last().boundingBox();
+    const bar = await page.locator('[role="navigation"]').last().boundingBox();
     expect(bar?.height).toBe(62);
     expect((bar?.y ?? 0) + (bar?.height ?? 0)).toBe(page.viewportSize()?.height);
   });

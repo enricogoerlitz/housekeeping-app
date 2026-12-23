@@ -45,7 +45,7 @@ import type {
 import { useSyncExternalStore } from 'react';
 
 import { WRITE_REJECTED_MESSAGE } from './engine-context';
-import type { ChangeOp, Transport } from './transport';
+import { isNetworkFailure, isTransient, type ChangeOp, type Transport } from './transport';
 
 /** Everything that belongs to one household (one tenant). */
 export interface HouseholdData {
@@ -173,6 +173,21 @@ export function updateData(update: (data: HouseholdData) => HouseholdData): void
 // ---------- The engine ----------
 
 /** Thrown by an online-only command while offline (the UI disables them). */
+/**
+ * Spec 0192, REQ-005 (O11-01): a held save did not reach the server because of the connection; the
+ * change is taken back, the window keeps what was typed and offers "Erneut versuchen".
+ */
+export class NotSavedError extends Error {
+  constructor(network: boolean) {
+    super(
+      network
+        ? 'Nicht gespeichert – keine Verbindung.'
+        : 'Nicht gespeichert – der Server antwortet gerade nicht.',
+    );
+    this.name = 'NotSavedError';
+  }
+}
+
 export class OfflineError extends Error {
   constructor() {
     super('Offline – zum Bearbeiten brauchst du Netz');
@@ -235,6 +250,11 @@ export type CommitSpec<T> = (
    * article was deleted meanwhile); undefined = "Hat nicht geklappt – bitte noch einmal versuchen".
    */
   rejectedMessage?: (error: unknown) => string | undefined;
+  /**
+   * Spec 0192, REQ-005: set by `commitHeld`. A failure of the connection takes the change back at
+   * once and reports it, instead of waiting for a pull to show whether it arrived.
+   */
+  held?: boolean;
 };
 
 /** How the server took a change: no error = applied; otherwise refused (or lost) with the error. */
@@ -254,7 +274,8 @@ export interface BackendHooks {
   enqueueStoreAction(action: StoreAction): void;
   /** "Verwerfen" (spec 0111, AC-026): drops the refused queue entry of the training. */
   discardRejectedWorkout(workoutId: string): void;
-  undoable(): () => void;
+  /** The restore returns false when it took nothing back (spec 0191, REQ-003). */
+  undoable(): () => boolean;
   setSimulatedOffline(offline: boolean): void;
   /** Keeps the household chosen on this device for the next start. */
   rememberActiveHousehold(householdId: string): void;
@@ -349,6 +370,28 @@ export async function commitConfirmed<T>(spec: CommitSpec<T>, run: () => T): Pro
 
 /** The changes `commitWatched` waits for; set only while its command runs. */
 let watching: Promise<void>[] | undefined;
+/** Set only while `commitHeld`'s command runs, never across the network. */
+let holding = false;
+
+/**
+ * Spec 0192, REQ-005 (O11-01): `commitWatched` for a window that closes only once the server took
+ * the change. A failure of the connection takes the change back at once and rejects with
+ * `NotSavedError` (no toast: the window says it); a refusal rejects with the command's hint.
+ * Only for commands that set a value: the change may have arrived after all, and "Erneut
+ * versuchen" sends it again (no inserts with a server id, no counters).
+ */
+export function commitHeld<T>(run: () => T): Promise<T> {
+  // Spec 0203 (C12-04): held only while the command runs. Across the network round trip another
+  // window's save would be held too and taken back on a failure although it may have arrived.
+  return commitWatched(() => {
+    holding = true;
+    try {
+      return run();
+    } finally {
+      holding = false;
+    }
+  });
+}
 
 /**
  * Spec 0067, REQ-009: runs one of the app's commands as it is (its own commit and RPC) and
@@ -397,7 +440,11 @@ function watch<T>(spec: CommitSpec<T>): { report: CommitOutcome; outcome: Promis
     report = (error) =>
       error === undefined
         ? resolve()
-        : reject(new Error(spec.rejectedMessage?.(error) ?? WRITE_REJECTED_MESSAGE));
+        : reject(
+            spec.held && isTransient(error)
+              ? new NotSavedError(isNetworkFailure(error))
+              : new Error(spec.rejectedMessage?.(error) ?? WRITE_REJECTED_MESSAGE),
+          );
   });
   return { report, outcome };
 }
@@ -422,9 +469,10 @@ function record<T>(
     committing = false;
   }
   const after = getState();
-  const watched = !onOutcome && watching ? watch(spec) : undefined;
+  const recorded = holding && !onOutcome && watching ? { ...spec, held: true } : spec;
+  const watched = !onOutcome && watching ? watch(recorded) : undefined;
   try {
-    hooks.recordChange(spec, before, after, result, onOutcome ?? watched?.report);
+    hooks.recordChange(recorded, before, after, result, onOutcome ?? watched?.report);
   } catch (error) {
     state = before;
     notify();
@@ -472,9 +520,10 @@ export function useDataSelector<T>(select: (data: HouseholdData) => T): T {
 
 /**
  * "Rückgängig": take a snapshot, run the command, offer the returned restore in a toast. The
- * restore sends the inverse of the changes made since (`undoable`).
+ * restore sends the inverse of the changes made since (`undoable`); it returns false and takes
+ * nothing back when someone changed one of their rows meanwhile (spec 0191, REQ-003).
  */
-export function snapshot(): () => void {
+export function snapshot(): () => boolean {
   return requireBackend().undoable();
 }
 

@@ -1,4 +1,5 @@
 import {
+  changedSince,
   checkEntryNote,
   checkEntryNotes,
   checkEntryText,
@@ -8,6 +9,7 @@ import {
   contentsInBook,
   contributionsFromEntry,
   householdEaters,
+  leftoversGoingWith,
   dietFitsPreference,
   entryListShare,
   EntryReminderSchema,
@@ -29,6 +31,7 @@ import {
   relabelForDay,
   type ShoppingItem,
   type TimeOfDay,
+  undoRefusedMessage,
   type VariantSplit,
 } from '@housekeeping/core';
 
@@ -491,7 +494,10 @@ export function setEntryReminder(entryId: Id, input: EntryReminderInput | null):
  * contributions on the shopping list stay and their Herkunft names the new day, "Mango-Curry
  * (So)" (spec 0016, AC-017); all in the same call.
  */
-export function movePlanEntry(entryId: Id, date: ISODate | null, slotId?: Id): void {
+export function movePlanEntry(entryId: Id, date: ISODate | null, slotId?: Id): boolean {
+  // Spec 0203, REQ-016 (Z12-03): an entry the partner deleted meanwhile is not moved; the caller
+  // must not report a success for it.
+  if (!getData().planEntries.some((candidate) => candidate.id === entryId)) return false;
   commit({ path: 'diff' }, () =>
     updateData((data) => {
       const entry = data.planEntries.find((candidate) => candidate.id === entryId);
@@ -518,6 +524,7 @@ export function movePlanEntry(entryId: Id, date: ISODate | null, slotId?: Id): v
       };
     }),
   );
+  return true;
 }
 
 function relabelContributions(
@@ -558,11 +565,11 @@ function relabelContributions(
  */
 export function removePlanEntry(entryId: Id, options: { withList?: boolean } = {}): number {
   const data = getData();
+  // Spec 0215, REQ-014 (L14-05): with a dish not cooked yet all its leftovers go, as its question
+  // says; leftovers without a dish of their own always (spec 0021).
   const removed = new Set([
     entryId,
-    ...data.planEntries
-      .filter((entry) => entry.leftoversOfEntryId === entryId && !entry.recipeId)
-      .map((entry) => entry.id),
+    ...leftoversGoingWith(data.planEntries, entryId, getState().today).map((entry) => entry.id),
   ]);
   const share = options.withList ? entryListShare(data.items, entryId) : undefined;
   const dropEntries = () =>
@@ -582,6 +589,31 @@ export function removePlanEntry(entryId: Id, options: { withList?: boolean } = {
     (current) => ({ items: removeEntryContributions(current.items, entryId), additions: [] }),
   );
   return share.articles;
+}
+
+/**
+ * Spec 0221, REQ-002: "Rückgängig" of the duplicate hint. Take it when the hint shows; it removes
+ * the entry (with what it put on the list) only while the entry and the leftovers that go with it
+ * are as they were then, and throws the hint that says so otherwise.
+ */
+export function plannedEntryUndo(entryId: Id): () => void {
+  const going = () => {
+    const { planEntries } = getData();
+    return [
+      ...planEntries.filter((entry) => entry.id === entryId),
+      ...leftoversGoingWith(planEntries, entryId, getState().today),
+    ];
+  };
+  const seen = indexById(going());
+  return () => {
+    const now = indexById(going());
+    const { currentMemberId, members } = getState();
+    for (const id of new Set([entryId, ...Object.keys(now)])) {
+      const conflict = changedSince(seen[id], now[id], currentMemberId);
+      if (conflict) throw new Error(undoRefusedMessage(conflict, currentMemberId, members));
+    }
+    removePlanEntry(entryId, { withList: true });
+  };
 }
 
 // ---------- Planvorschläge (spec 0063) ----------

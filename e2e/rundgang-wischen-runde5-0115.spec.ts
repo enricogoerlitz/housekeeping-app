@@ -333,7 +333,11 @@ test('REQ-007 (V-24), AC-012: the month’s weekday row stands still and once', 
   await settle(page);
   const heads = page.locator(`[data-testid="month-weekday-heads"]${ACTIVE}`);
   const before = await heads.first().boundingBox();
-  const release = await hold(page, 320, 450, HALF_LEFT);
+  // On the grid: below it (a month of five weeks, nothing "Vorgemerkt") the whole calendar pages
+  // (spec 0106), its weekdays too.
+  const grid = await tid(page, 'month-phone').boundingBox();
+  if (!grid) throw new Error('no month');
+  const release = await hold(page, 320, Math.round(grid.y + grid.height / 2), HALF_LEFT);
   await frames(page, 10);
   const count = await heads.count();
   const during = await heads.first().boundingBox();

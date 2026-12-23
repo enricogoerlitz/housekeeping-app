@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
+  ACCOUNT_DELETED_MESSAGE,
   ACCOUNT_GONE_MESSAGE,
   authErrorMessage,
   createAuthController,
@@ -14,8 +15,10 @@ import {
   type AuthControllerOptions,
   type AuthApi,
   type AuthErrorLike,
+  type AuthUser,
   type SessionLike,
 } from './auth';
+import { SessionChangedError } from './account-deletion';
 import {
   resetLocalData,
   startBackend,
@@ -413,6 +416,25 @@ describe('createAuthController', () => {
     expect(control.getState()).toEqual({ status: 'signedOut' });
   });
 
+  it('spec 0212, AC-009: a retried clearing that never answers holds the start 5 s at most and stays marked', async () => {
+    vi.useFakeTimers();
+    try {
+      const marker = memoryMarker();
+      await marker.set();
+      const control = controller({
+        clearMarker: marker,
+        resetData: () => new Promise<void>(() => undefined),
+      });
+      const starting = control.start();
+      await vi.advanceTimersByTimeAsync(5_000);
+      await starting;
+      expect(control.getState()).toEqual({ status: 'signedOut' });
+      expect(await marker.isSet()).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('a deleted account: the stored session is dropped, the data cleared, the login says why', async () => {
     auth.session = session('enrico');
     auth.userError = {
@@ -467,6 +489,117 @@ describe('createAuthController', () => {
       expect(control.getState()).toEqual({ status: 'signedOut', error: ACCOUNT_GONE_MESSAGE }),
     );
     expect(resets).toBe(1);
+  });
+
+  it('spec 0222, AC-020: a deleted account clears this device and the login says it is deleted', async () => {
+    auth.session = session('enrico');
+    const control = controller();
+    await control.start();
+    await flush();
+    const steps: string[] = [];
+    await control.deleteAccount(async (userId) => {
+      steps.push(userId);
+      expect(resets).toBe(0);
+    });
+    expect(steps).toEqual(['enrico']);
+    expect(control.getState()).toEqual({ status: 'signedOut', notice: ACCOUNT_DELETED_MESSAGE });
+    expect(resets).toBe(1);
+    expect(auth.calls).toContain('signOut:local');
+  });
+
+  it('spec 0222, AC-014: a deletion that fails keeps the session and the data and says why', async () => {
+    auth.session = session('enrico');
+    const control = controller();
+    await control.start();
+    await flush();
+    await expect(
+      control.deleteAccount(() => Promise.reject(new Error('Dein Konto ist noch da.'))),
+    ).rejects.toThrow('Dein Konto ist noch da.');
+    expect(control.getState().status).toBe('signedIn');
+    expect(resets).toBe(0);
+    // Deleted somewhere else later: the usual message, not the one of a deletion from here.
+    control.accountMissing('enrico');
+    await vi.waitFor(() =>
+      expect(control.getState()).toEqual({ status: 'signedOut', error: ACCOUNT_GONE_MESSAGE }),
+    );
+  });
+
+  it('spec 0222, AC-016: the answer got lost, but the account is gone: the same result', async () => {
+    auth.session = session('enrico');
+    const control = controller();
+    await control.start();
+    await flush();
+    await control.deleteAccount(async () => {
+      control.accountMissing('enrico'); // the pull after the lost answer finds no profile
+      throw new Error('Dein Konto ist noch da.');
+    });
+    expect(control.getState()).toEqual({ status: 'signedOut', notice: ACCOUNT_DELETED_MESSAGE });
+    expect(resets).toBe(1);
+  });
+
+  it('spec 0222, AC-023: before each step the stored session decides whether it is still her', async () => {
+    auth.session = session('nadja');
+    let stored: AuthUser | undefined = { id: 'nadja', email: 'nadja@example.com' };
+    const control = controller({ storedUser: async () => stored });
+    await control.start();
+    await flush();
+    const answers: boolean[] = [];
+    const done = control.deleteAccount(async (_userId, stillHer) => {
+      answers.push(await stillHer());
+      // Tab B: signed out, then Enrico signs in; this tab hears of it later.
+      stored = undefined;
+      answers.push(await stillHer());
+      stored = { id: 'enrico', email: 'enrico@example.com' };
+      answers.push(await stillHer());
+      auth.emit('SIGNED_OUT', null);
+      auth.emit('SIGNED_IN', session('enrico'));
+      await flush();
+      throw new SessionChangedError();
+    });
+    await expect(done).rejects.toBeInstanceOf(SessionChangedError);
+    expect(answers).toEqual([true, false, false]);
+    expect(control.getState()).toEqual({
+      status: 'signedIn',
+      user: { id: 'enrico', email: 'enrico@example.com' },
+    });
+    // Only the change of user cleared this device, not the deletion.
+    expect(resets).toBe(1);
+    expect(auth.calls).not.toContain('signOut:local');
+  });
+
+  it('spec 0222, AC-023: deleted, but someone else is already signed in in another tab: her session stays', async () => {
+    auth.session = session('nadja');
+    let stored: AuthUser | undefined = { id: 'nadja', email: 'nadja@example.com' };
+    let forgotten = 0;
+    const control = controller({
+      storedUser: async () => stored,
+      forgetSession: async () => {
+        forgotten += 1;
+      },
+    });
+    await control.start();
+    await flush();
+    await control.deleteAccount(async () => {
+      stored = { id: 'enrico', email: 'enrico@example.com' };
+    });
+    expect(forgotten).toBe(0);
+    expect(auth.calls).not.toContain('signOut:local');
+    auth.emit('SIGNED_IN', session('enrico'));
+    await flush();
+    expect(control.getState().user?.id).toBe('enrico');
+  });
+
+  it('spec 0222, AC-020: when the device cannot be cleared the login says both', async () => {
+    auth.session = session('enrico');
+    const control = controller({ resetData: () => Promise.reject(new Error('blocked')) });
+    await control.start();
+    await flush();
+    await control.deleteAccount(async () => undefined);
+    expect(control.getState()).toEqual({
+      status: 'signedOut',
+      error:
+        'Dein Konto ist gelöscht. Die Daten auf diesem Gerät ließen sich nicht ganz löschen – das passiert beim nächsten Start.',
+    });
   });
 
   it('a "code" in the address that gave no session shows the generic error; the URL is cleaned', async () => {
@@ -706,6 +839,389 @@ describe('spec 0093: the stored session opens the cache at once', () => {
     endSignOut();
     await signingIn;
     expect(auth.calls).toContain('signInWithOAuth');
+  });
+
+  // ---------- spec 0203, REQ-003 (L12-04): slow loading never signs out ----------
+
+  /** A load of the cache the test ends when it wants. */
+  function slowLoad() {
+    const load: { finish: () => void; fail: (error: Error) => void } = {
+      finish: () => undefined,
+      fail: () => undefined,
+    };
+    const startData = (userId: string) =>
+      new Promise<void>((resolve, reject) => {
+        started.push(userId);
+        load.finish = resolve;
+        load.fail = reject;
+      });
+    return { load, startData };
+  }
+
+  it('spec 0203, AC-004: loading the cache that takes longer than 10 s keeps the session and says so; it opens once done', async () => {
+    vi.useFakeTimers();
+    try {
+      const { load, startData } = slowLoad();
+      const forgotten: string[] = [];
+      const control = controller({
+        startData,
+        forgetSession: async () => {
+          forgotten.push('session');
+        },
+      });
+      const starting = control.start();
+      await vi.advanceTimersByTimeAsync(9_000);
+      expect(control.getState()).toEqual({ status: 'loading' });
+      await vi.advanceTimersByTimeAsync(1_000);
+      await starting;
+      expect(control.getState()).toEqual({ status: 'loading', stalled: 'slow' });
+      await vi.advanceTimersByTimeAsync(20_000);
+      expect(control.getState().status).toBe('loading');
+      load.finish();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(control.getState()).toEqual({ status: 'signedIn', user: ENRICO_USER });
+      expect(forgotten).toEqual([]);
+      expect(auth.calls).not.toContain('signOut:local');
+      expect(resets).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('spec 0203, AC-005: loading the cache that fails keeps the session: no login, no message about signing in', async () => {
+    const { load, startData } = slowLoad();
+    const control = controller({ startData });
+    const starting = control.start();
+    await flush();
+    load.fail(new Error('IndexedDB is broken'));
+    await starting;
+    await flush();
+    expect(control.getState()).toEqual({ status: 'loading', stalled: 'failed' });
+    expect(auth.calls).not.toContain('signOut:local');
+    expect(resets).toBe(0);
+  });
+
+  it('spec 0209, AC-009 (C13-02): after a failed load the way out signs out and clears this device', async () => {
+    const { load, startData } = slowLoad();
+    const control = controller({ startData });
+    const starting = control.start();
+    await flush();
+    load.fail(new Error('IndexedDB is broken'));
+    await starting;
+    await flush();
+    expect(control.getState()).toEqual({ status: 'loading', stalled: 'failed' });
+    await control.signOut();
+    expect(control.getState()).toEqual({ status: 'signedOut' });
+    expect(resets).toBe(1);
+    expect(auth.calls).toContain('signOut:local');
+    // A session event of the old account afterwards opens nothing.
+    auth.emit('TOKEN_REFRESHED', session('enrico'));
+    await flush();
+    expect(control.getState()).toEqual({ status: 'signedOut' });
+  });
+
+  it('spec 0209, AC-009 (C13-02): the device that cannot even be cleared still signs out, says so and clears on the next start', async () => {
+    const { load, startData } = slowLoad();
+    let markerSet = false;
+    const marker = {
+      isSet: async () => markerSet,
+      set: async () => {
+        markerSet = true;
+      },
+      unset: async () => {
+        markerSet = false;
+      },
+    };
+    const control = controller({
+      startData,
+      clearMarker: marker,
+      resetData: async () => {
+        throw new Error('IndexedDB is broken');
+      },
+    });
+    const starting = control.start();
+    await flush();
+    load.fail(new Error('IndexedDB is broken'));
+    await starting;
+    await flush();
+    await control.signOut();
+    expect(control.getState()).toEqual({ status: 'signedOut', error: SIGN_OUT_INCOMPLETE_MESSAGE });
+    expect(auth.calls).toContain('signOut:local');
+    expect(await marker.isSet()).toBe(true);
+  });
+
+  it('spec 0212, AC-008 (T14-08): a load still hanging after 30 s offers the way out, and still opens the app once it ends', async () => {
+    vi.useFakeTimers();
+    try {
+      const { load, startData } = slowLoad();
+      const control = controller({ startData });
+      const starting = control.start();
+      await vi.advanceTimersByTimeAsync(10_000);
+      await starting;
+      expect(control.getState()).toEqual({ status: 'loading', stalled: 'slow' });
+      await vi.advanceTimersByTimeAsync(19_000);
+      expect(control.getState()).toEqual({ status: 'loading', stalled: 'slow' });
+      // A storage that never answers (WebKit's IndexedDB held by another tab): "Neu laden" meets
+      // the same hang, so the way out shows.
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(control.getState()).toEqual({ status: 'loading', stalled: 'stuck' });
+      expect(auth.calls).not.toContain('signOut:local');
+      load.finish();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(control.getState()).toEqual({ status: 'signedIn', user: ENRICO_USER });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('spec 0212, AC-008: a load that ends before 30 s never shows the way out', async () => {
+    vi.useFakeTimers();
+    try {
+      const { load, startData } = slowLoad();
+      const control = controller({ startData });
+      const starting = control.start();
+      await vi.advanceTimersByTimeAsync(12_000);
+      await starting;
+      load.finish();
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(control.getState()).toEqual({ status: 'signedIn', user: ENRICO_USER });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('spec 0212, AC-009 (T14-08): the way out does not hang on a storage that never answers; it signs out and clears on the next start', async () => {
+    vi.useFakeTimers();
+    try {
+      const { startData } = slowLoad();
+      let markerSet = false;
+      const marker = {
+        isSet: async () => markerSet,
+        set: async () => {
+          markerSet = true;
+        },
+        unset: async () => {
+          markerSet = false;
+        },
+      };
+      const control = controller({
+        startData,
+        clearMarker: marker,
+        resetData: () => new Promise<void>(() => undefined),
+      });
+      const starting = control.start();
+      await vi.advanceTimersByTimeAsync(30_000);
+      await starting;
+      expect(control.getState()).toEqual({ status: 'loading', stalled: 'stuck' });
+      const out = control.signOut();
+      await vi.advanceTimersByTimeAsync(5_000);
+      await out;
+      expect(control.getState()).toEqual({
+        status: 'signedOut',
+        error: SIGN_OUT_INCOMPLETE_MESSAGE,
+      });
+      expect(auth.calls).toContain('signOut:local');
+      expect(markerSet).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  /** The clear-pending marker as a flag, like the one startAuth keeps in localStorage. */
+  function flagMarker(initially = false) {
+    const flag = { set: initially };
+    return {
+      flag,
+      marker: {
+        isSet: async () => flag.set,
+        set: async () => {
+          flag.set = true;
+        },
+        unset: async () => {
+          flag.set = false;
+        },
+      },
+    };
+  }
+
+  it('spec 0219, AC-007 (C15-03): a retried clearing that answers after the 5 s goes on and then removes the marker, so the next start keeps what this one wrote', async () => {
+    vi.useFakeTimers();
+    try {
+      const { flag, marker } = flagMarker(true);
+      const control = controller({
+        clearMarker: marker,
+        resetData: () => new Promise<void>((resolve) => setTimeout(resolve, 8_000)),
+      });
+      const starting = control.start();
+      await vi.advanceTimersByTimeAsync(5_000);
+      await starting;
+      expect(control.getState()).toEqual({ status: 'signedIn', user: ENRICO_USER });
+      // Not answered yet: the next start would have to clear again.
+      expect(flag.set).toBe(true);
+      await vi.advanceTimersByTimeAsync(3_000);
+      expect(flag.set).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('spec 0219, AC-007: the way out whose clearing answers late removes the marker once it did', async () => {
+    vi.useFakeTimers();
+    try {
+      const { startData } = slowLoad();
+      const { flag, marker } = flagMarker();
+      const control = controller({
+        startData,
+        clearMarker: marker,
+        resetData: () => new Promise<void>((resolve) => setTimeout(resolve, 8_000)),
+      });
+      const starting = control.start();
+      await vi.advanceTimersByTimeAsync(30_000);
+      await starting;
+      const out = control.signOut();
+      await vi.advanceTimersByTimeAsync(5_000);
+      await out;
+      expect(control.getState()).toEqual({
+        status: 'signedOut',
+        error: SIGN_OUT_INCOMPLETE_MESSAGE,
+      });
+      expect(flag.set).toBe(true);
+      await vi.advanceTimersByTimeAsync(3_000);
+      expect(flag.set).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('spec 0219, AC-007: a late clearing keeps the marker of a newer clearing that has not answered', async () => {
+    vi.useFakeTimers();
+    try {
+      const { startData } = slowLoad();
+      const { flag, marker } = flagMarker(true);
+      const clearings = [
+        // The retry at start answers only after the sign-out below started its own clearing.
+        () => new Promise<void>((resolve) => setTimeout(resolve, 40_000)),
+        () => new Promise<void>(() => undefined),
+      ];
+      const control = controller({
+        startData,
+        clearMarker: marker,
+        resetData: () => (clearings.shift() ?? (() => Promise.resolve()))(),
+      });
+      const starting = control.start();
+      await vi.advanceTimersByTimeAsync(35_000);
+      await starting;
+      expect(control.getState()).toEqual({ status: 'loading', stalled: 'stuck' });
+      const out = control.signOut();
+      await vi.advanceTimersByTimeAsync(5_000);
+      await out;
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(flag.set).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('spec 0219, AC-007: a clearing that fails late leaves the marker', async () => {
+    vi.useFakeTimers();
+    try {
+      const { flag, marker } = flagMarker(true);
+      const control = controller({
+        clearMarker: marker,
+        resetData: () =>
+          new Promise<void>((_resolve, reject) =>
+            setTimeout(() => reject(new Error('IndexedDB is broken')), 8_000),
+          ),
+      });
+      const starting = control.start();
+      await vi.advanceTimersByTimeAsync(10_000);
+      await starting;
+      expect(flag.set).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('spec 0212, AC-009: an ordinary sign-out still waits for a slow clearing and clears fully', async () => {
+    vi.useFakeTimers();
+    try {
+      let markerSet = false;
+      const control = controller({
+        clearMarker: {
+          isSet: async () => markerSet,
+          set: async () => {
+            markerSet = true;
+          },
+          unset: async () => {
+            markerSet = false;
+          },
+        },
+        resetData: () => new Promise<void>((resolve) => setTimeout(resolve, 8_000)),
+      });
+      await control.start();
+      expect(control.getState().status).toBe('signedIn');
+      const out = control.signOut();
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(control.getState()).toEqual({ status: 'loading' });
+      await vi.advanceTimersByTimeAsync(3_000);
+      await out;
+      expect(control.getState()).toEqual({ status: 'signedOut' });
+      expect(markerSet).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('spec 0203, AC-006: a session event of the same user while the cache still loads does not open the app early', async () => {
+    const { load, startData } = slowLoad();
+    const control = controller({ startData });
+    void control.start();
+    await flush();
+    auth.emit('TOKEN_REFRESHED', session('enrico'));
+    await flush();
+    expect(control.getState().status).toBe('loading');
+    expect(started).toEqual(['enrico']);
+    load.finish();
+    await flush();
+    expect(control.getState()).toEqual({ status: 'signedIn', user: ENRICO_USER });
+  });
+
+  it('spec 0203, AC-007: signing out while the cache loads slowly: the late load opens nothing', async () => {
+    vi.useFakeTimers();
+    try {
+      const { load, startData } = slowLoad();
+      const control = controller({ startData });
+      const starting = control.start();
+      await vi.advanceTimersByTimeAsync(10_000);
+      await starting;
+      expect(control.getState()).toEqual({ status: 'loading', stalled: 'slow' });
+      await control.signOut();
+      expect(control.getState()).toEqual({ status: 'signedOut' });
+      load.finish();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(control.getState()).toEqual({ status: 'signedOut' });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('spec 0203, AC-007: a rejected session while the cache loads slowly still signs out', async () => {
+    vi.useFakeTimers();
+    try {
+      const { load, startData } = slowLoad();
+      const control = controller({ startData });
+      const starting = control.start();
+      await vi.advanceTimersByTimeAsync(10_000);
+      await starting;
+      answer({ session: null, error: { name: 'AuthApiError', message: 'invalid', status: 400 } });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(control.getState()).toEqual({ status: 'signedOut' });
+      load.finish();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(control.getState()).toEqual({ status: 'signedOut' });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('with a sign-in code in the address the exchange comes first, not the stored session', async () => {

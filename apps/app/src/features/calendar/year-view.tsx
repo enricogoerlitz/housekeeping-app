@@ -30,7 +30,7 @@ import {
   withAlpha,
   type TabSwipe,
 } from '@housekeeping/ui';
-import type { ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { Pressable, View, type GestureResponderEvent, type HostInstance } from 'react-native';
 
 import { HATCH_ALPHA, StripeBadges, stripeA11y, stripeLine } from './calendar-parts';
@@ -44,6 +44,7 @@ import {
   useRefusedDays,
 } from './calendar-drag';
 import { useScrollTo } from './calendar-scroll';
+import { yearGridTarget } from './year-grid-nav';
 
 export interface YearViewProps {
   data: CalendarData;
@@ -115,6 +116,33 @@ export function YearView(props: YearViewProps) {
     props.height === undefined
       ? undefined
       : sharedHeight(props.height - (rows.length - 1) * ROW_GAP, rows.length, 0, MONTH_MAX);
+  // One tab stop for the 365 days, arrows inside (Spec 0194, REQ-005, Y11-13): the focused day,
+  // else the chosen, else today, else the first of the year.
+  const nodes = useRef(new Map<ISODate, HostInstance>());
+  const [focused, setFocused] = useState<ISODate | null>(null);
+  const first = `${year}-01-01` as ISODate;
+  const inYear = (date: ISODate | null | undefined): date is ISODate =>
+    date != null && date.slice(0, 4) === year;
+  const entry = inYear(focused)
+    ? focused
+    : inYear(props.selected)
+      ? props.selected
+      : inYear(data.today)
+        ? data.today
+        : first;
+  const registerDay = (date: ISODate, node: HostInstance | null) => {
+    if (node) nodes.current.set(date, node);
+    else nodes.current.delete(date);
+    props.registerDay(date, node);
+  };
+  // react-native-web passes `onKeyDown` to the DOM; native ignores it.
+  const onKeyDown = (event: { key: string; preventDefault: () => void }) => {
+    const target = yearGridTarget(event.key, entry, props.year) as ISODate | undefined;
+    if (!target) return;
+    event.preventDefault();
+    setFocused(target);
+    nodes.current.get(target)?.focus();
+  };
   const registerMonth = useScrollTo({
     enabled: !props.fillsWindow,
     request: props.scrollRequest,
@@ -127,7 +155,7 @@ export function YearView(props: YearViewProps) {
   return (
     <PeriodSwipe swipe={props.gridSwipe} tall>
       <View testID="year-view">
-        <View style={{ gap: ROW_GAP }}>
+        <View style={{ gap: ROW_GAP }} {...({ onKeyDown } as object)}>
           {rows.map((row) => (
             <View key={row[0]} style={{ flexDirection: 'row', gap: 10, minHeight: rowHeight }}>
               {row.map((monthStart) => (
@@ -143,8 +171,10 @@ export function YearView(props: YearViewProps) {
                     chores={chores}
                     fill={fill}
                     selected={props.selected}
+                    entry={entry}
+                    onFocusDay={setFocused}
                     onOpenDay={props.onOpenDay}
-                    registerDay={props.registerDay}
+                    registerDay={registerDay}
                     onOpenMonth={() => props.onOpenMonth(monthStart)}
                   />
                 </View>
@@ -216,6 +246,9 @@ function MiniMonth(props: {
   /** The month stretches to the height of its row (desktop). */
   fill: boolean;
   selected: ISODate | undefined;
+  /** The one day with tabindex 0. */
+  entry: ISODate;
+  onFocusDay: (date: ISODate) => void;
   onOpenDay: (date: ISODate) => void;
   registerDay: (date: ISODate, node: HostInstance | null) => void;
   onOpenMonth: () => void;
@@ -283,6 +316,8 @@ function MiniMonth(props: {
                 choreCount={(props.chores[date] ?? []).length}
                 fill={props.fill}
                 selected={date === props.selected}
+                tabbable={date === props.entry}
+                onFocus={() => props.onFocusDay(date)}
                 onPress={(event) =>
                   pressedWithFinger(event, fine) ? props.onOpenMonth() : props.onOpenDay(date)
                 }
@@ -308,6 +343,8 @@ function MiniDay(props: {
   choreCount: number;
   fill: boolean;
   selected: boolean;
+  tabbable: boolean;
+  onFocus: () => void;
   onPress: (event: GestureResponderEvent) => void;
   register: (node: HostInstance | null) => void;
 }) {
@@ -344,7 +381,10 @@ function MiniDay(props: {
           testID={`year-day-${props.date}`}
           accessibilityRole="button"
           accessibilityLabel={dayLabel(props.data, props.date, props.choreCount)}
-          aria-selected={props.selected}
+          // Like every other day button (spec 0205, REQ-002, Y12-02): pressed, not selected.
+          aria-pressed={props.selected}
+          tabIndex={props.tabbable ? 0 : -1}
+          onFocus={props.onFocus}
           // Spec 0031, REQ-031: the hit area does not grow past the day (no 44-pt ::before).
           {...({ dataSet: { dense: true } } as object)}
           onPress={guardPress(props.onPress)}

@@ -567,6 +567,11 @@ Projekt):
   weitermachen und mit dem Lead klären; `supabase migration repair` nur mit einem im Plan
   genannten Grund (`.claude/rules/10-security.md`).
 
+**Gelöschte Konten:** Wer sein Konto nach der gewählten Sicherung gelöscht hat (Spec 0222), ist nach
+dem Einspielen wieder da. Diese Personen vor der Freigabe erneut löschen (die Person selbst in der App,
+oder ihr Konto mit Enricos Freigabe direkt im neuen Projekt). Sicherungen behalten gelöschte Konten bis
+zum Ende ihrer Frist.
+
 **6. Web neu bauen.** Das Web-Paket enthält die Supabase-Adresse; nach dem Wechsel braucht es eine
 neue Veröffentlichung mit den neuen Variablen. `redeploy-web.yml` genügt dafür nicht. Ohne
 Code-Änderung startet Enrico die Veröffentlichung von Hand mit der Eingabe `erzwingen`; sie läuft

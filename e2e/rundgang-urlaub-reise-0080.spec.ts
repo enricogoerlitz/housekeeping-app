@@ -103,7 +103,8 @@ test('AC-001, AC-003, AC-004, AC-006: a holiday leaves the chore, as a trip it m
   await tid(page, 'trip-kind-trip').click();
   await tid(page, 'trip-save').click();
   // Spec 0172, REQ-001: only the chore that moves is said, not the saving.
-  await expect(toastMessage(page)).toHaveText('1 Aufgabe verschiebt sich');
+  // Spec 0205, REQ-015: with its name.
+  await expect(toastMessage(page)).toContainText('1 Aufgabe verschiebt sich: ');
   await expect(tid(page, 'trip-window')).toContainText('Noch keine Packliste');
 
   await page.goto(chore);

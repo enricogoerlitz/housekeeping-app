@@ -20,6 +20,7 @@ import { useSyncExternalStore } from 'react';
 import { appVersionGate } from './app-version';
 import { HOUSEHOLD_TIME_ZONE_DEFAULT, rowsToHousehold, rowsToMembers } from './db/mapping';
 import {
+  canReachServer,
   isOffline,
   report,
   unsent,
@@ -30,7 +31,7 @@ import {
   type SyncState,
 } from './engine-context';
 import { load, rememberActiveHousehold, rememberShoppingStore } from './engine-persistence';
-import { requestPull, updateChannels } from './engine-pull';
+import { pullFresh, requestPull, updateChannels } from './engine-pull';
 import { drain, recordChange, undoable } from './engine-queue';
 import { discardRejectedWorkout, enqueueStoreAction, pendingItemIds } from './engine-offline-queue';
 import type { Storage } from './storage';
@@ -58,7 +59,7 @@ export {
  * Bump when the cached shape changes: the device then drops its cache and loads again (AC-018).
  * What is not cache survives the bump: the offline queue and the choices made on this device.
  */
-export const CACHE_VERSION = 46;
+export const CACHE_VERSION = 47;
 /** Retention of `deleted_records` on the server (pg_cron). */
 const RETENTION_DAYS = 30;
 /**
@@ -100,11 +101,17 @@ export function browserEnvironment(): Environment {
 export interface Engine extends BackendHooks {
   /** No connection (or the simulated one); unlike `isOffline`, not the version lock. */
   isNetworkOffline(): boolean;
+  /** The device has a connection (a failed call alone does not count, spec 0192, REQ-006). */
+  canReachServer(): boolean;
   /** Reads the cache from storage and builds the state; no network. */
   load(): Promise<void>;
   /** load(), then listens to the triggers and pulls. */
   start(): Promise<void>;
   stop(): void;
+  /**
+   * Pulls now, or once more after the pull that runs; resolves when a pull that started after the
+   * call ended (spec 0219, REQ-001), also while signals keep the loop going.
+   */
   pull(): Promise<void>;
   /** Resolves when no pull is running and the outbox has nothing it can send right now. */
   whenIdle(): Promise<void>;
@@ -161,7 +168,13 @@ export function createEngine(options: EngineOptions): Engine {
   const versionGate = options.versionGate ?? appVersionGate;
 
   let publishedSmall: SyncCache['small'] | undefined;
-  let syncState: SyncState = { status: 'idle', ready: false, loading: true };
+  let syncState: SyncState = {
+    status: 'idle',
+    ready: false,
+    loading: true,
+    unsent: 0,
+    pulled: false,
+  };
   let unsubscribeEnvironment: (() => void) | undefined;
   let unsubscribeVersionGate: (() => void) | undefined;
   let firstPullWaitOver = false;
@@ -198,15 +211,20 @@ export function createEngine(options: EngineOptions): Engine {
     networkFailed: false,
     lastPullFailed: false,
     lastSyncedAt: undefined,
+    persistedSyncedAt: undefined,
     firstPullDone: false,
     appState: undefined,
     pullPromise: undefined,
     pullAgain: false,
+    pullWaiters: [],
+    joinedPending: false,
     drainPromise: undefined,
     drainAgain: false,
     drainScheduled: false,
     retryTimer: undefined,
     retryAttempt: 0,
+    pullRetryTimer: undefined,
+    pullRetryAttempt: 0,
     debounceTimer: undefined,
     intervalTimer: undefined,
     channels: new Map(),
@@ -217,6 +235,7 @@ export function createEngine(options: EngineOptions): Engine {
     baseTables,
     publishSyncState,
     requestPull: () => requestPull(ctx),
+    pullFresh: () => pullFresh(ctx),
     drain: () => drain(ctx),
   };
 
@@ -238,7 +257,9 @@ export function createEngine(options: EngineOptions): Engine {
           : 'idle';
     const ready = Object.keys(ctx.appState?.households ?? {}).length > 0;
     const loading = !ctx.firstPullDone && !firstPullWaitOver;
-    return { status, lastSyncedAt: ctx.lastSyncedAt, ready, loading };
+    const pending = unsentChangeCount(unsent(ctx));
+    const pulled = ctx.appliedGeneration > 0;
+    return { status, lastSyncedAt: ctx.lastSyncedAt, ready, loading, unsent: pending, pulled };
   }
 
   function publishSyncState(): void {
@@ -247,7 +268,9 @@ export function createEngine(options: EngineOptions): Engine {
       next.status === syncState.status &&
       next.lastSyncedAt === syncState.lastSyncedAt &&
       next.ready === syncState.ready &&
-      next.loading === syncState.loading
+      next.loading === syncState.loading &&
+      next.unsent === syncState.unsent &&
+      next.pulled === syncState.pulled
     ) {
       return;
     }
@@ -335,11 +358,13 @@ export function createEngine(options: EngineOptions): Engine {
 
   function stopTimers(): void {
     if (ctx.retryTimer) clearTimeout(ctx.retryTimer);
+    if (ctx.pullRetryTimer) clearTimeout(ctx.pullRetryTimer);
     if (ctx.debounceTimer) clearTimeout(ctx.debounceTimer);
     if (ctx.intervalTimer) clearInterval(ctx.intervalTimer);
     if (firstPullTimer) clearTimeout(firstPullTimer);
     firstPullTimer = undefined;
     ctx.retryTimer = undefined;
+    ctx.pullRetryTimer = undefined;
     ctx.debounceTimer = undefined;
     ctx.intervalTimer = undefined;
   }
@@ -365,7 +390,15 @@ export function createEngine(options: EngineOptions): Engine {
         void ctx.drain();
       },
       offline: () => rebuild(),
-      foreground: () => void ctx.requestPull(),
+      foreground: () => {
+        // Spec 0215, REQ-012 (L14-17): the household this tab shows is the one to start with
+        // next time, not the one a tab in the background stored last.
+        const shown = options.readActiveHouseholdId?.() ?? ctx.appState?.activeHouseholdId;
+        if (ctx.chosenHouseholdId !== undefined && shown) {
+          rememberActiveHousehold(ctx, shown, true);
+        }
+        void ctx.requestPull();
+      },
     });
     unsubscribeVersionGate = versionGate.subscribe(() => {
       rebuild();
@@ -417,7 +450,7 @@ export function createEngine(options: EngineOptions): Engine {
     load: () => load(ctx),
     start,
     stop,
-    pull: ctx.requestPull,
+    pull: ctx.pullFresh,
     whenIdle,
     getState: () => ctx.appState,
     getSyncState: () => syncState,
@@ -426,11 +459,12 @@ export function createEngine(options: EngineOptions): Engine {
     async syncNow() {
       const before = ctx.lastSyncedAt;
       await ctx.drain();
-      await ctx.requestPull();
+      await ctx.pullFresh();
       return ctx.lastSyncedAt !== before;
     },
     isOffline: () => writesDisabled(ctx),
     isNetworkOffline: () => isOffline(ctx),
+    canReachServer: () => canReachServer(ctx),
     recordChange: (spec, before, after, result, onOutcome) =>
       recordChange(ctx, spec, before, after, result, onOutcome),
     enqueueStoreAction: (action) => enqueueStoreAction(ctx, action),
@@ -487,7 +521,13 @@ let sessionEpoch = 0;
 const rejectedListeners = new Set<(message: string) => void>();
 const syncListeners = new Set<() => void>();
 /** Without an engine nothing is loaded. */
-const NO_ENGINE_SYNC_STATE: SyncState = { status: 'idle', ready: false, loading: true };
+const NO_ENGINE_SYNC_STATE: SyncState = {
+  status: 'idle',
+  ready: false,
+  loading: true,
+  unsent: 0,
+  pulled: false,
+};
 let currentSyncState: SyncState = NO_ENGINE_SYNC_STATE;
 const smallListeners = new Set<() => void>();
 let currentSmall: SyncCache['small'] = EMPTY_SMALL;
@@ -602,7 +642,7 @@ function subscribeSync(listener: () => void): () => void {
 
 /** Whether this session has pulled from the server at least once (its cache is current). */
 export function hasPulledThisSession(): boolean {
-  return currentSyncState.lastSyncedAt !== undefined;
+  return currentSyncState.pulled;
 }
 
 /** Sync status for a small indicator; without an engine idle and not ready. */
@@ -651,7 +691,8 @@ export const SYNC_FAILED_MESSAGE =
 export async function syncNow(): Promise<void> {
   const engine = current;
   if (!engine) throw new Error('Du bist nicht angemeldet.');
-  if (engine.isNetworkOffline()) throw new OfflineError();
+  // After a call failed on a flaky connection this is the way to try again (spec 0192, REQ-006).
+  if (!engine.canReachServer()) throw new OfflineError();
   if (!(await engine.syncNow())) throw new Error(SYNC_FAILED_MESSAGE);
 }
 

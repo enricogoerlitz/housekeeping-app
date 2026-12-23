@@ -53,7 +53,11 @@ function windowHeight(): number {
  */
 const SAFARI_BAR_ROOM = 24;
 
-/** Safari on a phone, not the app from the home screen (`standalone` is Safari's own property). */
+/**
+ * Safari on a phone, not the app from the home screen (`standalone` is Safari's own property).
+ * Deliberately not `!installedApp()`: only a browser that says `standalone === false` has the bar;
+ * one without the property gets no room (spec 0198, C11-06).
+ */
 function barRoom(): number {
   if (!isAppleTouchBrowser(navigator)) return 0;
   if ((navigator as Navigator & { standalone?: boolean }).standalone !== false) return 0;
@@ -182,6 +186,28 @@ let motion: KeyboardMotion | undefined;
 /** When the tap asked for the keyboard now expected. */
 let askedAt: number | undefined;
 /**
+ * Spec 0212, REQ-001 (T14-01): when the tap's task (its handlers and the render they set off) had
+ * run. WebKit starts an animation made in the tap only once it draws after that task, and iOS
+ * brings the keyboard up only after it too: a loaded phone that rendered 150 ms longer moved both
+ * by that much. Delays counted from the tap took that render along and predicted the next
+ * keyboard that much late again, so the field started a whole render behind the keyboard.
+ */
+let tapTaskEnd: number | undefined;
+
+/** Runs `run` once the current task and its microtasks (React's render) are done. */
+function afterTask(run: () => void) {
+  if (typeof MessageChannel !== 'function') {
+    setTimeout(run, 0);
+    return;
+  }
+  const channel = new MessageChannel();
+  channel.port1.onmessage = () => {
+    channel.port1.close();
+    run();
+  };
+  channel.port2.postMessage(null);
+}
+/**
  * Keyboards reported since the page loaded. The first one came 90–170 ms later than the ones after
  * it (simulator, 22.12.): it is predicted and learnt apart from them (spec 0185, REQ-001).
  */
@@ -271,6 +297,80 @@ export function onKeyboardLayout(listener: (next: KeyboardState) => void): () =>
   };
 }
 
+const retimedListeners = new Set<() => void>();
+
+/**
+ * Called when a predicted rise is moved to the keyboard's report (spec 0207, REQ-001): a glide
+ * made in the tap and still held is made anew from `keyboardMotion()`.
+ *
+ * @public `keyboard-glide.ts` listens.
+ */
+export function onKeyboardRetimed(listener: () => void): () => void {
+  retimedListeners.add(listener);
+  return () => {
+    retimedListeners.delete(listener);
+  };
+}
+
+/**
+ * A ride made from the predicted rise, held `hold` ms from its start until the keyboard starts;
+ * negative when it was made that long after the keyboard started (spec 0226, C16-05).
+ */
+interface Ride {
+  animation: Animation;
+  hold: number;
+}
+const rides = new Set<Ride>();
+
+/**
+ * Less behind than this, a ride is left alone: each move makes WebKit hand the animation to its
+ * compositor anew, which it does only with its next drawn frame, and around the keyboard it draws
+ * none for up to 300 ms. About a frame.
+ */
+const RIDE_SLACK_MS = 20;
+
+/**
+ * Moves every ride on to where it is when its held part ends as the keyboard starts now, or `lead`
+ * ms before. By `currentTime`: WebKit kept running its accelerated copy as before when only
+ * `startTime` was set (simulator 23.12., 6/6 as without). Never back: a ride ahead of the keyboard
+ * stays ahead.
+ */
+function alignRides(lead = 0) {
+  if (!motion?.rising) return;
+  const now = performance.now() + lead;
+  for (const ride of rides) {
+    const { animation } = ride;
+    if (animation.playState === 'finished' || animation.playState === 'idle') {
+      rides.delete(ride);
+      continue;
+    }
+    const due = now - (motion.start - ride.hold);
+    if (due - (Number(animation.currentTime) || 0) > RIDE_SLACK_MS) animation.currentTime = due;
+  }
+}
+
+/**
+ * Spec 0217, REQ-001 (T15-01): `animation`, made from the rise `keyboardMotion()` predicts and held
+ * `hold` ms until it, starts when the keyboard does. Only the glides of `keyboard-glide.ts`
+ * followed a keyboard reported earlier than predicted (spec 0207): a window riding in with it
+ * ("Bereich anlegen") waited for the prediction, and its field stood behind the rising keyboard for
+ * 130–170 ms (simulator, with a delay learnt on a loaded phone). And WebKit starts an animation
+ * made in the tap only with its next drawn frame, up to 120 ms later ("Haushalt umbenennen", 3
+ * frames behind): at that frame it is moved on to where the motion has it. Made while the keyboard
+ * already rises, `hold` is negative: it starts from its own beginning (spec 0226, C16-05). Returns
+ * the end of the watch; it ends by itself with the animation.
+ *
+ * @public `overlay.tsx` hands its rides over.
+ */
+export function startsWithKeyboard(animation: Animation, hold: number): () => void {
+  const ride = { animation, hold };
+  rides.add(ride);
+  if (typeof requestAnimationFrame !== 'undefined') requestAnimationFrame(() => alignRides());
+  return () => {
+    rides.delete(ride);
+  };
+}
+
 let notifying: ReturnType<typeof setTimeout> | undefined;
 
 /**
@@ -302,7 +402,8 @@ function notify(drawFirst: boolean) {
   }, KEYBOARD_GOING_MS);
 }
 
-function take(next: KeyboardState, drawFirst = false) {
+/** `arrived`: a predicted keyboard has arrived, and what rode up with it stands (spec 0217). */
+function take(next: KeyboardState, drawFirst = false, arrived = false) {
   // Not expected before: a window and its field have not been put in place for it yet.
   const arriving = next.open && !next.expected && !state.open;
   apply(next);
@@ -319,7 +420,7 @@ function take(next: KeyboardState, drawFirst = false) {
   // this frame, not when the app has rendered (spec 0091, N-11, U-28).
   layoutListeners.forEach((listener) => listener(next));
   if (arriving) revealInComingSheet();
-  if (next.open && !next.expected) caretShowsSoon();
+  if (next.open && !next.expected && !arrived) caretShowsSoon();
   else if (!next.open) showCaret();
   notify(drawFirst);
   if (next.open) revealSoon();
@@ -339,8 +440,10 @@ function update() {
   }
   if (state.expected && next.open) {
     const now = performance.now();
-    if (askedAt !== undefined) learnTiming(now - askedAt, keyboardsSinceLoad === 0);
+    const from = tapTaskEnd ?? askedAt;
+    if (from !== undefined) learnTiming(now - from, keyboardsSinceLoad === 0);
     askedAt = undefined;
+    tapTaskEnd = undefined;
     keyboardsSinceLoad += 1;
     // Spec 0179, REQ-002: predicted, the keyboard is taken once it has arrived. Taken at the report
     // the page was cut at the keyboard's top while the keyboard still came (S8-08, F8-02), and what
@@ -354,11 +457,26 @@ function update() {
         arrival = setTimeout(
           () => {
             arrival = undefined;
-            take(read());
+            take(read(), false, true);
           },
           motionEnd(motion) - now,
         );
       }
+      // Spec 0207, REQ-001 (T13-01): the keyboard starts with its report; reported before the
+      // predicted start (a delay learnt on a loaded phone or at a slower first keyboard), it rises
+      // now. What glides with it starts anew; the page still takes it at the first arrival, so
+      // nothing that follows the first prediction is cut off before its end.
+      const reported = now + riseAfterReport(installedApp());
+      if (motion.start > reported) {
+        motion = { ...motion, start: reported };
+        // The report itself comes up to 70 ms after the keyboard started (simulator 23.12.): the
+        // rides start with it, not after it; a window a moment ahead of the keyboard hides nothing.
+        alignRides(reported - now);
+        retimedListeners.forEach((listener) => listener());
+      }
+      // Spec 0217, REQ-002: a cursor hidden while its window rides along shows once the keyboard
+      // has arrived, also when it came earlier than predicted (the page waits for the prediction).
+      caretAtArrival();
       // Another height than remembered (a field without suggestions has no bar above the keys):
       // the windows take it now, early in the rise; the page still waits for the arrival.
       if (Math.abs(next.inset - state.inset) > 1) {
@@ -403,6 +521,7 @@ function endExpectation() {
   expectation = undefined;
   endArrival();
   askedAt = undefined;
+  tapTaskEnd = undefined;
   if (!state.expected) return;
   // Not come after all: whatever the viewport says now.
   state = { ...state, expected: false, foreseen: undefined };
@@ -426,12 +545,22 @@ export function expectKeyboard(ms: number): void {
   const stored = measuredInsets()[sizeKey()];
   // A stored value is a claim: only a keyboard lower than the window counts.
   const last = stored !== undefined && stored < height ? stored : undefined;
-  askedAt = performance.now();
+  const asked = performance.now();
+  askedAt = asked;
+  tapTaskEnd = undefined;
   const delay = predictedDelay(readTimings()[timingKey(keyboardsSinceLoad === 0)] ?? []);
   motion =
     last !== undefined && delay !== undefined
-      ? { rising: true, start: askedAt + delay + riseAfterReport(installedApp()), ...KEYBOARD_RISE }
+      ? { rising: true, start: asked + delay + riseAfterReport(installedApp()), ...KEYBOARD_RISE }
       : undefined;
+  const predicted = motion;
+  // The prediction counts from the end of the tap's task, as the glides made in it start then.
+  afterTask(() => {
+    if (askedAt !== asked) return;
+    tapTaskEnd = performance.now();
+    // In place: whatever glides with it holds this motion (`keyboardMotion()`).
+    if (predicted && motion === predicted) predicted.start += tapTaskEnd - asked;
+  });
   // Spec 0184, REQ-001: foreseen, a tall window rides up with it from the tap on too.
   take({ ...expectedKeyboard(height, last), ...(motion ? { foreseen: true } : {}) });
   clearTimeout(expectation);
@@ -539,6 +668,47 @@ export function keyboardAwayFirst(then?: () => void): void {
   };
   awayFrame = { frame: requestAnimationFrame(go), timer: setTimeout(go, AWAY_LATEST_MS), go };
   field.blur();
+}
+
+/**
+ * Spec 0217, REQ-003 (T15-03): runs `then` once the keyboard has gone and what sank with it stands,
+ * so a menu opened from a window with the keyboard up is placed where its button will stay. Opened
+ * at once it stood beside its button while the window sank, then jumped above it over the window's
+ * head. Sent away here if a field still has the cursor (`keyboardAwayFirst`); without a keyboard,
+ * or elsewhere than on an iPhone, `then` runs at once.
+ *
+ * @public `choice.tsx` opens its menus through it.
+ */
+export function afterKeyboardGone(then: () => void): void {
+  if (typeof document === 'undefined' || !isAppleTouchBrowser(navigator)) {
+    then();
+    return;
+  }
+  const waitForSink = () => {
+    const sinking = motion && !motion.rising ? motionEnd(motion) - performance.now() : 0;
+    if (sinking > 0) setTimeout(() => afterFrame(then), sinking);
+    else then();
+  };
+  if (isTextField(document.activeElement) && state.open && !state.expected) {
+    keyboardAwayFirst(waitForSink);
+    return;
+  }
+  // A finger already took the cursor: the keyboard is taken as going once its click has run.
+  if (state.open && !state.expected) {
+    let latest: ReturnType<typeof setTimeout> | undefined;
+    const stop = onKeyboardLayout((next) => {
+      if (next.open) return;
+      stop();
+      clearTimeout(latest);
+      waitForSink();
+    });
+    latest = setTimeout(() => {
+      stop();
+      then();
+    }, LEAVING_MS);
+    return;
+  }
+  waitForSink();
 }
 
 /**
@@ -826,10 +996,20 @@ function rideFrom(area: HTMLElement, by: number, engine: KeyboardMotion) {
   const { keyframes, options, track } = motionAnimation(from, 0, engine, now);
   // Not kept at its end: a later glide sets the content's own transform.
   const animation = content.animate(keyframes, { ...options, fill: 'none' });
-  const along: KeyboardMotion = { rising: true, ...track };
+  const hold = Math.round(engine.start - now);
+  startsWithKeyboard(animation, hold);
+  // Spec 0226, REQ-001 (T16-01): where the content is drawn comes from the animation's own time.
+  // Counted from the predicted start it stayed behind a ride moved on to an earlier keyboard
+  // (`alignRides`), and the next reveal scrolled the content back by up to 165 pt.
+  const along: KeyboardMotion = {
+    rising: true,
+    start: Math.max(0, hold),
+    duration: track.duration,
+    curve: track.curve,
+  };
   const current: ContentGlide = {
     area,
-    shift: () => motionShift(track.from, 0, along, performance.now()),
+    shift: () => motionShift(track.from, 0, along, Number(animation.currentTime) || 0),
     stop: () => animation.cancel(),
   };
   contentGlide = current;
@@ -938,8 +1118,31 @@ let caret: { field: HTMLElement; before: string; timer: ReturnType<typeof setTim
 function showCaret() {
   if (!caret) return;
   clearTimeout(caret.timer);
-  caret.field.style.caretColor = caret.before;
+  const field = caret.field;
+  field.style.caretColor = caret.before;
   caret = undefined;
+  redrawCaret(field);
+}
+
+/**
+ * Spec 0212, REQ-005: iOS paints the cursor in the colour it had at the last selection change. A
+ * field that took the cursor from a script while hidden (`openKeyboardNow`) kept it invisible
+ * after its colour came back (lab 23.12., 3/3); a selection change makes iOS paint it anew.
+ */
+function redrawCaret(field: HTMLElement) {
+  if (field !== document.activeElement) return;
+  if (!(field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement)) return;
+  const { selectionStart: start, selectionEnd: end, selectionDirection: direction } = field;
+  if (start === null || end === null) return;
+  try {
+    field.setSelectionRange(
+      start === 0 ? field.value.length : 0,
+      start === 0 ? field.value.length : 0,
+    );
+    field.setSelectionRange(start, end, direction ?? undefined);
+  } catch {
+    // Fields without a selection (email, number) keep theirs.
+  }
 }
 
 /** Hides the cursor of `field` (iPhone) until it has stood still, or the keyboard is reported. */
@@ -949,7 +1152,7 @@ function hideCaret(field: HTMLElement) {
   if (caret?.field !== field) showCaret();
   else clearTimeout(caret.timer);
   // Waiting for the keyboard, the field moves with it: shown at the latest when it did not come.
-  const ms = state.expected ? TAP_KEYBOARD_MS : caretQuietMs(field);
+  const ms = state.expected ? (riseLeft() ?? TAP_KEYBOARD_MS) : caretQuietMs(field);
   caret = { field, before, timer: setTimeout(showCaret, ms) };
   field.style.caretColor = 'transparent';
 }
@@ -959,6 +1162,28 @@ function caretQuietMs(field: HTMLElement): number {
   return field.closest('[data-sheet-part="panel"]')
     ? SHEET_GLIDE_MS + CARET_QUIET_MS
     : CARET_QUIET_MS;
+}
+
+/** Two frames: the page has taken the arrived keyboard and drawn the field where it stays. */
+const CARET_AFTER_ARRIVAL_MS = 34;
+
+/**
+ * Spec 0217, REQ-002 (T15-02): ms until a field riding up with the foreseen keyboard stands, or
+ * undefined without one. Its cursor shows then; shown `caretQuietMs` after the arrival, it came
+ * 0.3–0.6 s after the window stood (simulator 7/7).
+ */
+function riseLeft(): number | undefined {
+  if (!motion?.rising) return undefined;
+  const left = motionEnd(motion) - performance.now();
+  return left > 0 ? left + CARET_AFTER_ARRIVAL_MS : undefined;
+}
+
+/** The hidden cursor shows once the foreseen keyboard has arrived (it rose earlier: sooner). */
+function caretAtArrival() {
+  const left = riseLeft();
+  if (!caret || left === undefined) return;
+  clearTimeout(caret.timer);
+  caret.timer = setTimeout(showCaret, left);
 }
 
 /** The keyboard was reported: the field moves now, and stands soon. */
@@ -1097,6 +1322,12 @@ function onFocusIn(event: FocusEvent) {
     }
   }
   if (state.open) {
+    // Spec 0212, REQ-005 (T14-05): a window's field taking over the keyboard of the tap
+    // (`openKeyboardNow`) while the window still rides up: iOS drew the cursor where the layout puts
+    // the field, above the window, until it stood.
+    if (state.expected && event.target.closest('[data-sheet-part="panel"]')) {
+      hideCaret(event.target);
+    }
     revealSoon();
     return;
   }

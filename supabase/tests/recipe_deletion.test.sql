@@ -27,7 +27,7 @@ as $$ select format('select public.apply_changes(%L, %L)', tests.fx('home_a'), j
   'kind', 'patch', 'table', 'recipes', 'id', tests.fx('lasagne'), 'changes', jsonb_build_object('variants', p_variants)))) $$;
 -- One plan entry as comparable JSON, without the server timestamps.
 create function tests.entry(p_key text) returns jsonb language sql stable
-as $$ select to_jsonb(e) - 'created_at' - 'updated_at' from public.meal_plan_entries e where e.id = tests.fx(p_key) $$;
+as $$ select to_jsonb(e) - 'created_at' - 'updated_at' - 'updated_by' from public.meal_plan_entries e where e.id = tests.fx(p_key) $$;
 grant execute on all functions in schema tests to anon, authenticated;
 
 insert into fx (key, id) values
@@ -108,7 +108,7 @@ alter table public.recipes enable trigger recipes_set_timestamps;
 create temp table original_recipe on commit drop as
   select to_jsonb(r) - 'created_at' - 'updated_at' as doc from public.recipes r where r.id = tests.fx('halloumi');
 create temp table original_entries on commit drop as
-  select e.id, to_jsonb(e) - 'created_at' - 'updated_at' as doc
+  select e.id, to_jsonb(e) - 'created_at' - 'updated_at' - 'updated_by' as doc
   from public.meal_plan_entries e where e.recipe_id = tests.fx('halloumi');
 create temp table household_b_before on commit drop as
   select (select jsonb_agg(to_jsonb(r) order by r.id) from public.recipes r where r.household_id = tests.fx('home_b'))
@@ -334,7 +334,7 @@ insert into public.meal_plan_entries (id, household_id, date, slot_id, kind, rec
 insert into public.meal_plan_entries (id, household_id, date, slot_id, kind, recipe_id, leftovers_of_entry_id) values
   (tests.fx('e_g_chain'), tests.fx('home_a'), current_date + 4, tests.fx('slot_abend'), 'leftovers', null, tests.fx('e_g_left'));
 create temp table gulasch_entries on commit drop as
-  select e.id, to_jsonb(e) - 'created_at' - 'updated_at' as doc from public.meal_plan_entries e
+  select e.id, to_jsonb(e) - 'created_at' - 'updated_at' - 'updated_by' as doc from public.meal_plan_entries e
   where e.id in (select id from fx where key like 'e_g_%');
 select tests.authenticate_as(tests.fx('enrico'));
 select lives_ok(tests.delete_sql('gulasch'),
@@ -348,7 +348,7 @@ select is(
 select is(tests.entry('e_g_past_left') ->> 'leftovers_of_entry_id', tests.fx('e_g_past')::text,
   'E3 delete_recipe: leftovers of a dish that becomes free text stay with it');
 select is(
-  (select jsonb_agg(x - 'created_at' - 'updated_at' order by (x ->> 'id')::uuid)
+  (select jsonb_agg(x - 'created_at' - 'updated_at' - 'updated_by' order by (x ->> 'id')::uuid)
    from private.deletions d, jsonb_array_elements(d.snapshot -> 'removed') x
    where d.target_id = tests.fx('gulasch')),
   (select jsonb_agg(g.doc order by g.id) from gulasch_entries g

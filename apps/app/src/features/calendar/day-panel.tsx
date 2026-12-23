@@ -251,7 +251,7 @@ function WeekStrip(props: {
             testID={`day-panel-day-${date}`}
             accessibilityRole="button"
             accessibilityLabel={formatLongDate(date)}
-            aria-selected={selected}
+            aria-pressed={selected}
             onPress={() => props.onChoose(date)}
             style={(state) => {
               const { pressed, focused } = state as { pressed: boolean; focused?: boolean };

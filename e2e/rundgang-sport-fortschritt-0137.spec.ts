@@ -251,7 +251,7 @@ test('AC-025 to AC-030, AC-032 to AC-036: „Fortschritt“', async ({ page }) =
   // AC-035, AC-036: the way there.
   if (isPhone(page)) {
     await tid(page, 'tab-fortschritt').click();
-    await expect(tid(page, 'tab-fortschritt')).toHaveAttribute('aria-selected', 'true');
+    await expect(tid(page, 'tab-fortschritt')).toHaveAttribute('aria-current', 'page');
   } else {
     // Spec 0152, AC-001: one of the five entries of the sidebar.
     await tid(page, 'nav-fortschritt').click();

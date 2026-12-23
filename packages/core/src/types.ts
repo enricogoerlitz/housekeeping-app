@@ -263,6 +263,10 @@ export interface MealPlanEntry {
   ratings?: Record<Id, number>;
   /** Spec 0098, REQ-001: a member's comment beside her stars; goes with them. */
   comments?: Record<Id, string>;
+  /** Spec 0191: the server's created_at (read only); undefined until a pull brought it. */
+  createdAt?: string;
+  /** Spec 0191: who planned or changed it last (server-set); undefined when unknown or gone. */
+  updatedBy?: Id;
 }
 
 /**
@@ -479,6 +483,8 @@ export interface ShoppingRun {
   id: Id;
   /** shopping_runs.created_at; on this device until the server answered, the device's time. */
   startedAt: string;
+  /** Spec 0191, REQ-007: who started it (server-set); undefined when unknown or gone. */
+  startedBy?: Id;
 }
 
 /** The rhythm of a Dauerposten (spec 0060, Decision 4): the series rules without "jährlich". */
@@ -522,7 +528,11 @@ export type Recurrence =
 
 export type Assignment =
   | { type: 'fixed'; memberId: Id }
-  | { type: 'rotating'; memberIds: Id[] }
+  /**
+   * `turns`: Durchgänge, how often a person is up in a row (spec 0206); missing = 1, read with
+   * `rotationTurns`.
+   */
+  | { type: 'rotating'; memberIds: Id[]; turns?: Record<Id, number> }
   | { type: 'anyone' }
   | { type: 'together' };
 
@@ -577,6 +587,11 @@ export interface ChoreEvent {
    * Removing the latest booked entry restores it (spec 0011, Offene Frage 3).
    */
   previous?: ChoreEventPrevious;
+  /**
+   * This entry finished a one-off chore, which is gone with it (`prev_chore_id`, read-only): the
+   * history says so instead of "Aufgabe gelöscht" (spec 0196, REQ-010).
+   */
+  onceDone?: true;
 }
 
 export interface ChoreEventPrevious {

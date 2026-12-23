@@ -1,3 +1,4 @@
+import { isSportKey, sportType, type SportIcon } from './sport-types';
 import { normalizeText } from './text';
 import type { Activity, ActivityKind, Id } from './types';
 
@@ -87,6 +88,23 @@ export function activityIconOf(
   if (activity.icon) return activity.icon;
   const kind = activity.kindId === undefined ? undefined : kindsById[activity.kindId];
   return kind?.icon ?? DEFAULT_ACTIVITY_ICON;
+}
+
+/** The symbol an activity shows: one of the fixed choice, or the one of its Sportart. */
+export type ShownActivityIcon = ActivityIcon | SportIcon;
+
+/**
+ * The symbol shown for an activity (spec 0201, REQ-016): its own, else the one of its first known
+ * Sportart (a „Krafttraining“ from the start sheet shows the dumbbell, Bouldern its own, not the
+ * mountain or the kind „Sport“), else as `activityIconOf`.
+ */
+export function shownActivityIcon(
+  activity: Pick<Activity, 'icon' | 'kindId' | 'sportKeys'>,
+  kindsById: Record<Id, ActivityKind | undefined>,
+): ShownActivityIcon {
+  if (activity.icon) return activity.icon;
+  const sportKey = activity.sportKeys?.find(isSportKey);
+  return sportKey !== undefined ? sportType(sportKey).icon : activityIconOf(activity, kindsById);
 }
 
 /** activity_kinds_name_valid. */

@@ -652,6 +652,104 @@ describe('ai-agent: send', () => {
 });
 
 describe('ai-agent: load', () => {
+  it('spec 0216, AC-001 (D15-01): a chat in which the agent read chores loads', async () => {
+    // The call and output as the local Foundry stored them (23.12., v61), output shortened.
+    const items = [
+      {
+        type: 'message',
+        role: 'user',
+        content: [
+          { type: 'input_text', text: 'Wer ist bei Bad putzen die nächsten drei Male dran?' },
+        ],
+      },
+      {
+        type: 'function_call',
+        call_id: 'call_chores',
+        name: 'list_chores',
+        arguments: JSON.stringify({
+          query: 'Bad putzen',
+          sort: 'next_due',
+          descending: false,
+          limit: 10,
+          offset: 0,
+          fields: [
+            'id',
+            'title',
+            'next_due_on',
+            'assignee',
+            'recurrence',
+            'assignment',
+            'overdue',
+            'status',
+            'turn',
+            'upcoming',
+          ],
+          room: null,
+          assignee: null,
+          due_before: null,
+          overdue: null,
+        }),
+      },
+      {
+        type: 'function_call_output',
+        call_id: 'call_chores',
+        output: JSON.stringify({
+          total: 1,
+          offset: 0,
+          limit: 10,
+          next_offset: null,
+          items: [
+            {
+              id: '75da8c66-f05b-501d-9521-ef7d3039f680',
+              title: 'Bad putzen',
+              next_due_on: '2026-12-29',
+              status: 'Nächstes Mal Di 29.12. · nach der Reise',
+              turn: null,
+              upcoming: [
+                {
+                  date: '2026-12-29',
+                  people: ['Enrico (Test)'],
+                  approximate: false,
+                  reasons: [],
+                  weekday: 'Dienstag',
+                },
+              ],
+            },
+          ],
+        }),
+      },
+      {
+        type: 'message',
+        role: 'assistant',
+        content: [{ type: 'output_text', text: 'Am Di 29.12. bist du dran.', annotations: [] }],
+      },
+    ];
+    const { deps } = setup({
+      state: { conversations: { conv_old: { metadata: { household_id: HOUSEHOLD_ID }, items } } },
+    });
+    const response = await handler(
+      post({
+        action: 'load',
+        householdId: HOUSEHOLD_ID,
+        chatId: CHAT_ID,
+        blocks: true,
+        handover: true,
+        full: true,
+        edits: true,
+        drafts: true,
+        forms: true,
+        collections: true,
+        variants: true,
+        surveys: true,
+      }),
+      deps,
+    );
+    expect(response.status).toBe(200);
+    const reply = AgentLoadReplySchema.parse(await response.json());
+    expect(reply.messages[1]?.steps.map((step) => step.label)).toEqual(['Liest die Aufgaben']);
+    expect(reply.messages[1]?.text).toBe('Am Di 29.12. bist du dran.');
+  });
+
   it('AC-025: the messages without the context block', async () => {
     const { deps } = setup({
       state: {
@@ -1236,6 +1334,16 @@ describe('ai-agent: household tools (spec 0067)', () => {
     expect(content[0]!.text).toContain('Heute im Haushalt: Samstag, 2026-11-28 (Europe/Berlin)');
   });
 
+  it('spec 0214, AC-011 (Z14-06): the context names who writes, from the signed-in member', async () => {
+    const { deps, state } = setup();
+    await events(await handler(send({ chatId: CHAT_ID }), deps));
+    const content = (calls(state, 'POST', '/responses')[0]!.body as Sent).input[0]!.content as {
+      text: string;
+    }[];
+    expect(content[0]!.text).toContain('Es schreibt: Enrico (');
+    expect(content[0]!.text).not.toContain('Nadja');
+  });
+
   it('spec 0069, AC-009: the note of a search without the agent goes into the context block', async () => {
     const { deps, state } = setup();
     const searches = [
@@ -1720,6 +1828,30 @@ describe('ai-agent: calendar drafts (spec 0123)', () => {
         { draft: 2, status: 'linked', target: 'DB Fahrt', id: ACT_DB },
       ],
     });
+  });
+
+  it('spec 0210, AC-004 (K13-02): nothing assumed or open: the model writes nothing after the card', async () => {
+    const tables = {
+      activities: [{ household_id: HOUSEHOLD_ID, id: ACT_DB, name: 'DB Fahrt' }],
+    };
+    const quiet = drafted(
+      { title: null, drafts: [calendarDraft({ name: 'DB Fahrt' })] },
+      { tables },
+    );
+    await events(await handler(send({ chatId: CHAT_ID, ...app }), quiet.deps));
+    const note = String(JSON.parse(outputOf(quiet.state, 'call_d')).note);
+    expect(note).toContain('schreib nach der Karte nichts');
+    expect(note).not.toContain('was offen ist');
+    // A person who is no member is a problem: then one sentence says it.
+    const told = drafted(
+      { title: null, drafts: [calendarDraft({ name: 'DB Fahrt' }, { people: ['Zoe'] })] },
+      { tables },
+    );
+    await events(await handler(send({ chatId: CHAT_ID, ...app }), told.deps));
+    const output = JSON.parse(outputOf(told.state, 'call_d')) as Record<string, unknown>;
+    expect(JSON.stringify(output.drafts)).toContain('problems');
+    expect(String(output.note)).toContain('was offen ist');
+    expect(String(output.note)).not.toContain('schreib nach der Karte nichts');
   });
 
   it('AC-009: three currys hold the card once; sent again unchanged it shows', async () => {
@@ -2522,6 +2654,39 @@ describe('ai-agent: own entries as cards (preview 28.11., show_entities)', () =>
     const all = await events(await handler(send({ chatId: CHAT_ID }), deps));
     expect(extrasOf(all)).toEqual([]);
   });
+
+  it('spec 0214, AC-012 (C14-01): the variant reaches only an app that announces `variants`', async () => {
+    const card = async (over: Record<string, unknown>) => {
+      const { deps } = setup({
+        tables: {
+          recipes: [{ household_id: HOUSEHOLD_ID, id: OWN, kind: 'recipe', title: 'Mango-Curry' }],
+        },
+        state: {
+          stream: toolTurn([
+            {
+              name: 'show_entities',
+              callId: 'call_e',
+              args: {
+                title: null,
+                items: [{ kind: 'recipe', id: OWN, variant: 'mit Hähnchen' }],
+              },
+            },
+          ]),
+        },
+      });
+      return extrasOf(await events(await handler(send({ chatId: CHAT_ID, ...over }), deps)));
+    };
+    expect(await card({})).toEqual([
+      { kind: 'entities', id: 'call_e', items: [{ kind: 'recipe', id: OWN }] },
+    ]);
+    expect(await card({ variants: true })).toEqual([
+      {
+        kind: 'entities',
+        id: 'call_e',
+        items: [{ kind: 'recipe', id: OWN, variant: 'mit Hähnchen' }],
+      },
+    ]);
+  });
 });
 
 describe('ai-agent: a draft of something the household has (preview 28.11., duplicates)', () => {
@@ -2972,6 +3137,87 @@ describe('ai-agent: the deletion log (spec 0067, decision 13)', () => {
     expect(response.status).toBe(503);
     expect(rpcNames(client)).not.toContain('forget_ai_chat_deletions');
   });
+  describe('spec 0214 (C14-02): one entry Foundry refuses blocks no other', () => {
+    const LOG_PROBE = 'dddddddd-0000-4000-8000-000000000004';
+    const conversationUrl = (id: string) => `${PROJECT}/openai/v1/conversations/${id}`;
+    const answer = (status: number, error: Record<string, unknown>) => () =>
+      new Response(JSON.stringify({ error }), {
+        status,
+        headers: { 'content-type': 'application/json' },
+      });
+    const malformed = answer(400, {
+      code: 'invalid_parameters',
+      type: 'invalid_request_error',
+      message: 'Malformed identifier.',
+      param: 'conversationId{conv_f0190_probe}',
+    });
+    const withProbe = (probe: () => Response) => {
+      const setupResult = withLog({ routes: { [conversationUrl('conv_f0190_probe')]: probe } });
+      const rpc = setupResult.client.rpc;
+      setupResult.client.rpc = (fn, args) =>
+        fn === 'pending_ai_chat_deletions'
+          ? Promise.resolve({
+              data: [
+                { id: LOG_PROBE, conversation_id: 'conv_f0190_probe', response_ids: [] },
+                ...pending,
+              ],
+              error: null,
+            })
+          : rpc(fn, args);
+      return setupResult;
+    };
+    const forgotten = (client: ReturnType<typeof withLog>['client']) =>
+      client.rpcCalls.find((call) => call.fn === 'forget_ai_chat_deletions')?.args;
+
+    it('AC-013: an id Foundry calls malformed is forgotten with the others; purge goes through', async () => {
+      const { deps, state, client } = withProbe(malformed);
+      const response = await handler(post({ action: 'purge', householdId: HOUSEHOLD_ID }), deps);
+      expect(response.status).toBe(200);
+      expect(state.conversations.conv_direct).toBeUndefined();
+      expect(forgotten(client)).toEqual({
+        household_id: HOUSEHOLD_ID,
+        ids: [LOG_PROBE, LOG_OWN, LOG_DIRECT, LOG_FOREIGN],
+      });
+      // A conversation of another household stays as before.
+      expect(state.conversations.conv_foreign).toBeDefined();
+    });
+
+    it('AC-014: Foundry down for one entry keeps only that one; purge still fails', async () => {
+      const { deps, state, client } = withProbe(answer(503, { code: 'server_error' }));
+      const response = await handler(post({ action: 'purge', householdId: HOUSEHOLD_ID }), deps);
+      expect(response.status).toBe(503);
+      expect(state.conversations.conv_direct).toBeUndefined();
+      expect(forgotten(client)).toEqual({
+        household_id: HOUSEHOLD_ID,
+        ids: [LOG_OWN, LOG_DIRECT, LOG_FOREIGN],
+      });
+    });
+
+    it('AC-014: deleting one chat goes on and forgets the rest', async () => {
+      const { deps, client } = withProbe(answer(503, { code: 'server_error' }));
+      expect((await handler(del(), deps)).status).toBe(200);
+      expect(forgotten(client)?.ids).toEqual([LOG_OWN, LOG_DIRECT, LOG_FOREIGN]);
+    });
+
+    it('AC-015: another refusal (400 of a different kind, 403) is no proof of nothing to delete', async () => {
+      for (const probe of [
+        answer(400, { code: 'invalid_request', message: 'Bad request' }),
+        answer(403, { code: 'forbidden' }),
+        // „Malformed“ about another id, or about none, is no proof for this one (security check).
+        answer(400, {
+          code: 'invalid_parameters',
+          message: 'Malformed identifier.',
+          param: 'conversationId{conv_other}',
+        }),
+        answer(400, { code: 'invalid_parameters', message: 'Malformed identifier.' }),
+      ]) {
+        const { deps, client } = withProbe(probe);
+        const response = await handler(post({ action: 'purge', householdId: HOUSEHOLD_ID }), deps);
+        expect(response.status).toBe(503);
+        expect(forgotten(client)?.ids).not.toContain(LOG_PROBE);
+      }
+    });
+  });
 });
 
 describe('ai-agent: a variant from the chat (spec 0067, step C)', () => {
@@ -3062,6 +3308,8 @@ describe('ai-agent: the household’s Tageszeiten (spec 0069, REQ-030)', () => {
     expect(JSON.stringify(content)).toContain(
       'Tageszeiten des Haushalts: Mittag, Abend (für slot genau diese Namen)',
     );
+    // Spec 0193, AC-001: and the household by name.
+    expect(JSON.stringify(content)).toContain('Haushalt: Zuhause (nur diesen siehst du)');
   });
 
   it('AC-086 (spec 0123, AC-011): an unknown Tageszeit of a draft is a problem with the valid names', async () => {
@@ -3338,6 +3586,42 @@ describe('ai-agent: changes of any field and whole lists (spec 0069, REQ-006, RE
       problems: [{ name: 'Lasagne', field: 'household_id', problem: 'gibt es bei recipe nicht' }],
     });
     expect(writes(client)).toEqual([]);
+  });
+
+  it('spec 0204, AC-008: a calendar change with an id the household lacks shows no card', async () => {
+    const ENTRY = '6f1c0f5e-0000-4000-8000-0000000000e1';
+    const move = (id: string) =>
+      changeCall({
+        title: 'Verschieben',
+        entity: 'calendar',
+        entries: [{ id, name: 'Suppe', fields: [{ field: 'date', value: '2026-12-21' }] }],
+      });
+    // The recipe's id stands in another household's plan: it must not count.
+    const tables = {
+      meal_plan_entries: [
+        { household_id: HOUSEHOLD_ID, id: ENTRY },
+        { household_id: FOREIGN_HOUSEHOLD, id: RECIPE },
+      ],
+    };
+    const wrong = setup({ state: { stream: toolTurn([move(RECIPE)]) }, tables });
+    const refused = await events(await handler(send({ chatId: CHAT_ID, full: true }), wrong.deps));
+    expect(extrasOf(refused)).toEqual([]);
+    expect(JSON.parse(outputsOf(wrong.state, 1)[0]!.output!)).toMatchObject({
+      shown: false,
+      problems: [
+        {
+          line: 1,
+          name: 'Suppe',
+          field: 'id',
+          value: RECIPE,
+          problem: 'Diesen Eintrag gibt es nicht',
+        },
+      ],
+    });
+    const right = setup({ state: { stream: toolTurn([move(ENTRY)]) }, tables });
+    const shown = await events(await handler(send({ chatId: CHAT_ID, full: true }), right.deps));
+    expect(proposals(shown)).toHaveLength(1);
+    expect(JSON.parse(outputsOf(right.state, 1)[0]!.output!)).toMatchObject({ shown: true });
   });
 
   it('a change that comes to nothing goes back to the model instead of ending without a card', async () => {

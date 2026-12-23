@@ -206,8 +206,13 @@ function VisitHistory({ ref, ...props }: VisitListProps) {
                     leading={<Icon name="calendar-days" size={20} color="muted" />}
                     title={formatLongDate(date)}
                     subtitle={[
-                      // Spec 0187, REQ-009 (B10-10): today's time may still be ahead (dinner).
-                      date === today ? 'heute geplant' : daysAgoLabel(daysBetween(date, today)),
+                      // Spec 0187, REQ-009 (B10-10): today's time may still be ahead (dinner);
+                      // under "Gekocht" a recipe's day just says "heute" (spec 0208, REQ-005).
+                      date === today
+                        ? props.kind === 'recipe'
+                          ? 'heute'
+                          : 'heute geplant'
+                        : daysAgoLabel(daysBetween(date, today)),
                       collection ? `mit „${collection}“` : undefined,
                       entry.note,
                       entry.notes,
@@ -224,6 +229,7 @@ function VisitHistory({ ref, ...props }: VisitListProps) {
                       entry={entry}
                       today={today}
                       testID={testID}
+                      hideComments
                       style={{
                         paddingLeft: side + 32,
                         paddingRight: side,

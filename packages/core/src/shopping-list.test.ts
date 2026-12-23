@@ -17,6 +17,11 @@ import {
   relabelForDay,
   resolveShoppingStore,
   SHOPPER_ACTIVE_MINUTES,
+  pantrySourceLine,
+  withOriginDates,
+  datedOriginLabel,
+  itemGoneMessage,
+  runBannerText,
 } from './shopping-list';
 import { originLabel } from './shopping';
 import { enrico, makeRecipe, nadja, originSummary, vera } from './test-fixtures';
@@ -239,7 +244,7 @@ describe('listHeadline (spec 0025, REQ-005)', () => {
   };
   const at = (minute: number) => `2026-11-22T08:${String(minute).padStart(2, '0')}:00.000Z`;
 
-  it('AC-017: "14 offen · aus 4 Gerichten", the dishes in the order they were added', () => {
+  it('AC-017, spec 0207 AC-017: "14 offen · aus 4 Gerichten", without dates the dishes in the order they were added, with their days', () => {
     const items = [
       ...Array.from({ length: 6 }, (_, index) =>
         item([fromPlan(`g${index}`, 'Grillabend', 'Sa')], { id: `g${index}`, createdAt: at(1) }),
@@ -258,10 +263,10 @@ describe('listHeadline (spec 0025, REQ-005)', () => {
     const headline = listHeadline(items, recipesById);
     expect(headline.label).toBe('14 offen · aus 4 Gerichten');
     expect(headline.dishes.map((dish) => dishLabel(dish))).toEqual([
-      'Grillabend · 6 Posten',
-      'Lasagne · 6 Posten',
-      'Mango-Curry · 1 Posten',
-      'Shakshuka · 1 Posten',
+      'Grillabend (Sa) · 6 Posten',
+      'Lasagne (Mo) · 6 Posten',
+      'Mango-Curry (Mi) · 1 Posten',
+      'Shakshuka (So) · 1 Posten',
     ]);
   });
 
@@ -319,8 +324,15 @@ describe('activeShopper', () => {
       member: nadja,
       done: 1,
       total: 3,
-      label: 'Nadja kauft gerade ein · 1 von 3',
+      label: 'Nadja kauft gerade ein · 1\u00a0von\u00a03',
     });
+  });
+
+  it('spec 0207, AC-012 (A13-05): "1 von 3" stays together on a narrow phone', () => {
+    const items = [checkedBy('milch', nadja.id, '2026-11-20T17:59:30.000Z'), open('brot')];
+    expect(activeShopper(items, members, enrico.id, NOW)?.label).toBe(
+      'Nadja kauft gerade ein · 1\u00a0von\u00a02',
+    );
   });
 
   it(`AC-012: disappears ${SHOPPER_ACTIVE_MINUTES} minutes after her last check`, () => {
@@ -332,6 +344,17 @@ describe('activeShopper', () => {
 
   it('AC-012: disappears after "Fertig", which removes the checked items', () => {
     expect(activeShopper([open('brot'), open('eier')], members, enrico.id, NOW)).toBeUndefined();
+  });
+
+  it('AC-026 (spec 0191): Nadja started the gang and checked nothing yet → her name, 0 von 2', () => {
+    const run = { id: 'run', startedAt: '2026-11-20T17:58:00.000Z', startedBy: nadja.id };
+    expect(activeShopper([open('brot'), open('eier')], members, enrico.id, NOW, run)?.label).toBe(
+      'Nadja kauft gerade ein · 0\u00a0von\u00a02',
+    );
+    // Started by myself: no hint about me.
+    expect(
+      activeShopper([open('brot')], members, enrico.id, NOW, { ...run, startedBy: enrico.id }),
+    ).toBeUndefined();
   });
 
   it('never shows the current member', () => {
@@ -346,7 +369,7 @@ describe('activeShopper', () => {
       open('eier'),
     ];
     expect(activeShopper(items, members, enrico.id, NOW)?.label).toBe(
-      'Vera kauft gerade ein · 2 von 3',
+      'Vera kauft gerade ein · 2\u00a0von\u00a03',
     );
   });
 
@@ -389,7 +412,7 @@ describe('activeShopper', () => {
     expect(activeShopper(items, members, enrico.id, NOW, run)).toMatchObject({
       done: 1,
       total: 2,
-      label: 'Nadja kauft gerade ein · 1 von 2',
+      label: 'Nadja kauft gerade ein · 1\u00a0von\u00a02',
     });
   });
 });
@@ -412,8 +435,11 @@ describe('resolveShoppingStore', () => {
     expect(resolveShoppingStore(stores, null, rewe.id)).toBeUndefined();
   });
 
+  // Spec 0220, REQ-001: with one store left it is chosen (shopping-0220.test.ts).
   it('AC-043: the chosen store was deleted and there is no default → without store', () => {
-    expect(resolveShoppingStore([rewe], aldi.id, undefined)).toBeUndefined();
+    expect(
+      resolveShoppingStore([rewe, store('store-dm', 'dm')], aldi.id, undefined),
+    ).toBeUndefined();
   });
 
   it('AC-043: the chosen store was deleted → the default store', () => {
@@ -421,7 +447,9 @@ describe('resolveShoppingStore', () => {
   });
 
   it('a default store that no longer exists → without store', () => {
-    expect(resolveShoppingStore([aldi], undefined, rewe.id)).toBeUndefined();
+    expect(
+      resolveShoppingStore([aldi, store('store-dm', 'dm')], undefined, rewe.id),
+    ).toBeUndefined();
   });
 });
 
@@ -511,5 +539,158 @@ describe('originLine (spec 0107, REQ-001)', () => {
         .map((row) => row.label)
         .join(' · '),
     );
+  });
+});
+
+describe('spec 0196, REQ-003: the pantry-check row says where "n×" comes from', () => {
+  it("AC-005: one piece per dish, the recipes' amount in front, sources with commas", () => {
+    expect(
+      pantrySourceLine({
+        recipeAmount: '3 Zehen',
+        sources: ['Kichererbsen-Eintopf (Mi)', 'Mango-Curry (Do)', 'Pizza Margherita (Sa)'],
+        perDish: true,
+      }),
+    ).toBe(
+      'Rezepte: 3 Zehen · 1× je Gericht: Kichererbsen-Eintopf (Mi), Mango-Curry (Do), Pizza Margherita (Sa)',
+    );
+    expect(
+      pantrySourceLine({
+        recipeAmount: '0,75 Stück',
+        sources: ['Kichererbsen-Eintopf (Mi)', 'Grillabend · Nudelsalat (Sa)'],
+        perDish: true,
+      }),
+    ).toBe(
+      'Rezepte: 0,75 Stück · 1× je Gericht: Kichererbsen-Eintopf (Mi), Grillabend · Nudelsalat (Sa)',
+    );
+    expect(
+      pantrySourceLine({ sources: ['Kichererbsen-Eintopf (Mi)', 'Dal (Do)'], perDish: true }),
+    ).toBe('1× je Gericht: Kichererbsen-Eintopf (Mi), Dal (Do)');
+  });
+
+  it('AC-006: one dish or amounts stay as before; mixed counts only list', () => {
+    expect(
+      pantrySourceLine({
+        recipeAmount: '125 g',
+        sources: ['Kichererbsen-Eintopf (Mi)'],
+        perDish: true,
+      }),
+    ).toBe('125 g für Kichererbsen-Eintopf (Mi)');
+    expect(pantrySourceLine({ sources: ['Mango-Curry (Mi)'], perDish: true })).toBe(
+      'Mango-Curry (Mi)',
+    );
+    expect(pantrySourceLine({ sources: ['Mango-Curry (Mi)', 'Dal (Do)'], perDish: false })).toBe(
+      'Mango-Curry (Mi), Dal (Do)',
+    );
+    expect(
+      pantrySourceLine({
+        recipeAmount: '500 ml',
+        sources: ['Mango-Curry (Mi)', 'Dal (Do)'],
+        perDish: false,
+      }),
+    ).toBe('Rezepte: 500 ml · Mango-Curry (Mi), Dal (Do)');
+  });
+});
+
+describe('withOriginDates (spec 0202, REQ-003)', () => {
+  const dates: Record<string, string | null> = {
+    'plan-lasagne': '2026-12-22',
+    'plan-chili': '2026-12-29',
+    'plan-suppe': null,
+  };
+  const dateOf = (entryId: string) => dates[entryId];
+
+  it('AC-007: a day outside the running week gets its date, one inside keeps the weekday', () => {
+    const garlic = item([fromPlan('l', 'Lasagne', 'Di'), fromPlan('c', 'Chili', 'Di')]);
+    expect(originLine(withOriginDates(garlic, dateOf, '2026-12-22'))).toBe(
+      'Lasagne (Di) · Chili (Di 29.12.)',
+    );
+  });
+
+  // Spec 0215, REQ-018 (L14-10): a gone entry now says so, "Brot (Mo, entfernt)".
+  it('AC-007: no entry or "vorgemerkt" stay as stored, a gone entry is marked; nothing changed is the same item', () => {
+    const soup = item([fromPlan('s', 'Suppe', 'vorgemerkt'), fromPlan('x', 'Brot', 'Mo')]);
+    const direct = item([
+      { id: 'd', source: { kind: 'recipe', recipeId: 'r', label: 'Curry' }, count: 1 },
+    ]);
+    expect(originLine(withOriginDates(soup, dateOf, '2026-12-22'))).toBe(
+      'Suppe (vorgemerkt) · Brot (Mo, entfernt)',
+    );
+    expect(withOriginDates(direct, dateOf, '2026-12-22')).toBe(direct);
+  });
+});
+
+describe('dates of the dishes (spec 0207, REQ-016, L13-04)', () => {
+  it('AC-016: a label gets the date outside the running week, as on the list', () => {
+    expect(datedOriginLabel('Halloumi-Bowl (Do)', '2026-12-31', '2026-12-22')).toBe(
+      'Halloumi-Bowl (Do 31.12.)',
+    );
+    expect(datedOriginLabel('Halloumi-Bowl (Do)', '2026-12-24', '2026-12-22')).toBe(
+      'Halloumi-Bowl (Do)',
+    );
+    expect(datedOriginLabel('Grillabend · Salat (Sa)', '2027-01-02', '2026-12-22')).toBe(
+      'Grillabend · Salat (Sa 2.1.)',
+    );
+    expect(datedOriginLabel('Suppe (vorgemerkt)', null, '2026-12-22')).toBe('Suppe (vorgemerkt)');
+  });
+
+  it('AC-017: "Aus diesen Gerichten" names the days and sorts by date, dishes without a day last', () => {
+    const recipesById: Record<Id, Recipe> = {
+      'rec-suppe': makeRecipe({ id: 'rec-suppe', title: 'Kartoffelsuppe' }),
+      'rec-bowl': makeRecipe({ id: 'rec-bowl', title: 'Halloumi-Bowl' }),
+      'rec-curry': makeRecipe({ id: 'rec-curry', title: 'Curry' }),
+    };
+    const dates: Record<string, string> = { 'e-suppe': '2027-01-02', 'e-bowl': '2026-12-24' };
+    const source = (recipeId: Id, label: string, entryId?: Id): ShoppingContribution => ({
+      id: `${recipeId}-${label}`,
+      source: { kind: 'recipe', recipeId, label, ...(entryId ? { entryId } : {}) },
+      count: 1,
+    });
+    const items = [
+      item([source('rec-curry', 'Curry')], { id: 'a', createdAt: '2026-12-20T08:00:00.000Z' }),
+      item([source('rec-suppe', 'Kartoffelsuppe (Sa 2.1.)', 'e-suppe')], {
+        id: 'b',
+        createdAt: '2026-12-20T08:01:00.000Z',
+      }),
+      item([source('rec-bowl', 'Halloumi-Bowl (Do)', 'e-bowl')], {
+        id: 'c',
+        createdAt: '2026-12-20T08:02:00.000Z',
+      }),
+    ];
+    const { dishes } = listHeadline(items, recipesById, { dateOf: (id) => dates[id] });
+    expect(dishes.map((dish) => dishLabel(dish))).toEqual([
+      'Halloumi-Bowl (Do) · 1 Posten',
+      'Kartoffelsuppe (Sa 2.1.) · 1 Posten',
+      'Curry · 1 Posten',
+    ]);
+  });
+});
+
+describe('the Einkaufsgang on the list (spec 0202, REQ-004)', () => {
+  it('AC-008: the banner says "im Wagen" and what is still open in the gang', () => {
+    expect(runBannerText({ done: 2, total: 43 })).toBe('Einkauf läuft · 2 im Wagen, 41 offen');
+    expect(runBannerText({ done: 0, total: 0 })).toBe('Einkauf läuft · 0 im Wagen, 0 offen');
+  });
+
+  it('AC-008: while it runs the head names only the dishes, without a count', () => {
+    const recipesById: Record<Id, Recipe> = {
+      'rec-lasagne': makeRecipe({ id: 'rec-lasagne', title: 'Lasagne' }),
+    };
+    const items = [item([fromPlan('l', 'Lasagne', 'Mo')]), item([manual('h', 1)], { id: 'h' })];
+    expect(listHeadline(items, recipesById, { count: false }).label).toBe('aus 1 Gericht');
+    expect(listHeadline([item([manual('h', 1)])], {}, { count: false }).label).toBe('');
+    expect(listHeadline(items, recipesById).label).toBe('2 offen · aus 1 Gericht');
+  });
+});
+
+describe('itemGoneMessage (spec 0207, REQ-014)', () => {
+  it('AC-014 (Z13-04): removed by the partner while a Zusatz was typed, the hint names what was not saved', () => {
+    expect(itemGoneMessage('Honig', 'fettarm')).toBe(
+      'Honig steht nicht mehr auf der Liste. Nicht gespeichert: „fettarm“',
+    );
+  });
+
+  it('AC-014: nothing typed, it says only that the item is gone', () => {
+    expect(itemGoneMessage('Honig', undefined)).toBe('Honig steht nicht mehr auf der Liste');
+    expect(itemGoneMessage('Honig', '  ')).toBe('Honig steht nicht mehr auf der Liste');
   });
 });

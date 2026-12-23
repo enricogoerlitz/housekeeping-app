@@ -6,10 +6,12 @@ import {
   usePlanEntries,
 } from '@housekeeping/api';
 import {
+  untilHint,
   addDays,
   formatPickerDate,
   isSelectableMoveDay,
   MAX_ENTRY_NOTES,
+  mealClashHint,
   monthPickerStart,
   moveBounds,
   slotForTime,
@@ -37,7 +39,9 @@ import { useState, type ComponentRef, type Dispatch, type Ref } from 'react';
 import { ScrollView, TextInput, View } from 'react-native';
 
 import { RepeatFields } from '@/features/activities/series-fields';
+import { useEntryTitle } from '@/features/calendar/move-entry';
 import { PlanDateCalendar } from '@/lib/plan-date-calendar';
+import { useRevealChip } from '@/lib/reveal-chip';
 
 import { KindIcon, recipeRole } from './add-entry-search';
 import { dayLabel, ENTRY_EXAMPLES } from './labels';
@@ -63,31 +67,38 @@ function DayPicker(props: {
   const days = Array.from({ length: DAY_CHIPS }, (_, offset) => addDays(props.today, offset));
   // A day beyond the chips is shown on the last chip, so the choice stays visible.
   const other = props.value !== null && !days.includes(props.value) ? props.value : undefined;
+  // Spec 0204, AC-012 (K12-06): the day the dialog opens with is in view, not cut off at the edge.
+  const { scroller, onRow, onChip } = useRevealChip();
   return (
     <View style={{ gap: 6 }}>
       <FieldLabel>Wann?</FieldLabel>
       <ScrollView
+        ref={scroller}
+        onLayout={onRow}
         horizontal
         showsHorizontalScrollIndicator={false}
         contentContainerStyle={{ gap: 8, paddingBottom: 2 }}
         style={{ flexGrow: 0 }}
       >
         {days.map((date) => (
-          <Chip
-            key={date}
-            label={date === props.today ? 'Heute' : dayLabel(date)}
-            selected={props.value === date}
-            onPress={() => props.onChange(date)}
-            testID={`add-entry-day-${date}`}
-          />
+          <View key={date} onLayout={props.value === date ? onChip : undefined}>
+            <Chip
+              label={date === props.today ? 'Heute' : dayLabel(date)}
+              selected={props.value === date}
+              onPress={() => props.onChange(date)}
+              testID={`add-entry-day-${date}`}
+            />
+          </View>
         ))}
-        <Chip
-          label={other ? formatPickerDate(other) : 'Anderes Datum …'}
-          icon="calendar-days"
-          selected={picking || other !== undefined}
-          onPress={() => setPicking(!picking)}
-          testID="add-entry-day-other"
-        />
+        <View onLayout={other ? onChip : undefined}>
+          <Chip
+            label={other ? formatPickerDate(other) : 'Anderes Datum …'}
+            icon="calendar-days"
+            selected={picking || other !== undefined}
+            onPress={() => setPicking(!picking)}
+            testID="add-entry-day-other"
+          />
+        </View>
       </ScrollView>
       <Unfold open={picking}>
         <PlanDateCalendar
@@ -174,6 +185,8 @@ export function AddEntryDetails(props: {
   today: ISODate;
   /** "Einplanen" on an activity or a duplicate: no way back, but the day can be picked. */
   preset: boolean;
+  /** Spec 0193, REQ-009: the day can be picked, "Zurück" stays (an agent's draft). */
+  pickDay?: boolean;
   reminder: ReminderForm;
   remindable: boolean;
   online: { disabled: boolean; hint: string | undefined };
@@ -187,6 +200,7 @@ export function AddEntryDetails(props: {
   const entries = usePlanEntries();
   const members = useMembers();
   const membersById = useMembersById();
+  const titleOf = useEntryTitle();
   const { choice, day, later, slotId, portions } = state;
   if (!choice) return null;
 
@@ -200,6 +214,18 @@ export function AddEntryDetails(props: {
   const repeating =
     repeatable && !!day && !later && (props.repeat?.value.kind ?? 'none') !== 'none';
   const slotOrder = slots.map((slot) => slot.id);
+  // Spec 0215, REQ-015 (L14-06): a restaurant on a meal with a dish, or a dish on one at a
+  // restaurant, says so before it is saved.
+  const clash = later
+    ? undefined
+    : mealClashHint({
+        kind: choice.kind,
+        entries,
+        date: day,
+        slotId,
+        slotName: slots.find((slot) => slot.id === slotId)?.name ?? '',
+        titleOf,
+      });
 
   // REQ-012: leftovers lie after their dish; earlier Tageszeiten of its day are greyed out.
   const leftoverBounds =
@@ -234,7 +260,7 @@ export function AddEntryDetails(props: {
           {chosenTitle(state)}
         </Text>
       </View>
-      {props.preset && !later ? (
+      {(props.preset || props.pickDay) && !later ? (
         <DayPicker
           value={day}
           today={props.today}
@@ -279,6 +305,11 @@ export function AddEntryDetails(props: {
           testID="add-entry-slot"
         />
       )}
+      {clash ? (
+        <Text variant="small" color="muted" testID="add-entry-meal-clash">
+          {clash}
+        </Text>
+      ) : null}
       {choice.kind === 'text' ? (
         <TextField
           label="Was gibt es?"
@@ -343,9 +374,11 @@ export function AddEntryDetails(props: {
             if (timeSlot && timeSlot !== slotId) dispatch({ type: 'chooseSlot', slotId: timeSlot });
           }}
           hint={
-            choice.kind === 'restaurant'
+            // Spec 0196, REQ-006: an end before the start is the next day.
+            untilHint(state.startsAt, state.endsAt) ??
+            (choice.kind === 'restaurant'
               ? 'Die Uhrzeit, für die ihr reserviert habt.'
-              : 'Wann es losgeht.'
+              : 'Wann es losgeht.')
           }
           until={{
             value: state.endsAt,

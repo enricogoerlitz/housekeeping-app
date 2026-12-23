@@ -21,6 +21,8 @@ const MAX_PAGES = 20;
 
 /** The household's day, members and meal slots: read once per answer, for every tool call. */
 export interface ToolBase {
+  /** Spec 0193, REQ-001: the chat's household by name, "" when it has none. */
+  name: string;
   today: string;
   timeZone: string;
   members: ToolData['members'];
@@ -54,7 +56,7 @@ export async function loadToolBase(
   now: Date,
 ): Promise<ToolBase> {
   const [household, members] = await Promise.all([
-    client.from('households').select('id,timezone,meal_slots').eq('id', householdId).limit(1),
+    client.from('households').select('id,name,timezone,meal_slots').eq('id', householdId).limit(1),
     client
       .from('household_members')
       .select('household_id,profile_id')
@@ -77,6 +79,7 @@ export async function loadToolBase(
   if (profiles.error) throw new Error('tool_base_failed');
   const slots = Array.isArray(row.meal_slots) ? row.meal_slots : [];
   return {
+    name: typeof row.name === 'string' ? row.name : '',
     timeZone,
     today: dayIn(now, timeZone),
     members: (Array.isArray(profiles.data) ? profiles.data : []).flatMap((entry) => {

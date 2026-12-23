@@ -14,7 +14,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import { AiError, AI_FAILED_MESSAGE } from './ai';
 import { CACHE_VERSION, createEngine, resetLocalData, stopBackend, type Engine } from './backend';
-import { fakeEnvironment, withBackend } from './backend-test-helpers';
+import { fakeEnvironment, withBackend, startToday } from './backend-test-helpers';
 import {
   addCaptureImage,
   CAPTURE_IMAGES_KEY,
@@ -29,7 +29,7 @@ import {
   undoEnteredCapture,
 } from './capture';
 import { addTrainingPartner } from './commands-together';
-import { changeTraining, planTraining, startTraining } from './commands-training';
+import { changeTraining, planTraining } from './commands-training';
 import { createMemoryStorage } from './storage';
 import { getData, newId, OfflineError } from './store';
 import { TransportError } from './transport';
@@ -103,7 +103,7 @@ function seedCatalog() {
 }
 
 async function training(capture: string | null = null): Promise<Workout> {
-  const started = startTraining({ sportKey: 'strength', name: null });
+  const started = startToday({ sportKey: 'strength', name: null });
   if (capture !== null) changeTraining(started.id, (workout) => ({ ...workout, capture }));
   await fx.settle();
   const workout = visible(started.id);
@@ -335,7 +335,7 @@ describe('entering what was read (spec 0149, REQ-002)', () => {
 
   it('a Strecke alone is entered and goes to the server (spec 0139, AC-029)', async () => {
     await startEnrico();
-    const started = startTraining({ sportKey: 'running', name: null });
+    const started = startToday({ sportKey: 'running', name: null });
     await fx.settle();
     const reading: CaptureReading = {
       lines: [],
@@ -354,7 +354,7 @@ describe('entering what was read (spec 0149, REQ-002)', () => {
 
   it('„gelb top“ goes into the Routen of a Bouldern and to the server (spec 0144, AC-029)', async () => {
     await startEnrico();
-    const started = startTraining({ sportKey: 'bouldering', name: null });
+    const started = startToday({ sportKey: 'bouldering', name: null });
     changeTraining(started.id, (workout) => ({ ...workout, capture: 'gelb top' }));
     await fx.settle();
     const { reading } = readCaptureLocally(['gelb top'], getData().exercises, [], {
@@ -393,7 +393,7 @@ describe('storing the read pictures (REQ-006, AC-025)', () => {
 
   it('a training only queued on this device reaches the server before its pictures', async () => {
     await startEnrico();
-    const started = startTraining({ sportKey: 'strength', name: null });
+    const started = startToday({ sportKey: 'strength', name: null });
     await addCaptureImage(started.id, image(3));
     const ids = captureImages(started.id).map((entry) => entry.id);
     await settled(storeCaptureImages(started.id, ids));

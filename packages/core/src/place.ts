@@ -127,6 +127,16 @@ export function sectionHref(state: PlaceState, section: Origin): string {
   return state.startPages[section] ?? SECTION_START[section];
 }
 
+/**
+ * Spec 0190, REQ-005 (K11-10): an entry under "Verwalten" that is a section's start page ("KI-Agent"
+ * in the standard view, "Liste" or "Haushalt" left out of the tab bar) opens it as last left, like
+ * its tab would: the chat that was open stays open. Any other entry opens as named.
+ */
+export function manageEntryHref(state: PlaceState, href: string): string {
+  const section = sectionOfStartPath(href);
+  return section ? sectionHref(state, section) : href;
+}
+
 /** What a tap on a section in the tab bar or the sidebar does (spec 0057, REQ-002). */
 export type TabPress = { kind: 'top' } | { kind: 'today' } | { kind: 'open'; href: string };
 
@@ -278,13 +288,20 @@ export function originBackPlan(input: {
    * leads there, so "‹ Grillabend" names it (spec 0088, REQ-008).
    */
   openerTitle?: string;
+  /**
+   * Spec 0201, REQ-009 (SH11-14): back only to the section's start page, never to another page of
+   * the section (a training opened from a training: „‹ Trainings“ leads to the list it names).
+   */
+  listOnly?: boolean;
 }): OriginBackPlan {
   const { von, own, opener, place, home, openerTitle } = input;
   const section = von ?? own;
   const ownList = von === undefined ? home : undefined;
   const historyBack =
     opener !== undefined &&
-    (opener.section === section || (ownList !== undefined && pathOf(opener) === ownList.href));
+    ((opener.section === section &&
+      (input.listOnly !== true || pathOf(opener) === SECTION_START[section])) ||
+      (ownList !== undefined && pathOf(opener) === ownList.href));
   const fromEntry = von === undefined && historyBack && openerTitle !== undefined;
   return {
     section,
@@ -292,6 +309,14 @@ export function originBackPlan(input: {
     historyBack,
     href: ownList?.href ?? sectionHref(place, section),
   };
+}
+
+/**
+ * Spec 0197, REQ-006 (D11-05): "Zurück" leads to the page "Verwalten", which on wide screens only
+ * repeats the sidebar; there the page shows no "‹ Verwalten".
+ */
+export function backLeadsToHub(plan: OriginBackPlan): boolean {
+  return plan.href.split('?')[0] === SECTION_START.verwalten;
 }
 
 /** The start pages of the tab bar: changing between them never slides (spec 0088). */
@@ -372,9 +397,11 @@ export function paramsWhileClosing<T extends Record<string, unknown>>(
 /**
  * Spec 0187 (C10-03): the longest a closed window's parameters cover the address. The page that
  * clears the lock once the address has them may unmount first (✕, then at once Back from a stack
- * page); without an end, the next arrival with a window parameter would stay covered.
+ * page); without an end, the next arrival with a window parameter would stay covered. Spec 0209,
+ * REQ-007 (C13-01): as long as a window closing by ✕ may hold the history
+ * (`CLOSING_WINDOW_MAX_MS`), else the window shows again between the two ends.
  */
-export const CLOSING_LOCK_MAX_MS = 1000;
+export const CLOSING_LOCK_MAX_MS = 3000;
 
 /** The parameters a window closing on `page` still lays over the address, while the lock holds. */
 export function closingPatch(

@@ -1,3 +1,5 @@
+import { listQty } from './list-amount';
+import { collapseSpaces } from './text';
 import type { Amount } from './types';
 
 // Lower-case spelling → the singular spelling stored as the unit; matched without regard to case
@@ -96,7 +98,7 @@ const UNIT_PLURALS: Record<string, string> = {
   Blatt: 'Blätter',
 };
 const NON_SCALING_UNITS = new Set(['Prise', 'Msp.', 'Handvoll']);
-// Countable things: nobody measures 1,37 Dosen, so scaled values snap to quarters.
+// Countable things: nobody measures 1,37 Dosen, so scaled values snap to halves (spec 0196).
 const PIECE_UNITS = new Set([
   'Stück',
   'Dose',
@@ -145,10 +147,6 @@ const MULTIPLIER = /^ ?[x×] (.+)$/i;
 const TRAILING_MULTIPLIER = /^(.+?) (\d+) ?[x×]$/i;
 const PARENTHESES = /\(([^()]*)(?:\)|$)/g;
 const BULLET = /^\s*[-–•*·](?:\s+|$)/;
-
-function collapseWhitespace(text: string): string {
-  return text.replace(/\s+/g, ' ').trim();
-}
 
 function findUnit(token: string): string | undefined {
   return UNIT_BY_SPELLING.get(token.normalize('NFC').toLowerCase());
@@ -293,7 +291,7 @@ export interface SmartInput {
  * Text without a name next to the amount or note ("2", "(Gouda)") is taken as the name as typed.
  */
 export function parseSmartInput(text: string): SmartInput | null {
-  const typed = collapseWhitespace(text);
+  const typed = collapseSpaces(text);
   if (typed === '') return null;
   const input = leadingNumberWordToDigits(typed);
 
@@ -310,7 +308,7 @@ export function parseSmartInput(text: string): SmartInput | null {
   const commaAt = withoutParentheses.indexOf(',');
   if (commaAt >= 0) notes.push(withoutParentheses.slice(commaAt + 1));
 
-  let name = collapseWhitespace(
+  let name = collapseSpaces(
     commaAt >= 0 ? withoutParentheses.slice(0, commaAt) : withoutParentheses,
   );
   let count = leading && leading.unit === undefined ? leading.qty : undefined;
@@ -328,7 +326,7 @@ export function parseSmartInput(text: string): SmartInput | null {
     result.unit = leading.unit;
   }
   const note = notes
-    .map(collapseWhitespace)
+    .map(collapseSpaces)
     .filter((part) => part !== '')
     .join(', ');
   if (note !== '') result.note = note;
@@ -351,7 +349,7 @@ export interface ParsedIngredient {
  * ("2 Dosen Mais" → unit "Dose"); amount.text keeps what was written. Blank line → null.
  */
 export function parseIngredientLine(line: string): ParsedIngredient | null {
-  const input = collapseWhitespace(line);
+  const input = collapseSpaces(line);
   if (input === '') return null;
 
   const leading = splitLeadingAmount(input);
@@ -368,7 +366,7 @@ export function parseIngredientLine(line: string): ParsedIngredient | null {
  * ("etwas", "2 große"). Blank → undefined.
  */
 export function parseAmount(text: string): Amount | undefined {
-  const input = collapseWhitespace(text);
+  const input = collapseSpaces(text);
   if (input === '') return undefined;
   const match = LEADING_NUMBER.exec(input);
   const qty = match ? parseNumber(match[2] ?? match[1] ?? '') : undefined;
@@ -431,8 +429,7 @@ export function parseIngredientBlock(text: string): ParsedIngredient[] {
 }
 /** German number formatting: 1.5 → "1,5", 600 → "600", 0.333 → "0,33". */
 export function formatQty(qty: number): string {
-  // The epsilon keeps values like 1.005, stored as 1.00499…, from rounding down.
-  return String(Math.round((qty + Number.EPSILON) * 100) / 100).replace('.', ',');
+  return listQty(qty);
 }
 /** "600 ml", "1,5 kg", "3" (no unit), "2 Dosen" (unit "Dose"). */
 export function formatAmount(qty: number, unit?: string): string {
@@ -440,21 +437,72 @@ export function formatAmount(qty: number, unit?: string): string {
   return `${formatQty(qty)} ${shownUnit(qty, unit)}`;
 }
 
+// "½ Dose", "1 Dose", "1½ Dosen" (spec 0196, REQ-004): the singular up to one.
 function shownUnit(qty: number, unit: string): string {
-  return qty === 1 ? unit : (UNIT_PLURALS[unit] ?? unit);
-}
-
-function roundScaled(value: number, unit: string | undefined): number {
-  if (unit === undefined || PIECE_UNITS.has(unit)) {
-    const quarters = Math.round(value * 4) / 4;
-    // Very small results would snap to zero; those keep their two decimals instead.
-    if (quarters > 0) return quarters;
-  }
-  return Math.round((value + Number.EPSILON) * 100) / 100;
+  return qty <= 1 ? unit : (UNIT_PLURALS[unit] ?? unit);
 }
 
 // Spoon measures are bought by the half (spec 0025, REQ-008).
 const HALF_STEP_UNITS = new Set(['EL', 'TL']);
+
+/** Pieces and spoons: counted in halves and shown with "½" (spec 0196, REQ-004). */
+function countsInHalves(unit: string | undefined): boolean {
+  return unit === undefined || PIECE_UNITS.has(unit) || HALF_STEP_UNITS.has(unit);
+}
+
+const roundTo = (value: number, step: number) => Math.round(value / step) * step;
+
+/**
+ * A scaled amount as a kitchen amount (spec 0196, REQ-004): pieces and spoons to halves (quarters
+ * when that would be zero), g and ml to whole below 10, to 5 below 250 and to 10 above; the rest
+ * and anything that would round to zero keep two decimals.
+ */
+function roundScaled(value: number, unit: string | undefined): number {
+  const candidates = countsInHalves(unit)
+    ? [roundTo(value, 0.5), roundTo(value, 0.25)]
+    : unit === 'g' || unit === 'ml'
+      ? [roundTo(value, value < 10 ? 1 : value < 250 ? 5 : 10)]
+      : [];
+  const rounded = candidates.find((candidate) => candidate > 0);
+  return rounded ?? Math.round((value + Number.EPSILON) * 100) / 100;
+}
+
+const FRACTION_OF_QUARTERS = ['', '¼', '½', '¾'];
+
+/** "½", "1½", "2¾" for pieces and spoons; other amounts as decimals ("1,13"). */
+function formatScaledQty(qty: number, unit: string | undefined): string {
+  const quarters = qty * 4;
+  if (!countsInHalves(unit) || !Number.isInteger(quarters)) return formatQty(qty);
+  const whole = Math.floor(qty);
+  const fraction = FRACTION_OF_QUARTERS[quarters % 4] ?? '';
+  return fraction === '' ? String(whole) : `${whole > 0 ? whole : ''}${fraction}`;
+}
+
+/**
+ * "¼ Stück", "1½ Bund", "2½ Dosen": an amount as the recipe shows it (spec 0202, REQ-006); what
+ * is no quarter of a piece or spoon stays as `formatAmount` writes it.
+ */
+export function formatKitchenAmount(qty: number, unit?: string): string {
+  if (unit === undefined || unit === '') return formatScaledQty(qty, unit);
+  return `${formatScaledQty(qty, unit)} ${shownUnit(qty, unit)}`;
+}
+
+const DECIMAL_START = /^(\d+)[.,](\d+)(?=\s|$)/;
+
+/**
+ * Spec 0210, REQ-006 (D13-09): an amount the AI wrote as a decimal ("0,5", "0,5 TL") as the recipe
+ * writes it ("½", "½ TL") – only pieces and spoons in quarters; anything else stays as written.
+ */
+export function kitchenAmountText(text: string): string {
+  const start = DECIMAL_START.exec(text);
+  if (!start) return text;
+  const amount = parseAmount(text);
+  if (amount?.qty === undefined) return text;
+  // "0,5 Zitronen" has no unit: only a bare count is a piece.
+  if (amount.unit === undefined && text.trim() !== start[0]) return text;
+  if (!countsInHalves(amount.unit) || !Number.isInteger(amount.qty * 4)) return text;
+  return `${formatScaledQty(amount.qty, amount.unit)}${text.slice(start[0].length)}`;
+}
 
 /** Rounds up to a multiple of `step`; the small tolerance keeps float noise from adding a step. */
 function ceilTo(qty: number, step: number): number {
@@ -489,8 +537,7 @@ export function buyableQty(qty: number, unit: string): number {
 /**
  * Scales an amount by a factor. Units that do not scale (Prise, Msp., Handvoll and amounts without
  * qty) are returned unchanged. "400 ml" × 1.5 → { text: "600 ml", qty: 600, unit: "ml" }.
- * Amounts without unit and countable units (Stück, Dose, Bund, …) are rounded to quarters, all
- * others to two decimals.
+ * Rounded to kitchen amounts (roundScaled, spec 0196): "1½ Zwiebeln", "2½ Dosen", "190 g".
  */
 export function scaleAmount(amount: Amount, factor: number): Amount {
   if (amount.qty === undefined || factor === 1) return amount;
@@ -498,16 +545,17 @@ export function scaleAmount(amount: Amount, factor: number): Amount {
 
   const qty = roundScaled(amount.qty * factor, amount.unit);
   const size = sizeOf(amount.text);
-  if (size === undefined) return { ...amount, text: formatAmount(qty, amount.unit), qty };
-  const shownSize = qty === 1 ? size : `${SIZE.exec(size.normalize('NFC'))?.[1] ?? size}e`;
+  const number = formatScaledQty(qty, amount.unit);
   const unit = amount.unit === undefined ? '' : ` ${shownUnit(qty, amount.unit)}`;
-  return { ...amount, text: `${formatQty(qty)} ${shownSize}${unit}`, qty };
+  if (size === undefined) return { ...amount, text: `${number}${unit}`, qty };
+  const shownSize = qty === 1 ? size : `${SIZE.exec(size.normalize('NFC'))?.[1] ?? size}e`;
+  return { ...amount, text: `${number} ${shownSize}${unit}`, qty };
 }
 
 /** The size word of an amount text ("1 kleine Dose" → "kleine"), if any. */
 function sizeOf(text: string): string | undefined {
-  const match = LEADING_NUMBER.exec(collapseWhitespace(text));
+  const match = LEADING_NUMBER.exec(collapseSpaces(text));
   if (!match) return undefined;
-  const first = collapseWhitespace(text).slice(match[0].length).trim().split(' ')[0] ?? '';
+  const first = collapseSpaces(text).slice(match[0].length).trim().split(' ')[0] ?? '';
   return isSize(first) ? first : undefined;
 }

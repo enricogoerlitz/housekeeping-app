@@ -16,12 +16,23 @@ export {
   InlineField,
   FIELD_WITH_ACTIONS,
   keyboardFocusRing,
+  KEEPS_FIELD,
   type TextFieldProps,
   useKeepFieldFocus,
 } from './controls';
 export { CreateButton } from './create-button';
 export { Stepper } from './stepper';
-export { Section, GroupLabel, List, ListRow, CheckRow, GhostRow } from './lists';
+export {
+  Section,
+  GroupLabel,
+  List,
+  ListRow,
+  CheckRow,
+  GhostRow,
+  NAME_MIN_WIDTH,
+  RowLine,
+} from './lists';
+export { useShortWindow } from './use-short-window';
 export {
   Avatar,
   AvatarStack,
@@ -50,8 +61,8 @@ export { MenuRow } from './menu-row';
 export { OptionList } from './option-list';
 export { Popover } from './popover';
 export { ViewSwitch } from './view-switch';
-export { focusPageHeading } from './return-focus';
-export { ariaRef, useSoftDisabled } from './hint';
+export { focusMark, focusPageHeading, focusQuietly, returnFocusWhenShown } from './return-focus';
+export { ariaRef, mergeRefs, useSoftDisabled } from './hint';
 export { WithBadge } from './count-badge';
 export { PersonBadge, PersonDot, personColor } from './person-color';
 export { HoldDot } from './hold-color';
@@ -106,7 +117,7 @@ export { SwipeArea } from './swipe-area';
 export { Unfold } from './unfold';
 export { crossfadeScreen } from './crossfade';
 export { useToastAvoid } from './avoided-bands';
-export { forgetKeptDrafts, useKeptDraft } from './kept-draft';
+export { forgetKeptDrafts, moveKeptDraft, takeKeptDraft, useKeptDraft } from './kept-draft';
 export { CHECK_WINDOW_MS } from './check-window';
 export {
   ARRIVE,
@@ -124,10 +135,16 @@ export { FilterBar, FilterSection } from './filter-bar';
 export { FieldClearButton } from './field-clear';
 export { InfoHint } from './info-hint';
 export { createRequestSlot } from './request-slot';
+export { openBackLayers, subscribeBackLayers, useBackLayer, type BackLayer } from './back-layer';
 export { PhotoViewer, ViewerPhoto } from './photo-viewer';
 export { MediaGallery } from './media-gallery';
 export { InfiniteList } from './infinite-list';
-export { ListDetail } from './list-detail';
+export {
+  ListDetail,
+  useListDetailClose,
+  useListDetailGuard,
+  type LeaveDetail,
+} from './list-detail';
 export {
   Screen,
   ScreenHeader,
@@ -137,6 +154,7 @@ export {
   ComposerBar,
   TAB_BAR_HEIGHT,
   KEYBOARD_HIDES,
+  TAB_BAR_ROOM,
   useBottomInset,
   useLargeTitle,
   useStickyTop,
@@ -144,13 +162,17 @@ export {
   type NavItem,
   type SidebarGroup,
 } from './shell';
+export { SkipLink } from './skip-link';
+export { installSpaceKey } from './space-key';
 export { columnsFor } from './grid-columns';
 export { Disclosure } from './disclosure';
 export { FoldGroup } from './fold-group';
 export { ProgressSteps } from './progress-steps';
 export { ScrollRow } from './scroll-row';
+export { useTooltip } from './tooltip';
 export { TextDetails } from './text-details';
 export { CODE_TEXT, CodeBlock, TextTable } from './text-table';
+export { TextList } from './text-list';
 export { useTextZoom } from './text-zoom';
 export { expandableA11y } from './expandable';
 export { PhotoCollage } from './display';
@@ -170,7 +192,7 @@ export { openExternalLink } from './external-link';
 export { openByLink } from './open-in-new-tab';
 export { hatchStyle, withAlpha } from './hatch';
 export { stickyBottomStyle, stickyTopStyle } from './sticky';
-export { revealInScrollParent, scrollPlaceOf } from './scroll-reveal';
+export { revealInScrollParent, scrollPlaceOf, scrollToTopOf } from './scroll-reveal';
 export { scrollShownToTop } from './scroll-top';
 export { SuggestionPanel } from './suggestion-panel';
 export { useListDragDismiss } from './list-drag-dismiss';

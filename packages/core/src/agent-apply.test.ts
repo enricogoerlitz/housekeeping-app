@@ -4,10 +4,14 @@ import {
   applyLabel,
   imageTarget,
   isWorkOut,
+  loadedEntityRefs,
+  loadedEntryDetail,
   namedEntity,
+  standsSo,
   recheckAction,
   resolveAction,
   type ProposalData,
+  undoAll,
 } from './agent-apply';
 import type { AgentAction } from './agent-proposals';
 import { articles, mangoCurry } from './test-fixtures';
@@ -99,7 +103,8 @@ describe('agent proposals in the household’s data (spec 0067, REQ-009)', () =>
       }),
     ].map((entry) => resolveAction(entry, data()));
     expect(entries.map((entry) => [entry.title, entry.detail, entry.problem])).toEqual([
-      ['Milch', 'Auf die Liste', undefined],
+      // Spec 0193, AC-012: Milch is open on the list already.
+      ['Milch', 'Auf die Liste · steht schon drauf', undefined],
       ['6 Eier', 'Auf die Liste', undefined],
       ['Bad putzen', 'Erledigt · heute', undefined],
       [mangoCurry.title, 'Mi 2.12. · Abendessen', undefined],
@@ -112,6 +117,24 @@ describe('agent proposals in the household’s data (spec 0067, REQ-009)', () =>
       target: { kind: 'recipe', recipeId: mangoCurry.id },
     });
     expect(applyLabel(3)).toBe('3 übernehmen');
+  });
+
+  it('spec 0193, AC-012: an article open on the list says so with its amount', () => {
+    const listed: ShoppingItem = {
+      ...milkItem,
+      contributions: [
+        { id: 'c1', source: { kind: 'manual' }, count: 1 },
+        { id: 'c2', source: { kind: 'manual' }, count: 1 },
+      ],
+    };
+    expect(
+      resolveAction(act({ kind: 'add_to_list', name: '1 Milch' }), data({ items: [listed] })),
+    ).toMatchObject({ detail: 'Auf die Liste · steht schon drauf (2×)' });
+    // Bought already: a new need, no hint.
+    const bought = { ...listed, checked: true };
+    expect(
+      resolveAction(act({ kind: 'add_to_list', name: 'Milch' }), data({ items: [bought] })).detail,
+    ).toBe('Auf die Liste');
   });
 
   it('the line comes from the data, not from the model: the id names the row', () => {
@@ -418,5 +441,105 @@ describe('the Tageszeit of a plan line (spec 0069, REQ-030)', () => {
         data({ planEntries: [{ ...curryWednesday, date: '2026-11-28' }] }),
       ).detail,
     ).toBe('Sa 28.11. · aus dem Kalender nehmen');
+  });
+});
+
+describe('undoAll (spec 0204, AC-005; spec 0209, REQ-009, C13-04)', () => {
+  it('AC-005: the card changes only when the undo took something back', () => {
+    const changed: string[] = [];
+    expect(
+      undoAll(
+        () => false,
+        () => changed.push('card'),
+      ),
+    ).toBe(false);
+    expect(changed).toEqual([]);
+    expect(undoAll(undefined, () => changed.push('card'))).toBe(false);
+    expect(changed).toEqual([]);
+    expect(
+      undoAll(
+        () => true,
+        () => changed.push('card'),
+      ),
+    ).toBe(true);
+    expect(changed).toEqual(['card']);
+  });
+
+  it('AC-005: an undo that throws changes nothing on the card and passes the error on', () => {
+    const changed: string[] = [];
+    expect(() =>
+      undoAll(
+        () => {
+          throw new Error('offline');
+        },
+        () => changed.push('card'),
+      ),
+    ).toThrow('offline');
+    expect(changed).toEqual([]);
+  });
+});
+
+// Spec 0216 (K15-01): a card of a chat from "Verlauf" is read against today's data; it never says
+// „Keine Änderung“ for what was applied, and shows the tiles the live card showed.
+describe('spec 0216: a card from "Verlauf"', () => {
+  const move = act({
+    kind: 'change_entry',
+    entity: 'calendar',
+    id: curryWednesday.id,
+    name: 'Mango-Curry',
+    fields: [{ field: 'date', value: '2026-12-04' }],
+  });
+
+  it('AC-005: an applied change „Steht so in der App“', () => {
+    const applied = data({ planEntries: [{ ...curryWednesday, date: '2026-12-04' }] });
+    const entry = resolveAction(move, applied);
+    expect(entry.detail).toBe('Keine Änderung');
+    expect(loadedEntryDetail(entry)).toBe('Steht so in der App');
+    expect(standsSo(entry)).toBe(true);
+  });
+
+  it('AC-006: a change that is not so (any more) is „Vorgeschlagen: …“, without a recipe tile', () => {
+    const now = data({ planEntries: [curryWednesday] });
+    expect(loadedEntryDetail(resolveAction(move, now))).toMatch(/^Vorgeschlagen: Tag: Fr 4\.12\./);
+    expect(loadedEntityRefs([move], now)).toEqual([]);
+  });
+
+  it('AC-007: a plan line keeps the tile of its recipe; a recipe change its recipe', () => {
+    const plan = act({
+      kind: 'plan',
+      target: 'recipe',
+      name: 'Mango-Curry',
+      date: '2026-12-02',
+      slot: 'Abendessen',
+    });
+    const now = data();
+    expect(loadedEntryDetail(resolveAction(plan, now))).toMatch(/^Vorgeschlagen: /);
+    expect(loadedEntityRefs([plan], now)).toEqual([{ kind: 'recipe', id: mangoCurry.id }]);
+    const recipe = act({
+      kind: 'change_entry',
+      entity: 'recipe',
+      id: mangoCurry.id,
+      name: 'Mango-Curry',
+      fields: [{ field: 'total_minutes', value: '25' }],
+    });
+    expect(loadedEntityRefs([recipe, recipe], now)).toEqual([
+      { kind: 'recipe', id: mangoCurry.id },
+    ]);
+  });
+
+  it('no tile for list, chore, delete and other entities, even when a recipe has the name', () => {
+    const named = { ...mangoCurry, id: 'r-bad', title: 'Bad putzen' };
+    const now = data({ recipes: [mangoCurry, named] });
+    expect(
+      loadedEntityRefs(
+        [
+          act({ kind: 'add_to_list', name: 'Mango-Curry' }),
+          act({ kind: 'chore_done', name: 'Bad putzen' }),
+          act({ kind: 'change_entry', entity: 'chore', id: bad.id, name: 'Bad putzen' }),
+          act({ kind: 'remove_plan_entry', name: 'Mango-Curry' }),
+        ],
+        now,
+      ),
+    ).toEqual([]);
   });
 });

@@ -39,6 +39,7 @@ import {
   FieldClearButton,
   openKeyboardNow,
   ScrollRow,
+  useListDetailGuard,
 } from '@housekeeping/ui';
 import { type ComponentRef, useMemo, useRef, useState } from 'react';
 import { View, type TextInput } from 'react-native';
@@ -46,6 +47,7 @@ import { View, type TextInput } from 'react-native';
 import { useOnlineOnly } from '@/features/shell/offline';
 import { useAddressedId, useMissingObject } from '@/lib/addressed';
 import { useOriginBack, usePageParams } from '@/lib/url-state';
+import { CHIP_ARROWS } from '@/features/shell/chip-arrows';
 
 import { ArticlePanel, ArticleSheet } from './article-sheet';
 import {
@@ -79,13 +81,14 @@ export function ArticlesScreen() {
   const recipes = useRecipes();
   const items = useShoppingItems();
   const online = useOnlineOnly();
-  const { isPhone } = useBreakpoint();
+  // Spec 0197, REQ-001: below the split width an article opens as a window, as on phones.
+  const { isPhone, split } = useBreakpoint();
   // Filter, search, sort, the chosen article and "Neuer Artikel" stand in the address (spec 0019,
   // REQ-011, REQ-014); "Ohne Bereich ›" on "Bereiche" opens `/artikel?filter=ohne-bereich`.
   const address = usePageParams('artikel');
   const { params } = address;
   // "‹ Liste" from the list's ⋯ (`von=liste`), otherwise "‹ Verwalten" (AC-021, E12).
-  const { label: backLabel, back } = useOriginBack(params.von, 'verwalten');
+  const { header: backHeader } = useOriginBack(params.von, 'verwalten');
 
   const filter: ArticleFilter = filterFromParam(params.filter);
   // "Bereich: Obst & Gemüse ✕" from a row on "Bereiche" or "Bereich ▾" (spec 0025, AC-045).
@@ -104,9 +107,16 @@ export function ArticlesScreen() {
   const setQuery = (next: string) => address.replace({ suche: next });
   // On phones the article opens as a window (a history entry); on wide screens it is selected.
   const setSelectedId = (id: Id | undefined) => {
-    if (!isPhone) address.replace({ artikel: id });
+    if (split) address.replace({ artikel: id });
     else if (id) address.open({ artikel: id });
     else address.close({ artikel: undefined });
+  };
+  // Spec 0215, REQ-005 (Y14-02): the article beside the list, left by another row through its own
+  // question when something typed was not saved.
+  const guard = useListDetailGuard();
+  const chooseArticle = (id: Id) => {
+    if (split && id !== selectedId) guard.leave(() => setSelectedId(id));
+    else setSelectedId(id);
   };
   /** From one window to the next (new → its article, merged → the target): one entry. */
   const showArticle = (id: Id) => address.replace({ fenster: undefined, artikel: id });
@@ -116,7 +126,9 @@ export function ArticlesScreen() {
   // The merged article leaves the data before the address names the target: not "missing", or
   // clearing the address would close the target as well (spec 0007, AC-037).
   const [mergedAway, setMergedAway] = useState<Id | undefined>();
-  const found = useAddressedId('articles', params.artikel);
+  const found = useAddressedId('articles', params.artikel, () =>
+    address.replace({ artikel: undefined }),
+  );
   useMissingObject(
     params.artikel,
     found !== 'missing' || params.artikel === mergedAway,
@@ -168,13 +180,7 @@ export function ArticlesScreen() {
     />
   );
   const header = (
-    <ScreenHeader
-      title="Artikel"
-      backLabel={backLabel}
-      onBack={back}
-      right={addButton}
-      testID="articles-title"
-    />
+    <ScreenHeader title="Artikel" {...backHeader} right={addButton} testID="articles-title" />
   );
 
   const toolbar = (
@@ -200,7 +206,7 @@ export function ArticlesScreen() {
         }
         testID="articles-search"
       />
-      <ScrollRow>
+      <ScrollRow arrows={CHIP_ARROWS}>
         <Menu
           label={sortLabel}
           accessibilityLabel={`Sortierung: ${sortLabel}`}
@@ -325,11 +331,11 @@ export function ArticlesScreen() {
                   </View>
                 ) : null}
                 {article.isPantry ? <Badge label="Vorrat" /> : null}
-                {isPhone ? <Icon name="chevron-right" size={18} color="muted" /> : null}
+                {!split ? <Icon name="chevron-right" size={18} color="muted" /> : null}
               </View>
             }
-            selected={!isPhone && article.id === selectedId}
-            onPress={() => setSelectedId(article.id)}
+            selected={split && article.id === selectedId}
+            onPress={() => chooseArticle(article.id)}
             testID={`article-${article.id}`}
           />
         </List>
@@ -379,6 +385,8 @@ export function ArticlesScreen() {
     >
       <ListDetail
         detailKey={selected?.id}
+        guard={guard}
+        onClose={closeEditor}
         list={list}
         detail={
           selected ? (
@@ -392,7 +400,7 @@ export function ArticlesScreen() {
         }}
         testID="articles-split"
       />
-      {isPhone && selected ? (
+      {!split && selected ? (
         <ArticleSheet
           key={selected.id}
           visible={merging === undefined}

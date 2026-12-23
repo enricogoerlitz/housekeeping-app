@@ -27,6 +27,11 @@ export interface ToastState extends ToastOptions {
 }
 
 const TOAST_DURATION_MS = 5000;
+/** Spec 0194, decision 1: let go, a held toast stays at least this long. */
+const TOAST_AFTER_HOLD_MS = 2000;
+
+/** What holds a toast: the keyboard focus on its button, the mouse over it. */
+export type ToastHold = 'focus' | 'hover';
 
 export interface ToastStore {
   /** Shows a toast; one that is still on screen ends as expired. */
@@ -37,6 +42,11 @@ export interface ToastStore {
   act: (id: number) => void;
   /** Runs the second button of toast `id` if it is still the one on screen; it expires first. */
   second: (id: number) => void;
+  /**
+   * Spec 0194, REQ-001 (Y11-01, WCAG 2.2.1): toast `id` stops its time while focused or under the
+   * mouse; let go by both, it ends after the time left, at least 2 s.
+   */
+  hold: (id: number, reason: ToastHold, on: boolean) => void;
   get: () => ToastState | null;
   subscribe: (listener: () => void) => () => void;
 }
@@ -45,6 +55,9 @@ export function createToastStore(): ToastStore {
   let current: ToastState | null = null;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let counter = 0;
+  let endsAt = 0;
+  let left = 0;
+  const holds = new Set<ToastHold>();
   const listeners = new Set<() => void>();
   const emit = () => {
     for (const listener of listeners) listener();
@@ -56,6 +69,7 @@ export function createToastStore(): ToastStore {
     if (timer !== undefined) clearTimeout(timer);
     timer = undefined;
     current = null;
+    holds.clear();
     return ended;
   };
 
@@ -66,6 +80,13 @@ export function createToastStore(): ToastStore {
     ended.onExpire?.();
   };
 
+  const run = (id: number, ms: number) => {
+    endsAt = Date.now() + ms;
+    timer = setTimeout(() => {
+      if (current?.id === id) expire();
+    }, ms);
+  };
+
   return {
     show(options) {
       // The old toast ends first, so a toast its onExpire shows is replaced by this one.
@@ -73,9 +94,7 @@ export function createToastStore(): ToastStore {
       counter += 1;
       const id = counter;
       current = { ...options, id };
-      timer = setTimeout(() => {
-        if (current?.id === id) expire();
-      }, options.duration ?? TOAST_DURATION_MS);
+      run(id, options.duration ?? TOAST_DURATION_MS);
       emit();
     },
     hide: expire,
@@ -92,6 +111,19 @@ export function createToastStore(): ToastStore {
       emit();
       ended?.onExpire?.();
       ended?.secondary?.onPress();
+    },
+    hold(id, reason, on) {
+      if (current?.id !== id) return;
+      const held = holds.size > 0;
+      if (on) holds.add(reason);
+      else holds.delete(reason);
+      if (!held && holds.size > 0) {
+        if (timer !== undefined) clearTimeout(timer);
+        timer = undefined;
+        left = Math.max(0, endsAt - Date.now());
+      } else if (held && holds.size === 0) {
+        run(id, Math.max(left, TOAST_AFTER_HOLD_MS));
+      }
     },
     get: () => current,
     subscribe(listener) {

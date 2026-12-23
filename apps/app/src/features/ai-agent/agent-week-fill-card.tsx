@@ -10,6 +10,7 @@ import {
   type AgentExtra,
   type ISODate,
   type WeekFillRow,
+  undoAll,
 } from '@housekeeping/core';
 import { Button, Icon, SelectRow, Surface, Text, toast } from '@housekeeping/ui';
 import { useState } from 'react';
@@ -58,7 +59,7 @@ export function AgentWeekFillCard(props: {
   );
   const [taken, setTaken] = useState<ReadonlySet<ISODate>>(new Set());
   const [planned, setPlanned] = useState<ReadonlySet<ISODate>>(new Set());
-  const [restore, setRestore] = useState<(() => void) | undefined>();
+  const [restore, setRestore] = useState<(() => boolean) | undefined>();
   const [busy, setBusy] = useState(false);
   const [toList, setToList] = useState(false);
 
@@ -112,12 +113,14 @@ export function AgentWeekFillCard(props: {
     setBusy(false);
   };
 
-  const undoAll = () => {
-    if (!restore) return;
+  const undoAllRows = () => {
     try {
-      restore();
-      setPlanned(new Set());
-      setRestore(undefined);
+      // Spec 0204, AC-005 (C12-01): someone changed a row meanwhile – nothing was taken back, the
+      // toast says so, the card stays as it is.
+      undoAll(restore, () => {
+        setPlanned(new Set());
+        setRestore(undefined);
+      });
     } catch (error) {
       toast.show({ message: errorMessage(error) });
     }
@@ -134,13 +137,13 @@ export function AgentWeekFillCard(props: {
     <Surface testID={testID} style={{ gap: 6 }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
         <Icon name="calendar-days" size={18} color="accent" />
-        <Text variant="bodyStrong" style={{ flex: 1 }}>
+        <Text variant="bodyStrong" heading level={2} style={{ flex: 1 }}>
           {title}
         </Text>
       </View>
       {props.loaded ? (
         <Text variant="small" color="muted" testID={`${testID}-loaded`}>
-          Vorschlag aus diesem Chat – zum Einplanen frag noch einmal.
+          Früherer Vorschlag – Eingeplantes steht schon im Kalender. Für Neues frag noch einmal.
         </Text>
       ) : null}
       {/* From "Verlauf" the week has moved on: only what it was (the hint above), no new plan. */}
@@ -234,7 +237,7 @@ export function AgentWeekFillCard(props: {
                 size="sm"
                 disabled={busy || online.disabled}
                 hint={online.hint}
-                onPress={undoAll}
+                onPress={undoAllRows}
                 testID={`${testID}-undo`}
               />
             </>

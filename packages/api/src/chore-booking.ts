@@ -80,7 +80,8 @@ export function completionOp(
 export function bookLocally(chore: Chore, input: BookingInput, isNew = false): Booking {
   const householdId = getState().activeHouseholdId;
   const seenEvents = isNew ? [] : getData().choreEvents;
-  const outcome = completionOutcome(chore, input);
+  // The history counts for Durchgänge in a rotation (spec 0206, REQ-002).
+  const outcome = completionOutcome(chore, input, seenEvents);
   const event: ChoreEvent = {
     id: newId(),
     choreId: chore.id,

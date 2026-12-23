@@ -1,4 +1,4 @@
-import { addDays, daysBetween, formatShortDate, startOfWeek, weekdayShort } from './dates';
+import { addDays, daysBetween, formatShortDate, weekdayShort } from './dates';
 import { deriveRecipeDiet, dietFitsPreference } from './diet';
 import { defaultVariantId } from './recipes';
 import type {
@@ -258,7 +258,7 @@ function leftoverSources(
     const index = slotOrder.indexOf(entry.slotId);
     return index === -1 ? -1 : index;
   };
-  return entries
+  const sources = entries
     .filter(
       (entry) =>
         entry.date !== null &&
@@ -274,6 +274,22 @@ function leftoverSources(
         slotPosition(b) - slotPosition(a) ||
         compareInSlot(a, b),
     );
+  // Spec 0208, REQ-004 (L13-10): a dish whose leftovers are planned already stays offered (a big
+  // pot lasts twice) but after the others.
+  const planned = new Set(
+    entries.flatMap((entry) => (entry.kind === 'leftovers' ? [entry.leftoversOfEntryId] : [])),
+  );
+  return [
+    ...sources.filter((entry) => !planned.has(entry.id)),
+    ...sources.filter((entry) => planned.has(entry.id)),
+  ];
+}
+
+/** Whether leftovers of this entry are planned already (spec 0208, REQ-004). */
+export function leftoversPlanned(entries: readonly MealPlanEntry[], sourceId: Id): boolean {
+  return entries.some(
+    (entry) => entry.kind === 'leftovers' && entry.leftoversOfEntryId === sourceId,
+  );
 }
 
 /**
@@ -310,12 +326,11 @@ export function olderLeftoverCandidates(
 }
 
 /**
- * The day in "Reste von Linsen-Dal (Mo)": the Tageszeit for the same day ("(Mittag)", spec 0021,
- * AC-032), the weekday within the target's calendar week, else weekday and date ("So 22.11."), so
- * the same weekday a week earlier stays clear.
+ * The day in "Reste von Linsen-Dal (Mo 23.11.)": the Tageszeit for the same day ("(Mittag)",
+ * spec 0021, AC-032), else always weekday and date, so a list of leftovers reads alike (spec 0196,
+ * AC-021).
  */
 export function leftoversDayLabel(source: ISODate, target: ISODate, slotName?: string): string {
   if (source === target && slotName) return slotName;
-  if (startOfWeek(source) === startOfWeek(target)) return weekdayShort(source);
   return `${weekdayShort(source)} ${formatShortDate(source)}`;
 }

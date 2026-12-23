@@ -144,6 +144,14 @@ describe('search_household (REQ-001)', () => {
     expect(found.titles).not.toContain('Sauna');
   });
 
+  it('spec 0204, AC-001: a recipe hit names the diet of each variant', () => {
+    const found = search({ query: 'Lasagne', diet: ['vegan'] }, { [LASAGNE]: 0.6 });
+    expect(found.json.items[0]).toMatchObject({
+      title: 'Lasagne',
+      variant_diets: ['Vegan: vegan'],
+    });
+  });
+
   it('decision 5: an exact name stays on top although others are nearer in meaning', () => {
     const near = { [LASAGNE]: 0.5, [SALAD]: 0.49, [CURRY]: 0.48, [PARTY]: 0.46 };
     expect(search({ query: 'Party' }, near).titles[0]).toBe('Party');
@@ -169,6 +177,8 @@ describe('search_household (REQ-001)', () => {
       title: 'Lasagne',
       course: 'Hauptgericht',
       diet: 'vegan',
+      // Spec 0204, AC-001.
+      variant_diets: ['Vegan: vegan'],
       total_minutes: 60,
       // Enrico: 4 at the recipe and 5 for the visit; the average counts every rating the same.
       stars: { Enrico: 4.5, Nadja: 5 },

@@ -672,6 +672,11 @@ describe('Leaving at the tap (REQ-001, AC-028)', () => {
   }[] = [];
   const animations: Animation[] = [];
   beforeEach(() => {
+    // Fake clocks, no sleeps (spec 0198, C11-04, C11-05): AC-028 failed once under load, when
+    // 120 ms of real time held fewer frames than the window waits for.
+    vi.useFakeTimers({
+      toFake: ['setTimeout', 'clearTimeout', 'requestAnimationFrame', 'cancelAnimationFrame'],
+    });
     calls.length = 0;
     animations.length = 0;
     Object.defineProperty(HTMLElement.prototype, 'animate', {
@@ -701,11 +706,12 @@ describe('Leaving at the tap (REQ-001, AC-028)', () => {
     });
   });
   afterEach(() => {
+    vi.useRealTimers();
     Reflect.deleteProperty(HTMLElement.prototype, 'animate');
   });
   const frames = () =>
     act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 120));
+      await vi.advanceTimersByTimeAsync(120);
     });
   const exits = () =>
     calls.filter((call) => call.options.easing === 'cubic-bezier(0.4, 0, 0.2, 1)');
@@ -805,12 +811,12 @@ describe('Leaving at the tap (REQ-001, AC-028)', () => {
     const actEnvironment = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
     actEnvironment.IS_REACT_ACT_ENVIRONMENT = false;
     try {
-      await new Promise((resolve) => setTimeout(resolve, 120));
+      await vi.advanceTimersByTimeAsync(120);
+      // React's own scheduler (not on the fake clock) draws the page's answer meanwhile.
+      await vi.waitFor(() => expect(document.querySelector('[data-sheet-exit]')).not.toBeNull());
     } finally {
       actEnvironment.IS_REACT_ACT_ENVIRONMENT = true;
     }
-    const copy = document.querySelector('[data-sheet-exit]');
-    expect(copy).not.toBeNull();
     // The copy carries the same flight on: a second exit animation, on the copy.
     expect(exits()).toHaveLength(2);
   });

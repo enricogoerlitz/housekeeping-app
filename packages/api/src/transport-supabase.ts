@@ -382,10 +382,14 @@ export function createSupabaseTransport(
         p_run_id: runId,
         p_later: later,
       }),
-    saveWorkout: (householdId, workout, restore) =>
+    saveWorkout: (householdId, workout, restore, baseEditedAt) =>
       parsed(WorkoutSaveResultSchema, 'save_workout', {
         p_household_id: householdId,
-        p_workout: workoutDocument(workout),
+        p_workout: {
+          ...workoutDocument(workout),
+          // Spec 0223, Entscheidung 1: a key of the document; a database before it ignores it.
+          ...(baseEditedAt === undefined ? {} : { base_edited_at: baseEditedAt }),
+        },
         p_restore: restore,
       }),
     deleteWorkout: (householdId, workoutId, editedAt) =>
@@ -594,6 +598,8 @@ export function createSupabaseTransport(
     beginHouseholdDeletion: (householdId) =>
       parsed(z.array(z.string()), 'begin_household_deletion', { household_id: householdId }),
     deleteHousehold: (householdId) => nothing('delete_household', { household_id: householdId }),
+    deleteAccount: (expectedProfileId) =>
+      nothing('delete_account', { expected_profile_id: expectedProfileId }),
     acknowledgeNotices: (householdId, keys) =>
       nothing('acknowledge_notices', { household_id: householdId, keys: [...keys] }),
     setAppView: (view) => nothing('set_app_view', { view }),
@@ -653,6 +659,7 @@ export function createSupabaseTransport(
           drafts: true,
           forms: true,
           collections: true,
+          variants: true,
           surveys: true,
         },
         AGENT_LOAD_TIMEOUT_MS,

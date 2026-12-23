@@ -457,14 +457,31 @@ export function linearTrend(
 const roundFor = (value: number, metric: GoalMetric | undefined) =>
   metric === 'weight' ? Math.round(value * 2) / 2 : Math.round(value);
 
+/**
+ * Spec 0201, REQ-014 (SA11-11): the bar runs from the best value before the goal started to the
+ * target, so 65 of 70 kg after 60 kg is half way, not 93 %. Without a value before: from 0.
+ */
+function performanceFraction(
+  current: number | undefined,
+  before: number | undefined,
+  target: number,
+): number {
+  if (current === undefined) return 0;
+  if (current >= target) return 1;
+  const from = before !== undefined && before < target ? before : 0;
+  return Math.min(1, Math.max(0, (current - from) / (target - from)));
+}
+
 function performanceProgress(goal: SportGoal, workouts: readonly Workout[], today: ISODate) {
   const from = addDays(today, 1 - TREND_WEEKS * 7);
   const points: { date: ISODate; value: number }[] = [];
   let reachedOn: ISODate | undefined;
+  let before: number | undefined;
   for (const workout of workouts) {
     if (!counted(goal, workout) || workout.date > today) continue;
     const value = sessionValue(goal, workout);
     if (value === undefined) continue;
+    if (workout.date < goal.startsOn && (before === undefined || value > before)) before = value;
     if (workout.date >= from) points.push({ date: workout.date, value });
     if (
       workout.date >= goal.startsOn &&
@@ -500,7 +517,7 @@ function performanceProgress(goal: SportGoal, workouts: readonly Workout[], toda
   return {
     kind: 'performance' as const,
     ...(current !== undefined ? { current } : {}),
-    fraction: Math.min(1, (current ?? 0) / goal.target),
+    fraction: performanceFraction(current, before, goal.target),
     ...(reachedOn ? { reachedOn } : {}),
     trend,
   };
@@ -628,7 +645,8 @@ export function goalProgressText(goal: SportGoal, progress: GoalProgress, today:
         ? 'noch kein Wert'
         : formatGoalValue(progress.current, goal.metric);
     if (progress.reachedOn) return `${value} · erreicht`;
-    return goal.endsOn ? `${value} · bis ${formatShortDate(goal.endsOn)}` : value;
+    // Spec 0201, REQ-014: „bis 16.2.“ stands in the title already.
+    return value;
   }
   const amounts = `${amountText(progress.value, goal)} von ${amountText(goal.target, goal)}${unitText(goal)}`;
   if (progress.value >= goal.target - 1e-9) return `${amounts} · erreicht`;

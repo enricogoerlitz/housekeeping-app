@@ -79,7 +79,7 @@ test.describe('on a touch phone', () => {
     await expect(tid(page, 'agent-screen')).toBeVisible();
     await expect.poll(() => shownTabs(page)).toBe(0);
     await tid(page, 'agent-close').click();
-    await expect(tid(page, 'tab-kalender')).toHaveAttribute('aria-selected', 'true');
+    await expect(tid(page, 'tab-kalender')).toHaveAttribute('aria-current', 'page');
   });
 
   test('AC-007, AC-035: "AI First 2", "AI Second 1" and "AI Second 2" order the bar, the rest is under ⊞', async ({
@@ -162,7 +162,8 @@ test('AC-011: "Kopieren" under each message, the whole chat as Markdown from ⋯
   await tid(page, 'agent-turn-0-copy').click();
   await expect.poll(clipboard).toBe('Was essen wir heute?');
   await tid(page, 'agent-turn-1-copy').click();
-  await expect.poll(clipboard).toBe('Wie wäre es mit **Mango-Curry**?');
+  // Spec 0193, REQ-012: plain text; the menu below keeps the Markdown.
+  await expect.poll(clipboard).toBe('Wie wäre es mit Mango-Curry?');
 
   await tid(page, 'agent-more').click();
   await tid(page, 'agent-more-markdown').click();

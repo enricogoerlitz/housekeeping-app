@@ -8,9 +8,12 @@ import {
 import {
   applyLabel,
   changeSeed,
+  declinedSubject,
   DESTRUCTIVE_HINT,
   isDeleteKind,
-  namedEntity,
+  loadedEntityRefs,
+  loadedEntryDetail,
+  standsSo,
   preselected,
   recheckAction,
   resolveAction,
@@ -22,6 +25,7 @@ import {
   type AgentProposal,
   type ChangeSeed,
   type ResolvedEntry,
+  undoAll,
 } from '@housekeeping/core';
 import { Button, Icon, SelectRow, Surface, Text, toast, useTheme } from '@housekeeping/ui';
 import { useState } from 'react';
@@ -144,7 +148,7 @@ export function AgentProposalCard(props: {
         !!data && preselected(action, resolveAction(action, data), all || index < FIRST_ROWS),
     })),
   );
-  const [restore, setRestore] = useState<(() => void) | undefined>();
+  const [restore, setRestore] = useState<(() => boolean) | undefined>();
   // Preview 28.11.: what applying made or changed shows as its card under the proposal.
   const [made, setMade] = useState<AgentEntityRef[]>([]);
   const [busy, setBusy] = useState(false);
@@ -345,19 +349,21 @@ export function AgentProposalCard(props: {
   const review =
     !props.loaded && proposal.actions.length === 1 && isOwnChange(0) && seedAt(0) !== undefined;
 
-  const undoAll = () => {
-    if (!restore) return;
+  const undoAllRows = () => {
     try {
-      restore();
-      setStates((current) =>
-        current.map((state, index) =>
-          state.phase !== 'done'
-            ? state
-            : { phase: staysAfterUndo(proposal.actions[index]!) ? 'kept' : 'undone' },
-        ),
-      );
-      setRestore(undefined);
-      setMade([]);
+      // Spec 0204, AC-005 (C12-01): someone changed a row meanwhile – nothing was taken back, the
+      // toast says so, the card stays as it is.
+      undoAll(restore, () => {
+        setStates((current) =>
+          current.map((state, index) =>
+            state.phase !== 'done'
+              ? state
+              : { phase: staysAfterUndo(proposal.actions[index]!) ? 'kept' : 'undone' },
+          ),
+        );
+        setRestore(undefined);
+        setMade([]);
+      });
     } catch (error) {
       toast.show({ message: errorMessage(error) });
     }
@@ -379,39 +385,30 @@ export function AgentProposalCard(props: {
     });
   };
 
-  // A chat from "Verlauf": the entries of the proposal the household has now.
+  // A chat from "Verlauf": the entries of the proposal the household has now (spec 0216, K15-01).
   const shown: AgentEntityRef[] = props.loaded
-    ? proposal.actions.flatMap((action): AgentEntityRef[] => {
-        if (!data || isDeleteKind(action.kind) || action.kind === 'add_to_list') return [];
-        if (action.entity === 'collection') {
-          // Spec 0165: a collection line shows the collection (by id, else by its title).
-          const collection =
-            data.recipes.find((row) => row.kind === 'collection' && row.id === action.id) ??
-            data.recipes.find((row) => row.kind === 'collection' && row.title === action.name);
-          return collection ? [{ kind: 'collection', id: collection.id }] : [];
-        }
-        const target = namedEntity(action.name, data);
-        return target ? [{ kind: target.kind, id: target.id }] : [];
-      })
+    ? data
+      ? loadedEntityRefs(proposal.actions, data)
+      : []
     : made;
   const cards = shown.filter(
     (ref, index) => shown.findIndex((other) => other.id === ref.id) === index,
   );
   const openRows = states.some((state) => state.phase === 'open');
-  const decline = useDecline(proposal.title ?? 'Vorschlag', testID);
+  const decline = useDecline(declinedSubject(proposal.title ?? 'Vorschlag', entries), testID);
   if (decline.line) return decline.line;
 
   return (
     <Surface testID={testID} style={{ gap: 6 }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
         <Icon name="sparkles" size={18} color="accent" />
-        <Text variant="bodyStrong" style={{ flex: 1 }}>
+        <Text variant="bodyStrong" heading level={2} style={{ flex: 1 }}>
           {proposal.title ?? 'Vorschlag'}
         </Text>
       </View>
       {props.loaded ? (
         <Text variant="small" color="muted" testID={`${testID}-loaded`}>
-          Vorschlag aus diesem Chat – zum Übernehmen frag noch einmal.
+          Früherer Vorschlag – Übernommenes steht schon in der App. Für Neues frag noch einmal.
         </Text>
       ) : null}
       <View>
@@ -444,15 +441,19 @@ export function AgentProposalCard(props: {
               >
                 <Icon
                   name={
-                    state.phase === 'done'
-                      ? 'check'
-                      : state.phase === 'failed' || entry.problem
-                        ? 'circle-alert'
-                        : state.phase === 'undone'
-                          ? 'undo'
-                          : state.phase === 'running'
-                            ? 'clock'
-                            : 'list-checks'
+                    props.loaded
+                      ? standsSo(entry)
+                        ? 'check'
+                        : 'list-checks'
+                      : state.phase === 'done'
+                        ? 'check'
+                        : state.phase === 'failed' || entry.problem
+                          ? 'circle-alert'
+                          : state.phase === 'undone'
+                            ? 'undo'
+                            : state.phase === 'running'
+                              ? 'clock'
+                              : 'list-checks'
                   }
                   size={18}
                   color={state.phase === 'done' ? 'accent' : 'muted'}
@@ -461,9 +462,11 @@ export function AgentProposalCard(props: {
                   <Text variant="rowTitle">{entry.title}</Text>
                   {/* A result reads in the line of what happened: "Auf die Liste · Übernommen". */}
                   <Text variant="small" color="muted" testID={`${rowId}-status`}>
-                    {warned || !status || props.loaded
-                      ? entry.detail
-                      : `${state.phase === 'done' ? (state.detail ?? entry.detail) : entry.detail} · ${status}`}
+                    {props.loaded
+                      ? loadedEntryDetail(entry)
+                      : warned || !status
+                        ? entry.detail
+                        : `${state.phase === 'done' ? (state.detail ?? entry.detail) : entry.detail} · ${status}`}
                   </Text>
                   {warned && status && !props.loaded ? (
                     <Text variant="small" color="warn" testID={`${rowId}-reason`}>
@@ -591,7 +594,7 @@ export function AgentProposalCard(props: {
               size="sm"
               disabled={busy || online.disabled}
               hint={online.hint}
-              onPress={undoAll}
+              onPress={undoAllRows}
               testID={`${testID}-undo`}
             />
           ) : busy ? null : (
@@ -618,6 +621,8 @@ export function AgentProposalCard(props: {
           seed={dialog.seed}
           data={data}
           onSaved={() => savedChange(dialog.index, dialog.seed)}
+          // Spec 0191, REQ-008 (K11-11): its toast's "Rückgängig" took the saved change back.
+          onUndone={() => setState(dialog.index, { phase: 'undone' })}
           onClose={() => setDialog(undefined)}
         />
       ) : null}

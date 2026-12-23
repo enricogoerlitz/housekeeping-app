@@ -1,3 +1,4 @@
+import { householdAwayOn, type ChoreAway } from './chore-schedule';
 import { contentsInBook, dishFitsPreference, type RecipeBook } from './collections';
 import { addDays, daysBetween, isoWeekday, startOfWeek, weekdayLong, weekdayShort } from './dates';
 import { deriveRecipeDiet, dietFitsPreference, dietLabel, recipeDietChip } from './diet';
@@ -550,6 +551,10 @@ export function slotSuggestions(
   options: { round?: number; shown?: readonly Id[]; withoutParked?: boolean } = {},
 ): SlotSuggestions {
   if (target.date < input.today) return EMPTY_SLOT;
+  // Spec 0208, REQ-004 (L13-10): a Tageszeit with a dish already is not free (as freeEvenings).
+  if (!freeEvenings(input.entries, [target.date], target.slotId, input.today).length) {
+    return EMPTY_SLOT;
+  }
   const ctx = contextOf(input);
   const eaters = eatersOf(ctx, target.eaterIds);
   const seed = `${input.householdId}|${startOfWeek(target.date)}|${target.slotId}|${options.round ?? 0}`;
@@ -601,21 +606,29 @@ export function suggestionsHeading(date: ISODate, slotId: Id, slots: readonly Me
 
 /**
  * The free evenings of a week from today on (REQ-008): no recipe, restaurant, free text or
- * leftovers in that Tageszeit; activities do not count.
+ * leftovers in that Tageszeit; activities do not count. With `away`, an evening the whole
+ * household is on a trip is not free either (spec 0196, REQ-001).
  */
 export function freeEvenings(
   entries: readonly MealPlanEntry[],
   week: readonly ISODate[],
   slotId: Id,
   today: ISODate,
+  away?: ChoreAway,
 ): ISODate[] {
   return week.filter(
     (date) =>
       date >= today &&
+      !(away && householdAwayOn(date, away)) &&
       !entries.some(
         (entry) => entry.date === date && entry.slotId === slotId && FOOD_KINDS.has(entry.kind),
       ),
   );
+}
+
+/** The days of the week from today on when the whole household is away (spec 0196, REQ-001). */
+export function awayEvenings(week: readonly ISODate[], today: ISODate, away: ChoreAway): ISODate[] {
+  return week.filter((date) => date >= today && householdAwayOn(date, away));
 }
 
 /**
@@ -854,9 +867,9 @@ export function weekPlannedNotice(assignments: readonly WeekAssignment[]): strin
   ].join(' · ');
 }
 
-/** The line above the week: "5 Abende frei". */
-export function weekLineLabel(free: number): string {
-  return `${evenings(free)} frei`;
+/** The line above the week: "5 Abende frei", "1 Abend frei · 6 verreist" (spec 0196, REQ-001). */
+export function weekLineLabel(free: number, away = 0): string {
+  return away > 0 ? `${evenings(free)} frei · ${away} verreist` : `${evenings(free)} frei`;
 }
 
 /** After planning: "4 Gerichte nicht auf der Liste". */

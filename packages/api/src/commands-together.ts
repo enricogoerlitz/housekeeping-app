@@ -3,20 +3,27 @@
 // in the household may change every training (spec 0111, Entscheidung 8). Each command checks every
 // document before it queues one, so nothing stops halfway.
 import {
+  changedSince,
   copyWorkoutFor,
   workoutGroupKey,
   groupPartners,
   joinGroup,
+  laterEditedAt,
+  newWorkout,
+  nextTimeExercises,
   planDateProblem,
+  planExercises,
   startPlannedWorkout,
   togetherWorkoutFor,
+  undoRefusedMessage,
   WorkoutSchema,
   type ISODate,
   type Workout,
   type WorkoutLinkFields,
 } from '@housekeeping/core';
 
-import { changeTraining } from './commands-training';
+import { changeTraining, checkTrainingPlan } from './commands-training';
+import { deleteWorkout, restoreWorkout } from './commands-workouts';
 import { getData, getState, newId, nowISO, queueStoreAction } from './store';
 
 const queue = (workout: Workout) =>
@@ -35,7 +42,9 @@ function find(id: string): Workout {
 function saveChanged(pairs: readonly [Workout, Workout][]): void {
   const changed = pairs
     .filter(([before, after]) => before !== after)
-    .map(([, after]) => WorkoutSchema.parse({ ...after, editedAt: nowISO() }));
+    .map(([before, after]) =>
+      WorkoutSchema.parse({ ...after, editedAt: laterEditedAt(nowISO(), before.editedAt) }),
+    );
   for (const workout of changed) queue(workout);
 }
 
@@ -141,49 +150,101 @@ function joiningOf(source: Workout, memberId: string, withExercises: boolean): W
 }
 
 /**
+ * Spec 0201, Entscheidung 9: what „Rückgängig“ in the hint of a join undoes, exactly what the join
+ * did: the training it made is deleted, a training that was there before only leaves the group.
+ */
+export interface JoinUndo {
+  /** The training the join made. */
+  created?: Workout;
+  /** The training the join linked, as it was before. */
+  linked?: Workout;
+}
+
+/** A training that was there before is linked by writing `before` as `after`. */
+function linkExisting(before: Workout, after: Workout): JoinUndo {
+  saveChanged([[before, after]]);
+  return before === after ? {} : { linked: before };
+}
+
+/**
  * REQ-006 at another person's training, spec 0151 „Mitmachen“: with a training of mine on her day
  * of her Sportart both are linked (AC-022), else I get mine in her group on her day, with the same
- * exercises and my values (spec 0151, AC-001, AC-002). Returns my training.
+ * exercises and my values (spec 0151, AC-001, AC-002). Returns my training and its undo.
  */
-export function trainTogether(id: string): Workout {
+export function trainTogetherWithUndo(id: string): { workout: Workout; undo: JoinUndo } {
   const state = getState();
   const theirs = find(id);
   const mine = trainingOfDay(state.currentMemberId, theirs);
   if (mine) {
     const linked = joinGroup(mine, theirs);
-    saveChanged([[mine, linked]]);
-    return linked;
+    return { workout: linked, undo: linkExisting(mine, linked) };
   }
   const joining = joiningOf(theirs, state.currentMemberId, true);
   queue(joining);
-  return joining;
+  return { workout: joining, undo: { created: joining } };
+}
+
+/** `trainTogetherWithUndo` without its undo. */
+export function trainTogether(id: string): Workout {
+  return trainTogetherWithUndo(id).workout;
 }
 
 /**
  * REQ-006 at my training, spec 0151 „Nadja dazunehmen“ (REQ-001): her training of my day and
  * Sportart is linked with mine (only mine is written); else she gets hers in my group on my day,
  * with the same exercises and her values of last time (`withExercises: false`: none, for the
- * Mitschrift). Returns her training. Spec 0150 calls it for „Für: Gemeinsam“. Works offline.
+ * Mitschrift). Returns her training and the undo. Works offline.
  */
-export function addTrainingPartner(
+export function addTrainingPartnerWithUndo(
   workoutId: string,
   memberId: string,
   options: { withExercises?: boolean } = {},
-): Workout {
+): { workout: Workout; undo: JoinUndo } {
   const data = getData();
   const mine = find(workoutId);
   if (!data.household.memberIds.includes(memberId) || memberId === mine.memberId) {
     throw new Error('Diese Person gehört nicht zum Haushalt.');
   }
   const theirs = trainingOfDay(memberId, mine);
-  if (theirs) {
-    saveChanged([[mine, joinGroup(mine, theirs)]]);
-    return theirs;
-  }
+  if (theirs) return { workout: theirs, undo: linkExisting(mine, joinGroup(mine, theirs)) };
   const joining = joiningOf(mine, memberId, options.withExercises !== false);
   queue(joining);
-  return joining;
+  return { workout: joining, undo: { created: joining } };
 }
+
+/** `addTrainingPartnerWithUndo` without its undo; spec 0150 calls it for „Für: Gemeinsam“. */
+export function addTrainingPartner(
+  workoutId: string,
+  memberId: string,
+  options: { withExercises?: boolean } = {},
+): Workout {
+  return addTrainingPartnerWithUndo(workoutId, memberId, options).workout;
+}
+
+/**
+ * „Rückgängig“ of a join: the training it made goes, a linked one gets its group back. Spec 0221,
+ * REQ-001: a training someone worked in since is not deleted; throws the hint that says so.
+ */
+export function undoJoin(undo: JoinUndo): void {
+  const { created } = undo;
+  if (created) {
+    const now = getData().workouts.find((workout) => workout.id === created.id);
+    const { currentMemberId, members } = getState();
+    const conflict = changedSince(created, now, currentMemberId);
+    if (conflict) throw new Error(undoRefusedMessage(conflict, currentMemberId, members));
+    deleteWorkout(created.id);
+  }
+  const before = undo.linked;
+  if (!before) return;
+  changeTraining(before.id, (workout) => ({ ...workout, groupId: before.groupId ?? before.id }));
+}
+
+/**
+ * A training leaves its group by becoming its own group key: save_workout keeps a stored group when
+ * the document has none (spec 0143, Entscheidung 2), so removing `groupId` would not reach the
+ * server.
+ */
+const joinedAnother = (workout: Workout) => !!workout.groupId && workout.groupId !== workout.id;
 
 /**
  * Spec 0155, REQ-005 („Für: Gemeinsam“ in the start sheet): every other member of the household
@@ -212,4 +273,90 @@ export function startGroupTraining(id: string): Workout | undefined {
   }
   if (plan.status !== 'planned') return plan;
   return changeTraining(id, (workout) => startPlannedWorkout(workout, state.today)) ?? plan;
+}
+
+/**
+ * Spec 0201, REQ-007 (SH11-04): „Nächstes Mal planen“ in a training gone through together: one plan
+ * per person of `sourceIds` (the page's training first), each with what she did
+ * (`nextTimeExercises` of her own part, her own values), on `date` at `link`, the others in the
+ * group of the first, so they train together again. A former member's part is left out. Every plan
+ * is checked before one is queued. Works offline. Returns the plans, the first one's first.
+ */
+export function planNextTimeTogether(
+  sourceIds: readonly string[],
+  options: { date: ISODate; link?: WorkoutLinkFields },
+): Workout[] {
+  const state = getState();
+  const sources = sourceIds.flatMap((id) => {
+    const source = getData().workouts.find((candidate) => candidate.id === id);
+    return source && source.memberId !== null ? [{ ...source, memberId: source.memberId }] : [];
+  });
+  if (sources.length === 0) throw new Error('Dieses Training gibt es nicht mehr.');
+  for (const source of sources) {
+    checkTrainingPlan({ sportKey: source.sportKey, date: options.date, memberId: source.memberId });
+  }
+  const leadId = newId();
+  const plans = sources.map((source, index) =>
+    WorkoutSchema.parse({
+      ...newWorkout({
+        id: index === 0 ? leadId : newId(),
+        householdId: state.activeHouseholdId,
+        memberId: source.memberId,
+        sportKey: source.sportKey,
+        name: source.name,
+        date: options.date,
+        now: nowISO(),
+        link: options.link,
+      }),
+      exercises: planExercises(nextTimeExercises(source), newId),
+      ...(index === 0 ? {} : { groupId: leadId }),
+      // As the device shows it until the server's answer sets it (spec 0132, Entscheidung 19).
+      updatedBy: null,
+    }),
+  );
+  for (const plan of plans) queue(plan);
+  return plans;
+}
+
+/** What `removeTrainingPartner` took out, for „Rückgängig“. */
+export interface TakenPartner {
+  /** Her training that had joined the group, deleted. */
+  deleted?: Workout;
+  /** The trainings that left her group (her own training was the group's key), as they were. */
+  unlinked: Workout[];
+}
+
+/**
+ * Spec 0201, REQ-010 (SH11-16) „Nadja herausnehmen“ (⋯, asks first when she has sets): her
+ * part leaves the group of `workoutId`. Her training that joined the group is deleted (offline too,
+ * returned for „Rückgängig“); when her own training is the group's key (it was only linked), it
+ * stays and the others leave her group instead, the first of them keeping the rest together.
+ */
+export function removeTrainingPartner(workoutId: string, memberId: string): TakenPartner {
+  const workouts = getData().workouts;
+  const training = find(workoutId);
+  const group = [training, ...groupPartners(training, workouts)];
+  const hers = group.find((workout) => workout.memberId === memberId);
+  if (!hers || hers.id === training.id) throw new Error('Diese Person trainiert hier nicht mit.');
+  if (joinedAnother(hers)) {
+    const deleted = deleteWorkout(hers.id);
+    return deleted ? { deleted, unlinked: [] } : { unlinked: [] };
+  }
+  const others = group.filter((workout) => workout.groupId === hers.id);
+  const [anchor] = others;
+  if (!anchor) return { unlinked: [] };
+  for (const other of others) {
+    changeTraining(other.id, (workout) => ({ ...workout, groupId: anchor.id }));
+  }
+  return { unlinked: others };
+}
+
+/** „Rückgängig“ of `removeTrainingPartner`: her training comes back, or the group as it was. */
+export function restoreTrainingPartner(taken: TakenPartner): void {
+  if (taken.deleted) restoreWorkout(taken.deleted);
+  for (const before of taken.unlinked) {
+    changeTraining(before.id, (workout) =>
+      workout.groupId === before.groupId ? workout : { ...workout, groupId: before.groupId },
+    );
+  }
 }

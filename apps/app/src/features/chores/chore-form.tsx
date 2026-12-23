@@ -4,9 +4,13 @@ import {
   draftNextAssignee,
   draftNextDueOn,
   hasNextDueField,
+  MAX_TURNS,
   monthName,
   offersChoreNotice,
   rhythmPatch,
+  rotationFrom,
+  rotationSummary,
+  rotationTurns,
   seasonLabel,
   seasonMonths,
   TIME_FIELD_WORDS,
@@ -17,6 +21,7 @@ import {
   type ChoreDraftPart,
   type ChoreEffortChoice,
   type ChoreRhythm,
+  type Id,
   type ISODate,
   type Member,
   type TimeOfDay,
@@ -24,6 +29,7 @@ import {
 import {
   Chip,
   ChoiceChips,
+  revealInScrollParent,
   Row,
   Stack,
   SwitchRow,
@@ -31,7 +37,8 @@ import {
   TextField,
   TimeField,
 } from '@housekeeping/ui';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { View, type HostInstance } from 'react-native';
 
 import { DateChips } from './date-chips';
 import { Stepper } from './stepper';
@@ -82,6 +89,29 @@ function Field(props: { label: string; children: ReactNode }) {
 }
 
 /**
+ * „Wähle mindestens einen Tag.“: read out as it appears and moved into the window's view, since
+ * „Anlegen“ may stand far below it (spec 0213, REQ-010, A14-04); like a field's own error.
+ */
+function WeekdayError(props: {
+  text: string;
+  days: RefObject<HostInstance | null>;
+  testID: string;
+}) {
+  const { days } = props;
+  useEffect(() => {
+    // The days with it, so the chips to tap stand in view too.
+    requestAnimationFrame(() => revealInScrollParent(days.current, { align: 'nearest' }));
+  }, [days]);
+  return (
+    <View accessibilityRole="alert">
+      <Text variant="small" color="warn" testID={props.testID}>
+        {props.text}
+      </Text>
+    </View>
+  );
+}
+
+/**
  * Rhythm chips and the details of the chosen rhythm. `prefix` keeps test ids apart. With `dates`
  * (the chore form) also „Nächstes Mal“ and, creating, „Zuletzt erledigt (optional)“ (spec 0026,
  * REQ-002); `isNew`: „Bei Bedarf“ makes the assignment „Egal“ (REQ-004).
@@ -98,6 +128,7 @@ export function RhythmField(props: {
   const { draft, update } = props;
   const id = (name: string) => `${props.prefix ?? ''}${name}`;
   const set = (patch: Partial<ChoreDraft>) => update(patch, 'rhythm');
+  const weekdayRow = useRef<HostInstance>(null);
   const toggleWeekday = (day: number) =>
     set({
       weekdays: draft.weekdays.includes(day)
@@ -129,21 +160,21 @@ export function RhythmField(props: {
       ) : null}
       {draft.rhythm === 'weekly' ? (
         <Stack gap={10}>
-          <Row wrap gap={6}>
-            {WEEKDAYS.map((day) => (
-              <Chip
-                key={day}
-                label={weekdayShortName(day)}
-                selected={draft.weekdays.includes(day)}
-                onPress={() => toggleWeekday(day)}
-                testID={id(`wd-${day}`)}
-              />
-            ))}
-          </Row>
+          <View ref={weekdayRow}>
+            <Row wrap gap={6}>
+              {WEEKDAYS.map((day) => (
+                <Chip
+                  key={day}
+                  label={weekdayShortName(day)}
+                  selected={draft.weekdays.includes(day)}
+                  onPress={() => toggleWeekday(day)}
+                  testID={id(`wd-${day}`)}
+                />
+              ))}
+            </Row>
+          </View>
           {props.weekdayError ? (
-            <Text variant="small" color="warn" testID={id('wd-error')}>
-              {props.weekdayError}
-            </Text>
+            <WeekdayError text={props.weekdayError} days={weekdayRow} testID={id('wd-error')} />
           ) : null}
           <Stepper
             label="Wochen"
@@ -241,6 +272,10 @@ export function AssignmentField(props: {
   const { draft } = props;
   const id = (name: string) => `${props.prefix ?? ''}${name}`;
   const set = (patch: Partial<ChoreDraft>) => props.update(patch, 'assignment');
+  const nextId = draftNextAssignee(
+    draft,
+    props.members.map((entry) => entry.id),
+  );
   return (
     <Field label="Zuständigkeit">
       <Row wrap gap={8}>
@@ -262,18 +297,22 @@ export function AssignmentField(props: {
                 key={member.id}
                 label={member.name}
                 icon="user"
-                selected={
-                  draftNextAssignee(
-                    draft,
-                    props.members.map((entry) => entry.id),
-                  ) === member.id
-                }
+                selected={nextId === member.id}
                 onPress={() => props.update({ nextAssigneeId: member.id })}
                 testID={id(`next-${member.id}`)}
               />
             ))}
           </Row>
         </Field>
+      ) : null}
+      {draft.assignment === 'rotating' ? (
+        <TurnsField
+          draft={draft}
+          members={props.members}
+          nextId={nextId}
+          set={set}
+          prefix={props.prefix}
+        />
       ) : null}
       {draft.assignment === 'fixed' ? (
         <Row wrap gap={8}>
@@ -291,12 +330,51 @@ export function AssignmentField(props: {
       ) : (
         <Text variant="small" color="muted">
           {draft.assignment === 'rotating'
-            ? 'Dran ist, wer nach der Person kommt, die zuletzt erledigt hat.'
+            ? `${rotationSummary(props.members, draft.turns, nextId)}, dann wieder von vorn.`
             : draft.assignment === 'anyone'
               ? 'Wer es zuerst macht.'
               : 'Braucht euch beide und zählt für beide.'}
         </Text>
       )}
+    </Field>
+  );
+}
+
+/**
+ * „Wie oft hintereinander“ (spec 0206, REQ-001): per person of the rotation how often she is up
+ * in a row before the next one, 1–9.
+ */
+function TurnsField(props: {
+  draft: ChoreDraft;
+  members: Member[];
+  /** „Als Nächstes dran“: the steppers start with her (spec 0213, REQ-004, Z14-03). */
+  nextId: Id | undefined;
+  set: (patch: Partial<ChoreDraft>) => void;
+  prefix?: string;
+}) {
+  const { draft } = props;
+  const rotation: Assignment = {
+    type: 'rotating',
+    memberIds: props.members.map((member) => member.id),
+    turns: draft.turns,
+  };
+  return (
+    <Field label="Wie oft hintereinander">
+      <Stack gap={8}>
+        {rotationFrom(props.members, props.nextId).map((member) => (
+          <Stepper
+            key={member.id}
+            // Spec 0213, REQ-007 (Y14-03): named like the line it changes, „Enrico 2×“.
+            label={member.name}
+            value={rotationTurns(rotation, member.id)}
+            min={1}
+            max={MAX_TURNS}
+            onChange={(count) => props.set({ turns: { ...draft.turns, [member.id]: count } })}
+            format={(value) => `${member.name} ${value}×`}
+            testID={`${props.prefix ?? ''}turns-${member.id}`}
+          />
+        ))}
+      </Stack>
     </Field>
   );
 }

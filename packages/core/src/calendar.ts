@@ -6,6 +6,7 @@ import {
   formatLongDate,
   formatShortDate,
   isoWeekNumber,
+  monthName,
   parseISODate,
   startOfWeek,
   toISODate,
@@ -20,20 +21,6 @@ import type { Id, ISODate, MealPlanEntry, MealSlot, Recipe } from './types';
 
 export type CalendarView = 'week' | 'month' | 'year';
 
-const MONTHS = [
-  'Januar',
-  'Februar',
-  'März',
-  'April',
-  'Mai',
-  'Juni',
-  'Juli',
-  'August',
-  'September',
-  'Oktober',
-  'November',
-  'Dezember',
-];
 const MONTHS_SHORT = [
   'Jan',
   'Feb',
@@ -52,10 +39,6 @@ const MONTHS_SHORT = [
 const day = (iso: ISODate) => parseISODate(iso).getDate();
 const monthIndex = (iso: ISODate) => parseISODate(iso).getMonth();
 
-/** "Januar" … "Dezember" for a month index 0…11; "" otherwise. */
-export function monthName(index: number): string {
-  return MONTHS[index] ?? '';
-}
 /** "Jan" … "Dez" for a month index 0…11; "" otherwise. */
 export function monthShortName(index: number): string {
   return MONTHS_SHORT[index] ?? '';
@@ -114,6 +97,16 @@ export function monthGrid(iso: ISODate): ISODate[][] {
     weeks.push(Array.from({ length: 7 }, (_, offset) => addDays(monday, offset)));
   }
   return weeks;
+}
+
+/**
+ * Months a row in the year view by the window's width: four from the desktop width (1100 px),
+ * three from 400 px, two below, where three left a day about 12 px and its two digits ran into
+ * the next day's (spec 0197, REQ-003).
+ */
+export function yearColumns(windowWidth: number): number {
+  if (windowWidth >= 1100) return 4;
+  return windowWidth >= 400 ? 3 : 2;
 }
 
 /** The first days of the twelve months of a year. */
@@ -379,7 +372,8 @@ export function periodNavLabel(
   const first = periodStart(view, start);
   const label =
     view === 'week'
-      ? dateRangeLabel(first, addDays(first, 6))
+      ? // Spec 0196, AC-020: with its KW like on wide screens and in "Aus Kalender".
+        weekRangeLabel(first)
       : view === 'month'
         ? monthTitle(first)
         : first.slice(0, 4);

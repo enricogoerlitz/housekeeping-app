@@ -61,6 +61,8 @@ describe('sendAgentMessage', () => {
         forms: true,
         // Spec 0165, AC-023: the app shows collection lines.
         collections: true,
+        // Spec 0214, AC-012: the app shows recipe cards in a variant.
+        variants: true,
       }),
     ]);
     expect((sent[0] as { timeZone: string }).timeZone).toMatch(/\w/);
@@ -81,6 +83,25 @@ describe('sendAgentMessage', () => {
     ).catch((error: unknown) => error);
     expect(failed).toBeInstanceOf(AiError);
     expect((failed as AiError).message).toBe(AI_CHAT_TOO_LONG_MESSAGE);
+  });
+
+  it('spec 0193, AC-021: an unreachable agent says „KI-Agent“, in the stream and before it', async () => {
+    await fx.startEnrico();
+    fx.server.setAi({});
+    const lost = await sendAgentMessage(
+      { message: 'x', place },
+      () => undefined,
+      new AbortController().signal,
+    ).catch((error: unknown) => error);
+    expect((lost as AiError).reason).toBe('unavailable');
+    expect((lost as AiError).message).toBe('Der KI-Agent ist gerade nicht erreichbar');
+    fx.server.setAi({ agent: () => [{ type: 'error', error: 'ai_unavailable' }] });
+    const streamed = await sendAgentMessage(
+      { message: 'x', place },
+      () => undefined,
+      new AbortController().signal,
+    ).catch((error: unknown) => error);
+    expect((streamed as AiError).message).toBe('Der KI-Agent ist gerade nicht erreichbar');
   });
 
   it('an error event in the stream is an AiError after the events before it', async () => {
@@ -142,6 +163,19 @@ describe('a lost connection (spec 0069, REQ-019; spec 0075, REQ-002)', () => {
   it('AC-024: a stream that ends without "done" is "interrupted"', async () => {
     await fx.startEnrico();
     fx.server.setAi({ agent: () => answer.slice(0, 2) });
+    const failed = await sendAgentMessage(
+      { message: 'x', place },
+      () => undefined,
+      new AbortController().signal,
+    ).catch((error: unknown) => error);
+    expect((failed as AiError).reason).toBe('interrupted');
+    expect((failed as AiError).message).toBe('Antwort unterbrochen');
+  });
+
+  it('spec 0204, AC-010: a first message lost on its way is "interrupted" like any other', async () => {
+    await fx.startEnrico();
+    fx.server.setAi({ agent: () => answer });
+    fx.server.failNext('ai-agent', new TransportError('transient', 'network', 0));
     const failed = await sendAgentMessage(
       { message: 'x', place },
       () => undefined,

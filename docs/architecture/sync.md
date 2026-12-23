@@ -619,6 +619,9 @@ die Zeile: nur die Person selbst, offline aus dem Cache. `CACHE_VERSION` 27.
   gewordenen Eintrags in `private.deletions` ab (`kind = 'visit'`); kommt derselbe Eintrag mit demselben Ziel von
   derselben Person innerhalb einer Stunde zurück, kommen sie mit, auf jedem Weg (`apply_changes`, `restore_*`). Der Diff
   zeigt Verschwinden und Wiederkommen sofort und sendet dafür nichts (`RPC_ONLY`, `CASCADE_CHILDREN`).
+- **Nachtrag Spec 0225:** Mit den Sternen kommen auch die Kommentare zurück. Für die Bewertungen einer gelöschten Reise
+  gilt dasselbe (Trigger auf `trips`, `kind = 'trip'`), und die Schnappschüsse von `delete_recipe`, `delete_restaurant`
+  und `delete_activity` enthalten auch die Kommentare (`item_comments`) und die Notizen der Serientermine.
 
 ## Nachtrag Spec 0108 — Gemeinsamer Einkaufsgang
 
@@ -655,8 +658,9 @@ p_edited_at)` immer `deleted`. Beide `security invoker`, RLS prüft. Im Gerät
 - Jede Änderung an einem Training geht als ganzes Dokument mit einer Kennung vom Gerät über die
   Offline-Warteschlange (`saveWorkout`, `deleteWorkout`), auch online. Einträge desselben Trainings
   werden zusammengefasst; Löschen eines nie gesendeten Trainings entfernt beide Einträge.
-- Konflikte: Es gewinnt der zuletzt geänderte Stand (`edited_at` vom Gerät, gekappt auf `now()`);
-  ein Grabstein sperrt veraltete Speicher-Einträge, nur „Rückgängig“ (`p_restore`) legt wieder an.
+- Konflikte: Zwei Geräte werden zusammengeführt (Nachtrag Spec 0223). Nur für Einträge ohne Basis
+  gewinnt der zuletzt geänderte Stand als Ganzes (`edited_at` vom Gerät, gekappt auf `now()`). Ein
+  Grabstein sperrt veraltete Speicher-Einträge, nur „Rückgängig“ (`p_restore`) legt wieder an.
 - Ein dauerhaft abgelehnter Trainings-Eintrag wird nicht verworfen: Er bleibt markiert auf dem
   Gerät (`HouseholdData.workoutSync`, „Nicht gespeichert“), wird nicht erneut gesendet und zählt für
   die Abmelde-Warnung; eine neue Änderung ersetzt ihn, „Verwerfen“ entfernt ihn. Abgelehnte Einträge
@@ -665,12 +669,29 @@ p_edited_at)` immer `deleted`. Beide `security invoker`, RLS prüft. Im Gerät
 - Sport hat als eigene Adresse eigenen Speicher (ADR-0025): Trainings aus Sport warten in dessen
   Warteschlange.
 
+## Nachtrag Spec 0223 — Gemeinsames Training zusammenführen (ADR-0024, Nachtrag 23.12.2026)
+
+- Ein wartender Trainings-Eintrag trägt `base` (Stand vor der ersten wartenden Änderung, `null` = neu),
+  `maybeSent` (gesendete Fassungen ohne Antwort) und `times` (wann das Gerät welche Stelle geändert hat).
+  Ersetzt ein Eintrag einen anderen desselben Trainings, bleibt die älteste Basis. Eine Änderung während
+  des Sendens ist `baseUnconfirmed`: Ihre Basis wird erst genannt, wenn der Server sie genau so
+  gespeichert hat; sonst wird zuerst abgeglichen und zusammengeführt. Einträge ohne `base`
+  (ältere Version) gehen nach der alten Regel raus.
+- `save_workout` liest `base_edited_at` im Dokument: Nur der Stand mit genau diesem `edited_at` wird
+  ersetzt, sonst `stale` ohne Schreiben. Dann: Abgleich (`pullFresh`), `mergeWorkouts` (core), erneut
+  speichern, höchstens fünfmal; gelingt der Abgleich nicht, wartet der Eintrag wie ohne Netz.
+- Regeln: unabhängige Änderungen bleiben alle; derselbe Satz: der spätere ganz; geändert schlägt
+  gelöscht (Satz, Route, Übung); das ganze Training gelöscht: gelöscht. Was nicht gilt, nennt ein Hinweis
+  (`workoutMergedMessage`) auf dem Gerät, dessen Änderung ersetzt wurde. Auf dem anderen Gerät erkennt
+  ihn der Pull am Vermerk `overrode` („Person Zeitpunkt“) an Satz, Route oder Übung.
+- Cache-Form unverändert, keine neue Spalte, kein neuer Lesezugriff.
+
 ## Nachtrag Spec 0148 — Trainingsbuch
 
 - Ein Training ist nur noch `planned` oder `done`; das Gerät setzt `status` bei jeder Änderung aus
   dem Inhalt (`settleStatus` in core). `started_at` ist gelöscht, Soll-Felder und `restS` entfallen,
   Satz und Übung tragen eine `note` (1–500 Zeichen). `save_workout` und `guard_workout` prüfen das;
-  Schreiben, Konflikte und Löschen bleiben wie in Spec 0111 (ADR-0024). Cache-Version 43.
+  Schreiben, Konflikte und Löschen blieben wie in Spec 0111 (ADR-0024). Cache-Version 43.
 - Ältere Warteschlangen-Einträge mit `status: 'running'` und `startedAt` liest `WorkoutSchema`
   als Training mit Status aus dem Inhalt und ohne Startzeit; ein unbekannter Status wird abgelehnt.
 - „Für Nadja kopieren“ (`copyTraining` mit `memberId`) legt die Kopie als Dokument der anderen
@@ -700,3 +721,35 @@ p_edited_at)` immer `deleted`. Beide `security invoker`, RLS prüft. Im Gerät
   Haushalte neu, Schreiben bleibt möglich.
 - Jeder RPC-Aufruf endet nach 15 s, auch wenn seine Anfrage nie startet (supabase-js wartet vor dem
   `fetch` auf die Sitzung). Sein Signal ist dann abgebrochen, er wird nie später gesendet.
+
+## Nachtrag Spec 0192 — Fenster am letzten Pull, ehrliche Zustände
+
+- Jede Delta-Abfrage überlappt weiter um das Sicherheitsfenster, gemessen aber am späteren von
+  Tabellen-Cursor und `serverTime` des letzten Pulls: `since = max(Cursor, pulledAt) − 2 min`.
+  Was der letzte Pull nicht sehen konnte, committet nach seinem Snapshot; dessen `updated_at`
+  liegt also nach `serverTime − 2 min` (keine Transaktion länger als 2 min, wie bisher). Vorher
+  lieferte eine ruhige Tabelle bei jedem Pull ihre letzten zwei Minuten erneut (bei Sammel-Inserts
+  wie den Starter-Katalogen: alles). Der Horizont der Grabsteine bleibt am Cursor.
+- `lastSyncedAt` steht in `meta` und überlebt den Neustart (keine neue Cache-Version).
+- Ein Pull mit Netzfehler bei „online“ gemeldetem Browser wird nach 1, 2, 5, 10, dann alle 30 s
+  wiederholt; `syncNow` („Erneut versuchen“, „Jetzt abgleichen“) läuft auch nach so einem Fehler.
+- `commitHeld`: ein Fenster wartet auf die Antwort; ein Netzfehler nimmt die Änderung sofort zurück
+  (wie eine Ablehnung, ohne Toast). Kam sie doch an, bringt sie der nächste Pull.
+- `SyncState.unsent` zählt die wartenden Offline-Änderungen (Zeile unter dem Offline-Banner).
+- Die Annahme „keine Transaktion länger als 2 min“ trägt das Fenster jetzt allein. Sie gilt auch
+  für Server-Schreiber (Cron, Edge Functions, `service_role`): lange Läufe in kurze Transaktionen
+  teilen.
+
+## Nachtrag Spec 0222 — Konto löschen
+
+- Nur online, nie über die Warteschlange. Reihenfolge der App: erst abgleichen, dann die selbst
+  begonnenen KI-Chats in Haushalten mit anderen (`ai-agent` `delete`), dann die Haushalte ohne andere
+  Mitglieder wie bei „Haushalt löschen“, zuletzt `delete_account` (für `auth.uid()`; die mitgeschickte ID wird nur verglichen).
+  Vor jeder Anfrage prüft die App, ob Sitzung und Person noch dieselben sind; sonst hört sie auf.
+- `delete_account` lehnt mit `household_remaining` oder `ai_chats_remaining` ab, solange davon etwas
+  übrig ist. Sonst löscht es in einer Transaktion Trainings, Körperdaten, eigene Ziele, das eigene
+  „Rückgängig“ und Einladungen an die eigene Adresse, beendet die Mitgliedschaften (`remove_member`)
+  und löscht `auth.users`; das Profil geht per Kaskade. Andere Geräte des Haushalts erfahren es über
+  Löschprotokoll und `updated_at` wie bei einem Austritt.
+- Eine neue Tabelle mit Personenbezug gehört in die Tabelle „Daten“ der Spec 0222 und in
+  `supabase/tests/delete_account.test.sql`; der Test schlägt sonst fehl.

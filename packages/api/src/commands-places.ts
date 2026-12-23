@@ -1,6 +1,11 @@
 // Deleting a restaurant or an activity with "Rückgängig" (spec 0024, REQ-010): one RPC each, shown
 // at once as the server will do it (core placeDeletionEffect), undone with the restore RPC.
-import { placeDeletionEffect, type Id, type PlaceKind } from '@housekeeping/core';
+import {
+  placeDeletionCounts,
+  placeDeletionEffect,
+  type Id,
+  type PlaceKind,
+} from '@housekeeping/core';
 
 import { removeQuietly } from './photos-remote';
 import {
@@ -90,6 +95,29 @@ function deletePlace(kind: PlaceKind, id: Id): PlaceDeletion | undefined {
   );
   confirmed.catch(() => {});
   return { kind, id, entries: effect.removedIds.length, photoPath: place.photoPath, confirmed };
+}
+
+/**
+ * Spec 0218, REQ-003 (L15-03): what deleting the restaurant or activity does besides, for its
+ * question (core `recipeDeletionQuestion`); undefined when it is not there.
+ */
+export function placeDeletionSummary(
+  kind: PlaceKind,
+  id: Id,
+): { removed: number; kept: number; ratings: number; comments: number } | undefined {
+  const data = getData();
+  const place =
+    kind === 'restaurant'
+      ? data.restaurants.find((candidate) => candidate.id === id)
+      : data.activities.find((candidate) => candidate.id === id);
+  if (!place) return undefined;
+  return placeDeletionCounts({
+    kind,
+    place,
+    entries: data.planEntries,
+    today: getState().today,
+    comments: data.itemComments,
+  });
 }
 
 /** "Löschen" of a restaurant (AC-034); see deletePlace. */

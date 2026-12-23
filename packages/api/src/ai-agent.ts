@@ -15,7 +15,7 @@ import {
   type Id,
 } from '@housekeeping/core';
 
-import { AiError, aiCall, type AiErrorReason } from './ai';
+import { AGENT_UNAVAILABLE_MESSAGE, AiError, aiCall, type AiErrorReason } from './ai';
 import { householdCall, onlineCall } from './backend';
 import { getState, OfflineError } from './store';
 import { TransportError } from './transport';
@@ -26,6 +26,17 @@ const STREAM_REASON: Record<string, AiErrorReason> = {
   ai_unavailable: 'unavailable',
   blocked: 'blocked',
 };
+
+/** Spec 0193, REQ-013: an AI call of the agent; unreachable, it names the KI-Agent. */
+async function agentCall<T>(send: Parameters<typeof aiCall<T>>[0]): Promise<T> {
+  try {
+    return await aiCall(send);
+  } catch (error) {
+    if (error instanceof AiError && error.reason === 'unavailable')
+      throw new AiError('unavailable', AGENT_UNAVAILABLE_MESSAGE);
+    throw error;
+  }
+}
 
 function deviceTimeZone(): string {
   try {
@@ -114,7 +125,7 @@ export async function sendAgentMessage(
   try {
     // Online like every write; the pull after it brings the chat's row (REQ-008). A refusal of
     // the transport becomes the AI's message (aiCall).
-    await aiCall(() =>
+    await agentCall(() =>
       householdCall(async (transport) => {
         const sending = transport.agentSend(
           {
@@ -137,15 +148,18 @@ export async function sendAgentMessage(
             drafts: true,
             forms: true,
             collections: true,
+            variants: true,
           },
           signal,
         );
-        // The message may have arrived all the same: the page looks in the chat first.
+        // The message may have arrived all the same: the page looks in the chat first. Spec 0204,
+        // AC-010 (O12-03): a first message too says „Antwort unterbrochen“ with „Nochmal senden“,
+        // not that the agent were down.
         const stream = await sending.catch((error: unknown) => {
           const lost =
             error instanceof TransportError &&
             (error.code === 'network' || error.code === 'timeout');
-          throw lost && input.chatId ? new AiError('interrupted') : error;
+          throw lost ? new AiError('interrupted') : error;
         });
         await readEvents(stream, onEvent, signal);
       }),
@@ -162,7 +176,7 @@ export async function sendAgentMessage(
  */
 export async function loadAgentChat(chatId: Id, before?: string): Promise<AgentLoadReply> {
   const householdId = getState().activeHouseholdId;
-  return aiCall((transport) =>
+  return agentCall((transport) =>
     transport.agentLoad(householdId, chatId, before).catch((error: unknown) => {
       if (error instanceof TransportError && error.code === 'forbidden')
         throw new AiError('chatNotFound');
@@ -177,13 +191,13 @@ export async function loadAgentChat(chatId: Id, before?: string): Promise<AgentL
  */
 export async function agentChatAnswering(chatId: Id): Promise<boolean> {
   const householdId = getState().activeHouseholdId;
-  return aiCall((transport) => transport.agentStatus(householdId, chatId));
+  return agentCall((transport) => transport.agentStatus(householdId, chatId));
 }
 
 /** "Antwort anhalten" (spec 0069, REQ-019): also after the connection went; the chat is free then. */
 export async function stopAgentAnswer(chatId: Id, answerId: Id): Promise<void> {
   const householdId = getState().activeHouseholdId;
-  await aiCall((transport) => transport.agentStop(householdId, chatId, answerId));
+  await agentCall((transport) => transport.agentStop(householdId, chatId, answerId));
 }
 
 const AGENT_DELETE_FAILED_MESSAGE = 'Löschen hat nicht geklappt – bitte noch einmal.';

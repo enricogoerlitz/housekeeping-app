@@ -19,7 +19,7 @@ import {
   type PlanSuggestion,
   type SuggestionInput,
 } from '@housekeeping/core';
-import { Button, GroupLabel, IconButton, List, ListRow, Text } from '@housekeeping/ui';
+import { Button, GroupLabel, IconButton, List, ListRow, RowLine, Text } from '@housekeeping/ui';
 import { useMemo, useState, type ReactNode } from 'react';
 import { View } from 'react-native';
 
@@ -70,16 +70,13 @@ function SuggestionLines(props: { suggestion: PlanSuggestion }) {
   return (
     <View>
       {description ? (
-        // Spec 0070, AC-008: the description in exactly one line, too long ends with "…".
-        <Text
-          variant="small"
-          color="muted"
-          numberOfLines={1}
-          style={{ maxWidth: 420 }}
-          testID={`suggestion-description-${props.suggestion.recipe.id}`}
-        >
-          {description}
-        </Text>
+        // Spec 0070, AC-008: the description in exactly one line, too long ends with "…"; it
+        // never pushes "+" to a line of its own (spec 0202, REQ-002).
+        <View style={{ maxWidth: 420 }}>
+          <RowLine testID={`suggestion-description-${props.suggestion.recipe.id}`}>
+            {description}
+          </RowLine>
+        </View>
       ) : null}
       {reason ? (
         <Text variant="small" color="text">

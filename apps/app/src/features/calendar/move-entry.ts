@@ -19,8 +19,8 @@ import { OFFLINE_EDIT_HINT, undoAction } from '@/features/shell/offline';
 /** A move the device could not even start (the server's refusals come from onWriteRejected). */
 const MOVE_FAILED = 'Hat nicht geklappt – bitte noch einmal versuchen';
 
-/** What happened: moved, refused by the leftovers rule, the old place, or it failed. */
-export type MoveEntryResult = 'moved' | 'blocked' | 'same' | 'failed';
+/** What happened: moved, refused by the leftovers rule, the old place, it failed or it is gone. */
+export type MoveEntryResult = 'moved' | 'blocked' | 'same' | 'failed' | 'gone';
 
 /** The name of an entry in the plan, as moving and its texts use it ("Reste von Lasagne"). */
 export function useEntryTitle(): (entry: MealPlanEntry) => string {
@@ -39,14 +39,22 @@ export function useEntryTitle(): (entry: MealPlanEntry) => string {
  * springs back and the general hint "Hat nicht geklappt – bitte noch einmal versuchen" comes from
  * onWriteRejected (AC-018).
  */
-export function useMoveEntry(): (entry: MealPlanEntry, target: DropTarget) => MoveEntryResult {
+export function useMoveEntry(): (
+  entry: MealPlanEntry,
+  target: DropTarget,
+  /**
+   * Spec 0191, REQ-008: "Rückgängig" takes back from `restore` (a snapshot taken before more than
+   * the move) and tells `onUndone` when it did.
+   */
+  undo?: { restore: () => boolean; onUndone?: () => void },
+) => MoveEntryResult {
   const entries = usePlanEntries();
   const household = useHousehold();
   const today = useToday();
   const clock = useHouseholdClock();
   const titleOf = useEntryTitle();
 
-  return (entry, target) => {
+  return (entry, target, undo) => {
     const move = planMove({
       entry,
       target,
@@ -64,17 +72,28 @@ export function useMoveEntry(): (entry: MealPlanEntry, target: DropTarget) => Mo
       announce(move.message);
       return 'blocked';
     }
-    const restore = snapshot();
+    const restore = undo?.restore ?? snapshot();
+    let moved: boolean;
     try {
-      movePlanEntry(entry.id, move.date, move.slotId);
+      moved = movePlanEntry(entry.id, move.date, move.slotId);
     } catch (error) {
       toast.show({ message: error instanceof OfflineError ? OFFLINE_EDIT_HINT : MOVE_FAILED });
       return 'failed';
     }
+    // Spec 0203, REQ-016 (Z12-03): the partner deleted the entry meanwhile; nothing was written, so
+    // no success and no "Rückgängig".
+    if (!moved) {
+      const gone = `„${titleOf(entry)}“ gibt es nicht mehr`;
+      toast.show({ message: gone });
+      announce(gone);
+      return 'gone';
+    }
     toast.show({
       message: move.message,
       actionLabel: 'Rückgängig',
-      onAction: undoAction(restore),
+      onAction: undoAction(() => {
+        if (restore()) undo?.onUndone?.();
+      }),
     });
     announce(move.message);
     return 'moved';

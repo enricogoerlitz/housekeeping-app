@@ -5,19 +5,18 @@ import {
   endShoppingRunAsAsked,
   joinShoppingRun,
   postponeItem,
+  useActiveHouseholdId,
   useShoppingRun,
 } from '@housekeeping/api';
-import type { ShoppingRun } from '@housekeeping/core';
-import { useCallback, useEffect, useRef } from 'react';
+import { restartRun, runJoinStep, type RunJoinState, type ShoppingRun } from '@housekeeping/core';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { confirmFirst } from '@/features/shell/confirm-dialog';
 
 // Spec 0108: the Einkaufsgang belongs to the household, not to this screen. Opening "Einkaufen"
 // joins the running one or starts one; leaving keeps it. "Einkauf beenden" ends it for everyone,
-// "Fertig" only when nothing is left to do (spec 0119, REQ-009, REQ-010).
-
-/** A start the server keeps refusing must not loop (spec 0108, Risiken). */
-const MAX_STARTS = 3;
+// "Fertig" only when nothing is left to do (spec 0119, REQ-009, REQ-010). Ended elsewhere while
+// this screen is open, it stays ended until someone starts one (spec 0191, REQ-001).
 
 export interface ShoppingRunState {
   /** Undefined only for the moment before the start is in the cache. */
@@ -28,30 +27,37 @@ export interface ShoppingRunState {
   bringBack: (itemId: string) => void;
   /** Ends the gang; this screen does not start a new one before it is left. */
   finish: () => void;
+  /** Someone else ended the gang while this screen was open (spec 0191, REQ-001). */
+  endedElsewhere: boolean;
+  /** "Neu starten" after it ended elsewhere (spec 0191, AC-002). */
+  restart: () => void;
 }
 
 export function useJoinedShoppingRun(focused: boolean): ShoppingRunState {
   const run = useShoppingRun();
-  const finished = useRef(false);
-  const starts = useRef(0);
+  const householdId = useActiveHouseholdId();
+  const joined = useRef<RunJoinState>({ finished: false, starts: 0 });
+  const [endedElsewhere, setEndedElsewhere] = useState(false);
 
   useEffect(() => {
-    if (!focused) {
-      finished.current = false;
-      starts.current = 0;
-      return;
-    }
-    // Also when someone else pressed "Fertig" while this screen is open: shopping goes on.
-    if (run || finished.current || starts.current >= MAX_STARTS) return;
-    starts.current += 1;
-    joinShoppingRun();
-  }, [focused, run]);
+    // Spec 0191, REQ-001: a gang this screen saw that someone else ended is not started again by
+    // itself; opening the screen (or "Neu starten") is the action that starts one.
+    const step = runJoinStep(joined.current, { focused, householdId, run });
+    joined.current = step.state;
+    setEndedElsewhere(step.endedElsewhere);
+    if (step.action === 'start') joinShoppingRun();
+  }, [focused, householdId, run]);
 
   const finish = useCallback(() => {
-    finished.current = true;
+    joined.current = { ...joined.current, finished: true };
     endShoppingRun();
   }, []);
-  return { run, postpone: postponeItem, bringBack: bringBackItem, finish };
+  const restart = useCallback(() => {
+    joined.current = { ...restartRun(), starts: 1 };
+    setEndedElsewhere(false);
+    joinShoppingRun();
+  }, []);
+  return { run, postpone: postponeItem, bringBack: bringBackItem, finish, endedElsewhere, restart };
 }
 
 /**

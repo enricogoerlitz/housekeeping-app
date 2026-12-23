@@ -261,7 +261,7 @@ function MonthPhone(props: MonthViewProps) {
                       testID={`month-day-${date}`}
                       accessibilityRole="button"
                       accessibilityLabel={dayLabel(data, date, choreCount)}
-                      aria-selected={selected}
+                      aria-pressed={selected}
                       onPress={guardPress(() => props.onOpenDay(date))}
                       style={(state) => [
                         { alignItems: 'center', paddingVertical: 4, minHeight: 48 },
@@ -385,7 +385,7 @@ function MonthGridDesktop(props: MonthViewProps) {
                           testID={`month-day-${date}`}
                           accessibilityRole="button"
                           accessibilityLabel={dayLabel(data, date, choreCount)}
-                          aria-selected={selected}
+                          aria-pressed={selected}
                           onPress={guardPress(() => props.onOpenDay(date))}
                           style={(state) => [
                             {

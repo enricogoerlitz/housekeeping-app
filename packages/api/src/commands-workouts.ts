@@ -3,9 +3,8 @@
 // gesendet"), merges changes per training and keeps a refused one as "Nicht gespeichert" until it
 // is changed again or discarded.
 import {
-  isSportKey,
+  laterEditedAt,
   NO_LINK,
-  planDateProblem,
   sortWorkouts,
   settleStatus,
   WorkoutSchema,
@@ -15,6 +14,7 @@ import {
 } from '@housekeeping/core';
 import { useMemo } from 'react';
 
+import { assertWritableTraining } from './commands-training';
 import {
   discardRejectedWorkout,
   getData,
@@ -48,6 +48,11 @@ export interface WorkoutInput {
    * cannot read).
    */
   track?: WorkoutTrack | null;
+  /**
+   * Spec 0223, REQ-004: the training as the form showed it when it opened. What the form left as it
+   * was takes the current value, so a change that came meanwhile stays.
+   */
+  opened?: Workout;
 }
 
 export type WorkoutSyncState = 'saved' | 'pending' | 'rejected';
@@ -69,25 +74,13 @@ export function useWorkouts(): WorkoutListItem[] {
  * sportKey unchanged, sets editedAt = now, enqueues saveWorkout. Works offline. Returns the saved
  * doc.
  */
-export function saveWorkout(input: WorkoutInput): Workout {
+export function saveWorkout(form: WorkoutInput): Workout {
   const householdId = getState().activeHouseholdId;
   const data = getData();
   const existing =
-    input.id === undefined ? undefined : data.workouts.find((workout) => workout.id === input.id);
-  // REQ-009, AC-038: a former member's training can only be deleted.
-  if (existing && existing.memberId === null) {
-    throw new Error('Ehemaliges Mitglied: Das Training kann nur gelöscht werden.');
-  }
-  // AC-011: only a key this version knows, or the one the training already has.
-  if (!isSportKey(input.sportKey) && existing?.sportKey !== input.sportKey) {
-    throw new Error('Unbekannte Sportart.');
-  }
-  if (!data.household.memberIds.includes(input.memberId)) {
-    throw new Error('Diese Person gehört nicht zum Haushalt.');
-  }
-  // Spec 0148, Entscheidung 2: a day up to a year ahead at every status.
-  const problem = planDateProblem(input.date, getState().today);
-  if (problem) throw new Error(problem);
+    form.id === undefined ? undefined : data.workouts.find((workout) => workout.id === form.id);
+  const input = withUntouched(form, existing);
+  assertWritableTraining(input, existing);
   const workout = WorkoutSchema.parse(
     settleStatus({
       id: input.id ?? newId(),
@@ -102,7 +95,8 @@ export function saveWorkout(input: WorkoutInput): Workout {
       note: input.note,
       capture: existing?.capture ?? null,
       exercises: existing?.exercises ?? [],
-      editedAt: nowISO(),
+      // Spec 0201, REQ-004: never before the state it builds on.
+      editedAt: laterEditedAt(nowISO(), existing?.editedAt),
       // As the device shows it until the server's answer sets it (spec 0132, Entscheidung 19).
       updatedBy: existing?.updatedBy ?? null,
       ...(input.link ??
@@ -126,6 +120,30 @@ export function saveWorkout(input: WorkoutInput): Workout {
   return workout;
 }
 
+/** Spec 0223, REQ-004: the form's fields nobody typed into, as the training has them now. */
+function withUntouched(form: WorkoutInput, existing: Workout | undefined): WorkoutInput {
+  const { opened } = form;
+  if (!opened || !existing) return form;
+  const minutes = (seconds: number | null) => (seconds === null ? null : Math.round(seconds / 60));
+  return {
+    ...form,
+    ...(form.name === opened.name ? { name: existing.name } : {}),
+    ...(form.note === opened.note ? { note: existing.note } : {}),
+    ...(form.date === opened.date ? { date: existing.date } : {}),
+    // „Keine Strecke“ comes with another Sportart (spec 0139, AC-019), not from the form as it was.
+    ...(form.sportKey === opened.sportKey
+      ? { sportKey: existing.sportKey, ...(form.track === null ? { track: undefined } : {}) }
+      : {}),
+    ...(form.memberId === opened.memberId && existing.memberId !== null
+      ? { memberId: existing.memberId }
+      : {}),
+    // The form knows whole minutes only.
+    ...(minutes(form.durationS) === minutes(opened.durationS)
+      ? { durationS: existing.durationS }
+      : {}),
+  };
+}
+
 /** Spec 0139: the given Strecke, else the training's; a new one without any has none. */
 function trackFor(input: WorkoutInput, existing: Workout | undefined): Pick<Workout, 'track'> {
   // A Strecke this version cannot read shows empty; „none“ from the sheet must not clear it.
@@ -140,13 +158,24 @@ export function deleteWorkout(id: string): Workout | undefined {
   const householdId = getState().activeHouseholdId;
   const workout = getData().workouts.find((candidate) => candidate.id === id);
   if (!workout) return undefined;
-  queueStoreAction({ kind: 'deleteWorkout', householdId, id, editedAt: nowISO() });
+  queueStoreAction({
+    kind: 'deleteWorkout',
+    householdId,
+    id,
+    editedAt: laterEditedAt(nowISO(), workout.editedAt),
+  });
   return workout;
 }
 
-/** „Rückgängig“: saveWorkout with restore = true and a fresh editedAt. */
+/**
+ * „Rückgängig“: saveWorkout with restore = true and a fresh editedAt; the pictures of the
+ * Mitschrift go along when it is sent (spec 0201, REQ-003).
+ */
 export function restoreWorkout(workout: Workout): void {
-  const restored = WorkoutSchema.parse({ ...workout, editedAt: nowISO() });
+  const restored = WorkoutSchema.parse({
+    ...workout,
+    editedAt: laterEditedAt(nowISO(), workout.editedAt),
+  });
   queueStoreAction({
     kind: 'saveWorkout',
     householdId: restored.householdId,

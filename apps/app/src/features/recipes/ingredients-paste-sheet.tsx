@@ -10,8 +10,9 @@ import { discardFirst } from '@/features/shell/confirm-dialog';
 /**
  * "Mehrere einfügen" in the open section "Zutaten" (spec 0007, REQ-002; spec 0008, E9): a block,
  * one ingredient per line, becomes rows of the draft. A line whose name or synonym fits exactly
- * has its article; the others stand orange in the section with "Meinst du …?", "„…“ neu anlegen"
- * or "Artikel wählen" (AC-008, AC-009). Nothing is saved here; "Fertig" saves (AC-032). While
+ * has its article, a line shown as "(neu)" its new article (spec 0196, REQ-005); look-alikes stand
+ * orange in the section with "Meinst du …?" (AC-009). Nothing is saved here; "Fertig" saves and
+ * creates the new articles (AC-032). While
  * typing it suggests household articles and previews every line (spec 0050).
  */
 export function IngredientsPasteSheet(props: {

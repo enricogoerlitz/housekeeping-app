@@ -3,12 +3,14 @@ import {
   daysBetween,
   formatShortDate,
   isoWeekday,
+  monthName,
   parseISODate,
   startOfWeek,
   weekdayShort,
 } from './dates';
+import { choreDoneRun, rotationTurns } from './chores';
 import { isOnTrip } from './trips';
-import type { Chore, Id, ISODate, Member, Trip } from './types';
+import type { Chore, ChoreEvent, Id, ISODate, Member, Trip } from './types';
 
 // When a chore is due (spec 0026, REQ-009 to REQ-014): the stored date (next_due_on) waits on
 // trips until the first day somebody who can do the chore is at home ("frei"). Nothing is
@@ -120,12 +122,67 @@ export function storedDueOn(chore: Chore): ISODate | undefined {
 }
 
 /**
- * "Termin nach REQ-011" and the day overdue days are counted from ("Zähltag"): the first free day
- * from the stored date on. A date before a trip stays (AC-036).
+ * Where a scheduled date lands when nobody who can do the chore is at home (REQ-011): the first
+ * free day; a weekly chore with fixed weekdays waits for its next weekday in its rhythm instead
+ * (spec 0196, REQ-007: the bin is not collected on Sunday). A date moved by hand ("Später") waits
+ * for the first free day.
+ */
+export function scheduledDayAfterTrips(chore: Chore, scheduled: ISODate, away: ChoreAway): ISODate {
+  if (!waitsForWeekday(chore) || canDoChoreOn(chore, scheduled, away)) {
+    return firstFreeDay(chore, scheduled, away);
+  }
+  for (let step = 1; step < MAX_WAIT_DAYS; step++) {
+    const candidate = addDays(scheduled, step);
+    if (inWeekdayRhythm(chore, scheduled, candidate) && canDoChoreOn(chore, candidate, away)) {
+      return candidate;
+    }
+  }
+  return firstFreeDay(chore, scheduled, away);
+}
+
+/** A weekly chore with fixed weekdays, not moved by hand: it waits for its next weekday. */
+function waitsForWeekday(chore: Chore): boolean {
+  return (
+    chore.recurrence.type === 'weekly' &&
+    chore.recurrence.weekdays.length > 0 &&
+    chore.postponed === undefined
+  );
+}
+
+/** `day` is one of the chore's weekdays in a week of its rhythm, counted from `scheduled`. */
+function inWeekdayRhythm(chore: Chore, scheduled: ISODate, day: ISODate): boolean {
+  if (chore.recurrence.type !== 'weekly') return false;
+  const every = Math.max(1, Math.floor(chore.recurrence.every));
+  const weeks = daysBetween(startOfWeek(scheduled), startOfWeek(day)) / 7;
+  return weeks % every === 0 && chore.recurrence.weekdays.includes(isoWeekday(day));
+}
+
+/**
+ * The last day of the rhythm a trip took away before `shown` (spec 0211, REQ-003, L13-09): for a
+ * chore waiting for its next weekday the last of its weekdays nobody could do it on, else
+ * `scheduled` itself.
+ */
+export function lastSkippedDay(
+  chore: Chore,
+  scheduled: ISODate,
+  shown: ISODate,
+  away: ChoreAway,
+): ISODate {
+  if (!waitsForWeekday(chore)) return scheduled;
+  let last = scheduled;
+  for (let day = addDays(scheduled, 1); day < shown; day = addDays(day, 1)) {
+    if (inWeekdayRhythm(chore, scheduled, day) && !canDoChoreOn(chore, day, away)) last = day;
+  }
+  return last;
+}
+
+/**
+ * "Termin nach REQ-011" and the day overdue days are counted from ("Zähltag"): the stored date,
+ * moved past trips (scheduledDayAfterTrips). A date before a trip stays (AC-036).
  */
 export function choreDueOn(chore: Chore, away: ChoreAway): ISODate | undefined {
   const stored = storedDueOn(chore);
-  return stored === undefined ? undefined : firstFreeDay(chore, stored, away);
+  return stored === undefined ? undefined : scheduledDayAfterTrips(chore, stored, away);
 }
 
 function isPaused(chore: Chore, day: ISODate): boolean {
@@ -134,6 +191,17 @@ function isPaused(chore: Chore, day: ISODate): boolean {
   // schedule anyone means.
   if (activeMonths === undefined || activeMonths.length === 0) return false;
   return !activeMonths.includes(parseISODate(day).getMonth() + 1);
+}
+
+/** The month (1–12) a paused chore's season starts again; undefined while it is not paused. */
+function seasonStart(chore: Chore, day: ISODate): number | undefined {
+  if (!isPaused(chore, day)) return undefined;
+  const month = parseISODate(day).getMonth() + 1;
+  for (let step = 1; step <= 12; step++) {
+    const candidate = ((month - 1 + step) % 12) + 1;
+    if (chore.activeMonths?.includes(candidate)) return candidate;
+  }
+  return undefined;
 }
 
 /** True outside the chore's season (activeMonths) on that day. */
@@ -238,6 +306,9 @@ export function choreNextLabel(
   away: ChoreAway,
   sayAfterTrip = true,
 ): string | undefined {
+  // Spec 0211, REQ-004 (D13-05): outside its season no day that falls into the pause.
+  const back = seasonStart(chore, today);
+  if (back !== undefined) return `Pausiert – wieder ab ${monthName(back - 1)}`;
   const next = choreNextDate(chore, today, away);
   if (!next) return undefined;
   const day = choreDayLabel(next.date, today);
@@ -245,8 +316,11 @@ export function choreNextLabel(
     const since = overdueText(daysOverdue(chore, today, away));
     return `${since.charAt(0).toUpperCase()}${since.slice(1)} (${day})`;
   }
+  const afterTrip = sayAfterTrip && next.afterTrip ? ' · nach der Reise' : '';
+  // Spec 0218, REQ-008 (L15-09): due today is said as such, like the list's "heute".
+  if (choreDueState(chore, today, away) === 'today') return `Fällig heute${afterTrip}`;
   const about = chore.recurrence.type === 'flexible' ? 'etwa ' : '';
-  return `Nächstes Mal ${about}${day}${sayAfterTrip && next.afterTrip ? ' · nach der Reise' : ''}`;
+  return `Nächstes Mal ${about}${day}${afterTrip}`;
 }
 
 /** "fällig seit gestern", "fällig seit 3 Tagen" (REQ-009; never "überfällig"). */
@@ -326,21 +400,91 @@ function nameOf(away: ChoreAway, id: Id | undefined): string | undefined {
   return away.members.find((member) => member.id === id)?.name;
 }
 
-/** What the screen reader says for the avatar of an alternating chore: "dran: Nadja" (AC-016). */
-export function choreTurnLabel(chore: Chore, today: ISODate, away: ChoreAway): string | undefined {
-  if (chore.assignment.type !== 'rotating') return undefined;
-  const name = nameOf(away, choreTurn(chore, today, away).actingId);
-  return name ? `dran: ${name}` : undefined;
+/**
+ * The how-manieth time of whose turn it is (stored as next_assignee_id), when she has more than one
+ * Durchgang (spec 0206, REQ-004): 1 plus her run at the end of the history, never more than her
+ * Durchgänge (AC-018). Undefined otherwise.
+ */
+export function choreTurnPosition(
+  chore: Chore,
+  events: readonly ChoreEvent[],
+): { position: number; of: number } | undefined {
+  const { assignment, nextAssigneeId } = chore;
+  if (assignment.type !== 'rotating' || nextAssigneeId === undefined) return undefined;
+  const of = rotationTurns(assignment, nextAssigneeId);
+  if (of <= 1) return undefined;
+  const run = choreDoneRun(chore, events);
+  const done = run?.memberId === nextAssigneeId ? run.count : 0;
+  return { position: Math.min(done + 1, of), of };
 }
 
-/** "dran: Nadja", standing in "dran: Nadja (für Enrico, unterwegs)" (AC-045). */
-export function choreTurnText(chore: Chore, today: ISODate, away: ChoreAway): string | undefined {
+/**
+ * „1 von 2“ next to the avatar (spec 0206, REQ-004): only when whose turn it is does it herself
+ * (no stand-in) and has more than one Durchgang; undefined otherwise.
+ */
+export function choreTurnPlace(
+  chore: Chore,
+  today: ISODate,
+  away: ChoreAway,
+  events: readonly ChoreEvent[],
+): string | undefined {
+  const { regularId, actingId } = choreTurn(chore, today, away);
+  if (actingId !== regularId) return undefined;
+  const place = choreTurnPosition(chore, events);
+  return place ? `${place.position} von ${place.of}` : undefined;
+}
+
+function positionSuffix(
+  chore: Chore,
+  today: ISODate,
+  away: ChoreAway,
+  events: readonly ChoreEvent[] | undefined,
+): string {
+  const place = events === undefined ? undefined : choreTurnPlace(chore, today, away, events);
+  return place ? ` (${place})` : '';
+}
+
+/**
+ * What the screen reader says for the avatars of a chore: alternating "dran: Nadja" (AC-016), with
+ * the history "dran: Enrico (1 von 2)" (spec 0206, AC-015); fixed the name, together everyone,
+ * "Enrico und Nadja" (spec 0218, REQ-010, Y15-05); "egal wer" nothing.
+ */
+export function choreTurnLabel(
+  chore: Chore,
+  today: ISODate,
+  away: ChoreAway,
+  events?: readonly ChoreEvent[],
+): string | undefined {
+  if (chore.assignment.type === 'fixed' || chore.assignment.type === 'together') {
+    const names = choreMemberIds(chore, today, away).flatMap((id) => nameOf(away, id) ?? []);
+    if (names.length === 0) return undefined;
+    return names.length === 1
+      ? names[0]
+      : `${names.slice(0, -1).join(', ')} und ${names[names.length - 1] ?? ''}`;
+  }
+  if (chore.assignment.type !== 'rotating') return undefined;
+  const name = nameOf(away, choreTurn(chore, today, away).actingId);
+  return name ? `dran: ${name}${positionSuffix(chore, today, away, events)}` : undefined;
+}
+
+/**
+ * "dran: Nadja", standing in "dran: Nadja (für Enrico, unterwegs)" (AC-045); with the history and
+ * several Durchgänge "dran: Enrico (1 von 2)" (spec 0206, AC-015).
+ */
+export function choreTurnText(
+  chore: Chore,
+  today: ISODate,
+  away: ChoreAway,
+  events?: readonly ChoreEvent[],
+): string | undefined {
   if (chore.assignment.type !== 'rotating') return undefined;
   const { regularId, actingId } = choreTurn(chore, today, away);
   const acting = nameOf(away, actingId);
   if (!acting) return undefined;
   const regular = regularId !== actingId ? nameOf(away, regularId) : undefined;
-  return regular ? `dran: ${acting} (für ${regular}, unterwegs)` : `dran: ${acting}`;
+  return regular
+    ? `dran: ${acting} (für ${regular}, unterwegs)`
+    : `dran: ${acting}${positionSuffix(chore, today, away, events)}`;
 }
 
 /**
@@ -443,10 +587,28 @@ export function duePoints(chores: readonly Chore[], today: ISODate, away: ChoreA
   return dueChores(chores, today, away).reduce((sum, chore) => sum + chore.effort, 0);
 }
 
-/** "ca. 5 Punkte", "ca. 1 Punkt"; undefined for none (AC-031, AC-032). */
-export function pointsLabel(points: number): string | undefined {
-  if (points <= 0) return undefined;
-  return `ca. ${points} ${points === 1 ? 'Punkt' : 'Punkte'}`;
+/**
+ * "Zu tun heute": "3 Aufgaben · mittlerer Aufwand" (spec 0196, REQ-009, replaces "ca. 5 Punkte"):
+ * the efforts added up, up to 3 little, from 7 a lot; nearly due flexible ones apart, "2 Aufgaben,
+ * 1 flexibel · …" (spec 0218, REQ-007). Undefined when nothing is due.
+ */
+export function dueLoadLabel(
+  chores: readonly Chore[],
+  today: ISODate,
+  away: ChoreAway,
+): string | undefined {
+  const due = dueChores(chores, today, away);
+  if (due.length === 0) return undefined;
+  const points = duePoints(chores, today, away);
+  const load = points <= 3 ? 'wenig' : points <= 6 ? 'mittlerer' : 'viel';
+  // Spec 0218, REQ-007 (L15-08): flexible ones stand under „Flexibel“, so they are named apart.
+  const flexible = due.filter((chore) => chore.recurrence.type === 'flexible').length;
+  const dated = due.length - flexible;
+  const parts = [
+    dated > 0 ? `${dated} ${dated === 1 ? 'Aufgabe' : 'Aufgaben'}` : undefined,
+    flexible > 0 ? `${flexible} flexibel` : undefined,
+  ].filter(Boolean);
+  return `${parts.join(', ')} · ${load} Aufwand`;
 }
 
 export interface PostponeOption {

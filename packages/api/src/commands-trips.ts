@@ -15,7 +15,9 @@ import {
   type TripKind,
 } from '@housekeeping/core';
 
+import { insertRow, restorePackingListOps } from './commands-packing';
 import { INVALID_STARS } from './commands-restaurants';
+import { tripToRows } from './db/mapping';
 import { commit, getData, getState, newId, updateData } from './store';
 
 // Trips (spec 0022, REQ-003 to REQ-005, REQ-015): one trip with its people and one packing list.
@@ -141,21 +143,42 @@ export function updateTrip(tripId: Id, changes: TripChanges): void {
 
 /**
  * "Reise löschen" (AC-016, AC-017): the trip with its people and packing list, shown gone at
- * once, sent as the delete of the trip only (cascade); "Rückgängig" brings everything back.
+ * once, sent as the delete of the trip only (cascade). "Rückgängig" brings everything back in one
+ * call: the packed state through restore_packing_items, the stars and comments of everybody by the
+ * server itself, which kept them (trips_keep_ratings, spec 0225, REQ-002).
  */
 export function removeTrip(tripId: Id): void {
-  commit({ path: 'diff', maxDeletes: { trips: 1 } }, () =>
-    updateData((data) => {
-      const listBagIds = new Set(
-        data.packingListBags.filter((bag) => bag.tripId === tripId).map((bag) => bag.id),
-      );
-      return {
-        ...data,
-        trips: data.trips.filter((trip) => trip.id !== tripId),
-        packingListBags: data.packingListBags.filter((bag) => !listBagIds.has(bag.id)),
-        packingItems: data.packingItems.filter((item) => !listBagIds.has(item.listBagId)),
-      };
-    }),
+  const data = getData();
+  const trip = data.trips.find((candidate) => candidate.id === tripId);
+  if (!trip) throw new Error('Diesen Eintrag gibt es nicht mehr.');
+  const listBags = data.packingListBags.filter((bag) => bag.tripId === tripId);
+  const listBagIds = new Set(listBags.map((bag) => bag.id));
+  const items = data.packingItems.filter((item) => listBagIds.has(item.listBagId));
+  commit(
+    {
+      path: 'rpc',
+      send: (transport, { householdId }) =>
+        transport.applyChanges(householdId, [{ kind: 'delete', table: 'trips', id: tripId }]),
+      inverse: (transport, { householdId }) => {
+        const rows = tripToRows(householdId, trip);
+        return transport.applyChanges(householdId, [
+          { kind: 'insert', table: 'trips', row: insertRow(rows.trip) },
+          ...rows.members.map((row) => ({
+            kind: 'insert' as const,
+            table: 'trip_members',
+            row: insertRow(row),
+          })),
+          ...restorePackingListOps(householdId, listBags, items),
+        ]);
+      },
+    },
+    () =>
+      updateData((current) => ({
+        ...current,
+        trips: current.trips.filter((candidate) => candidate.id !== tripId),
+        packingListBags: current.packingListBags.filter((bag) => !listBagIds.has(bag.id)),
+        packingItems: current.packingItems.filter((item) => !listBagIds.has(item.listBagId)),
+      })),
   );
 }
 

@@ -183,6 +183,25 @@ export function TodayRecap(props: { today: ISODate; slotOrder: string[] }) {
   useEffect(() => {
     if (!focused) settleNow();
   }, [focused]);
+  // Spec 0192, REQ-012 (L11-06): the app going to the background (or being closed) saves the
+  // stars at once instead of after the window; a closed page never ends its timer.
+  useEffect(() => {
+    const target = globalThis as {
+      document?: { visibilityState?: string };
+      addEventListener?: (type: string, listener: () => void) => void;
+      removeEventListener?: (type: string, listener: () => void) => void;
+    };
+    const onHide = () => {
+      if (target.document?.visibilityState === 'hidden') settleNow();
+    };
+    const onPageHide = () => settleNow();
+    target.addEventListener?.('visibilitychange', onHide);
+    target.addEventListener?.('pagehide', onPageHide);
+    return () => {
+      target.removeEventListener?.('visibilitychange', onHide);
+      target.removeEventListener?.('pagehide', onPageHide);
+    };
+  }, []);
 
   // Forget held values of rows that have left (saved, or gone elsewhere), so a row that comes
   // back after a refused rating shows its saved stars again.
@@ -400,6 +419,10 @@ function RecapRow(props: {
     <View>
       <Pressable
         accessible={false}
+        // react-native-web makes a Pressable a tab stop unless `tabIndex` says otherwise, whatever
+        // `focusable` says; the name below is the keyboard's button (Spec 0194, REQ-011, Y11-17;
+        // spec 0205, REQ-001, Y12-01).
+        tabIndex={-1}
         onPress={props.onOpen}
         testID={`recap-${id}-card`}
         style={(state) => [

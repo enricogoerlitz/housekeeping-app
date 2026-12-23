@@ -21,21 +21,36 @@ something is missing, extend `packages/ui` first (`40-ui.md`). The general skill
    never track the last field yourself.
 2. **Keyboard with the tap.** A window that opens with a focused field (`TextField autoFocus`,
    `SearchOrCreate autoFocus`) must be opened by a handler that calls `openKeyboardNow()`
-   **synchronously, first line**, in the tap: buttons, ⋯ menu actions and list rows alike. A window
+   **synchronously, first line**, in the tap: buttons, ⋯ menu actions and list rows alike. Give it
+   the field's keyboard: `{ autoCorrect: true }` for a plain text field (name, title, note),
+   nothing for a search or link field, `inputMode` for a number. Else iOS adds the suggestion bar
+   only when the field takes over, the keyboard grows by 27 pt and a small window steps up a
+   second time (spec 0199). A window
    that should open calm (a draft to check, view first) gives the field no `autoFocus`
    (`autoFocus={!props.seed}`, or `autoFocus={useFinePointer()}` for desktop only). In development
    `Sheet` warns ("opened by a tap without openKeyboardNow") on a touch device when this is missed.
    Never move the cursor after the tap (a timer, a "settled" callback, a hop through a hidden field
    to make iOS re-read shift key or ˄ ˅): iOS then keeps the focus ring but drops the keyboard, or
    lets it sink and rise (spec 0181, the removed hop of spec 0180).
+   A long press fires from a timer, not a tap: a window with a field opened by a long press opens
+   on release (`onLongPress` marks it, `onPressOut` opens), so the keyboard comes (spec 0200).
 3. **`autoFocus` works only when the window opens.** A field that appears later inside an open
    window (second step, "Ändern", a tapped amount, "Zur Suche") gets the cursor only via
    `focusAfterChange(() => setState(...), () => ref.current)` (`TextField inputRef`); for a swipe
    use `{ onlyWhenTyping: true }`. `Sheet` focuses such a late `autoFocus` itself only where no tap
    is needed (desktop, or a keyboard already up) and otherwise warns in development.
    A page (not a window) with a field to type in: `focusOnArrival`.
+   A failed "Speichern" gives the cursor to the first wrong text field in the same tap
+   (recipe page: `editor.fieldRef`, spec 0189), never later.
    A window without a field takes focus itself when it opens (spec 0167, REQ-016), so a window
-   opened from a ⋯ menu stays at its top; no own `focus()` or scroll reset for that.
+   opened from a ⋯ menu stays at its top; no own `focus()` or scroll reset for that. A question
+   whose primary is destructive starts on "Abbrechen" (spec 0194); the scrim is no tab stop and has
+   no role, a click on it still closes. `Sheet` names its dialog by its title itself.
+   A `TextField` with `error` connects it (`aria-describedby`, announced) and, with a mouse or
+   keyboard, takes the focus when it is the first wrong field; never an own `focus()` for that.
+   Giving the focus back to a control that went away or was drawn anew goes through
+   `return-focus.ts` (`focusMark`, `findAgain`, `returnFocusWhenShown`, spec 0209): one memory,
+   visible controls only; never an own `focusin` listener or `data-testid` search.
 4. **Window to window.** The next window or a page change waits with `afterSheetLeaves(() => …)`.
    If the new window replaces the old one in place, call `handOverWindow()` before the swap. Never
    close one and open another in the same render.
@@ -54,11 +69,28 @@ something is missing, extend `packages/ui` first (`40-ui.md`). The general skill
    (`chat-keyboard-follow.ts`, spec 0182). The page height
    (`--app-height`) follows only once a predicted keyboard has arrived. The first keyboard after
    loading (a cold start of the installed app) is slower; it is learnt and predicted on its own
-   (spec 0185). When the app itself sends the keyboard away and then changes the screen ("Senden",
+   (spec 0185). Reported before its predicted start (a delay learnt under load), the engine moves
+   the rise to the report and tells `onKeyboardRetimed`; a held glide starts anew to the target it
+   measured at the tap, never measured again at the report (Safari scrolls the page for a frame;
+   spec 0207, REQ-001). A tap whose task runs long (a render under load) starts the glides and the
+   keyboard only after it: the engine shifts the prediction by that task and learns the delay from
+   its end; never set a glide's `startTime` to the tap (spec 0212, REQ-001). A tall window riding
+   up with a foreseen keyboard shows its content down to its resting bottom until the keyboard has
+   arrived (spec 0212, REQ-004). A Web Animation made from `keyboardMotion()`'s rise (a window
+   riding in or onto the keyboard, its content) is handed to `startsWithKeyboard(animation, hold)`:
+   reported earlier than predicted, or drawn a frame late, it is moved on by `currentTime` to where
+   the keyboard is; setting `startTime` on a running animation does nothing visible in WebKit (spec
+   0217, REQ-001). `hold` is the engine's start minus now, negative for a ride made while the
+   keyboard already rises. Where such a ride stands is read from the animation (`currentTime` or the
+   computed transform), never counted from the predicted start: it may have been moved on (spec 0226). A field that rode up with a foreseen keyboard gets its caret back two frames after
+   the arrival (spec 0217, REQ-002). A menu opened while the keyboard is up opens only once it has
+   gone and the window stands (`useAnchoredPanel` through `afterKeyboardGone`, its trigger
+   `keepsField`; spec 0217, REQ-003). When the app itself sends the keyboard away and then changes the screen ("Senden",
    a menu entry, a window, "Ablehnen"), call `keyboardAwayFirst(change)`: the keyboard goes with
    the next frame and the change renders after it, so nothing stands over an empty area; mark a
    button that does this `keepsField` so a finger does not take the cursor first. The engine reveals the field with the cursor and
-   hides the caret while the field moves. Buttons that belong to a field
+   hides the caret while the field moves; showing it again it changes the selection once, or iOS
+   keeps painting it transparent (spec 0212, REQ-005). Buttons that belong to a field
    ("Abbrechen", "Speichern" under a comment) go into one `View` with `dataSet={{ fieldActions:
    'true' }}` so they are revealed with it. To show something else inside a scroll area use
    `revealInScrollParent` / `useRevealOnShow`. Read the state only through `useKeyboard()`.
@@ -77,6 +109,10 @@ something is missing, extend `packages/ui` first (`40-ui.md`). The general skill
    (and a chip's own ✕), `ChoiceChips`, `ViewTabs`, `Checkbox`, `SwitchRow`, `ListRow` with
    `checked`, `Stars`, both buttons of a `Stepper` and the days and arrows of a `MonthCalendar`
    (spec 0183) are marked (`KEEPS_FIELD`) in `packages/ui`.
+   A feature `Pressable` that only fills values ("übernehmen") spreads `{...KEEPS_FIELD}` (spec 0200).
+   A button or chip that takes what the field holds and leaves it for the next entry ("+" and the
+   suggestions of "Was fehlt?") gets `keepsField` too (`Chip keepsField`, spec 0207, REQ-006);
+   without it Android's keyboard goes with the touch and the click lands beside the moved button.
    Every counter "− value +" is a `Stepper`, never two own `IconButton`s. Another single button
    that only changes a value gets `IconButton keepsField`; one that opens a step with its own
    field (⇆ in the pantry check) gets it too and opens the step with
@@ -86,6 +122,50 @@ something is missing, extend `packages/ui` first (`40-ui.md`). The general skill
    engine already keeps Safari's zone above its address bar free (`SAFARI_BAR_ROOM`), takes the
    keyboard as gone only after the tap's click, and slides a window opened while the keyboard
    goes by frames; never add own spacing, delays or `preventDefault` for any of this.
+
+9. **Browser Back closes the top layer first** (spec 0190). Every layer that ✕ or Escape closes
+   registers with `useBackLayer(active, back)` (`@housekeeping/ui`): `Sheet`, `Menu`, `Popover`
+   (desktop) and `PhotoViewer` do it themselves. In a step of a window Back (Android's back key)
+   goes one step back like its "‹ Zurück": `Sheet` does it for a head `actions.cancel` with
+   `icon: 'chevron-left'`; a step whose "‹ Zurück" stands in the content passes `stepBack`
+   (spec 0220, A15-04). ✕ and Escape still close; a page edit mode calls
+   `useBackLayer(editing, cancel)` with the same handler as its "Abbrechen", so typed content asks
+   "Änderungen verwerfen?" before it goes. A screen that would lose something only sometimes is
+   a layer only then: the cooking mode while a timer runs, with the same handler as its "Fertig"
+   (spec 0203); its Escape goes the same way, on `keyup` like react-native-web's windows, so the
+   question it opens does not take the same key (spec 0209). `ListDetail` beside a list (desktop) is a layer when it has an entry and
+   `onClose`; Escape closes it when no field has the focus (spec 0203, D12-01), also on `keyup`
+   (spec 0215, Y14-02); another row chosen beside a detail that holds typed text leaves through the
+   detail's own `discardFirst` (articles: `ArticlePanel leave`). The history logic
+   is pure and tested in `packages/core/src/history-layers.ts`; `url-state.ts` only wires it to
+   the browser and routes Back (button, swipe, mouse) to `back`. Never an own `popstate`
+   listener, `pushState` or `history.back()` in a feature; the in-app "‹" goes through
+   `useOriginBack`. A question a layer asks starts on its safe answer ("Abbrechen", "Weiter
+   bearbeiten"), even when a field below had the cursor; a destructive action is `destructive`,
+   never the accent primary (spec 0203, REQ-007). Every `ConfirmDialog` is a `Sheet question`, so
+   it starts there too when it deletes nothing ("Einkauf beenden?"); Tab past its last control
+   goes round to the first, never onto the window's frame (spec 0215, Y14-04).
+
+10. **Android's keyboard** (spec 0197, REQ-012). Chrome on Android makes the page itself lower
+    (`interactive-widget=resizes-content`), so `useKeyboard()` stays closed there and windows move
+    as before. Only the tab bar and its room go while a field has the cursor (`useLayoutKeyboard`
+    in the `TabBar`, attribute `data-layout-keyboard`): mark a tab bar's room under a page with
+    `TAB_BAR_ROOM`, not `KEYBOARD_HIDES`. They come back only when the page is high again, not when
+    the cursor leaves for a button (spec 0207, REQ-005): the button's click would miss. When the
+    page gets lower, `useLayoutKeyboard` rolls the field with the cursor (its `data-field-group`)
+    into view if it is hidden; Chrome does not always do it inside a window (spec 0217, REQ-005). Swiping in the cooking mode covers the step and the
+    ingredients under it in one column (`SwipeArea` with the whole column as `neighbours`).
+
+11. **No layout switch while a window is open** (spec 0215, REQ-002). Phone and wide pages are
+    different trees: switching remounts the page and everything typed in its window. An open
+    `Sheet` holds the width class of `useBreakpoint` (`holdLayout`) until it has gone; the real
+    `width` still follows. Never read `useWindowDimensions` for a phone/wide decision.
+
+12. **No layout switch by the height with a keyboard** (spec 0202, REQ-001). `useWindowDimensions`
+    on the web is the visual viewport, which the iPhone keyboard makes lower, and Android's page
+    shrinks with its keyboard. A layout that moves a focused field (out of a `footer`, into the
+    list) remounts it and the keyboard goes at once. Decide "short window" with
+    `useShortWindow(limit)` (the page's height, kept while a field has the cursor).
 
 ## Before you call it done
 

@@ -82,7 +82,7 @@ describe('MonthCalendar (spec 0016, REQ-005)', () => {
 
   it('the marked range is selected, the days outside it are not', () => {
     render(<Calendar marked={{ from: '2026-11-03', to: '2026-11-05' }} today="2026-11-04" />);
-    const selected = (date: string) => day(date).getAttribute('aria-selected');
+    const selected = (date: string) => day(date).getAttribute('aria-pressed');
     expect(['02', '03', '04', '05', '06'].map((d) => selected(`2026-11-${d}`))).toEqual([
       'false',
       'true',

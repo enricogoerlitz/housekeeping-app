@@ -108,7 +108,7 @@ export function RecurringScreen() {
   const { isPhone } = useBreakpoint();
   const { params } = usePageParams('dauerposten');
   // "‹ Liste" from the list's ⋯ (`von=liste`), otherwise "‹ Verwalten".
-  const { label: backLabel, back } = useOriginBack(params.von, 'verwalten');
+  const { header: backHeader } = useOriginBack(params.von, 'verwalten');
   const [editing, setEditing] = useState<Editing | undefined>();
   // iN-02 (review 0004): the window's "Artikel" takes the cursor. Without the tap's keyboard
   // (iPhone) its focus came later, outside the tap: the window rose for a keyboard that never
@@ -141,8 +141,7 @@ export function RecurringScreen() {
       header={
         <ScreenHeader
           title="Dauerposten"
-          backLabel={backLabel}
-          onBack={back}
+          {...backHeader}
           right={addButton}
           testID="recurring-title"
         />

@@ -24,6 +24,7 @@ Adresse bei Google eintragen muss; alte `azurestaticapps.net`-Adressen leiten au
 ## Nicht-Ziele
 
 - Kein Konto löschen: wer keinen Haushalt mehr hat, behält Konto und Profil.
+  _Nachtrag (Spec 0222, 23.12.2026):_ ersetzt; das Konto löscht man selbst in den Einstellungen.
 - Keine Google-Anmeldung „In Production“ (Enricos Entscheidung zu X-08); die App prüft nicht, ob
   eine Adresse bei Google eingetragen ist.
 - Keine Rollen im Haushalt; Löschen hängt an „letztes Mitglied“, nicht an einer Rolle.

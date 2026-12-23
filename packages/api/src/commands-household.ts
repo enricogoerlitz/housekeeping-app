@@ -7,7 +7,13 @@ import {
   type ProfileDraft,
 } from '@housekeeping/core';
 
-import { householdCall, isNetworkOffline, onlineCall, WRITE_REJECTED_MESSAGE } from './backend';
+import {
+  householdCall,
+  isNetworkOffline,
+  onlineCall,
+  pullQuietly,
+  WRITE_REJECTED_MESSAGE,
+} from './backend';
 import { isVideoPath } from './recipe-video';
 import { starterPayload } from './starter/payload';
 import {
@@ -41,6 +47,29 @@ export function switchHousehold(householdId: Id): boolean {
   const switched = getState().activeHouseholdId === householdId;
   if (switched) rememberActiveHousehold(householdId);
   return switched;
+}
+
+/** Spec 0215, REQ-003: the waits between the pulls that look for a new household (about 7 s). */
+const ENTER_TRIES_MS = [1000, 2000, 4000];
+
+/**
+ * Spec 0215, REQ-003 (L14-02): shows a household just created or joined. The pull after the call
+ * may have failed or missed it (a busy server): then pulled again a few times before giving up.
+ * True once it is the active one; only then may the app say "du bist jetzt dort".
+ */
+export function enterHousehold(householdId: Id): Promise<boolean> {
+  return pulledUntil(() => switchHousehold(householdId));
+}
+
+/** True once `reached()` is; else pulled again after each of ENTER_TRIES_MS (spec 0215, 0219). */
+async function pulledUntil(reached: () => boolean): Promise<boolean> {
+  if (reached()) return true;
+  for (const wait of ENTER_TRIES_MS) {
+    await new Promise((resolve) => setTimeout(resolve, wait));
+    await pullQuietly();
+    if (reached()) return true;
+  }
+  return false;
 }
 
 /** The household shown now, read at the moment a message names it (spec 0171, REQ-001). */
@@ -259,56 +288,120 @@ export function renameHousehold(input: string): 'saved' | 'kept' {
   return 'saved';
 }
 
-/**
- * "Endgültig löschen" (spec 0027, REQ-005, Decision 3): the household's photos first, then
- * delete_household, which refuses with media_remaining while photos are left. A failure on the
- * way leaves the household with its rows; trying again is safe (AC-023). The pull after it drops
- * the household and its photos from the device.
- */
-export async function deleteHousehold(householdId: Id): Promise<void> {
-  const name = getState().households[householdId]?.household.name ?? '';
-  const notDone = `Löschen nicht abgeschlossen – „${name}“ ist noch da.`;
+/** Our own code: online, but the agent function did not answer (spec 0075, AC-052). */
+const AGENT_UNREACHABLE = 'agent_unreachable';
+
+/** Runs before every request of a deletion with several; throws to stop it (spec 0222, AC-023). */
+type BeforeStep = () => Promise<void>;
+const always: BeforeStep = () => Promise.resolve();
+
+/** Deletes a KI-Agent chat with its conversation in Foundry; without `chatId` all of a household. */
+export async function deleteAgentChats(
+  householdId: Id,
+  chatId?: Id,
+  before: BeforeStep = always,
+): Promise<void> {
+  await before();
   try {
-    const names = await onlineCall((transport) => transport.beginHouseholdDeletion(householdId));
-    // Photos and, since spec 0043, videos (AC-010): each from its own bucket.
-    const photos = names.filter((name) => !isVideoPath(name));
-    const videos = names.filter(isVideoPath);
-    for (let start = 0; start < photos.length; start += 100) {
-      const batch = photos.slice(start, start + 100);
-      await onlineCall((transport) => transport.removeMedia(batch));
+    await onlineCall((transport) => transport.agentDelete(householdId, chatId));
+  } catch (error) {
+    // Asking for the network on an online device would send the person looking for it.
+    if (
+      error instanceof TransportError &&
+      error.code !== 'chat_busy' &&
+      error.code !== 'forbidden' &&
+      !isNetworkOffline()
+    ) {
+      throw new TransportError(error.kind, AGENT_UNREACHABLE, error.status);
     }
-    for (let start = 0; start < videos.length; start += 100) {
-      const batch = videos.slice(start, start + 100);
-      await onlineCall((transport) => transport.removeVideos(batch));
-    }
-    // Spec 0066, REQ-010: the KI-Agent chats in Foundry; delete_household refuses while one is left.
-    await onlineCall((transport) => transport.agentDelete(householdId)).catch((error: unknown) => {
-      // The steps before reached the server, so an online device failing here means the agent
-      // function did not answer: asking for the network would send the person looking for it.
-      if (
-        error instanceof TransportError &&
-        error.code !== 'chat_busy' &&
-        error.code !== 'forbidden' &&
-        !isNetworkOffline()
-      ) {
-        throw new Error(
-          `${notDone} KI-Agent gerade nicht erreichbar – später noch einmal löschen.`,
-        );
-      }
-      throw error;
-    });
-    await householdCall((transport) => transport.deleteHousehold(householdId));
+    throw error;
+  }
+}
+
+/**
+ * The household's photos first, then its KI-Agent chats in Foundry (spec 0066, REQ-010), then
+ * delete_household, which refuses while one of either is left (spec 0027, Decision 3). A failure
+ * on the way leaves the household with its rows; trying again is safe (AC-023). Also for "Konto
+ * löschen" (spec 0222).
+ */
+export async function deleteHouseholdOnServer(
+  householdId: Id,
+  before: BeforeStep = always,
+): Promise<void> {
+  await before();
+  const names = await onlineCall((transport) => transport.beginHouseholdDeletion(householdId));
+  // Photos and, since spec 0043, videos (AC-010): each from its own bucket.
+  const photos = names.filter((name) => !isVideoPath(name));
+  const videos = names.filter(isVideoPath);
+  for (let start = 0; start < photos.length; start += 100) {
+    const batch = photos.slice(start, start + 100);
+    await before();
+    await onlineCall((transport) => transport.removeMedia(batch));
+  }
+  for (let start = 0; start < videos.length; start += 100) {
+    const batch = videos.slice(start, start + 100);
+    await before();
+    await onlineCall((transport) => transport.removeVideos(batch));
+  }
+  await deleteAgentChats(householdId, undefined, before);
+  await before();
+  await householdCall((transport) => transport.deleteHousehold(householdId));
+}
+
+/** `notDone` ("… ist noch da.") and what helps. */
+export function deletionFailure(error: TransportError, notDone: string): Error {
+  if (error.code === AGENT_UNREACHABLE) {
+    return new Error(`${notDone} KI-Agent gerade nicht erreichbar – später noch einmal löschen.`);
+  }
+  return new Error(
+    error.code === 'chat_busy'
+      ? `${notDone} Der Agent antwortet gerade in einem Chat: bitte löschen, wenn er fertig ist.`
+      : `${notDone} Bitte mit Netz noch einmal löschen.`,
+  );
+}
+
+/**
+ * "Endgültig löschen" (spec 0027, REQ-005). The pull after it drops the household and its photos
+ * from the device. Resolves with the name of the household shown now (spec 0219, REQ-002),
+ * undefined when none is left.
+ */
+export async function deleteHousehold(householdId: Id): Promise<string | undefined> {
+  const name = getState().households[householdId]?.household.name ?? '';
+  try {
+    await deleteHouseholdOnServer(householdId);
   } catch (error) {
     if (!(error instanceof TransportError)) throw error;
     if (error.kind === 'permanent' && error.code === 'not_last_member') {
       throw new Error(NOT_LAST_MEMBER_MESSAGE);
     }
-    throw new Error(
-      error.code === 'chat_busy'
-        ? `${notDone} Der Agent antwortet gerade in einem Chat: bitte löschen, wenn er fertig ist.`
-        : `${notDone} Bitte mit Netz noch einmal löschen.`,
-    );
+    throw deletionFailure(error, `Löschen nicht abgeschlossen – „${name}“ ist noch da.`);
   }
+  return leaveDeleted(householdId);
+}
+
+/**
+ * Spec 0219, REQ-002 (L15-06): the deleted household is never the one shown, also when the pull
+ * after it failed: pulled again like a new one, then another household is shown at once; the list
+ * drops it with the next pull. The name of the one shown now.
+ */
+async function leaveDeleted(householdId: Id): Promise<string | undefined> {
+  const gone = () => !peekState()?.households[householdId];
+  if (!(await pulledUntil(gone))) {
+    // By name, so the choice does not depend on the order the server lists them in.
+    const { households } = getState();
+    const other = Object.keys(households)
+      .filter((id) => id !== householdId)
+      .sort((a, b) =>
+        (households[a]?.household.name ?? '').localeCompare(
+          households[b]?.household.name ?? '',
+          'de',
+        ),
+      )[0];
+    if (other) switchHousehold(other);
+  }
+  const state = peekState();
+  if (!state || state.activeHouseholdId === householdId) return undefined;
+  return state.households[state.activeHouseholdId]?.household.name;
 }
 
 /** Removes a person (or oneself: leaving) from the active household (AC-012). */

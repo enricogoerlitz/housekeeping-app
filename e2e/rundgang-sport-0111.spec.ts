@@ -177,7 +177,7 @@ test('AC-002, AC-013, AC-017, AC-020, AC-023, AC-024: offline, then a second dev
   await tid(page, 'training-start-sport-more').click();
   await expect(
     tid(page, 'training-start-sheet').locator(
-      '[data-testid^="training-start-sport-"]:not([data-testid$="-more"])',
+      '[data-testid^="training-start-sport-"][role="button"]:not([data-testid$="-more"])',
     ),
   ).toHaveCount(18);
   await tid(page, 'training-start-sheet')
@@ -230,7 +230,7 @@ test('AC-016, AC-014: no trainings yet, then „Trainings“ with its month', as
   }
   await enter(page, 'tennis', 'Sport Tennis', 90);
   await tid(page, 'tab-trainings').click();
-  await expect(tid(page, 'tab-trainings')).toHaveAttribute('aria-selected', 'true');
+  await expect(tid(page, 'tab-trainings')).toHaveAttribute('aria-current', 'page');
   const month = new Intl.DateTimeFormat('de-DE', { month: 'long', year: 'numeric' }).format(
     new Date(`${day(0)}T12:00:00`),
   );

@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
-import { afterAll, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { FOCUS_RING_ROOM } from './controls';
 import { InfiniteList } from './infinite-list';
@@ -8,9 +8,8 @@ import { scrollShownToTop } from './scroll-top';
 import { PageScrollContext } from './shell';
 import { TabPreviewContext } from './tab-preview';
 
-// The virtualized list batches cell updates on idle timers (50 ms); let them finish before jsdom is torn down,
-// otherwise a late update throws "window is not defined" after the last test.
-afterAll(() => new Promise((resolve) => setTimeout(resolve, 200)));
+// The virtualized list batches cell updates on idle callbacks. No wait for them at the end (spec
+// 0198, C11-05): test/idle.ts cancels what a test leaves pending (spec 0187, C10-10).
 
 type Row = { id: string; header?: boolean };
 const rows = (count: number): Row[] =>

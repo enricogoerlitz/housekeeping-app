@@ -1,5 +1,11 @@
-import { firstDueOn, validateChoreDraft, seasonMonths, type ChoreDraftErrors } from './chores';
-import { parseISODate } from './dates';
+import {
+  firstDueOn,
+  rotationTurns,
+  validateChoreDraft,
+  seasonMonths,
+  type ChoreDraftErrors,
+} from './chores';
+import { isoWeekday, parseISODate } from './dates';
 import type { Assignment, Chore, Id, ISODate, Member, Recurrence } from './types';
 
 // The chore form (spec 0011, REQ-009): one form for „Neue Aufgabe“ and „Bearbeiten“, its rhythm
@@ -40,6 +46,8 @@ export interface ChoreDraft {
   lastDoneOn?: ISODate;
   /** „Als Nächstes dran“ of an alternating chore (REQ-003). */
   nextAssigneeId?: Id;
+  /** Durchgänge per person of an alternating chore (spec 0206); missing = 1. */
+  turns: Record<Id, number>;
   /**
    * Whether rhythm, assignment or season were changed in the form. Untouched, the chore keeps its
    * stored value, so saving a new title neither moves the date, hands the turn on nor narrows a
@@ -75,7 +83,8 @@ export function newChoreDraft(
     title: '',
     room: '',
     rhythm,
-    weekdays: [],
+    // Spec 0196, REQ-008: today's weekday, so "wöchentlich" is never empty at first.
+    weekdays: [isoWeekday(today)],
     everyWeeks: 1,
     monthDay: parseISODate(today).getDate(),
     everyMonths: 3,
@@ -87,6 +96,7 @@ export function newChoreDraft(
     seasonFrom: 4,
     seasonTo: 9,
     today,
+    turns: {},
     touched: { rhythm: false, assignment: false, season: false, nextDue: false },
   };
 }
@@ -128,7 +138,7 @@ export function choreDraftFrom(chore: Chore, today: ISODate, meId: Id): ChoreDra
     rhythm: rhythmOf(recurrence),
     // "Später" moves next_due_on of a one-off chore, so the form shows that day (AC-002).
     onceDate: recurrence.type === 'once' ? (chore.nextDueOn ?? recurrence.date) : undefined,
-    weekdays: recurrence.type === 'weekly' ? recurrence.weekdays : [],
+    weekdays: recurrence.type === 'weekly' ? recurrence.weekdays : draft.weekdays,
     everyWeeks: recurrence.type === 'weekly' ? recurrence.every : draft.everyWeeks,
     monthDay: recurrence.type === 'monthly' ? recurrence.day : draft.monthDay,
     everyMonths: recurrence.type === 'everyMonths' ? recurrence.every : draft.everyMonths,
@@ -142,6 +152,7 @@ export function choreDraftFrom(chore: Chore, today: ISODate, meId: Id): ChoreDra
     nextDueOn: chore.nextDueOn,
     lastDoneOn: chore.lastDoneOn,
     nextAssigneeId: chore.nextAssigneeId,
+    turns: assignment.type === 'rotating' ? { ...assignment.turns } : {},
   };
 }
 
@@ -207,12 +218,26 @@ function recurrenceOf(draft: ChoreDraft): Recurrence {
   }
 }
 
+/** Alternating between all members; only Durchgänge above 1 are stored (spec 0206, decision 2). */
+function rotatingOf(draft: ChoreDraft, members: Member[]): Assignment {
+  const memberIds = members.map((member) => member.id);
+  const draftRotation: Assignment = { type: 'rotating', memberIds, turns: draft.turns };
+  const turns = Object.fromEntries(
+    memberIds
+      .map((id) => [id, rotationTurns(draftRotation, id)] as const)
+      .filter(([, count]) => count > 1),
+  );
+  return Object.keys(turns).length > 0
+    ? { type: 'rotating', memberIds, turns }
+    : { type: 'rotating', memberIds };
+}
+
 function assignmentOf(draft: ChoreDraft, members: Member[]): Assignment {
   switch (draft.assignment) {
     case 'fixed':
       return { type: 'fixed', memberId: draft.fixedMemberId };
     case 'rotating':
-      return { type: 'rotating', memberIds: members.map((member) => member.id) };
+      return rotatingOf(draft, members);
     case 'anyone':
       return { type: 'anyone' };
     case 'together':

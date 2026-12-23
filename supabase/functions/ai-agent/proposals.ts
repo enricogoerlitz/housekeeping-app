@@ -26,6 +26,7 @@ import {
   DRAFT_ARGS_MISSING,
   deleteWished,
   draftOrderData,
+  idCheckIds,
   draftRecipes,
   parseChangeArgs,
   parseChangeProposal,
@@ -39,8 +40,10 @@ import {
   resolveLines,
   slotRefusal,
   targetKinds,
+  unknownIdProblems,
   withoutFieldProblems,
   type AgentEntityRef,
+  type IdCheckedEntity,
   type AgentListSource,
   type TargetKind,
   type TargetRows,
@@ -175,6 +178,11 @@ export interface CardContext {
   forms: (kinds: readonly FormRowKind[]) => Promise<FormRows>;
   /** Spec 0165: the household's recipes and collection rows; undefined when the read failed. */
   collections: () => Promise<CollectionBook | undefined>;
+  /**
+   * Spec 0204, REQ-004: which of these ids the chat's household has, read as the person; undefined
+   * when the read failed.
+   */
+  knownIds: (entity: IdCheckedEntity, ids: readonly string[]) => Promise<Set<string> | undefined>;
   /** Lines that held a card once in this answer: sent again unchanged they count as new. */
   accepted: Set<string>;
 }
@@ -205,6 +213,35 @@ const INVALID_CHANGE = {
     'propose_changes ändert nur Vorhandenes; neu anlegen geht hier nur bei entity collection. Neues schlägst du mit propose_drafts vor (form trip, chore, recurring, article, activity oder restaurant), einen Termin auch mit propose_drafts, ein Rezept mit draft_recipe.',
   unknown_entity: 'Diese Art gibt es nicht: nimm eine aus der Liste von entity.',
 } as const;
+
+const ID_TABLE: Record<IdCheckedEntity, 'meal_plan_entries' | 'trips' | 'recurring_items'> = {
+  calendar: 'meal_plan_entries',
+  trip: 'trips',
+  recurring: 'recurring_items',
+};
+
+/** Spec 0204, REQ-004: the given ids that are rows of the household (RLS and the filter). */
+export async function knownIds(
+  client: UserClient,
+  householdId: string,
+  entity: IdCheckedEntity,
+  ids: readonly string[],
+): Promise<Set<string> | undefined> {
+  const { data, error } = await client
+    .from(ID_TABLE[entity])
+    .select('id')
+    .eq('household_id', householdId)
+    .in('id', [...ids]);
+  if (error || !Array.isArray(data)) {
+    console.error('ai_agent_known_ids_failed');
+    return undefined;
+  }
+  return new Set(
+    (data as Record<string, unknown>[]).flatMap((row) =>
+      typeof row.id === 'string' ? [row.id] : [],
+    ),
+  );
+}
 
 const TARGET_TABLE = {
   recipe: { table: 'recipes', name: 'title' },
@@ -461,7 +498,22 @@ const DRAFTS_HOLD =
 
 /** Spec 0123, REQ-004: nothing is saved; the person checks each draft in the app's dialog. */
 const DRAFTS_SHOWN =
-  'Nichts ist eingetragen: die Person prüft die Entwürfe in der Karte und trägt sie im Dialog der App ein. Sag in einem Satz, was du angenommen hast (assumed) und was offen ist (open, problems); wiederhol die Einträge nicht.';
+  'Nichts ist eingetragen: die Person prüft die Entwürfe in der Karte und trägt sie im Dialog der App ein. Sag nach der Karte in einem Satz nur, was du angenommen hast (assumed) und was offen ist (open, problems); wiederhol weder die Einträge noch deinen Satz vor der Karte.';
+
+/**
+ * Spec 0210, REQ-002 (K13-02): nothing assumed or open – the model said „Personen und Portionen
+ * sind noch offen“ for what the dialog fills in, and repeated its sentence after the card.
+ */
+const DRAFTS_SHOWN_QUIET =
+  'Nichts ist eingetragen: die Person prüft die Entwürfe in der Karte und trägt sie im Dialog der App ein; Personen und Portionen sind dort vorbelegt. Nichts ist angenommen oder offen: schreib nach der Karte nichts.';
+
+/** Whether a draft's feedback names something to tell: an assumption, a gap or a problem. */
+const tellsMore = (feedback: readonly Record<string, unknown>[]) =>
+  feedback.some((draft) =>
+    ['assumed', 'open', 'problems', 'similar', 'candidates'].some(
+      (key) => Array.isArray(draft[key]) && (draft[key] as unknown[]).length > 0,
+    ),
+  );
 
 /**
  * propose_drafts (spec 0123): each draft checked on its own, target, people, cook and Tageszeit
@@ -528,7 +580,7 @@ async function runDraftsTool(
     entries: resolved.length + forms.length,
     drafts,
     ...problems,
-    note: DRAFTS_SHOWN,
+    note: parsed.problems.length > 0 || tellsMore(drafts) ? DRAFTS_SHOWN : DRAFTS_SHOWN_QUIET,
   });
 }
 
@@ -607,6 +659,22 @@ async function runCollectionTool(
   });
 }
 
+/** Spec 0204, REQ-004: the lines naming a calendar entry, trip or Dauerposten that is not there. */
+async function unknownIds(
+  actions: Parameters<typeof idCheckIds>[0],
+  context: CardContext,
+): Promise<ReturnType<typeof unknownIdProblems>> {
+  const wanted = Object.entries(idCheckIds(actions)) as [IdCheckedEntity, string[]][];
+  if (wanted.length === 0) return [];
+  const found = await Promise.all(
+    wanted.map(async ([entity, ids]) => [entity, await context.knownIds(entity, ids)] as const),
+  );
+  return unknownIdProblems(
+    actions,
+    Object.fromEntries(found.filter(([, ids]) => ids !== undefined)),
+  );
+}
+
 /**
  * propose_actions, propose_changes, propose_drafts, fill_week and make_image: the card and what the
  * model hears.
@@ -623,6 +691,15 @@ export async function runCardTool(
       return json({ shown: false, error: parsed.invalid, hint: INVALID_CHANGE[parsed.invalid] });
     if (parsed.proposal.actions.some((action) => action.entity === 'collection'))
       return await runCollectionTool(parsed, context);
+    // Spec 0204, AC-008 (Z12-06): an id the household lacks would be a card that cannot run.
+    const unknown = await unknownIds(parsed.proposal.actions, context);
+    if (unknown.length > 0)
+      return json({
+        shown: false,
+        entries: 0,
+        problems: [...parsed.problems, ...unknown],
+        hint: RESEND,
+      });
     // Spec 0103, AC-006: an app that cannot fix values gets the card without them.
     let proposal = context.edits ? parsed.proposal : withoutFieldProblems(parsed.proposal);
     // Spec 0113, AC-009: a place or chore to create is resolved like a line of propose_actions.

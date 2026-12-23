@@ -20,6 +20,7 @@ export function AgentChangeDialog(props: {
   seed: Exclude<ChangeSeed, { entity: 'recipe' }>;
   data: ProposalData;
   onSaved: () => void;
+  onUndone: () => void;
   onClose: () => void;
 }) {
   const { seed, data, onClose } = props;
@@ -29,6 +30,7 @@ export function AgentChangeDialog(props: {
     problems: seed.problems,
     destructive: seed.destructive,
     onSaved: props.onSaved,
+    onUndone: props.onUndone,
   };
   switch (seed.entity) {
     case 'activity':

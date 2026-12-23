@@ -5,6 +5,11 @@ import { defineConfig } from 'vitest/config';
 // without it.
 export default defineConfig({
   test: {
+    // Every test runs on fake clocks: the limit says nothing about behaviour, it only catches a
+    // hang. 5 s (the default) failed sound tests while several agents ran tests at once (spec 0198,
+    // C11-04); a timeout is repeated alone before anyone believes it.
+    testTimeout: 20_000,
+    hookTimeout: 30_000,
     coverage: {
       provider: 'v8',
       include: ['src/**/*.ts'],

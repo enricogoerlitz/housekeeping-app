@@ -20,10 +20,13 @@ import {
   listPickEdited,
   pantryCheckEdited,
   listPickKey,
+  datedOriginLabel,
   listPickerContinueLabel,
+  listPickerElsewhere,
   listPickerPage,
   listPickerPreselection,
   listPickerStart,
+  pantrySourceLine,
   parseItemAmount,
   recurringPickerRows,
   shiftListPickerStart,
@@ -53,6 +56,7 @@ import {
   expandableA11y,
   focusAfterChange,
   scrollPlaceOf,
+  scrollToTopOf,
   Unfold,
 } from '@housekeeping/ui';
 import { useEffect, useLayoutEffect, useRef, useState, type ComponentRef } from 'react';
@@ -70,12 +74,19 @@ import {
   variantSplit,
   type ChosenRecipe,
 } from './list-picker';
+import { usePlanDates } from './origin-line';
 
 const PICK_AT_LEAST_ONE = 'Wähle mindestens ein Gericht';
 
 /** A recipe with its portions per variant (spec 0076, REQ-011). */
-function splitPantryRecipe(recipeId: Id, split: PortionState): PantryRecipe {
-  return { recipeId, portions: split.portions, variants: storedVariants(split) };
+function splitPantryRecipe(recipeId: Id, split: PortionState, entryId?: Id): PantryRecipe {
+  // Spec 0218, REQ-001: from an entry's window the contributions stay the entry's.
+  return {
+    recipeId,
+    portions: split.portions,
+    variants: storedVariants(split),
+    ...(entryId === undefined ? {} : { entryId }),
+  };
 }
 
 /** The recipes' default "Zusatz" for this article, e.g. "Fior di Latte"; several side by side. */
@@ -238,6 +249,7 @@ export function PantryCheckSheet(props: PantryCheckSheetProps) {
   const online = useOnlineOnly();
   const today = useToday();
   const entries = usePlanEntries();
+  const planDates = usePlanDates();
   const book = useRecipeBook();
   const items = useShoppingItems();
   const household = useHousehold();
@@ -266,7 +278,7 @@ export function PantryCheckSheet(props: PantryCheckSheetProps) {
   const [rows, setRows] = useState<PantryCheckRow[]>(() =>
     direct ? pantryCheckRows([], props.recipes) : [],
   );
-  // "Für N Personen" (spec 0037, REQ-007): one recipe or collection from its page, preset with
+  // "Für N Portionen" (spec 0037, REQ-007): one recipe or collection from its page, preset with
   // the portions it was opened with; the amounts follow at once.
   const single = props.recipes?.length === 1 ? props.recipes[0] : undefined;
   const [people, setPeople] = useState(single?.portions ?? 1);
@@ -279,7 +291,10 @@ export function PantryCheckSheet(props: PantryCheckSheetProps) {
   const backToPlace = useRef<(() => void) | undefined>(undefined);
   useLayoutEffect(() => {
     if (step !== 'check') return;
-    backToPlace.current?.();
+    // Spec 0207, REQ-019 (L13-08): from step 1 the list starts at its top; the window's scroll area
+    // stays, so it would open where step 1 stood.
+    if (backToPlace.current) backToPlace.current();
+    else scrollToTopOf(list.current);
     backToPlace.current = undefined;
   }, [step]);
   // Other portions or variants keep what was swapped.
@@ -306,7 +321,9 @@ export function PantryCheckSheet(props: PantryCheckSheetProps) {
     setSplit(next);
     // No portion at all is nothing to buy; without variants the list would take the default one.
     const found =
-      next.portions > 0 ? pantryCheckRows([], [splitPantryRecipe(single.recipeId, next)]) : [];
+      next.portions > 0
+        ? pantryCheckRows([], [splitPantryRecipe(single.recipeId, next, single.entryId)])
+        : [];
     // What was deselected stays so; what another variant adds starts like in a new window.
     const known = new Set(rows.map(rowKey));
     setRows(keepSwaps(found));
@@ -349,6 +366,8 @@ export function PantryCheckSheet(props: PantryCheckSheetProps) {
         : { recipeId: recipe.id, portions: recipe.servings },
     );
   const dishes = entryIds.length + chosenRecipes.length;
+  // Spec 0207, REQ-018 (L13-08): "Weiter: 4 Gerichte" counts the other pages' too; this says so.
+  const elsewhere = props.fromRecipes ? undefined : listPickerElsewhere(shown, entryIds);
   const recurringRows = recurringPickerRows({ recurringItems, articlesById, items, start });
   // Only Dauerposten that still exist and are not open on the list meanwhile.
   const pickedRecurring = [...recurringChosen.values()].filter(
@@ -550,6 +569,11 @@ export function PantryCheckSheet(props: PantryCheckSheetProps) {
                 {nextHint}
               </Text>
             ) : null}
+            {elsewhere ? (
+              <Text variant="small" color="muted" align="center" testID="pc-elsewhere">
+                {elsewhere}
+              </Text>
+            ) : null}
             <Button
               label="Rezept wählen …"
               variant="ghost"
@@ -606,12 +630,28 @@ export function PantryCheckSheet(props: PantryCheckSheetProps) {
         // Selected reads as normal text with a tick; deselected ("haben wir") is faded and struck
         // through (REQ-009).
         strike={!isKept}
-        // A pack ("1×") says what the recipes need, so "Für N Personen" shows (spec 0037, AC-020).
+        // A pack ("1×") says what the recipes need, so "Für N Portionen" shows (spec 0037, AC-020).
         subtitle={[
           instead,
-          row.recipeAmount
-            ? `${row.recipeAmount} für ${row.sources.join(' · ')}`
-            : row.sources.join(' · '),
+          // Spec 0196, REQ-003: "Rezepte: 3 Zehen · 1× je Gericht: …" beside "3×".
+          pantrySourceLine({
+            recipeAmount: row.recipeAmount,
+            // Spec 0207, REQ-016 (L13-04): a dish outside this week with its date, as on the list.
+            sources: [
+              ...new Set(
+                row.contributions.map((contribution) =>
+                  contribution.entryId
+                    ? datedOriginLabel(contribution.label, planDates(contribution.entryId), today)
+                    : contribution.label,
+                ),
+              ),
+            ],
+            perDish:
+              row.count !== undefined &&
+              row.contributions.every(
+                (contribution) => contribution.count === 1 && !contribution.recurring,
+              ),
+          }),
           // Spec 0171, REQ-008 (BL-16): says that taking it adds to what is on the list.
           row.onList ? `schon auf der Liste: ${row.onList}, kommt dazu` : '',
         ]
@@ -762,7 +802,10 @@ export function PantryCheckSheet(props: PantryCheckSheetProps) {
   );
 }
 
-/** "Für 4 Personen" with − and + at the top of the pantry check (spec 0037, REQ-007). */
+/**
+ * "Für 4 Portionen" with − and + at the top of the pantry check (spec 0037, REQ-007; spec 0218,
+ * REQ-005: Portionen as on the recipe page), saying the new value (REQ-009).
+ */
 function PeopleStepper(props: { value: number; onChange: (value: number) => void }) {
   const { value } = props;
   return (
@@ -771,21 +814,22 @@ function PeopleStepper(props: { value: number; onChange: (value: number) => void
       testID="pc-people"
     >
       <Text variant="bodyStrong" style={{ flex: 1 }}>
-        {value === 1 ? 'Für 1 Person' : `Für ${value} Personen`}
+        {`Für ${portionsText(value)}`}
       </Text>
       <Stepper
         size={44}
         variant="soft"
         less={{
-          label: 'Eine Person weniger',
+          label: 'Eine Portion weniger',
           disabled: value <= 1,
           onPress: () => props.onChange(value - 1),
         }}
         more={{
-          label: 'Eine Person mehr',
+          label: 'Eine Portion mehr',
           disabled: value >= 100,
           onPress: () => props.onChange(value + 1),
         }}
+        valueText={portionsText(value)}
         testID="pc-people"
       >
         <Text
@@ -799,6 +843,8 @@ function PeopleStepper(props: { value: number; onChange: (value: number) => void
     </View>
   );
 }
+
+const portionsText = (value: number) => (value === 1 ? '1 Portion' : `${value} Portionen`);
 
 /** What starts selected in the pantry check: everything except "Vorrat". */
 function defaultKept(rows: PantryCheckRow[]): Set<string> {

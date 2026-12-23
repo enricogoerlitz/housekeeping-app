@@ -39,7 +39,8 @@ const VIEWS = [
  */
 export function useListView(area: ListViewArea, addressed?: string) {
   const settings = useSettings();
-  const { isWide } = useBreakpoint();
+  // Spec 0197, REQ-001: beside the list only from the split width; below it the page opens.
+  const { split: isWide } = useBreakpoint();
   const view = listViewOf(settings.listViews, area);
   const selectedId = isWide ? addressed : undefined;
   const setView = (next: ListView) =>
@@ -121,7 +122,7 @@ export function ListEntry(props: {
       testID={props.testID}
       accessibilityRole="button"
       accessibilityLabel={props.label}
-      aria-selected={props.selected}
+      aria-current={props.selected ? 'true' : undefined}
       {...(props.href ? linkPress(props.href, props.onPress) : { onPress: props.onPress })}
       style={(state) => [
         {

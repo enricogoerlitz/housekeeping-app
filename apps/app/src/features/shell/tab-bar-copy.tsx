@@ -1,5 +1,5 @@
 import {
-  KEYBOARD_HIDES,
+  TAB_BAR_ROOM,
   TAB_BAR_HEIGHT,
   TabBar,
   useBottomInset,
@@ -75,7 +75,7 @@ export function StackCardRoom(props: { route: { name: string }; children: ReactN
     <View style={{ flex: 1 }}>
       <View style={{ flex: 1 }}>{props.children}</View>
       {under && (Platform.OS === 'web' || !keyboard.open || keyboard.expected) ? (
-        <View style={{ height: TAB_BAR_HEIGHT + bottom }} {...KEYBOARD_HIDES} />
+        <View style={{ height: TAB_BAR_HEIGHT + bottom }} {...TAB_BAR_ROOM} />
       ) : null}
       {under ? <TabBarCopy /> : null}
     </View>

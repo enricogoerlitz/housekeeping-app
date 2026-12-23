@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { useContext } from 'react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { View } from 'react-native';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { finishAnimations, heldAnimations, reducedMotion } from '../test/mocks/reanimated';
 import { safeArea } from '../test/mocks/safe-area';
@@ -9,7 +10,7 @@ import { Button, TextField } from './controls';
 import { Text } from './primitives';
 import { Sheet, ToastHost, toast, useToastClearance } from './overlay';
 import { PageScrollContext, PageScrollControlContext, Screen } from './shell';
-import { ThemeProvider } from './theme-context';
+import { ThemeProvider, useBreakpoint } from './theme-context';
 import { themeFamilies } from './themes';
 
 /** The window size react-native-web reads (jsdom reports 0 × 0, a phone). */
@@ -20,6 +21,16 @@ function setWindow(width: number, height: number) {
   act(() => {
     window.dispatchEvent(new Event('resize'));
   });
+}
+
+/** The class react-native-web gives `pointerEvents="box-none"`. */
+function boxNoneClass() {
+  const { container, unmount } = render(<View pointerEvents="box-none" />);
+  const name = [...(container.firstElementChild as HTMLElement).classList].find((one) =>
+    one.startsWith('r-pointerEvents'),
+  );
+  unmount();
+  return name ?? 'missing';
 }
 
 afterEach(async () => {
@@ -57,13 +68,190 @@ describe('Sheet (AC-029)', () => {
     expect(onClose).toHaveBeenCalledTimes(2);
   });
 
-  it('Nachklick 27.11., N-14: the scrim takes the focus of the modal without a frame around the page', () => {
+  it('spec 0194, AC-006 (Y11-03): the dialog is named by its title', () => {
     render(
-      <Sheet visible onClose={() => undefined} title="Entwurf verwerfen?" size="s" testID="sheet">
+      <Sheet visible onClose={() => undefined} title="Bad putzen" size="m" testID="sheet">
         <Text>Inhalt</Text>
       </Sheet>,
     );
-    expect(screen.getByTestId('sheet-scrim').style.outlineWidth).toBe('0px');
+    expect(screen.getByRole('dialog', { name: 'Bad putzen' })).toBeTruthy();
+  });
+
+  it('spec 0194, AC-008 (D11-10): the scrim closes on a click but is no tab stop and no button', () => {
+    const onClose = vi.fn();
+    render(
+      <Sheet visible onClose={onClose} title="Reisetasche anlegen" size="m" testID="sheet">
+        <Text>Inhalt</Text>
+      </Sheet>,
+    );
+    const scrim = screen.getByTestId('sheet-scrim');
+    expect(scrim.hasAttribute('tabindex')).toBe(false);
+    expect(scrim.getAttribute('role')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Schließen', hidden: false })).toBe(
+      screen.getByTestId('sheet-close'),
+    );
+    fireEvent.click(scrim);
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('spec 0194, AC-007 (Y11-03): a confirm that deletes starts on „Abbrechen“', () => {
+    render(
+      <Sheet
+        visible
+        onClose={() => undefined}
+        title="„F0194 Senf“ entfernen?"
+        size="s"
+        testID="confirm"
+        actions={{
+          cancel: { label: 'Abbrechen', onPress: () => undefined, testID: 'confirm-cancel' },
+          primary: {
+            label: 'Entfernen',
+            destructive: true,
+            onPress: () => undefined,
+            testID: 'confirm-confirm',
+          },
+        }}
+      >
+        <Text>Inhalt</Text>
+      </Sheet>,
+    );
+    expect(document.activeElement).toBe(screen.getAllByTestId('confirm-cancel').at(-1));
+  });
+
+  it('spec 0215, AC-009 (Y14-04): a question that deletes nothing („Einkauf beenden?“) starts on „Abbrechen“ too', () => {
+    render(
+      <Sheet
+        visible
+        question
+        onClose={() => undefined}
+        title="Einkauf beenden?"
+        size="s"
+        testID="confirm"
+        actions={{
+          cancel: { label: 'Abbrechen', onPress: () => undefined, testID: 'confirm-cancel' },
+          primary: { label: 'Beenden', onPress: () => undefined, testID: 'confirm-confirm' },
+        }}
+      >
+        <Text>Der Einkauf endet für alle.</Text>
+      </Sheet>,
+    );
+    expect(document.activeElement).toBe(screen.getAllByTestId('confirm-cancel').at(-1));
+  });
+
+  it('spec 0215, AC-009 (Y14-04): Tab past the last button goes round to the first, not onto the frame', async () => {
+    render(
+      <Sheet
+        visible
+        question
+        onClose={() => undefined}
+        title="Änderungen verwerfen?"
+        size="s"
+        testID="confirm"
+        actions={{
+          cancel: {
+            label: 'Weiter bearbeiten',
+            onPress: () => undefined,
+            testID: 'confirm-cancel',
+          },
+          primary: {
+            label: 'Verwerfen',
+            destructive: true,
+            onPress: () => undefined,
+            testID: 'confirm-confirm',
+          },
+        }}
+      />,
+    );
+    const panel = screen.getAllByTestId('confirm').at(-1) as HTMLElement;
+    const buttons = [...panel.querySelectorAll<HTMLElement>('[role="button"]')].filter(
+      (button) => button.tabIndex >= 0,
+    );
+    const last = buttons.at(-1) as HTMLElement;
+    act(() => last.focus());
+    fireEvent.keyDown(last, { key: 'Tab' });
+    // Tab from the last button lands on react-native-web's bracket after the window; its trap
+    // then focuses the first focusable element in it.
+    const after = [
+      ...document.querySelectorAll<HTMLElement>('div[role="presentation"][tabindex="0"]'),
+    ].at(-1) as HTMLElement;
+    await act(async () => after.focus());
+    expect(document.activeElement).not.toBe(panel);
+    expect(document.activeElement).toBe(buttons[0]);
+  });
+
+  it('spec 0194, AC-007 (Y11-03): also over another window, whose focus trap pulls back', async () => {
+    const confirm = (visible: boolean) => (
+      <>
+        <Sheet visible onClose={() => undefined} title="F0194 Senf" size="m" testID="item">
+          <Button label="Entfernen" onPress={() => undefined} testID="item-remove" />
+        </Sheet>
+        <Sheet
+          visible={visible}
+          onClose={() => undefined}
+          title="„F0194 Senf“ entfernen?"
+          size="s"
+          testID="confirm"
+          actions={{
+            cancel: { label: 'Abbrechen', onPress: () => undefined, testID: 'confirm-cancel' },
+            primary: {
+              label: 'Entfernen',
+              destructive: true,
+              onPress: () => undefined,
+              testID: 'confirm-confirm',
+            },
+          }}
+        />
+      </>
+    );
+    const { rerender } = render(confirm(false));
+    act(() => screen.getByTestId('item-remove').focus());
+    // Spec 0203: the safe answer takes the focus once the trap is done (a microtask later).
+    await act(async () => rerender(confirm(true)));
+    expect(document.activeElement).toBe(screen.getAllByTestId('confirm-cancel').at(-1));
+  });
+
+  it('spec 0203, AC-014 (Y12-07): asked while a field below has the cursor, the question starts on the safe answer once the focus comes into it', async () => {
+    const confirm = (visible: boolean) => (
+      <>
+        <Sheet visible onClose={() => undefined} title="Aufgabe anlegen" size="m" testID="chore">
+          <TextField
+            label="Name"
+            value="F0203"
+            onChangeText={() => undefined}
+            testID="chore-name"
+          />
+        </Sheet>
+        <Sheet
+          visible={visible}
+          onClose={() => undefined}
+          title="Änderungen verwerfen?"
+          size="s"
+          testID="confirm"
+          actions={{
+            cancel: {
+              label: 'Weiter bearbeiten',
+              onPress: () => undefined,
+              testID: 'confirm-cancel',
+            },
+            primary: {
+              label: 'Verwerfen',
+              destructive: true,
+              onPress: () => undefined,
+              testID: 'confirm-confirm',
+            },
+          }}
+        />
+      </>
+    );
+    const { rerender } = render(confirm(false));
+    const field = screen.getByTestId('chore-name');
+    act(() => field.focus());
+    rerender(confirm(true));
+    // The focus trap hands the focus from the field to the question's frame: the safe answer
+    // takes it from there.
+    const panel = screen.getAllByTestId('confirm').at(-1) as HTMLElement;
+    await act(async () => panel.focus());
+    expect(document.activeElement).toBe(screen.getAllByTestId('confirm-cancel').at(-1));
   });
 
   it('closed: not shown; after closing it is gone once faded out', () => {
@@ -276,6 +464,14 @@ describe('Sheet heads on wider screens (review 03.12., finding 42)', () => {
 });
 
 describe('Sheet hands the focus back (review 03.12., findings 2/3)', () => {
+  // Fake clocks, no sleeps (spec 0198, C11-05): the focus goes back on the next turn of the clock.
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   function Page(props: { open: boolean; mounted?: boolean; opener?: boolean }) {
     return (
       <>
@@ -301,7 +497,7 @@ describe('Sheet hands the focus back (review 03.12., findings 2/3)', () => {
     expect(document.activeElement).not.toBe(screen.getByTestId('opener'));
     act(() => rerender(<Page open={false} />));
     await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 0));
+      await vi.advanceTimersByTimeAsync(0);
     });
     expect(document.activeElement).toBe(screen.getByTestId('opener'));
   });
@@ -312,7 +508,7 @@ describe('Sheet hands the focus back (review 03.12., findings 2/3)', () => {
     rerender(<Page open />);
     act(() => rerender(<Page open mounted={false} />));
     await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 0));
+      await vi.advanceTimersByTimeAsync(0);
     });
     expect(document.activeElement).toBe(screen.getByTestId('opener'));
   });
@@ -323,7 +519,7 @@ describe('Sheet hands the focus back (review 03.12., findings 2/3)', () => {
     rerender(<Page open />);
     act(() => rerender(<Page open={false} opener={false} />));
     await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 0));
+      await vi.advanceTimersByTimeAsync(0);
     });
     expect(document.activeElement).toBe(screen.getByTestId('page-title'));
   });
@@ -780,6 +976,123 @@ describe('Toast with "Rückgängig" (spec 0005; spec 0019, AC-024)', () => {
     expect(onExpire).toHaveBeenCalledTimes(1);
   });
 
+  it('spec 0194, AC-001 (Y11-01): focus on the toast holds it past five seconds', () => {
+    vi.useFakeTimers();
+    render(<ToastHost />);
+    act(() => toast.show({ message: 'Senf weg', actionLabel: 'Rückgängig', onAction: vi.fn() }));
+    const action = screen.getByRole('button', { name: 'Rückgängig' });
+    act(() => {
+      vi.advanceTimersByTime(4000);
+      action.focus();
+      vi.advanceTimersByTime(10_000);
+    });
+    expect(screen.getByRole('alert')).toBeTruthy();
+    act(() => {
+      action.blur();
+      vi.advanceTimersByTime(1999);
+    });
+    // One second was left; let go, it stays two.
+    expect(screen.getByRole('alert')).toBeTruthy();
+    act(() => {
+      vi.advanceTimersByTime(1);
+    });
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('spec 0194, AC-001 (Y11-01): the mouse alone on the message holds the toast', () => {
+    vi.useFakeTimers();
+    render(<ToastHost />);
+    act(() => toast.show({ message: 'Senf weg', actionLabel: 'Rückgängig', onAction: vi.fn() }));
+    const card = screen.getByRole('alert');
+    // The card lets touches through, so the pointer is watched on the page.
+    vi.spyOn(card, 'getBoundingClientRect').mockReturnValue(
+      DOMRect.fromRect({ x: 100, y: 500, width: 300, height: 56 }),
+    );
+    const move = (x: number, y: number, pointerType = 'mouse') =>
+      document.dispatchEvent(
+        Object.assign(new MouseEvent('pointermove', { clientX: x, clientY: y }), { pointerType }),
+      );
+    act(() => {
+      vi.advanceTimersByTime(4000);
+      move(200, 520, 'touch');
+      move(200, 520);
+      vi.advanceTimersByTime(10_000);
+    });
+    expect(screen.getByRole('alert')).toBeTruthy();
+    act(() => {
+      move(20, 20);
+      vi.advanceTimersByTime(2000);
+    });
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it.each([
+    ['the pointer leaves the window', () => document.dispatchEvent(new MouseEvent('pointerout'))],
+    ['the window loses focus', () => window.dispatchEvent(new Event('blur'))],
+  ])('AC-021: a toast held by the mouse expires after %s', (_name, leave) => {
+    // Spec 0203 (C12-07): leaving over the toast sends no pointermove, so the hold must not stay.
+    vi.useFakeTimers();
+    render(<ToastHost />);
+    act(() => toast.show({ message: 'Senf weg', actionLabel: 'Rückgängig', onAction: vi.fn() }));
+    const card = screen.getByRole('alert');
+    vi.spyOn(card, 'getBoundingClientRect').mockReturnValue(
+      DOMRect.fromRect({ x: 100, y: 500, width: 300, height: 56 }),
+    );
+    act(() => {
+      vi.advanceTimersByTime(4000);
+      document.dispatchEvent(
+        Object.assign(new MouseEvent('pointermove', { clientX: 200, clientY: 520 }), {
+          pointerType: 'mouse',
+        }),
+      );
+      vi.advanceTimersByTime(10_000);
+    });
+    expect(screen.getByRole('alert')).toBeTruthy();
+    act(() => {
+      leave();
+      vi.advanceTimersByTime(2000);
+    });
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('AC-021: moving from the toast to another element does not release by itself', () => {
+    vi.useFakeTimers();
+    render(<ToastHost />);
+    act(() => toast.show({ message: 'Senf weg', actionLabel: 'Rückgängig', onAction: vi.fn() }));
+    const card = screen.getByRole('alert');
+    vi.spyOn(card, 'getBoundingClientRect').mockReturnValue(
+      DOMRect.fromRect({ x: 100, y: 500, width: 300, height: 56 }),
+    );
+    act(() => {
+      vi.advanceTimersByTime(4000);
+      document.dispatchEvent(
+        Object.assign(new MouseEvent('pointermove', { clientX: 200, clientY: 520 }), {
+          pointerType: 'mouse',
+        }),
+      );
+      // Still inside the page: only a pointermove outside the card releases.
+      document.dispatchEvent(new MouseEvent('pointerout', { relatedTarget: document.body }));
+      vi.advanceTimersByTime(10_000);
+    });
+    expect(screen.getByRole('alert')).toBeTruthy();
+  });
+
+  it('spec 0194, AC-003 (Y11-01): after „Rückgängig“ the focus goes back where it was, not to the page', () => {
+    render(
+      <>
+        <button type="button">Nächste Zeile</button>
+        <ToastHost />
+      </>,
+    );
+    const before = screen.getByRole('button', { name: 'Nächste Zeile' });
+    before.focus();
+    act(() => toast.show({ message: 'Senf weg', actionLabel: 'Rückgängig', onAction: vi.fn() }));
+    const action = screen.getByRole('button', { name: 'Rückgängig' });
+    act(() => action.focus());
+    fireEvent.click(action);
+    expect(document.activeElement).toBe(before);
+  });
+
   it('AC-024: on phones it stands above the tab bar and the home bar', () => {
     setWindow(390, 844);
     const { rerender } = render(<ToastHost />);
@@ -871,6 +1184,55 @@ describe('Toast with "Rückgängig" (spec 0005; spec 0019, AC-024)', () => {
     }
   });
 
+  it("spec 0215, AC-001 (A14-01): over the head's buttons the toast takes the tap itself, the button below gets none", () => {
+    setWindow(390, 844);
+    const box = (node: HTMLElement, top: number, bottom: number, left = 0, right = 390) => {
+      node.getBoundingClientRect = () =>
+        ({ top, bottom, left, right, width: right - left, height: bottom - top }) as DOMRect;
+    };
+    // "Einkaufen" mode: "Beenden" and "Zur Liste" in the head, a row of rows to the bottom.
+    const end = document.createElement('button');
+    end.textContent = 'Beenden';
+    box(end, 4, 52, 150, 240);
+    const back = document.createElement('button');
+    back.textContent = 'Zur Liste';
+    box(back, 4, 52, 280, 386);
+    const rows = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map((index) => {
+      const row = document.createElement('button');
+      row.textContent = `Posten ${index}`;
+      box(row, 60 + index * 66, 120 + index * 66);
+      return row;
+    });
+    document.body.append(end, back, ...rows);
+    try {
+      render(<ToastHost />);
+      act(() =>
+        toast.show({
+          message: '„R Bravo“ unter „Woanders kaufen“',
+          actionLabel: 'Rückgängig',
+          onAction: () => undefined,
+        }),
+      );
+      const card = screen.getByTestId('toast');
+      expect(card.parentElement!.style.top).not.toBe('');
+      expect(card.className).not.toContain(boxNoneClass());
+    } finally {
+      end.remove();
+      back.remove();
+      rows.forEach((row) => row.remove());
+    }
+  });
+
+  it('spec 0215, AC-002 (A14-01): at the bottom over nothing the message still lets a finger scroll the page (spec 0075, AC-004)', () => {
+    setWindow(390, 844);
+    render(<ToastHost />);
+    act(() =>
+      toast.show({ message: 'Gespeichert', actionLabel: 'Rückgängig', onAction: () => undefined }),
+    );
+    const card = screen.getByTestId('toast');
+    expect(card.className).toContain(boxNoneClass());
+  });
+
   it('spec 0178, AC-019: a control scrolled out of the window counts for nothing, the toast goes to the free top', () => {
     setWindow(390, 844);
     const box = (node: HTMLElement, top: number, bottom: number) => {
@@ -920,6 +1282,39 @@ describe('Toast with "Rückgängig" (spec 0005; spec 0019, AC-024)', () => {
       </>,
     );
     expect(bottomOf()).toBe('74px');
+  });
+});
+
+describe('Sheet keeps the layout while open (spec 0215, REQ-002)', () => {
+  function Probe(props: { open: boolean }) {
+    const { isPhone, split, width } = useBreakpoint();
+    return (
+      <>
+        <Text testID="probe">{`${isPhone ? 'phone' : 'wide'} ${split ? 'split' : 'single'} ${width}`}</Text>
+        <Sheet visible={props.open} onClose={() => undefined} title="Aufgabe anlegen" size="m">
+          <Text>Inhalt</Text>
+        </Sheet>
+      </>
+    );
+  }
+
+  it('AC-003 (D14-02): resized narrower than a phone with a window open, the page keeps its layout until the window has gone', () => {
+    setWindow(1440, 900);
+    const { rerender } = render(<Probe open />);
+    expect(screen.getByTestId('probe').textContent).toBe('wide split 1440');
+    setWindow(600, 800);
+    // The width is true, the layout stays: else the page is drawn anew and the typed text is gone.
+    expect(screen.getByTestId('probe').textContent).toBe('wide split 600');
+    rerender(<Probe open={false} />);
+    act(() => finishAnimations());
+    expect(screen.getByTestId('probe').textContent).toBe('phone single 600');
+  });
+
+  it('AC-003: without a window the layout follows the width at once', () => {
+    setWindow(1440, 900);
+    render(<Probe open={false} />);
+    setWindow(600, 800);
+    expect(screen.getByTestId('probe').textContent).toBe('phone single 600');
   });
 });
 

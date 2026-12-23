@@ -1,6 +1,8 @@
 import {
+  commitHeld,
   removeTrip,
   resetPackingList,
+  snapshot,
   updateTrip,
   useMembers,
   usePackingList,
@@ -42,7 +44,7 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import { Platform, View, type HostInstance } from 'react-native';
 
 import { AddToCalendar, appLink } from '@/features/calendar/add-to-calendar';
-import { FAILED, messageOf } from '@/features/packing/packing-labels';
+import { FAILED } from '@/features/packing/packing-labels';
 import { TripAddBagSheet } from '@/features/packing/trip-add-bag-sheet';
 import {
   ChangeProposalNotice,
@@ -51,7 +53,9 @@ import {
 } from '@/features/shell/change-proposal';
 import { confirmFirst, ConfirmDialog, discardFirst } from '@/features/shell/confirm-dialog';
 import { TripSection } from '@/features/packing/trip-section';
-import { useOnlineOnly } from '@/features/shell/offline';
+import { useHeldSave } from '@/features/shell/held-save';
+import { undoAction, useOnlineOnly } from '@/features/shell/offline';
+import { useAddressedId } from '@/lib/addressed';
 import { usePageParams } from '@/lib/url-state';
 
 import { TripRatings } from './trip-ratings';
@@ -87,6 +91,10 @@ export function useTripWindow(page: TripWindowPage): {
  */
 export function TripWindowHost(props: { page: TripWindowPage; atPackingList?: boolean }) {
   const { tripId, close } = useTripWindow(props.page);
+  // Spec 0191, REQ-006 (Z11-07): a trip of another own household switches there first, as an
+  // entry of the calendar does (spec 0019, REQ-017).
+  const found = useAddressedId('trips', tripId);
+  if (found === 'switching') return null;
   return tripId ? (
     <TripWindow key={tripId} tripId={tripId} onClose={close} atPackingList={props.atPackingList} />
   ) : null;
@@ -173,6 +181,11 @@ export function TripWindow(props: {
   const [adding, setAdding] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const movedText = useMovedChoresText();
+  // Spec 0209, REQ-003 (O13-03): "Speichern" waits for the server; a lost connection keeps the
+  // typed fields with "Nicht gespeichert – keine Verbindung." and "Erneut versuchen", as in
+  // "Posten bearbeiten" (spec 0192, REQ-005).
+  const held = useHeldSave();
+  const [saveError, setSaveError] = useState<string | undefined>();
 
   if (leaving) return null;
   if (!trip) {
@@ -214,18 +227,20 @@ export function TripWindow(props: {
   const edit = (next: TripFieldValues) => {
     if (!base) setBase(fieldsOf(trip));
     setDraft(next);
+    setSaveError(undefined);
+    held.clearNotSaved();
   };
 
   // Spec 0174, REQ-002 (F6-06): the question of every window; "Weiter bearbeiten" gives the field
   // back.
   const close = () => discardFirst(dirty, props.onClose, 'trip-discard-dialog');
 
-  const save = () => {
-    if (online.disabled || !dirty || problems.noOne || problems.toBeforeFrom) return;
-    try {
-      updateTrip(trip.id, changes);
-    } catch (failure) {
-      toast.show({ message: messageOf(failure) });
+  const save = async () => {
+    if (online.disabled || !dirty || problems.noOne || problems.toBeforeFrom || held.saving) return;
+    setSaveError(undefined);
+    const result = await held.run(() => commitHeld(() => updateTrip(trip.id, changes)), head.title);
+    if (!result.ok) {
+      if (held.isOpen()) setSaveError(result.message);
       return;
     }
     // Spec 0030, AC-014, AC-015: confirming makes the trip count, without a further question. Spec
@@ -251,6 +266,8 @@ export function TripWindow(props: {
   };
 
   const removeNow = () => {
+    // Spec 0218, REQ-002 (L15-02): "Rückgängig" brings trip, people and packing list back.
+    const restore = snapshot();
     try {
       removeTrip(trip.id);
     } catch {
@@ -261,6 +278,8 @@ export function TripWindow(props: {
     props.onClose();
     toast.show({
       message: deleteMessage ? `${kindLabel} und Packliste gelöscht` : `${kindLabel} gelöscht`,
+      actionLabel: 'Rückgängig',
+      onAction: undoAction(restore),
     });
   };
   const remove = () => {
@@ -348,10 +367,10 @@ export function TripWindow(props: {
         dirty
           ? {
               primary: {
-                label: 'Speichern',
+                label: held.notSaved ? 'Erneut versuchen' : 'Speichern',
                 icon: 'check',
-                onPress: save,
-                disabled: online.disabled || problems.noOne,
+                onPress: () => void save(),
+                disabled: online.disabled || problems.noOne || held.saving,
                 hint: online.hint ?? (problems.noOne ? tripNoOneHint(values.kind) : undefined),
                 testID: 'trip-save',
               },
@@ -362,11 +381,17 @@ export function TripWindow(props: {
       <Stack gap={24}>
         {proposal ? <ChangeProposalNotice proposal={proposal} testID="trip-proposal" /> : null}
         <Stack gap={6}>
+          {saveError ? (
+            <Text variant="small" color="warn" testID="trip-save-error">
+              {saveError}
+            </Text>
+          ) : null}
           <TripFields
             value={values}
             onChange={edit}
             disabled={online.disabled}
-            hint={online.hint}
+            // One sentence, not two (spec 0202, REQ-007): the failed save says it already.
+            hint={saveError ? undefined : online.hint}
             effectNote={values.kind !== fieldsOf(trip).kind}
           />
           <Text color="muted" testID="trip-subtitle">

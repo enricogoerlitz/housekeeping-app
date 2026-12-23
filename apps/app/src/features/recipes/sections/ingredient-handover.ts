@@ -3,6 +3,7 @@ import {
   ingredientDrafts,
   rowsFromIngredientDrafts,
   withLinePicks,
+  withNewArticles,
   type Article,
   type Id,
   type IngredientRow,
@@ -22,8 +23,10 @@ let rowSeq = 0;
 export const newRowKey = (): string => `row-${++rowSeq}`;
 
 /**
- * The rows of a pasted block: sure lines with their article, the others orange (AC-008), and the
- * lines whose article was picked in the preview with that one (spec 0050, AC-012, AC-013).
+ * The rows of a pasted block: sure lines with their article, look-alikes orange with "Meinst du
+ * …?" (AC-008, AC-009), the lines whose article was picked in the preview with that one (spec 0050,
+ * AC-012, AC-013), and a line the preview showed as "(neu)" with that new article (spec 0196,
+ * REQ-005), created on saving.
  */
 export function rowsFromText(
   text: string,
@@ -31,7 +34,9 @@ export function rowsFromText(
   picks: LinePicks = new Map(),
 ): IngredientRow[] {
   return rowsFromIngredientDrafts(
-    withLinePicks(ingredientDrafts(text, articles, starterCatalogEntries, newRowKey), picks),
+    withNewArticles(
+      withLinePicks(ingredientDrafts(text, articles, starterCatalogEntries, newRowKey), picks),
+    ),
   );
 }
 

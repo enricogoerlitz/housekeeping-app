@@ -109,4 +109,36 @@ describe('toast store (spec 0008, E5)', () => {
     store.show({ message: 'b' });
     expect(listener).toHaveBeenCalledTimes(2);
   });
+
+  it('AC-001: a held toast stays past its time and ends after the rest once let go', () => {
+    const store = createToastStore();
+    const onExpire = vi.fn();
+    store.show({ message: 'Senf unter „Woanders kaufen“', actionLabel: 'Rückgängig', onExpire });
+    const id = store.get()?.id ?? -1;
+    vi.advanceTimersByTime(4000);
+    store.hold(id, 'focus', true);
+    store.hold(id, 'hover', true);
+    vi.advanceTimersByTime(20_000);
+    expect(store.get()?.id).toBe(id);
+    store.hold(id, 'focus', false);
+    vi.advanceTimersByTime(20_000);
+    expect(store.get()?.id).toBe(id);
+    store.hold(id, 'hover', false);
+    // 1 s were left; at least 2 s after letting go.
+    vi.advanceTimersByTime(1999);
+    expect(store.get()?.id).toBe(id);
+    vi.advanceTimersByTime(1);
+    expect(store.get()).toBeNull();
+    expect(onExpire).toHaveBeenCalledTimes(1);
+  });
+
+  it('AC-001: holding an old toast changes nothing on the new one', () => {
+    const store = createToastStore();
+    store.show({ message: 'eins' });
+    const first = store.get()?.id ?? -1;
+    store.show({ message: 'zwei' });
+    store.hold(first, 'focus', true);
+    vi.advanceTimersByTime(5000);
+    expect(store.get()).toBeNull();
+  });
 });

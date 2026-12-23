@@ -1,12 +1,12 @@
 import { createChore, useChoreEvents, useChores, useMembers, useToday } from '@housekeeping/api';
 import {
   choreBucket,
+  choreGoneMessage,
   choreShownOn,
   dueChores,
-  duePoints,
+  dueLoadLabel,
   householdAwayNotice,
   isoWeekday,
-  pointsLabel,
   type Chore,
   type ChoreAway,
   type ChoreBucket,
@@ -30,9 +30,10 @@ import {
   toast,
   focusPageHeading,
   useBreakpoint,
+  useListDetailGuard,
   openKeyboardNow,
 } from '@housekeeping/ui';
-import { useMemo, type ReactElement } from 'react';
+import { useCallback, useMemo, useRef, useState, type ReactElement } from 'react';
 import { View } from 'react-native';
 
 import { StartPageActions } from '@/features/shell/profile-button';
@@ -112,25 +113,53 @@ export function ChoresScreen() {
   const chores = useChores();
   const events = useChoreEvents();
   const online = useOnlineOnly();
-  const { isPhone } = useBreakpoint();
+  // Spec 0197, REQ-001: beside the list only from the split width; below it a window opens.
+  const { split: wide } = useBreakpoint();
 
   const address = usePageParams('haushalt');
   const { params } = address;
   const tab: Tab = params.ansicht ? TAB_OF_VIEW[params.ansicht] : 'upcoming';
   useHandedHousehold(params.haushalt, address.replace);
 
-  // Deleted on another device (or here) while open: the window or column just closes; an id the
-  // household does not have closes with a toast (AC-052). Another own household's switches.
+  // An id the household does not have closes with a toast (AC-052). Another own household's
+  // switches.
   const openChore = chores.find((chore) => chore.id === params.aufgabe);
   const openEvent = events.find((event) => event.id === params.verlauf);
-  const choreFound = useAddressedId('chores', params.aufgabe);
-  const eventFound = useAddressedId('choreEvents', params.verlauf);
+  const choreFound = useAddressedId('chores', params.aufgabe, () =>
+    address.replace({ aufgabe: undefined }),
+  );
+  const eventFound = useAddressedId('choreEvents', params.verlauf, () =>
+    address.replace({ verlauf: undefined }),
+  );
   const handed = params.haushalt !== undefined;
+  const split = wide && tab !== 'upcoming';
+  // Spec 0220, REQ-007 (C15-05): another chore beside an edited one asks first.
+  const guard = useListDetailGuard();
+  // Spec 0213, REQ-002 (Z14-01): deleted on another device while open, the window closes like ✕
+  // (its own history entry goes with it, so the first Back leaves the page) and says so, naming
+  // what the form had not saved. Deleted from its own window, its own toast says it.
+  const [lastTitle, setLastTitle] = useState<string | undefined>();
+  if (openChore && openChore.title !== lastTitle) setLastTitle(openChore.title);
+  const [closedHere, setClosedHere] = useState<Id | undefined>();
+  const unsaved = useRef<{ title: string } | undefined>(undefined);
+  const trackUnsaved = useCallback((next: { title: string } | undefined) => {
+    unsaved.current = next;
+  }, []);
+  const clearChore = () => {
+    if (split) {
+      address.replace({ aufgabe: undefined });
+      // The column goes; the focus stays on the page instead of falling to its end.
+      setTimeout(focusPageHeading, 0);
+    } else address.close({ aufgabe: undefined });
+  };
   useMissingObject(
     params.aufgabe,
     choreFound !== 'missing' || handed,
     'Diese Aufgabe gibt es nicht mehr',
-    () => address.replace({ aufgabe: undefined }),
+    clearChore,
+    lastTitle && closedHere !== params.aufgabe
+      ? () => choreGoneMessage(lastTitle, unsaved.current)
+      : undefined,
   );
   useMissingObject(
     params.verlauf,
@@ -138,7 +167,6 @@ export function ChoresScreen() {
     'Diesen Eintrag gibt es nicht mehr',
     () => address.replace({ verlauf: undefined }),
   );
-  const split = !isPhone && tab !== 'upcoming';
   const creating = params.fenster === 'neu-aufgabe';
   const logging = params.fenster === 'erledigt';
 
@@ -152,8 +180,16 @@ export function ChoresScreen() {
     if (split) address.replace(patch);
     else address.close(patch);
   };
-  const setChoreId = (id: Id | undefined) =>
-    id ? select({ aufgabe: id }) : deselect({ aufgabe: undefined });
+  const setChoreId = (id: Id | undefined) => {
+    if (id) {
+      setClosedHere(undefined);
+      unsaved.current = undefined;
+      select({ aufgabe: id });
+      return;
+    }
+    setClosedHere(params.aufgabe);
+    deselect({ aufgabe: undefined });
+  };
   const setEventId = (id: Id | undefined) =>
     id ? select({ verlauf: id }) : deselect({ verlauf: undefined });
   const setCreating = (open: boolean) =>
@@ -231,11 +267,14 @@ export function ChoresScreen() {
     body = (
       <ListDetail
         detailKey={openChore?.id}
+        // Spec 0208, REQ-008 (D13-04): Back and Escape close it like ✕; Haushalt stays.
+        onClose={() => setChoreId(undefined)}
+        guard={guard}
         list={
           <AllChores
             chores={chores}
             selectedId={openChore?.id}
-            onOpen={setChoreId}
+            onOpen={(id) => (id === openChore?.id ? undefined : guard.leave(() => setChoreId(id)))}
             header={listHeader}
             empty={empty}
           />
@@ -245,6 +284,7 @@ export function ChoresScreen() {
             <ChorePanel
               key={openChore.id}
               chore={openChore}
+              onUnsaved={trackUnsaved}
               onClose={() => setChoreId(undefined)}
               onShowEntries={() => showEntries(openChore.id)}
             />
@@ -262,6 +302,7 @@ export function ChoresScreen() {
     body = (
       <ListDetail
         detailKey={openEvent?.id}
+        onClose={() => setEventId(undefined)}
         list={
           <ChoreHistory
             selectedId={openEvent?.id}
@@ -349,6 +390,7 @@ export function ChoresScreen() {
         <ChoreSheet
           key={openChore.id}
           chore={openChore}
+          onUnsaved={trackUnsaved}
           onClose={() => setChoreId(undefined)}
           onShowEntries={() => showEntries(openChore.id)}
         />
@@ -384,7 +426,8 @@ function UpcomingChores(props: {
   const { isWide } = useBreakpoint();
   const buckets = useMemo(() => bucketsOf(props.chores, today, away), [props.chores, today, away]);
   const awayNotice = householdAwayNotice(today, today, away);
-  const points = pointsLabel(duePoints(props.chores, today, away));
+  // Spec 0196, REQ-009: "3 Aufgaben · mittlerer Aufwand" instead of points.
+  const points = dueLoadLabel(props.chores, today, away);
   const upcoming = useMemo(() => UPCOMING_ORDER.flatMap((bucket) => buckets[bucket]), [buckets]);
   const check = useChoreCheckWindow(upcoming);
   // The rows the window still shows; booked ones keep their section until it closes.
@@ -401,6 +444,8 @@ function UpcomingChores(props: {
                 chore={chore}
                 today={today}
                 away={away}
+                // „Diese Woche“ says which day (spec 0205, REQ-016, L12-11a).
+                detailed={bucket === 'thisWeek'}
                 check={{
                   checked: check.isChecked(chore),
                   disabled: online.disabled,
@@ -458,7 +503,7 @@ function AllChores(props: {
 }) {
   const away = useChoreAway();
   const today = useToday();
-  const { isPhone } = useBreakpoint();
+  const { split } = useBreakpoint();
   const sorted = useMemo(
     () => [...props.chores].sort((a, b) => a.title.localeCompare(b.title, 'de')),
     [props.chores],
@@ -476,7 +521,7 @@ function AllChores(props: {
               away={away}
               detailed
               paused={choreBucket(chore, today, away) === 'paused'}
-              selected={!isPhone && chore.id === props.selectedId}
+              selected={split && chore.id === props.selectedId}
               onOpen={() => props.onOpen(chore.id)}
             />
           </List>

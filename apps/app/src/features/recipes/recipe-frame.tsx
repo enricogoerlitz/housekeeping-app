@@ -4,6 +4,7 @@ import {
   Screen,
   ScreenHeader,
   stickyTopStyle,
+  useListDetailClose,
   useTheme,
   type TabSwipe,
 } from '@housekeeping/ui';
@@ -44,6 +45,7 @@ export const STACKED_PHOTO_MAX_WIDTH = 420;
 export function RecipeFrame(props: RecipeFrameProps) {
   const theme = useTheme();
   const closedByWindow = useClosedByWindow();
+  const closeRef = useListDetailClose();
   if (props.quick) {
     return (
       <View testID="recipe-screen">
@@ -56,6 +58,7 @@ export function RecipeFrame(props: RecipeFrameProps) {
             <View />
           ) : (
             <IconButton
+              ref={closeRef}
               icon="x"
               label="Rezept schließen"
               onPress={props.onBack}

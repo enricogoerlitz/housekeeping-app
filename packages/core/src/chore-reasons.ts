@@ -12,6 +12,7 @@ import {
   flexibleProgress,
   FLEXIBLE_DUE_FROM,
   householdAwayOn,
+  lastSkippedDay,
   storedDueOn,
   type ChoreAway,
 } from './chore-schedule';
@@ -94,7 +95,15 @@ export function tripReason(
   away: ChoreAway,
 ): ChoreReason | undefined {
   if (from !== undefined && from >= shown) return undefined;
-  const last = addDays(shown, -1);
+  // The last day of waiting: before the first free day, also when a fixed weekday then waits for
+  // its next day (spec 0196, REQ-007); of several trips the one on its last skipped weekday
+  // (spec 0211, REQ-003, L13-09).
+  const last = addDays(
+    from === undefined
+      ? shown
+      : firstFreeDay(chore, lastSkippedDay(chore, from, shown, away), away),
+    -1,
+  );
   if (canDoChoreOn(chore, last, away)) return undefined;
   const people = choreWaitsFor(chore, away).filter(
     (id) => tripsAway(id, last, away.trips).length > 0,
@@ -130,8 +139,14 @@ export function standInReason(
   const acting = nameOf(away, actingId);
   const trip = lastEnding(tripsAway(regularId, day, away.trips));
   if (!regular || !acting || !trip) return undefined;
-  const text = `${acting} vertritt ${regular}: auf Reise bis ${choreDayLabel(trip.to, today)}`;
-  return { key: 'standIn', text, line: text, tripId: trip.id };
+  const until = `auf Reise bis ${choreDayLabel(trip.to, today)}`;
+  // Spec 0213, REQ-009 (L14-09): a row says the day first, like the other reasons' lines.
+  return {
+    key: 'standIn',
+    text: `${acting} vertritt ${regular}: ${until}`,
+    line: `${rowDay(day, today)} · ${acting} vertritt ${regular} (${until})`,
+    tripId: trip.id,
+  };
 }
 
 /** The reasons an opened or listed chore shows, in the order they happened (REQ-003). */
@@ -180,4 +195,40 @@ export function choresMovedBy(
 export function movedChoresText(count: number): string | undefined {
   if (count === 0) return undefined;
   return count === 1 ? '1 Aufgabe verschiebt sich' : `${count} Aufgaben verschieben sich`;
+}
+
+/** At most this many names in the hint after saving a trip; the rest is „+n“. */
+const NAMES_SHOWN = 3;
+
+function names(list: readonly string[]): string {
+  const shown = list.slice(0, NAMES_SHOWN).join(', ');
+  return list.length > NAMES_SHOWN ? `${shown} +${list.length - NAMES_SHOWN}` : shown;
+}
+
+/**
+ * The hint after saving an entry of "Urlaub & Reisen" (spec 0205, REQ-015, L12-10): which chores
+ * move, and what is still planned on the trip's days. Undefined when there is nothing to say.
+ */
+export function tripSavedText(input: {
+  moved: readonly string[];
+  planned: readonly string[];
+  /** Spec 0215, REQ-017 (L14-08): who takes over which chore ("Nadja vertritt: Müll …"). */
+  standIns?: readonly { title: string; name: string }[];
+  /** Spec 0215, REQ-017: who cooks by the plan on a day of the trip ("Enrico am Mi 30.12."). */
+  cooks?: readonly string[];
+}): string | undefined {
+  const byName = new Map<string, string[]>();
+  for (const { title, name } of input.standIns ?? []) {
+    byName.set(name, [...(byName.get(name) ?? []), title]);
+  }
+  const cooks = input.cooks ?? [];
+  const parts = [
+    input.moved.length > 0
+      ? `${movedChoresText(input.moved.length)}: ${names(input.moved)}`
+      : undefined,
+    ...[...byName].map(([name, titles]) => `${name} vertritt: ${names(titles)}`),
+    input.planned.length > 0 ? `An den Reisetagen geplant: ${names(input.planned)}` : undefined,
+    cooks.length > 0 ? `Laut Plan kocht ${names(cooks)}` : undefined,
+  ].filter(Boolean);
+  return parts.length > 0 ? parts.join(' · ') : undefined;
 }

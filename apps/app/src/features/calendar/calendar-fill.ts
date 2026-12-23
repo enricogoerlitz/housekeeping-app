@@ -4,6 +4,9 @@ import { useWindowDimensions, type HostInstance } from 'react-native';
 // The desktop calendar fills the window's height (spec 0021, REQ-001): the room between the head
 // with the tabs and the window's lower edge, measured from where the calendar's content begins.
 
+/** Off: nothing to measure. */
+function skip(): void {}
+
 /** What the page keeps free under its content when it does not clear the assistant button. */
 const PAGE_END = 24;
 
@@ -30,7 +33,9 @@ export function useFillHeight(enabled: boolean): FillHeight {
   }, []);
   return {
     markerRef,
-    onMarkerLayout: measure,
+    // Off (phones, tablets) nothing is measured: the marker moves with every frame of the week's
+    // line gliding, and each measurement rendered the whole calendar again (spec 0195, P11-07).
+    onMarkerLayout: enabled ? measure : skip,
     available: enabled && top !== null ? Math.max(0, height - top - PAGE_END) : null,
   };
 }

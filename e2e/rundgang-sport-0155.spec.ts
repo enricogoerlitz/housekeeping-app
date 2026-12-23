@@ -162,11 +162,11 @@ test('REQ-001 to REQ-008: entered, today, gemeinsam with her own values, one row
   // The local stack is shared: another walk-through's plan for today wins the preselection.
   const todayPlans = tidPrefix(page, 'training-start-plan-');
   if ((await todayPlans.count()) > 0) {
-    await expect(todayPlans.first()).toHaveAttribute('aria-selected', 'true');
+    await expect(todayPlans.first()).toHaveAttribute('aria-current', 'true');
     await expect(todayPlans.first()).toBeInViewport();
     await earlier.click();
   }
-  await expect(earlier).toHaveAttribute('aria-selected', 'true');
+  await expect(earlier).toHaveAttribute('aria-current', 'true');
   await expect(earlier).toBeInViewport();
   await expect(tid(page, 'training-start-sport-more')).toBeVisible();
   await expect(tid(page, 'training-start-name')).toHaveValue(push);
@@ -244,7 +244,7 @@ test('REQ-001 to REQ-008: entered, today, gemeinsam with her own values, one row
   await choosePerson(nadja.page, 'all');
 
   // AC-021, AC-022: „Nächstes Mal planen“ stands at the end of the done page, not in ⋯; the plan
-  // takes the one ticked set.
+  // takes the one ticked set. Spec 0201, AC-020: Nadja gets her own plan, with her two sets.
   await page.goto(`${SPORT}/sport/trainings/${mine}`);
   await tid(page, 'workout-page-more').click();
   // The menu fades in: first wait for it, so neither check below passes before it is there.
@@ -262,10 +262,19 @@ test('REQ-001 to REQ-008: entered, today, gemeinsam with her own values, one row
   await nameNewActivity(page, 'next-time', `${PREFIX} Studio`);
   await tid(page, 'next-time-plan').click();
   await expect(page).not.toHaveURL(new RegExp(mine));
-  await expect(tid(page, 'workout-page-header-subtitle')).toHaveText('Enrico (Test) · geplant');
-  await expect(tid(page, 'workout-page').getByRole('button', { name: /Satz \d+, / })).toHaveCount(
-    1,
+  await expect(tid(page, 'workout-page-header-subtitle')).toHaveText(
+    'Enrico (Test) · mit Nadja · geplant',
   );
+  const plannedSets = tid(page, 'workout-page').getByRole('button', { name: /Satz \d+, / });
+  await expect(plannedSets).toHaveCount(3);
+  await expect(
+    page
+      .locator(`[data-testid^="group-row-${idOf(page)}-"]`)
+      .first()
+      .getByRole('button', {
+        name: /Satz \d+, /,
+      }),
+  ).toHaveCount(1);
   // A plan's ⋯ keeps it, the page has no button.
   await expect(tid(page, 'workout-page-next-time')).toHaveCount(0);
 
@@ -282,7 +291,9 @@ test('REQ-001 to REQ-008: entered, today, gemeinsam with her own values, one row
     'aria-pressed',
     'true',
   );
+  // Closed first: its step back in the history would take the next page's place (spec 0190).
   await page.keyboard.press('Escape');
+  await expect(tid(page, 'training-start-sheet')).toHaveCount(0);
 
   await removeLeftovers(page);
   await nadja.context.close();

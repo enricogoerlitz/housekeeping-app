@@ -118,10 +118,7 @@ test('AC-002: switched on: "Am Tag" and 17:00 in the evening; the entry then rem
   await expect(tid(page, 'add-entry-reminder-day-sameDay')).toHaveText('Am Tag');
   await expect(tid(page, 'add-entry-reminder-day-dayBefore')).toHaveText('Am Vortag');
   await expect(tid(page, 'add-entry-reminder-day-otherDate')).toHaveText('Anderes Datum …');
-  await expect(tid(page, 'add-entry-reminder-day-sameDay')).toHaveAttribute(
-    'aria-selected',
-    'true',
-  );
+  await expect(tid(page, 'add-entry-reminder-day-sameDay')).toHaveAttribute('aria-pressed', 'true');
   await expectTime(page, 'add-entry-reminder-time', '17:00');
   await expect(tid(page, 'add-entry-reminder')).toContainText('Woran erinnern? (optional)');
   await tid(page, 'add-entry-save').click();
@@ -166,7 +163,7 @@ test('AC-005 / AC-009 / AC-014: switched on later, "Am Vortag" 18:00 with a text
 
   await entryRow(page, AHEAD, 'Lasagne später').click();
   await expect(tid(page, 'entry-reminder')).toContainText(label(AHEAD, 1, '18:00'));
-  await expect(tid(page, 'entry-reminder-day-dayBefore')).toHaveAttribute('aria-selected', 'true');
+  await expect(tid(page, 'entry-reminder-day-dayBefore')).toHaveAttribute('aria-pressed', 'true');
   await expectTime(page, 'entry-reminder-time', '18:00');
   await expect(tid(page, 'entry-reminder-text')).toHaveValue('Fleisch auftauen');
 });
@@ -187,7 +184,7 @@ test('AC-006: switched off, everything goes; on again starts from the defaults',
   await expect(tid(page, 'entry-reminder-text')).toHaveCount(0);
 
   await toggle(page, 'entry-reminder-switch').click();
-  await expect(tid(page, 'entry-reminder-day-sameDay')).toHaveAttribute('aria-selected', 'true');
+  await expect(tid(page, 'entry-reminder-day-sameDay')).toHaveAttribute('aria-pressed', 'true');
   await expectTime(page, 'entry-reminder-time', '17:00');
   await expect(tid(page, 'entry-reminder-text')).toHaveValue('');
 });
@@ -211,7 +208,7 @@ test('AC-010: "Anderes Datum …" offers today up to the entry’s day and shows
   await tid(page, `entry-reminder-date-day-${chosen}`).click();
   await chooseTime(page, 'entry-reminder-time', '09:00');
   await expect(tid(page, 'entry-reminder')).toContainText(label(AHEAD, 2, '09:00'));
-  await expect(tid(page, 'entry-reminder-day-otherDate')).toHaveAttribute('aria-selected', 'true');
+  await expect(tid(page, 'entry-reminder-day-otherDate')).toHaveAttribute('aria-pressed', 'true');
   await expect(tid(page, 'entry-reminder-day-otherDate')).not.toHaveText('Anderes Datum …');
 });
 

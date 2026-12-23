@@ -7,6 +7,7 @@ import {
   keyboardState,
   keyboardStep,
   NO_KEYBOARD,
+  restingWhileTyping,
   sheetUnderQuestion,
   sheetWindowHeight,
 } from './keyboard-state';
@@ -152,5 +153,21 @@ describe('keyboardAround (spec 0182, REQ-003)', () => {
     expect(keyboardAround({ open: false, inset: 0, visibleHeight: 844, leaving: true })).toBe(true);
     expect(keyboardAround(NO_KEYBOARD)).toBe(false);
     expect(keyboardAround({ open: false, inset: 0, visibleHeight: 844 })).toBe(false);
+  });
+});
+
+describe('restingWhileTyping (spec 0212, REQ-006)', () => {
+  it('AC-006 (T14-06): a window that never stood at rest is as high as its content would make it', () => {
+    // 330 shown on the keyboard, 400 of its content hidden below, 12 above the home bar at rest.
+    expect(restingWhileTyping({ height: 330, hidden: 400, bottom: 12, cap: 800 })).toBe(742);
+  });
+
+  it('AC-006: never higher than its frame lets it be at rest', () => {
+    expect(restingWhileTyping({ height: 330, hidden: 900, bottom: 12, cap: 800 })).toBe(800);
+  });
+
+  it('AC-006: nothing hidden, it is as high as it is', () => {
+    expect(restingWhileTyping({ height: 330, hidden: 0, bottom: 12, cap: 800 })).toBe(342);
+    expect(restingWhileTyping({ height: 330, hidden: -4, bottom: 12, cap: 800 })).toBe(342);
   });
 });

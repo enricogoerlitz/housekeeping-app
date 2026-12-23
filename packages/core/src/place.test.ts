@@ -10,6 +10,7 @@ import {
   keptOpener,
   openerOf,
   originBackPlan,
+  backLeadsToHub,
   originFor,
   pageTransition,
   paramsWhileClosing,
@@ -18,6 +19,7 @@ import {
   quickViewOrigin,
   replacingPlace,
   sectionHref,
+  manageEntryHref,
   tabPressAction,
   windowClosedByBack,
   type WindowEntry,
@@ -145,6 +147,20 @@ describe('sectionHref', () => {
   });
 });
 
+describe('manageEntryHref (spec 0190, REQ-005, K11-10)', () => {
+  const chat = placeAfter(EMPTY_PLACE, '/ki-agent', { chat: 'c1', fenster: 'verlauf' });
+  const left = placeAfter(chat, '/liste', {});
+
+  it('AC-014: "KI-Agent" under "Verwalten" opens the chat last left', () => {
+    expect(manageEntryHref(left, '/ki-agent')).toBe('/ki-agent?chat=c1');
+  });
+
+  it('a section without a page left yet, and every other page, open as named', () => {
+    expect(manageEntryHref(EMPTY_PLACE, '/ki-agent')).toBe('/ki-agent');
+    expect(manageEntryHref(left, '/maerkte')).toBe('/maerkte');
+  });
+});
+
 describe('originFor', () => {
   it('names the current section when it is another one (REQ-006)', () => {
     const place = placeAfter(EMPTY_PLACE, '/', {});
@@ -220,6 +236,28 @@ describe('replacingPlace (spec 0169, REQ-005)', () => {
 
 describe('originBackPlan', () => {
   const overview = placeAfter(EMPTY_PLACE, '/', {});
+
+  it('AC-024 (spec 0201): with `listOnly`, from another page of its section it opens the list', () => {
+    // „Nächstes Mal planen“ opens the new plan from the training's page.
+    const list = placeAfter(EMPTY_PLACE, '/sport/trainings', {});
+    const training = placeAfter(list, '/sport/trainings/w1', {});
+    const fromTraining = { von: 'trainings', own: 'trainings', opener: training.current } as const;
+    expect(originBackPlan({ ...fromTraining, place: training, listOnly: true })).toEqual({
+      section: 'trainings',
+      label: 'Trainings',
+      historyBack: false,
+      href: '/sport/trainings',
+    });
+    expect(originBackPlan({ ...fromTraining, place: training }).historyBack).toBe(true);
+    const fromList = originBackPlan({
+      von: 'trainings',
+      own: 'trainings',
+      opener: list.current,
+      place: list,
+      listOnly: true,
+    });
+    expect(fromList.historyBack).toBe(true);
+  });
 
   it('AC-018: goes back one entry when that is the origin', () => {
     const plan = originBackPlan({
@@ -646,5 +684,39 @@ describe('openedFromTab (spec 0187, REQ-005, B10-04)', () => {
   it('AC-006: back from a page under it, or without an opener, it keeps its place', () => {
     expect(openedFromTab({ href: '/artikel', section: 'verwalten' })).toBe(false);
     expect(openedFromTab(undefined)).toBe(false);
+  });
+});
+
+describe('backLeadsToHub (spec 0197, REQ-006)', () => {
+  const at = (href: string) => placeAfter(EMPTY_PLACE, href, {});
+
+  it('AC-011: a page under "Verwalten" opened from the sidebar leads back to the hub', () => {
+    const calendar = at('/kalender');
+    const articles = placeAfter(calendar, '/artikel', {});
+    const opener = openerOf(articles, '/artikel');
+    expect(
+      backLeadsToHub(originBackPlan({ von: undefined, own: 'verwalten', opener, place: articles })),
+    ).toBe(true);
+  });
+
+  it('AC-012: back to a section ("‹ Liste") or to the own list ("‹ Märkte") is no hub', () => {
+    const list = at('/liste');
+    const articles = placeAfter(list, '/artikel', { von: 'liste' });
+    const opener = openerOf(articles, '/artikel');
+    expect(
+      backLeadsToHub(originBackPlan({ von: 'liste', own: 'verwalten', opener, place: articles })),
+    ).toBe(false);
+    const store = at('/markt/1');
+    expect(
+      backLeadsToHub(
+        originBackPlan({
+          von: undefined,
+          own: 'verwalten',
+          opener: undefined,
+          place: store,
+          home: { label: 'Märkte', href: '/maerkte' },
+        }),
+      ),
+    ).toBe(false);
   });
 });

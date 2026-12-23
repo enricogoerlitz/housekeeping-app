@@ -23,6 +23,7 @@ import {
   type Id,
   type ISODate,
   type MealPlanEntry,
+  yearColumns,
 } from '@housekeeping/core';
 import {
   Button,
@@ -83,6 +84,7 @@ import { DayPanel } from './day-panel';
 import { MonthView, WeekdayHeads } from './month-view';
 import { useEntryTitle, useMoveEntry } from './move-entry';
 import { PlannedLaterStrip } from './planned-later-strip';
+import { periodStepLabel } from './period-label';
 import { WeekMenuLine, WeekMenuSheet } from './week-menu';
 import { WeekView } from './week-view';
 import { YearView } from './year-view';
@@ -193,14 +195,19 @@ export function CalendarScreen() {
   const [menuPlanned, setMenuPlanned] = useState<{ weekStart: ISODate; ids: Id[] }>();
   // The screen reader's way to move: the entry window with "Verschieben" first.
   const [moveFirst, setMoveFirst] = useState(false);
-  // Removed on another device while open: the window just closes; an unknown id in the address
-  // closes it with a toast (AC-052).
-  const openEntry = data.entries.find((entry) => entry.id === params.eintrag);
+  // An unknown id in the address closes it with a toast (AC-052). Removed on another device while
+  // its window is open, the window stays with what was typed and says so (spec 0190, REQ-004,
+  // Z11-04; spec 0021, AC-027).
+  const foundEntry = data.entries.find((entry) => entry.id === params.eintrag);
+  const [shownEntry, setShownEntry] = useState(foundEntry);
+  if (foundEntry && foundEntry !== shownEntry) setShownEntry(foundEntry);
+  const openEntry =
+    foundEntry ?? (shownEntry && shownEntry.id === params.eintrag ? shownEntry : undefined);
   // An entry of another own household switches there first (REQ-017).
   const entryFound = useAddressedId('planEntries', params.eintrag);
   useMissingObject(
     params.eintrag,
-    entryFound !== 'missing' && params.haushalt === undefined,
+    (entryFound !== 'missing' || openEntry !== undefined) && params.haushalt === undefined,
     'Diesen Eintrag gibt es nicht mehr',
     () => address.replace({ eintrag: undefined }),
   );
@@ -280,7 +287,9 @@ export function CalendarScreen() {
   const changeView = (next: CalendarView) => {
     if (next === view) return;
     show(next, switchView(view, next, start, today, selected));
-    requestScroll();
+    // No scroll request: the new view's grid scrolls itself when it mounts (useScrollTo); a
+    // request here first rendered the old view once more, the whole year (spec 0195, P11-07).
+    setSwiped(null);
   };
   const page = (steps: number) => {
     show(view, shiftPeriod(view, start, steps));
@@ -427,7 +436,7 @@ export function CalendarScreen() {
   const prev = (
     <IconButton
       icon="chevron-left"
-      label={view === 'week' ? 'Vorige Woche' : `Voriger ${unit}`}
+      label={periodStepLabel(unit, -1)}
       testID="week-prev"
       onPress={() => page(-1)}
     />
@@ -435,7 +444,7 @@ export function CalendarScreen() {
   const next = (
     <IconButton
       icon="chevron-right"
-      label={view === 'week' ? 'Nächste Woche' : `Nächster ${unit}`}
+      label={periodStepLabel(unit, 1)}
       testID="week-next"
       onPress={() => page(1)}
     />
@@ -688,7 +697,7 @@ export function CalendarScreen() {
       <YearView
         data={data}
         year={Number(from.slice(0, 4))}
-        columns={isPhone ? 3 : bp === 'desktop' ? 4 : 3}
+        columns={yearColumns(width)}
         selected={shown ? selected : undefined}
         onOpenDay={openDay}
         registerDay={shown ? registerDay : noDayCell}

@@ -2,10 +2,10 @@ import {
   acceptInvitation,
   createHousehold,
   declineInvitation,
+  enterHousehold,
   inviteAddressProblem,
   inviteMember,
   removeMember,
-  switchHousehold,
   useAuth,
   useActiveHouseholdId,
   useCurrentMemberId,
@@ -87,13 +87,21 @@ export function CreateHouseholdForm(props: {
       return;
     }
     setError(undefined);
+    let entered = false;
     const created = await run(async () => {
-      // The new household becomes the one shown (AC-010).
-      switchHousehold(await createHousehold(trimmed));
+      // The new household becomes the one shown (AC-010); "Wird angelegt …" until it is (spec
+      // 0215, REQ-003: the pull after it may have missed it).
+      entered = await enterHousehold(await createHousehold(trimmed));
     }, setError);
     if (created) {
       setName('');
-      toast.show({ message: `Du bist jetzt in „${trimmed}“` });
+      // Spec 0208, REQ-002 (L13-07): says both, that it exists and that it is the one shown; only
+      // when it is (spec 0215, REQ-003, L14-02).
+      toast.show({
+        message: entered
+          ? `Haushalt „${trimmed}“ angelegt – du bist jetzt dort`
+          : `Haushalt „${trimmed}“ angelegt – er erscheint gleich unter „Haushalte“`,
+      });
     }
   };
 
@@ -115,7 +123,7 @@ export function CreateHouseholdForm(props: {
         testID="household-create-input"
       />
       <Button
-        label="Haushalt anlegen"
+        label={busy ? 'Wird angelegt …' : 'Haushalt anlegen'}
         icon="plus"
         variant="secondary"
         disabled={online.disabled || busy}
@@ -139,7 +147,10 @@ export function InviteForm() {
   const input = useRef<ComponentRef<typeof TextInput>>(null);
   const me = useCurrentMemberId();
   const ownerId = useHouseholdOwnerId();
-  const owner = useMembers().find((member) => member.id === ownerId);
+  const members = useMembers();
+  const owner = members.find((member) => member.id === ownerId);
+  // Spec 0196, REQ-013: "musst du" for the one who enters Google test users.
+  const myName = members.find((member) => member.id === me)?.name;
 
   if (ownerId !== me) {
     return (
@@ -165,7 +176,7 @@ export function InviteForm() {
     const invited = await run(() => inviteMember(email), setError);
     if (invited) {
       setEmail('');
-      toast.show({ message: invitedNotice(address) });
+      toast.show({ message: invitedNotice(address, myName) });
     }
   };
 
@@ -186,7 +197,7 @@ export function InviteForm() {
         returnKeyType="send"
         error={error}
         // Spec 0027, AC-006/AC-007: the Google hint stays, also offline (Decision 11).
-        hint={invitationHint(online.hint)}
+        hint={invitationHint(online.hint, myName)}
         editable={!online.disabled}
         inputRef={input}
         testID="household-invite-input"
@@ -408,7 +419,7 @@ export function MyInvitations() {
                   hint={online.hint}
                   onPress={() =>
                     void run(
-                      async () => switchHousehold(await acceptInvitation(invitation.id)),
+                      async () => enterHousehold(await acceptInvitation(invitation.id)),
                       (message) => toast.show({ message }),
                     )
                   }

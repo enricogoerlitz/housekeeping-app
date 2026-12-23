@@ -10,6 +10,7 @@ import {
   addIngredientRows,
   contentsDraft,
   contentsRowsGone,
+  fieldToFocus,
   fillPageDraft,
   pageDraft,
   pageDraftChanged,
@@ -28,7 +29,7 @@ import {
   type PageDraftInput,
   type Recipe,
 } from '@housekeeping/core';
-import { toast } from '@housekeeping/ui';
+import { toast, useBackLayer } from '@housekeeping/ui';
 import {
   useCallback,
   useEffect,
@@ -138,6 +139,11 @@ export interface PageEditor {
   unsaved: boolean;
   /** The message for a field after a failed "Speichern" ("Titel fehlt"). */
   problem: (field: OpenDraftProblem['field'], key?: string) => string | undefined;
+  /**
+   * Spec 0189, REQ-002 (F10-09): the ref of the text field showing `field`'s problem; a failed
+   * "Speichern" gives the first such field the cursor within the tap, as "Titel fehlt" elsewhere.
+   */
+  fieldRef: (field: OpenDraftProblem['field']) => (input: Focusable | null) => void;
   /** The page as stored, every section: what the read view's windows start from (spec 0056). */
   stored: () => PageDraft;
   /**
@@ -158,6 +164,15 @@ export interface PageEditor {
   proposal: ChangeProposal | undefined;
   /** A kept draft of this recipe from before (spec 0056, REQ-006), offered while reading. */
   backup: { notice: string; resume: () => void; discard: () => void } | undefined;
+  /** The edit mode holds something not saved yet. */
+  changed: boolean;
+  /** Spec 0203 (Z12-05): deleted on another device while edited; nothing saves any more. */
+  gone: boolean;
+}
+
+/** A text field's input as its ref sees it. */
+interface Focusable {
+  focus: () => void;
 }
 
 let idSeq = 0;
@@ -178,6 +193,8 @@ export function usePageEditor(
     unsaved?: boolean;
     /** Leaves the page after "Verwerfen" of an unsaved recipe: there is nothing to show. */
     onDiscard?: () => void;
+    /** Spec 0203 (Z12-05): the recipe was deleted on another device while edited. */
+    gone?: boolean;
   } = {},
 ): PageEditor {
   const recipeId = recipe.id;
@@ -303,11 +320,37 @@ export function usePageEditor(
     }
   };
 
+  // Spec 0189, REQ-002: the text fields that show a problem, for the cursor after "Speichern".
+  const [fields] = useState(() => {
+    const inputs = new Map<OpenDraftProblem['field'], Focusable>();
+    const refs = new Map<OpenDraftProblem['field'], (input: Focusable | null) => void>();
+    return {
+      ref: (field: OpenDraftProblem['field']) => {
+        let ref = refs.get(field);
+        if (!ref) {
+          ref = (input) => {
+            if (input) inputs.set(field, input);
+            else inputs.delete(field);
+          };
+          refs.set(field, ref);
+        }
+        return ref;
+      },
+      focus: (problems: readonly OpenDraftProblem[]) => {
+        const field = fieldToFocus(problems, new Set(inputs.keys()));
+        if (field) inputs.get(field)?.focus();
+      },
+    };
+  });
+
+  const gone = options.gone === true;
   const save = () => {
     const draft = state.draft;
-    if (!draft || state.saving) return;
-    if (validatePageDraft(draft).length > 0) {
+    if (!draft || state.saving || gone) return;
+    const invalid = validatePageDraft(draft);
+    if (invalid.length > 0) {
       dispatch({ type: 'invalid' });
+      fields.focus(invalid);
       return;
     }
     // A contained recipe taken out on another device meanwhile: its changes would go nowhere.
@@ -499,6 +542,9 @@ export function usePageEditor(
     return () => back.remove();
   }, []);
   const editing = state.draft !== undefined;
+  // Spec 0190, AC-008 (A11-02, D11-01): the browser's Back ends the edit mode first, the way
+  // "Abbrechen" does, asking where something changed; a window open over the page closes before.
+  useBackLayer(editing, cancel);
   useHideSelectionFab(editing);
   // Reloading or closing the tab with changes asks the browser's own question.
   const onUnload = useEffectEvent((event: BeforeUnloadEvent) => {
@@ -507,18 +553,28 @@ export function usePageEditor(
   const onEscape = useEffectEvent(() => onBack());
   useEffect(() => {
     if (!editing || Platform.OS !== 'web' || typeof window === 'undefined') return undefined;
+    let pressed = false;
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || event.defaultPrevented) return;
       if (document.querySelector('[aria-modal="true"]')) return;
       event.preventDefault();
+      pressed = true;
+    };
+    // Spec 0224, REQ-003: asked as the key goes up, like the list's detail (spec 0215, REQ-005).
+    // Not in the capture phase: a window opened there would take the same key as its own.
+    const onKeyUp = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || !pressed) return;
+      pressed = false;
       onEscape();
     };
     const unload = (event: BeforeUnloadEvent) => onUnload(event);
     // Capture phase: react-native-web's TextInput stops its key events from bubbling.
     window.addEventListener('keydown', onKey, true);
+    window.addEventListener('keyup', onKeyUp);
     window.addEventListener('beforeunload', unload);
     return () => {
       window.removeEventListener('keydown', onKey, true);
+      window.removeEventListener('keyup', onKeyUp);
       window.removeEventListener('beforeunload', unload);
     };
   }, [editing]);
@@ -609,8 +665,11 @@ export function usePageEditor(
     unsaved,
     problem: (field, key) =>
       problems.find((problem) => problem.field === field && problem.key === key)?.message,
+    fieldRef: fields.ref,
     stored: () => pageDraft(recipe, contents),
     saveNow,
+    changed,
+    gone,
     proposal: state.draft ? proposal : undefined,
     backup:
       kept && !state.draft

@@ -49,9 +49,12 @@ function memoryCaches() {
 function worker(device, manifest, network = {}) {
   const listeners = {};
   const fetched = [];
+  /** The cache mode of each fetch, by address (spec 0195). */
+  const modes = new Map();
   const fetchFn = async (input) => {
     const url = new URL(typeof input === 'string' ? input : input.url, ORIGIN).href;
     fetched.push(url);
+    modes.set(url, typeof input === 'string' ? 'default' : input.cache);
     if (network.hang) return new Promise(() => undefined);
     return new Response(`body of ${url}`, { status: 200 });
   };
@@ -95,6 +98,7 @@ function worker(device, manifest, network = {}) {
   }
   return {
     fetched,
+    modes,
     install: () => dispatch('install'),
     activate: () => dispatch('activate'),
     request: (url, mode = 'no-cors') =>
@@ -225,4 +229,23 @@ test('AC-018: after the new worker took over the page is the new one and gone fi
     'the used font stays',
   );
   assert.ok(!device.stores.has('housekeeping-precache-old'));
+});
+
+test('spec 0195 AC-007: hashed files come from the HTTP cache, at install and for the fonts', async () => {
+  const device = memoryCaches();
+  const sw = worker(device, manifest(1));
+  await sw.install();
+  await sw.activate();
+  await sw.message({ type: 'cache-fonts', urls: [`${ORIGIN}/${FONT}`] });
+  const entry = `${ORIGIN}/_expo/static/js/web/entry-aaaa${'0'.repeat(28)}.js`;
+  assert.equal(sw.modes.get(entry), 'default');
+  assert.equal(sw.modes.get(`${ORIGIN}/${ICON}`), 'default');
+  assert.equal(sw.modes.get(`${ORIGIN}/${FONT}`), 'default');
+});
+
+test('spec 0195 AC-008: files with a revision are fetched fresh, past the HTTP cache', async () => {
+  const sw = worker(memoryCaches(), manifest(1));
+  await sw.install();
+  assert.equal(sw.modes.get(`${ORIGIN}/index.html`), 'reload');
+  assert.equal(sw.modes.get(`${ORIGIN}/theme-boot.js`), 'reload');
 });

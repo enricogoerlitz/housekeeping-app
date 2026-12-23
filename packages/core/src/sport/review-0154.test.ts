@@ -231,6 +231,7 @@ describe('REQ-013 (R-18): „im Training“ und „Ausgewählt“', () => {
     expect(rows.find((row) => row.key === PULL)?.taken).toBeUndefined();
   });
 
+  // Spec 0200, REQ-004: „Ausgewählt“ now follows the hits.
   it('AC-017: beim Suchen stehen gewählte Übungen ohne Treffer unter „Ausgewählt“', () => {
     const view = exercisePickerView({
       exercises: catalog,
@@ -241,10 +242,10 @@ describe('REQ-013 (R-18): „im Training“ und „Ausgewählt“', () => {
     expect(
       view.sections.map((section) => [section.key, section.rows.map((row) => row.key)]),
     ).toEqual([
-      ['chosen', [DIPS]],
       ['hits', [PULL]],
+      ['chosen', [DIPS]],
     ]);
-    expect(view.sections[0]!.label).toBe('Ausgewählt');
+    expect(view.sections[1]!.label).toBe('Ausgewählt');
   });
 
   it('AC-017: eine Übung aus „Zuletzt“ steht unter „Ausgewählt“ nur einmal', () => {
@@ -254,7 +255,7 @@ describe('REQ-013 (R-18): „im Training“ und „Ausgewählt“', () => {
       query: 'Klimm',
       selected: [DIPS],
     });
-    expect(view.sections[0]!.rows.map((row) => row.key)).toEqual([DIPS]);
+    expect(view.sections.at(-1)!.rows.map((row) => row.key)).toEqual([DIPS]);
   });
 });
 

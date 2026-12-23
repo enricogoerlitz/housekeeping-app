@@ -188,7 +188,8 @@ export function StoreOrderPanel(props: { storeId: Id; onDeleted: () => void; sho
           <View
             style={{ flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 8 }}
           >
-            <Text variant="title" heading numberOfLines={2} testID="store-order-title">
+            {/* Beside the list under the page's title: level 2 (spec 0205, REQ-003, Y12-03). */}
+            <Text variant="title" heading level={2} numberOfLines={2} testID="store-order-title">
               {store.name}
             </Text>
             {isDefault ? <Badge label="Standard" tone="accent" /> : null}

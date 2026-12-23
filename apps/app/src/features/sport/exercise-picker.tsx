@@ -17,6 +17,7 @@ import {
   Chip,
   ChipBar,
   ChoiceChips,
+  focusAfterChange,
   List,
   SearchOrCreate,
   Section,
@@ -27,8 +28,10 @@ import {
   useBreakpoint,
 } from '@housekeeping/ui';
 import { useRouter } from 'expo-router';
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState, type ComponentRef } from 'react';
+import type { TextInput } from 'react-native';
 
+import { discardFirst } from '@/features/shell/confirm-dialog';
 import { useOnlineOnly } from '@/features/shell/offline';
 
 import { exercisesHref } from './exercise-links';
@@ -67,6 +70,7 @@ export function ExercisePicker(props: {
   const [creating, setCreating] = useState<string>();
   const [logType, setLogType] = useState<ExerciseLogType>('weight_reps');
   const [error, setError] = useState<string>();
+  const search = useRef<ComponentRef<typeof TextInput>>(null);
 
   // Every opening starts empty.
   const [openedFor, setOpenedFor] = useState(props.visible);
@@ -121,7 +125,17 @@ export function ExercisePicker(props: {
   return (
     <Sheet
       visible={props.visible}
-      onClose={creating ? () => setCreating(undefined) : props.onClose}
+      onClose={
+        creating
+          ? // Spec 0200, REQ-002 (SC11-02): back at the search, with its cursor and keyboard.
+            () =>
+              focusAfterChange(
+                () => setCreating(undefined),
+                () => search.current,
+              )
+          : // Spec 0200, REQ-003 (SH11-17): ticked exercises are not lost without asking.
+            () => discardFirst(selected.length > 0, props.onClose, 'exercise-picker-discard')
+      }
       title={creating ? `„${creating}“ anlegen` : 'Übung hinzufügen'}
       size="l"
       step={creating ? 1 : 0}
@@ -155,6 +169,7 @@ export function ExercisePicker(props: {
                   : undefined
               }
               autoFocus
+              inputRef={search}
               testID="exercise-picker-search"
             />
             {view.bodyParts.length > 0 ? (

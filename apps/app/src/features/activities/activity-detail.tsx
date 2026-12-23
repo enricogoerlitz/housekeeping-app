@@ -30,6 +30,7 @@ import {
   Stack,
   Text,
   stickyTopStyle,
+  useListDetailClose,
   useTheme,
 } from '@housekeeping/ui';
 import { useRouter } from 'expo-router';
@@ -48,10 +49,15 @@ import { SelectionToggle, useSelectionMenuOption } from '@/features/shell/select
 import { DetailPhotoBlock } from '@/features/shell/own-photo';
 import { useDeletePlace } from '@/features/shell/use-delete-place';
 import { VisitList, VisitsLine, useVisitsJump, type SectionRef } from '@/features/shell/visits';
-import { ItemComments, RatingWithComments } from '@/features/comments/item-comments';
+import {
+  ItemComments,
+  RatingWithComments,
+  useCommentLostWhenGone,
+} from '@/features/comments/item-comments';
 import { HomeActivityTrainings } from '@/features/sport/activity-trainings';
 import { openLink } from '@/lib/open-link';
 import { shareTarget, shareText } from '@/lib/share';
+import { DetailColumns } from '@/features/shell/detail-columns';
 
 import { ActivityFormSheet } from './activity-form';
 import { useActivityIcon } from './activity-photo';
@@ -87,6 +93,8 @@ export interface ActivityDetailProps {
 export function ActivityDetail(props: ActivityDetailProps) {
   const activity = useActivity(props.activityId);
   const router = useRouter();
+  // Spec 0220 (Z15-02): a comment typed under it is named as it goes.
+  useCommentLostWhenGone('activity', activity?.id, activity?.name);
   if (!activity) {
     return (
       <DetailPage
@@ -119,6 +127,7 @@ export function ActivityDetail(props: ActivityDetailProps) {
 function ActivityDetailBody(props: ActivityDetailProps & { activity: Activity }) {
   const theme = useTheme();
   const closedByWindow = useClosedByWindow();
+  const closeRef = useListDetailClose();
   const { activity } = props;
   const online = useOnlineOnly();
   const kindsById = useActivityKindsById();
@@ -227,6 +236,7 @@ function ActivityDetailBody(props: ActivityDetailProps & { activity: Activity })
           >
             {props.onClose && !closedByWindow ? (
               <IconButton
+                ref={closeRef}
                 icon="x"
                 label="Aktivität schließen"
                 onPress={props.onClose}
@@ -244,136 +254,155 @@ function ActivityDetailBody(props: ActivityDetailProps & { activity: Activity })
           </Row>
         )}
 
-        <DetailPhotoBlock
-          photoPath={activity.photoPath}
-          name={activity.name}
-          aiContext={activityImageContext(activity, kind?.name)}
-          placeholderIcon={icon}
-          onChange={(photo) => setActivityPhoto(activity.id, photo)}
-          onRemove={() => removeActivityPhoto(activity.id)}
-          onShare={share}
-          corner={
-            <SelectionToggle
-              kind="activity"
-              itemId={activity.id}
-              name={activity.name}
-              overlay
-              testID="activity-selection"
-            />
-          }
-          testPrefix="activity"
-        />
+        <DetailColumns
+          ownPage={props.onBack !== undefined}
+          main={
+            <>
+              <DetailPhotoBlock
+                photoPath={activity.photoPath}
+                name={activity.name}
+                aiContext={activityImageContext(activity, kind?.name)}
+                placeholderIcon={icon}
+                onChange={(photo) => setActivityPhoto(activity.id, photo)}
+                onRemove={() => removeActivityPhoto(activity.id)}
+                onShare={share}
+                corner={
+                  <SelectionToggle
+                    kind="activity"
+                    itemId={activity.id}
+                    name={activity.name}
+                    overlay
+                    testID="activity-selection"
+                  />
+                }
+                testPrefix="activity"
+              />
 
-        <Stack gap={10} style={{ marginTop: 16, marginBottom: 24 }}>
-          <DetailTitle testID="activity-title">{activity.name}</DetailTitle>
-          {kind ? (
-            <Row gap={6}>
-              <Icon name={icon} size={16} color="muted" />
-              <Text variant="small" color="muted" testID="activity-kind">
-                {activity.remembered ? kind.name : `${kind.name} · nicht gemerkt`}
-              </Text>
-            </Row>
-          ) : activity.remembered ? null : (
-            <Text variant="small" color="muted" testID="activity-kind">
-              Nicht gemerkt
-            </Text>
-          )}
-          {sportNames ? (
-            <Row gap={6}>
-              <Icon name="dumbbell" size={16} color="muted" />
-              <Text variant="small" color="muted" testID="activity-sports">
-                {sportNames}
-              </Text>
-            </Row>
-          ) : null}
-          {activity.description ? (
-            <Text selectable testID="activity-description">
-              {activity.description}
-            </Text>
-          ) : null}
-          {place ? (
-            <Row gap={6} align="flex-start">
-              <Icon name="map-pin" size={16} color="muted" />
-              <Text variant="small" color="muted" style={{ flexShrink: 1 }} testID="activity-place">
-                {place}
-              </Text>
-            </Row>
-          ) : null}
-          {/* Without a visit "Besuche" below says so, once (review 03.12., finding 34). */}
-          {visitsLabel ? (
-            <VisitsLine label={visitsLabel} onPress={jumpToHistory} testID="activity-visits" />
-          ) : null}
-          <RatingWithComments
-            item={activity}
-            kind="activity"
-            onComments={jumpToComments}
-            onRatings={jumpToHistory}
-            testID="activity-average"
-          />
-          {/* "Du" with the own half stars, the others only to look at, as on a recipe and a
+              <Stack gap={10} style={{ marginTop: 16, marginBottom: 24 }}>
+                <DetailTitle testID="activity-title">{activity.name}</DetailTitle>
+                {kind ? (
+                  <Row gap={6}>
+                    <Icon name={icon} size={16} color="muted" />
+                    <Text variant="small" color="muted" testID="activity-kind">
+                      {activity.remembered ? kind.name : `${kind.name} · nicht gemerkt`}
+                    </Text>
+                  </Row>
+                ) : activity.remembered ? null : (
+                  <Text variant="small" color="muted" testID="activity-kind">
+                    Nicht gemerkt
+                  </Text>
+                )}
+                {sportNames ? (
+                  <Row gap={6}>
+                    <Icon name="dumbbell" size={16} color="muted" />
+                    <Text variant="small" color="muted" testID="activity-sports">
+                      {sportNames}
+                    </Text>
+                  </Row>
+                ) : null}
+                {activity.description ? (
+                  <Text selectable testID="activity-description">
+                    {activity.description}
+                  </Text>
+                ) : null}
+                {place ? (
+                  <Row gap={6} align="flex-start">
+                    <Icon name="map-pin" size={16} color="muted" />
+                    <Text
+                      variant="small"
+                      color="muted"
+                      style={{ flexShrink: 1 }}
+                      testID="activity-place"
+                    >
+                      {place}
+                    </Text>
+                  </Row>
+                ) : null}
+                {/* Without a visit "Besuche" below says so, once (review 03.12., finding 34). */}
+                {visitsLabel ? (
+                  <VisitsLine
+                    label={visitsLabel}
+                    onPress={jumpToHistory}
+                    testID="activity-visits"
+                  />
+                ) : null}
+                <RatingWithComments
+                  item={activity}
+                  kind="activity"
+                  onComments={jumpToComments}
+                  onRatings={jumpToHistory}
+                  testID="activity-average"
+                />
+                {/* "Du" with the own half stars, the others only to look at, as on a recipe and a
               restaurant (spec 0031, AC-086). */}
-          <MemberRatings
-            ratings={activity.ratings}
-            members={members}
-            me={me.id}
-            onRate={(stars) => rateActivity(activity.id, stars)}
-            disabled={online.disabled}
-            hint={online.hint}
-            testID="activity-stars"
-          />
-          {online.hint ? (
-            <Text variant="small" color="warn" testID="activity-offline-hint">
-              {online.hint}
-            </Text>
-          ) : null}
-          <Row gap={10} wrap style={{ marginTop: 4 }}>
-            {/* Only with a map link (spec 0036, AC-018; before AC-015: with a place). */}
-            {showsRoute(activity) ? (
-              <Button
-                label="Route"
-                icon="map-pin"
-                onPress={() => setRouteOpen(true)}
-                testID="activity-route"
+                <MemberRatings
+                  ratings={activity.ratings}
+                  members={members}
+                  me={me.id}
+                  onRate={(stars) => rateActivity(activity.id, stars)}
+                  disabled={online.disabled}
+                  hint={online.hint}
+                  testID="activity-stars"
+                />
+                {online.hint ? (
+                  <Text variant="small" color="warn" testID="activity-offline-hint">
+                    {online.hint}
+                  </Text>
+                ) : null}
+                <Row gap={10} wrap style={{ marginTop: 4 }}>
+                  {/* Only with a map link (spec 0036, AC-018; before AC-015: with a place). */}
+                  {showsRoute(activity) ? (
+                    <Button
+                      label="Route"
+                      icon="map-pin"
+                      onPress={() => setRouteOpen(true)}
+                      testID="activity-route"
+                    />
+                  ) : null}
+                  {website ? (
+                    <Button
+                      label="Webseite"
+                      icon="external-link"
+                      variant="secondary"
+                      onPress={() => openLink(website)}
+                      testID="activity-website-open"
+                    />
+                  ) : null}
+                  <Button
+                    label="Einplanen"
+                    icon="calendar-plus"
+                    variant="secondary"
+                    disabled={online.disabled || !hasSlot}
+                    hint={online.hint}
+                    onPress={() => props.onWindow('einplanen')}
+                    testID="activity-plan"
+                  />
+                </Row>
+              </Stack>
+            </>
+          }
+          side={
+            <>
+              {/* Spec 0136, REQ-009: the trainings at its entries, only with a Sportart. */}
+              <HomeActivityTrainings activity={activity} />
+
+              <VisitList
+                ref={historySection}
+                kind="activity"
+                itemId={activity.id}
+                title="Besuche"
+                empty="Noch nicht gemacht. Vergangene Tage aus dem Plan stehen dann hier."
+                testID="activity-history"
               />
-            ) : null}
-            {website ? (
-              <Button
-                label="Webseite"
-                icon="external-link"
-                variant="secondary"
-                onPress={() => openLink(website)}
-                testID="activity-website-open"
+
+              <ItemComments
+                ref={commentsSection}
+                kind="activity"
+                itemId={activity.id}
+                testID="activity-comments"
               />
-            ) : null}
-            <Button
-              label="Einplanen"
-              icon="calendar-plus"
-              variant="secondary"
-              disabled={online.disabled || !hasSlot}
-              hint={online.hint}
-              onPress={() => props.onWindow('einplanen')}
-              testID="activity-plan"
-            />
-          </Row>
-        </Stack>
-
-        {/* Spec 0136, REQ-009: the trainings at its entries, only with a Sportart. */}
-        <HomeActivityTrainings activity={activity} />
-
-        <VisitList
-          ref={historySection}
-          kind="activity"
-          itemId={activity.id}
-          title="Besuche"
-          empty="Noch nicht gemacht. Vergangene Tage aus dem Plan stehen dann hier."
-          testID="activity-history"
-        />
-
-        <ItemComments
-          ref={commentsSection}
-          kind="activity"
-          itemId={activity.id}
-          testID="activity-comments"
+            </>
+          }
         />
 
         <RouteSheet restaurant={activity} visible={routeOpen} onClose={() => setRouteOpen(false)} />

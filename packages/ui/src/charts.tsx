@@ -3,6 +3,7 @@ import { View } from 'react-native';
 import Svg, { Circle, Line, Polyline, Rect } from 'react-native-svg';
 
 import {
+  axisLabels,
   chartDomain,
   goalBarSegments,
   goalLineY,
@@ -247,6 +248,7 @@ export function WeekBars(props: {
         )
       : [];
   const labels = tickedLabels(props.weeks, width > 0 && width < 360 ? 5 : 8);
+  const axis = axisLabels(max, props.format);
   const lastWeek = props.weeks.length - 1;
   return (
     <View
@@ -261,15 +263,11 @@ export function WeekBars(props: {
         importantForAccessibility="no-hide-descendants"
         aria-hidden
       >
-        <Text variant="small" color="muted">
-          {max > 0 ? props.format(max) : ''}
-        </Text>
-        <Text variant="small" color="muted">
-          {max > 0 ? props.format(max / 2) : ''}
-        </Text>
-        <Text variant="small" color="muted">
-          0
-        </Text>
+        {axis.map((text, index) => (
+          <Text key={index} variant="small" color="muted">
+            {text}
+          </Text>
+        ))}
       </View>
       <View style={{ flex: 1, gap: 4 }} importantForAccessibility="no-hide-descendants" aria-hidden>
         <View style={{ height }} onLayout={(event) => setWidth(event.nativeEvent.layout.width)}>

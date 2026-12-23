@@ -1,5 +1,6 @@
-import { buyableQty, formatAmount, formatQty, scaleAmount } from './amounts';
+import { buyableQty, formatAmount, formatKitchenAmount, scaleAmount } from './amounts';
 import { createdTime } from './dates';
+import { listAmount, type ListAmountPart } from './list-amount';
 import { defaultVariantId } from './recipe-variants';
 import type {
   Area,
@@ -112,21 +113,6 @@ export function contributionsFromEntry(
   return contributions;
 }
 
-// Larger unit → the unit quantities are added in.
-const BASE_UNITS: Record<string, { unit: string; factor: number }> = {
-  kg: { unit: 'g', factor: 1000 },
-  l: { unit: 'ml', factor: 1000 },
-};
-// Base unit → the larger unit it is shown in from 1000 up.
-const LARGER_UNITS: Record<string, string> = { g: 'kg', ml: 'l' };
-
-function formatSum(qty: number, unit: string): string {
-  const larger = LARGER_UNITS[unit];
-  return larger !== undefined && qty >= 1000
-    ? formatAmount(qty / 1000, larger)
-    : formatAmount(qty, unit);
-}
-
 /**
  * "Zutat tauschen" in the pantry check (spec 0025, REQ-016): the contributions now buy `article`
  * instead. Amount, unit and Herkunft stay (articles have no unit of their own, so any amount
@@ -170,6 +156,11 @@ function distinct(values: string[]): string[] {
   return [...new Set(values)];
 }
 
+/** What recipes need, summed like the list, in kitchen amounts: "½ Bund" (spec 0202, REQ-006). */
+export function kitchenAmount(parts: readonly ListAmountPart[]): string {
+  return listAmount(parts, formatKitchenAmount);
+}
+
 export interface ItemSummary {
   /** "2×", "500 g", "2× · 500 g", "" when nothing is known. g→kg and ml→l from 1000 up. */
   amount: string;
@@ -184,25 +175,8 @@ export interface ItemSummary {
  * A contribution without count and quantity adds nothing to the amount.
  */
 export function summarizeItem(item: ShoppingItem): ItemSummary {
-  let count: number | undefined;
-  const qtyByUnit = new Map<string, number>();
-  for (const contribution of item.contributions) {
-    if (contribution.count !== undefined) count = (count ?? 0) + contribution.count;
-    if (contribution.qty === undefined) continue;
-    if (contribution.unit === undefined || contribution.unit === '') {
-      // A quantity without a unit is a number of pieces.
-      count = (count ?? 0) + contribution.qty;
-      continue;
-    }
-    const base = BASE_UNITS[contribution.unit] ?? { unit: contribution.unit, factor: 1 };
-    qtyByUnit.set(base.unit, (qtyByUnit.get(base.unit) ?? 0) + contribution.qty * base.factor);
-  }
-
-  const parts = count === undefined ? [] : [`${formatQty(count)}×`];
-  for (const [unit, qty] of qtyByUnit) parts.push(formatSum(qty, unit));
-
   return {
-    amount: parts.join(' · '),
+    amount: listAmount(item.contributions, formatAmount),
     notes: distinct(
       item.contributions.flatMap((contribution) =>
         contribution.note === undefined || contribution.note === '' ? [] : [contribution.note],

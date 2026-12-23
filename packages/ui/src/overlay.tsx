@@ -1,6 +1,7 @@
 import {
   useCallback,
   useEffect,
+  useId,
   useLayoutEffect,
   useRef,
   useState,
@@ -42,17 +43,23 @@ import {
   TAB_BAR_HEIGHT,
   useBottomInset,
 } from './shell';
-import { ToneContext, useBreakpoint, useTheme } from './theme-context';
+import { holdLayout, ToneContext, useBreakpoint, useTheme } from './theme-context';
 import {
   fieldBox,
   keyboardLeaving,
   keyboardMotion,
   onKeyboardLayout,
+  startsWithKeyboard,
   typedField,
   useKeyboard,
 } from './keyboard';
 import { motionAnimation, motionEnd } from './keyboard-motion';
-import { keyboardSheetFrame, sheetUnderQuestion, sheetWindowHeight } from './keyboard-state';
+import {
+  keyboardSheetFrame,
+  restingWhileTyping,
+  sheetUnderQuestion,
+  sheetWindowHeight,
+} from './keyboard-state';
 import {
   focusAfterChange,
   handOverKeyboard,
@@ -80,7 +87,7 @@ import {
   SheetSubmitContext,
   focusQuietly,
 } from './sheet-focus';
-import { openerOfWindow, returnFocus, trackOpeners } from './return-focus';
+import { findAgain, focusMark, openerOfWindow, returnFocus, trackOpeners } from './return-focus';
 import {
   keptFree,
   keptToastPlace,
@@ -95,11 +102,17 @@ import { useTitleFit } from './use-title-fit';
 import { avoidedBands } from './avoided-bands';
 import { createToastStore, type ToastState } from './toast-state';
 import { TopLayer } from './top-layer';
+import { useBackLayer } from './back-layer';
 
 export interface SheetProps {
   visible: boolean;
   onClose: () => void;
   title: string;
+  /**
+   * Spec 0215, REQ-008 (Y14-04): a question ("Einkauf beenden?"): it starts on its cancel answer,
+   * as one that deletes does.
+   */
+  question?: boolean;
   children?: ReactNode;
   /** Fixed area between the title and the scrolling middle, e.g. view tabs or a search field. */
   header?: ReactNode;
@@ -128,6 +141,12 @@ export interface SheetProps {
    * right, a step back from the left. Only windows with steps set it.
    */
   step?: number;
+  /**
+   * Spec 0220 (A15-04): a step deeper than the first whose "‹ Zurück" stands in the content: the
+   * browser's Back (Android's back key) goes there instead of closing. A "‹ Zurück" in the head
+   * (`actions.cancel` with `chevron-left`) is that way without it. ✕ and Escape still close.
+   */
+  stepBack?: () => void;
   /**
    * Spec 0104, REQ-003: the window stays open while another page stands above the one it belongs
    * to; meanwhile it is hidden at once and back at once, without sliding.
@@ -377,6 +396,7 @@ export function Sheet(given: SheetProps) {
   // goes, a window keeps the keyboard it last had as the top one: the tap that opened the question
   // took the cursor, and the window slid down behind it as the keyboard went.
   const { covered, id: windowId } = useCovered(props.visible);
+  const titleId = useId();
   const ownKeyboard = useRef(keyboardNow);
   if (props.visible && !covered) ownKeyboard.current = keyboardNow;
   const keyboard = frozen ?? ownKeyboard.current;
@@ -472,8 +492,13 @@ export function Sheet(given: SheetProps) {
   // Measured at rest with its room above the home bar, which it has not on the keyboard.
   const restingContent =
     restingHeight === undefined ? undefined : restingHeight - bottomInset(insets.bottom, 12);
+  // Spec 0212, REQ-004 (T14-03): riding up with a foreseen keyboard (spec 0184), a tall window
+  // still shows its content down to its resting bottom until the keyboard has arrived; cut at the
+  // keyboard's top with the tap, everything below the tapped field stood empty until the keyboard
+  // covered it (the gap of spec 0091, N-16). Arrived, the cut lies under the keyboard.
+  const riding = typing && keyboard.expected === true && keyboard.foreseen === true;
   const grown =
-    typing && covered && !keyboardNow.open && !keyboard.expected
+    riding || (typing && covered && !keyboardNow.open && !keyboard.expected)
       ? sheetUnderQuestion({ resting: restingContent, room: keyboardRoom, inset: keyboard.inset })
       : 0;
   const frame = typing
@@ -493,6 +518,11 @@ export function Sheet(given: SheetProps) {
   const [mounted, setMounted] = useState(props.visible);
   // Mounted at once on opening; unmounted only once the fade-out has finished.
   if (props.visible && !mounted) setMounted(true);
+  // Spec 0215, REQ-002 (D14-02): while it stands, a resize across the phone width keeps the page's
+  // layout, so the page and the typed text in the window are not drawn anew.
+  const widthNow = useRef(width);
+  widthNow.current = width;
+  useLayoutEffect(() => (mounted ? holdLayout(widthNow.current) : undefined), [mounted]);
   // Spec 0116, REQ-004 (R-09): opened in the tap that asks for the keyboard, the window slides in
   // at once and arrives with the keyboard. Waiting for it (spec 0044, AC-024) let the keyboard come
   // ~0.37 s first and the window after it; its slide goes by drawn frames instead (below).
@@ -570,6 +600,8 @@ export function Sheet(given: SheetProps) {
         if (engine?.rising && motionEnd(engine) > now) {
           const ride = motionAnimation(from, 0, engine, now);
           const rideIn = node.animate(ride.keyframes, { ...ride.options, fill: 'none' });
+          // Spec 0217, REQ-001 (T15-01): a keyboard reported before its prediction starts earlier.
+          startsWithKeyboard(rideIn, engine.start - now);
           entrance.current = rideIn;
           rideIn.onfinish = () => {
             if (entrance.current === rideIn) entrance.current = null;
@@ -799,6 +831,11 @@ export function Sheet(given: SheetProps) {
     );
   };
   const closeNow = () => leaveNow(props.onClose);
+  // Spec 0190, REQ-001/002: the browser's Back closes the window the way Escape does; in a step
+  // it goes one step back as its "‹ Zurück" does (spec 0220, A15-04).
+  const headBack =
+    props.actions?.cancel?.icon === 'chevron-left' ? props.actions.cancel.onPress : undefined;
+  useBackLayer(props.visible, props.stepBack ?? headBack ?? closeNow);
   // While fading out the window takes no taps, and a tap on the scrim closes nothing twice.
   const close = props.visible ? closeNow : undefined;
   // Dragged away it does what "Abbrechen" does (AC-004).
@@ -809,6 +846,24 @@ export function Sheet(given: SheetProps) {
   });
   const panel = useRef<HostInstance>(null);
   const content = useRef<ScrollViewInstance>(null);
+  // Spec 0212, REQ-006 (T14-06): opened with the tap's keyboard, a window never stood at rest, and
+  // under "Änderungen verwerfen?" it stayed cut at the keyboard's old edge. As the question comes,
+  // its height at rest is taken from what its content hides now.
+  useLayoutEffect(() => {
+    if (!covered || !typing || keyboard.expected || restingHeight !== undefined) return;
+    const box = panel.current as unknown;
+    const area = scrollableNode(content.current);
+    if (!(box instanceof HTMLElement) || !(area instanceof HTMLElement)) return;
+    setRestingHeight(
+      restingWhileTyping({
+        height: box.offsetHeight,
+        hidden: area.scrollHeight - area.clientHeight,
+        bottom: bottomInset(insets.bottom, 12),
+        cap: fixedFrame.height ?? fixedFrame.maxHeight,
+      }),
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only as the question comes
+  }, [covered]);
   // Spec 0107, REQ-005: the next entry in the same window starts at the top.
   const shownKey = useRef(props.contentKey);
   useLayoutEffect(() => {
@@ -986,6 +1041,7 @@ export function Sheet(given: SheetProps) {
         resize.set(0);
         node.style.transform = `translateY(${entering}px)`;
         const animation = node.animate(motion.keyframes, { ...motion.options, fill: 'none' });
+        if (engine.rising) startsWithKeyboard(animation, engine.start - now);
         ride.current = animation;
         const done = () => {
           if (ride.current === animation) ride.current = null;
@@ -1123,10 +1179,76 @@ export function Sheet(given: SheetProps) {
     const node = panel.current as unknown;
     if (typeof HTMLElement === 'undefined' || !(node instanceof HTMLElement)) return;
     const active = document.activeElement;
+    const asks =
+      props.actions?.primary?.destructive || props.question ? props.actions?.cancel : undefined;
+    const safe = asks ? safeAnswer(node, asks.label) : undefined;
     // A field with the cursor (the tap's keyboard, the page's field) keeps it: the window's own
-    // field or the field's leaving decide.
-    if (isTextField(active) || (active instanceof Node && node.contains(active))) return;
-    node.focus({ preventScroll: true });
+    // field or the field's leaving decide. Spec 0203, REQ-007 (Y12-07): a question asked then
+    // ("Änderungen verwerfen?" by Escape) still starts on its safe answer once the focus comes in.
+    // The window's own frame (taken by the focus trap as it opened) is no place to keep.
+    const fieldKeeps =
+      isTextField(active) || (active instanceof Node && active !== node && node.contains(active));
+    if (fieldKeeps && !safe) return;
+    if (!fieldKeeps) (safe ?? node).focus({ preventScroll: true });
+    if (!safe) return undefined;
+    // Over another window, its focus trap takes the focus back and this window's trap then hands
+    // it to the panel: the safe answer takes it from there (spec 0194, AC-007). Spec 0203, REQ-007
+    // (Y12-07): until the first key or tap, since a menu gives the focus back to its button only
+    // once it has faded out, and the trap hands it to the panel a second time.
+    const keep = (event: FocusEvent) => {
+      if (event.target !== node) return;
+      // Once the trap is done: focused within its run, the trap took the panel for refusing the
+      // focus and went on to the window's last control.
+      queueMicrotask(() => {
+        if (safe.isConnected && document.activeElement === node)
+          safe.focus({ preventScroll: true });
+      });
+    };
+    const stop = () => {
+      document.removeEventListener('focusin', keep, true);
+      document.removeEventListener('keydown', stop, true);
+      document.removeEventListener('pointerdown', stop, true);
+    };
+    document.addEventListener('focusin', keep, true);
+    document.addEventListener('keydown', stop, true);
+    document.addEventListener('pointerdown', stop, true);
+    return stop;
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- as it opens, with the actions then
+  }, [props.visible, mounted]);
+  // Spec 0215, REQ-008 (Y14-04): Tab past the last control goes round to the first, Shift+Tab
+  // before the first to the last. react-native-web's focus trap tries every element in order and
+  // took the window's own frame (focusable by script, REQ-016) as the first.
+  useEffect(() => {
+    if (!props.visible || !mounted) return undefined;
+    const node = panel.current as unknown;
+    if (typeof HTMLElement === 'undefined' || !(node instanceof HTMLElement)) return undefined;
+    let tab: { back: boolean } | undefined;
+    // Only while the Tab key is down: the trap moves the focus as its default action.
+    const onKey = (event: KeyboardEvent) => {
+      tab = event.key === 'Tab' ? { back: event.shiftKey } : undefined;
+    };
+    const onKeyUp = () => {
+      tab = undefined;
+    };
+    const round = () => {
+      if (!tab) return;
+      const { back } = tab;
+      tab = undefined;
+      // Once the trap is done with this focus.
+      queueMicrotask(() => {
+        if (document.activeElement !== node) return;
+        const controls = tabbable(node);
+        (back ? controls.at(-1) : controls[0])?.focus({ preventScroll: true });
+      });
+    };
+    document.addEventListener('keydown', onKey, true);
+    document.addEventListener('keyup', onKeyUp, true);
+    node.addEventListener('focus', round);
+    return () => {
+      document.removeEventListener('keydown', onKey, true);
+      document.removeEventListener('keyup', onKeyUp, true);
+      node.removeEventListener('focus', round);
+    };
   }, [props.visible, mounted]);
   function focusLate(input: unknown) {
     if (typeof document === 'undefined') {
@@ -1189,7 +1311,14 @@ export function Sheet(given: SheetProps) {
       // A menu closing behind the window hands the focus back to its button for a moment.
       reclaim = (event) => {
         const box = panel.current as unknown;
-        if (box instanceof Node && event.target instanceof Node && box.contains(event.target))
+        // The window itself is where react-native-web's focus trap lands now that the scrim
+        // takes no focus (spec 0194, REQ-003): that is not the field, so it is taken back too.
+        if (
+          box instanceof Node &&
+          event.target instanceof Node &&
+          event.target !== box &&
+          box.contains(event.target)
+        )
           return;
         if (inLaterWindow(event.target, box)) {
           if (reclaim) document.removeEventListener('focusin', reclaim, true);
@@ -1303,6 +1432,10 @@ export function Sheet(given: SheetProps) {
       animationType="none"
       onRequestClose={() => close?.()}
       statusBarTranslucent
+      // Spec 0194, REQ-003 (Y11-03): react-native-web passes it on to its `role="dialog"`. Spec
+      // 0205, REQ-006 (Y12-06): under a later window it loses that role but keeps `aria-modal`;
+      // hidden from screen readers until it is the top one again.
+      {...({ 'aria-labelledby': titleId, 'aria-hidden': covered || undefined } as object)}
     >
       <ToneContext.Provider value={undefined}>
         <PageScrollContext.Provider value={undefined}>
@@ -1332,14 +1465,13 @@ export function Sheet(given: SheetProps) {
                     scrimStyle,
                   ]}
                 >
-                  <Pressable
-                    accessibilityLabel="Schließen"
-                    accessibilityRole="button"
-                    onPress={close}
+                  <View
+                    // Spec 0194, REQ-003 (Y11-03, D11-10): a tap or click closes, but the scrim is
+                    // no control: no role, no tab stop (✕ and Escape close for the keyboard), so
+                    // react-native-web's focus trap starts at the window, not on an invisible ring.
+                    {...scrimPress(close)}
                     testID={props.testID ? `${props.testID}-scrim` : undefined}
                     // Spec 0033, REQ-002: on phones the page behind stays as it is.
-                    // Nachklick 27.11., N-14: the modal hands it the focus first (Escape on a
-                    // window that asks); the browser's ring would frame the whole page.
                     style={[
                       {
                         flex: 1,
@@ -1436,6 +1568,7 @@ export function Sheet(given: SheetProps) {
                     {headerActions && props.actions ? (
                       <SheetActionsHeader
                         title={props.title}
+                        titleId={titleId}
                         actions={props.actions}
                         onClose={closeNow}
                         testID={props.testID}
@@ -1455,6 +1588,7 @@ export function Sheet(given: SheetProps) {
                         <Text
                           variant="heading"
                           heading
+                          nativeID={titleId}
                           style={{ flex: 1 }}
                           testID={props.testID ? `${props.testID}-title` : undefined}
                         >
@@ -1672,6 +1806,8 @@ const HEADER_GAP = 8;
  */
 function SheetActionsHeader(props: {
   title: string;
+  /** The title's id, which names the window (spec 0194, REQ-003). */
+  titleId: string;
   actions: SheetActions;
   onClose: () => void;
   testID?: string;
@@ -1696,7 +1832,6 @@ function SheetActionsHeader(props: {
     keepBelow: props.title,
   });
   const [cancelWidth, setCancelWidth] = useState(0);
-  const [primaryWidth, setPrimaryWidth] = useState(0);
   const cancel =
     props.actions.cancel === null
       ? null
@@ -1723,6 +1858,8 @@ function SheetActionsHeader(props: {
         ref={titleRef}
         variant="rowTitle"
         heading
+        level={2}
+        nativeID={props.titleId}
         numberOfLines={1}
         style={{ textAlign: 'center' }}
         testID={id('title')}
@@ -1757,18 +1894,14 @@ function SheetActionsHeader(props: {
               muted={props.actions.primary?.destructive === true}
             />
           ) : (
-            // Without "Abbrechen" as wide as the right button, so the title stays centred
-            // ("Mitteilungen"; iPhone click-through, review 0003).
-            <View testID={id('balance')} style={{ width: Math.max(8, primaryWidth) }} />
+            // Without "Abbrechen" the title is centred by the balance of `useTitleFit` (spec 0183,
+            // REQ-007), as far as it stays whole: the empty side is no second button that would
+            // push "Artikel bearbeiten" below a long "Erneut versuchen" (spec 0209, REQ-002).
+            <View testID={id('balance')} style={{ width: 8 }} />
           )}
         </View>
         {titleBelow ? <View key="spacer" style={{ flex: 1 }} /> : title}
-        <View
-          onLayout={(event) => {
-            onAction(1)(event);
-            setPrimaryWidth(event.nativeEvent.layout.width);
-          }}
-        >
+        <View onLayout={onAction(1)}>
           {props.actions.primary ? (
             <HeaderAction action={props.actions.primary} />
           ) : (
@@ -1856,6 +1989,26 @@ function SheetActionsFooter(props: { actions: SheetActions; onClose: () => void 
 // The parts the copy of a dropped window animates (sheet-exit.web.ts).
 const SCRIM_PART = { dataSet: { sheetPart: 'scrim' } } as object;
 
+/**
+ * The scrim's press without a control (spec 0194, REQ-003): a click on the web, the responder on
+ * native, where a View takes a touch once it asks for it.
+ */
+function scrimPress(close: (() => void) | undefined): object {
+  if (Platform.OS === 'web') return { onClick: () => close?.() };
+  return { onStartShouldSetResponder: () => true, onResponderRelease: () => close?.() };
+}
+
+/**
+ * Spec 0194, REQ-003 (Y11-03): a window that asks before it deletes starts on its safe answer, so
+ * Enter or a screen reader never lands on „Löschen“ first.
+ */
+function safeAnswer(panel: HTMLElement, label: string): HTMLElement | undefined {
+  const buttons = panel.querySelectorAll<HTMLElement>('button, [role="button"]');
+  return [...buttons].find(
+    (button) => button.getAttribute('aria-label') === label || button.textContent?.trim() === label,
+  );
+}
+
 // The window's head, where a drag takes the whole window (sheet-drag-events.web.ts).
 const SHEET_HEAD = { dataSet: { sheetHead: 'true' } } as object;
 /** On the web: a swipe here moves nothing of the browser's own (spec 0033, AC-013). */
@@ -1890,11 +2043,17 @@ function subscribeObstacles(listener: () => void): () => void {
 }
 const obstaclesSnapshot = () => obstacles;
 
+// Spec 0205, REQ-004 (Y12-04): the focus as the toast was asked for, still on the row the press
+// removes (its "⊘ nicht da"), before the screen moves it on.
+let focusAtShow: HTMLElement | null = null;
+
 /** Shows one short message at the bottom of the screen; a new toast replaces the previous one. */
 export const toast = {
   show: (options: Parameters<typeof store.show>[0]) => {
     // Where the page's buttons stand as it appears; it keeps its place while shown (AC-025).
     setObstacles(measureObstacles());
+    const active = typeof document === 'undefined' ? null : document.activeElement;
+    focusAtShow = active instanceof HTMLElement && active !== document.body ? active : null;
     store.show(options);
   },
   /** Ends the toast without its action; its `onExpire` runs. */
@@ -2095,6 +2254,9 @@ export function ToastHost() {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- a toast coming or going starts it
   }, [shownId, leavingId]);
 
+  const holdFocus = useToastFocus(shownId, card);
+  useToastHover(shownId, card);
+
   // Spec 0183, REQ-005 (E9-04): where the shown toast stood, with the keyboard's state then.
   const [pinned, setPinned] = useState<Parameters<typeof keptToastPlace>[0]>();
   const shown = state ?? leaving;
@@ -2138,6 +2300,10 @@ export function ToastHost() {
   );
   // Spec 0184, REQ-004 (F10-04): beside the head's buttons at the top edge.
   const { align, ...edge } = 'align' in place ? place : { ...place, align: undefined };
+  // Spec 0215, REQ-001 (A14-01): standing over the head's buttons ("Beenden" in "Einkaufen") the
+  // toast takes a tap on its message itself; let through, it pressed the button no one saw.
+  const overButtons =
+    'top' in place && toastCovers({ ...toastBox, windowWidth: width }, place.top, place.align);
   if (
     place === placed &&
     (pinned?.id !== now.id ||
@@ -2167,7 +2333,8 @@ export function ToastHost() {
             accessibilityRole={state ? 'alert' : undefined}
             // Spec 0075, AC-004: only its button takes touches; a finger that starts scrolling on
             // the message moves the page below, which else stood still for as long as it showed.
-            pointerEvents={state ? 'box-none' : 'none'}
+            // Over buttons the whole toast takes them (spec 0215, REQ-001).
+            pointerEvents={state ? (overButtons ? 'auto' : 'box-none') : 'none'}
             onLayout={(event) => setToastWidth(event.nativeEvent.layout.width)}
             style={{
               flexDirection: 'row',
@@ -2193,6 +2360,7 @@ export function ToastHost() {
             {shown.secondary ? (
               <ToastButton
                 label={shown.secondary.label}
+                onFocus={(on) => holdFocus(shown.id, on)}
                 onPress={() => store.second(shown.id)}
                 testID="toast-secondary"
               />
@@ -2200,6 +2368,7 @@ export function ToastHost() {
             {shown.actionLabel ? (
               <ToastButton
                 label={shown.actionLabel}
+                onFocus={(on) => holdFocus(shown.id, on)}
                 onPress={() => store.act(shown.id)}
                 testID="toast-action"
               />
@@ -2212,16 +2381,143 @@ export function ToastHost() {
 }
 
 /**
+ * Spec 0194, REQ-001 (Y11-01): the focus on a toast's button holds its time; when the toast goes
+ * with the focus in it (its action, its time up), the focus goes back to where it was before the
+ * toast, or else to the page's content: never to the body.
+ */
+function useToastFocus(shownId: number | undefined, card: { current: unknown }) {
+  const inside = useRef(false);
+  useEffect(() => {
+    if (shownId === undefined || typeof document === 'undefined') return undefined;
+    const outside = (node: unknown): node is HTMLElement =>
+      node instanceof HTMLElement &&
+      node !== document.body &&
+      !(card.current instanceof Node && card.current.contains(node));
+    // Spec 0205, REQ-004 (Y12-04): where the focus was as the toast was asked for, then where it
+    // went; the first one counts, not the field the keyboard passed last on its way to the toast.
+    const visited: HTMLElement[] = [];
+    if (outside(focusAtShow)) visited.push(focusAtShow);
+    if (outside(document.activeElement) && document.activeElement !== focusAtShow) {
+      visited.push(document.activeElement);
+    }
+    const follow = (event: FocusEvent) => {
+      if (outside(event.target) && !visited.includes(event.target)) visited.push(event.target);
+    };
+    document.addEventListener('focusin', follow, true);
+    return () => {
+      document.removeEventListener('focusin', follow, true);
+      if (!inside.current) return;
+      inside.current = false;
+      focusBack(visited);
+    };
+  }, [shownId, card]);
+  return (id: number, on: boolean) => {
+    inside.current = on;
+    store.hold(id, 'focus', on);
+  };
+}
+
+/** Frames to wait for a row an undo brings back, drawn anew with the same `testID`. */
+const TWIN_FRAMES = 20;
+
+/**
+ * Spec 0205, REQ-004 (Y12-04): the focus goes to the first place it had while the toast showed, or
+ * to that place drawn anew (the row "Rückgängig" brought back), else to the first later one still
+ * there, else to the page's content: never to the body.
+ */
+function focusBack(visited: readonly HTMLElement[]) {
+  // Spec 0209, REQ-008 (C13-03): the shared search for a control drawn anew, shown ones only.
+  const twinOf = (node: HTMLElement | undefined) => {
+    const mark = focusMark(node);
+    return mark ? findAgain(mark) : null;
+  };
+  const take = (node: HTMLElement | null | undefined) => {
+    if (!node?.isConnected) return false;
+    node.focus({ preventScroll: true });
+    return document.activeElement === node;
+  };
+  const [first] = visited;
+  if (take(first) || take(twinOf(first))) return;
+  const fallback =
+    visited.find((node) => take(node)) ??
+    document.querySelector<HTMLElement>('main, [role="main"]');
+  if (fallback && document.activeElement !== fallback) take(fallback);
+  if (!first?.getAttribute('data-testid') || typeof requestAnimationFrame !== 'function') return;
+  // The row may come back a moment later (the undo writes first); the focus follows it there as
+  // long as nobody moved it on.
+  const landed = document.activeElement;
+  let frames = 0;
+  const wait = () => {
+    if (document.activeElement !== landed) return;
+    if (take(twinOf(first))) return;
+    frames += 1;
+    if (frames < TWIN_FRAMES) requestAnimationFrame(wait);
+  };
+  requestAnimationFrame(wait);
+}
+
+/**
+ * Spec 0194, REQ-001 (Y11-01): the mouse over the toast holds its time. Watched on the document:
+ * the card lets touches through to the page (spec 0075, AC-004), so it gets no pointer events of
+ * its own. A finger never holds it.
+ */
+function useToastHover(shownId: number | undefined, card: { current: unknown }) {
+  useEffect(() => {
+    if (shownId === undefined || typeof document === 'undefined') return undefined;
+    let over = false;
+    const move = (event: PointerEvent) => {
+      if (event.pointerType === 'touch') return;
+      const node = card.current;
+      if (!(node instanceof HTMLElement)) return;
+      const box = node.getBoundingClientRect();
+      const now =
+        event.clientX >= box.left &&
+        event.clientX <= box.right &&
+        event.clientY >= box.top &&
+        event.clientY <= box.bottom;
+      if (now === over) return;
+      over = now;
+      store.hold(shownId, 'hover', now);
+    };
+    // Spec 0203 (C12-07): leaving the window over the card (bottom edge) or switching apps sends no
+    // pointermove, so the hold would never end.
+    const release = () => {
+      if (!over) return;
+      over = false;
+      store.hold(shownId, 'hover', false);
+    };
+    const out = (event: PointerEvent) => {
+      if (event.relatedTarget === null) release();
+    };
+    document.addEventListener('pointermove', move, true);
+    document.addEventListener('pointerout', out, true);
+    window.addEventListener('blur', release);
+    return () => {
+      document.removeEventListener('pointermove', move, true);
+      document.removeEventListener('pointerout', out, true);
+      window.removeEventListener('blur', release);
+    };
+  }, [shownId, card]);
+}
+
+/**
  * A button of the toast. Not a `Button`: its label ignores the toast's inverted colours, and the
  * accent on them is unreadable (in "Frisch" invisible).
  */
-function ToastButton(props: { label: string; onPress: () => void; testID: string }) {
+function ToastButton(props: {
+  label: string;
+  onPress: () => void;
+  onFocus: (on: boolean) => void;
+  testID: string;
+}) {
   const theme = useTheme();
   return (
     <Pressable
       testID={props.testID}
       accessibilityRole="button"
       accessibilityLabel={props.label}
+      onFocus={() => props.onFocus(true)}
+      onBlur={() => props.onFocus(false)}
       onPress={props.onPress}
       style={(press) => [
         {
@@ -2237,5 +2533,20 @@ function ToastButton(props: { label: string; onPress: () => void; testID: string
         {props.label}
       </Text>
     </Pressable>
+  );
+}
+
+/** The controls Tab stops at inside `root`, in order. */
+function tabbable(root: HTMLElement): HTMLElement[] {
+  return [
+    ...root.querySelectorAll<HTMLElement>(
+      'a[href], button, input, select, textarea, [tabindex]:not([tabindex="-1"])',
+    ),
+  ].filter(
+    (element) =>
+      element.tabIndex >= 0 &&
+      !(element as HTMLButtonElement).disabled &&
+      element.getAttribute('aria-hidden') !== 'true' &&
+      element.closest('[aria-hidden="true"]') === null,
   );
 }

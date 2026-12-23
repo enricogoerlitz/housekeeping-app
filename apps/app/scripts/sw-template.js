@@ -35,8 +35,14 @@ const KEYS = new Map(
   }),
 );
 
+/**
+ * A file with a revision (index.html, theme-boot.js …) is fetched past the HTTP cache, so the new
+ * version is stored. A name with a content hash never changes: the HTTP cache may answer, so the
+ * first visit does not download again what the page just loaded (spec 0195, P11-05).
+ */
 function storeFile(cache, url, key) {
-  return fetch(new Request(url, { cache: 'reload' })).then((response) => {
+  const revised = key !== url;
+  return fetch(new Request(url, revised ? { cache: 'reload' } : {})).then((response) => {
     if (!response.ok) throw new Error(`precache: ${url} answered ${response.status}`);
     return cache.put(key, response);
   });

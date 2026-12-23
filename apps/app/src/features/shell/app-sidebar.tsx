@@ -19,7 +19,7 @@ import {
   type NavItem,
   type SidebarGroup,
 } from '@housekeeping/ui';
-import { useRouter } from 'expo-router';
+import { useRouter, type Href } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 
@@ -29,6 +29,8 @@ import { manageGroups, SHOWROOM_ENTRY } from '@/features/manage/manage-entries';
 import { useOpenManageEntry } from '@/features/manage/navigation';
 import { NoticeBell } from '@/features/notices/notice-bell';
 import { discardFirst } from '@/features/shell/confirm-dialog';
+import { NAVIGATION_LABEL } from '@/features/shell/experience-tabs';
+import { useAvatarColor } from '@/features/shell/profile-button';
 import { authConfig } from '@/lib/auth-config';
 import { useAssistant } from '@/lib/assistant';
 import { features } from '@/lib/features';
@@ -38,10 +40,20 @@ import { features } from '@/lib/features';
 // "Entwicklung", and the avatar for the personal settings at the bottom, the bell of the
 // notices beside it (spec 0051).
 
+/** An entry's address as text, for its link (spec 0197, REQ-010). */
+function linkOf(href: Href): string {
+  if (typeof href === 'string') return href;
+  const params = Object.entries(href.params ?? {}).map(([name, value]) => [name, String(value)]);
+  const query = new URLSearchParams(params).toString();
+  return query ? `${href.pathname}?${query}` : href.pathname;
+}
+
 export interface AppSidebarProps {
   items: NavItem[];
   activeKey: string;
   onSelect: (key: string) => void;
+  /** The start page of an area, for its link (spec 0197, REQ-010). */
+  itemHref: (key: string) => string | undefined;
   /** Tab route that is open, to highlight its "Verwalten" entry and the avatar. */
   activeRoute: string;
 }
@@ -71,6 +83,7 @@ export function AppSidebar(props: AppSidebarProps) {
           icon: entry.icon,
           active: entry.route !== undefined && entry.route === props.activeRoute,
           onPress: () => open(entry.href),
+          href: linkOf(entry.href),
           testID: `nav-manage-${entry.key}`,
         })),
       ),
@@ -108,9 +121,11 @@ export function AppSidebar(props: AppSidebarProps) {
   return (
     <>
       <Sidebar
+        label={NAVIGATION_LABEL}
         items={props.items}
         activeKey={props.activeKey}
         onSelect={props.onSelect}
+        itemHref={props.itemHref}
         brand={household.name}
         brandLabel={`${household.name}, Haushalt wechseln`}
         onBrandPress={() => setSwitching(true)}
@@ -162,13 +177,15 @@ export function AppSidebar(props: AppSidebarProps) {
 export function ProfileEntry(props: { active: boolean; href?: '/sport/einstellungen' }) {
   const theme = useTheme();
   const member = useCurrentMember();
+  const color = useAvatarColor(props.href !== undefined);
   const router = useRouter();
   const hover = useHover();
   return (
     <Pressable
       testID="profile-button"
       accessibilityRole="button"
-      accessibilityLabel="Profil und Einstellungen"
+      // Spec 0194, REQ-009 (Y11-10): named by what it shows, "Enrico Einstellungen"; the avatar
+      // beside the name is hidden from screen readers.
       onPress={() => router.navigate(props.href ?? '/einstellungen')}
       style={(state) => {
         const { hovered, focused } = state as { hovered?: boolean; focused?: boolean };
@@ -186,7 +203,7 @@ export function ProfileEntry(props: { active: boolean; href?: '/sport/einstellun
         ];
       }}
     >
-      <Avatar name={member.name} color={member.color} size="m" />
+      <Avatar name={member.name} color={color} size="m" decorative />
       <View style={{ flex: 1, minWidth: 0 }}>
         <Text variant="smallStrong" numberOfLines={1}>
           {member.name}

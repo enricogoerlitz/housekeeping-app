@@ -16,7 +16,7 @@ import {
   type ToolRow,
 } from './agent-tools';
 import { cookingHistory } from './cooking-history';
-import { stepLine } from './ai-agent';
+import { AgentLoadReplySchema, AgentStepSchema, messagesFromItems, stepLine } from './ai-agent';
 import type { ActivitySeries, ActivitySeriesException, MealPlanEntry } from './types';
 
 // Spec 0067, REQ-007/REQ-008, AC-013–AC-016: the read tools of the household agent. The edge
@@ -601,6 +601,8 @@ function calendarHousehold(): ToolData {
         id: id('h', 1),
         title: 'Bad putzen',
         room: 'Bad',
+        recurrence: { type: 'weekly', every: 1, weekdays: [6] },
+        assignment: { type: 'fixed', memberId: ENRICO },
         next_due_on: '2026-11-28',
         next_assignee_id: ENRICO,
       },
@@ -608,6 +610,8 @@ function calendarHousehold(): ToolData {
         id: id('h', 2),
         title: 'Fenster',
         room: null,
+        recurrence: { type: 'once', date: '2027-01-10' },
+        assignment: { type: 'anyone' },
         next_due_on: '2027-01-10',
         next_assignee_id: null,
       },
@@ -683,6 +687,15 @@ describe('calendar', () => {
     expect(dates).toEqual(['2026-12-04']);
   });
 
+  it('spec 0193, AC-008: an entry comes with its portions without asking for the field', () => {
+    const household = calendarHousehold();
+    household.rows.meal_plan_entries![0]!.portions = 2;
+    const result = run('calendar', { from: '2026-11-28', to: '2026-11-28' }, household);
+    expect(result.json.items).toContainEqual(
+      expect.objectContaining({ title: 'Mango-Curry', portions: 2 }),
+    );
+  });
+
   it('the weekend: plan entries with slot, people, series Termine, chores due and trips', () => {
     const result = run('calendar', { from: '2026-11-28', to: '2026-11-29' }, calendarHousehold());
     expect(result.json.total).toBe(4);
@@ -719,8 +732,17 @@ describe('calendar', () => {
         title: 'Grillabend bei Anna',
       }),
     ]);
-    expect(result.json.chores_due).toEqual([
-      { title: 'Bad putzen', room: 'Bad', due_on: '2026-11-28', assignee: 'Enrico' },
+    // Spec 0214: the household row of the calendar (core householdRow), not only the next day.
+    expect(result.json.chores).toEqual([
+      {
+        date: '2026-11-28',
+        weekday: 'Samstag',
+        title: 'Bad putzen',
+        people: ['Enrico'],
+        status: 'geplant',
+        approximate: false,
+        reasons: [],
+      },
     ]);
     expect(result.json.trips).toEqual([]);
     expect(stepLine(result.step)).toBe('Schaut in den Kalender · 28.–29. Nov. · 4 Einträge');
@@ -776,6 +798,40 @@ describe('calendar', () => {
         kind: 'Reise',
       },
     ]);
+  });
+
+  it('spec 0210, AC-001 (K13-01): filtered by kinds, the other entries of the range come along', () => {
+    const result = run(
+      'calendar',
+      { from: '2026-11-28', to: '2026-11-29', kinds: ['recipe', 'text', 'leftovers'] },
+      calendarHousehold(),
+    );
+    expect((result.json.items as { title: string }[]).map((item) => item.title)).toEqual([
+      'Mango-Curry',
+      'Grillabend bei Anna',
+    ]);
+    expect(result.json.other_kinds).toEqual([
+      {
+        date: '2026-11-28',
+        weekday: 'Samstag',
+        slot: 'Mittag',
+        kind: 'Aktivität',
+        title: 'Schwimmen',
+      },
+      {
+        date: '2026-11-29',
+        weekday: 'Sonntag',
+        slot: 'Mittag',
+        kind: 'Restaurant',
+        title: 'Katz Orange',
+      },
+    ]);
+    expect(String(result.json.other_kinds_note)).toMatch(
+      /Frei ist eine Tageszeit nur ganz ohne Eintrag/,
+    );
+    // Without kinds nothing is left out, so nothing comes along.
+    const all = run('calendar', { from: '2026-11-28', to: '2026-11-29' }, calendarHousehold());
+    expect(all.json.other_kinds).toBeUndefined();
   });
 
   it('a range over 62 days, the wrong way round or a broken date is refused', () => {
@@ -914,9 +970,32 @@ describe('shopping_list, Dauerposten, chores, trips, articles', () => {
     const result = run('shopping_list', {}, shoppingHousehold());
     expect(result.json.items).toEqual([
       { article: 'Zimt', area: 'Gewürze', amount: null, not_available: true },
-      { article: 'Milch', area: 'Kühlregal', amount: '2 + 500 g (bio)', not_available: false },
+      { article: 'Milch', area: 'Kühlregal', amount: '2× · 500 g (bio)', not_available: false },
     ]);
     expect(stepLine(result.step)).toBe('Liest die Einkaufsliste · offen · 2 von 3');
+  });
+
+  it('spec 0193, AC-006, AC-007: the amounts are summed as the list shows them', () => {
+    const data = shoppingHousehold();
+    data.rows.shopping_contributions = [
+      { item_id: id('s', 1), count: 1, qty: null, unit: null, note: null },
+      { item_id: id('s', 1), count: 1, qty: null, unit: null, note: null },
+      { item_id: id('s', 3), count: 1, qty: null, unit: null, note: null },
+      { item_id: id('s', 3), count: null, qty: 500, unit: 'g', note: null },
+      { item_id: id('s', 2), count: null, qty: 1, unit: 'kg', note: null },
+      { item_id: id('s', 2), count: null, qty: 500, unit: 'g', note: null },
+    ];
+    const result = run('shopping_list', { include_checked: true }, data);
+    expect(
+      (result.json.items as { article: string; amount: string }[]).map((item) => [
+        item.article,
+        item.amount,
+      ]),
+    ).toEqual([
+      ['Zimt', '1× · 500 g'],
+      ['Eier', '1,5 kg'],
+      ['Milch', '2×'],
+    ]);
   });
 
   it('Dauerposten with their rhythm', () => {
@@ -928,7 +1007,8 @@ describe('shopping_list, Dauerposten, chores, trips, articles', () => {
     expect(result.json.items).toEqual([
       {
         article: 'Milch',
-        amount: '1',
+        // Spec 0193, REQ-003: as the app shows it.
+        amount: '1×',
         rule: 'wöchentlich Mo',
         last_added_on: '2026-11-23',
       },
@@ -1095,6 +1175,32 @@ function spinachHousehold(): ToolData {
   });
 }
 
+function lentilHousehold(): ToolData {
+  const recipe = (n: number, title: string, articleId: string): ToolRow => ({
+    id: id('r', n),
+    kind: 'recipe',
+    title,
+    tags: [],
+    ingredients: [{ id: `i${n}`, articleId, amount: { text: '250 g', qty: 250, unit: 'g' } }],
+    variants: [],
+    steps: [],
+    created_at: '2026-01-01T10:00:00Z',
+  });
+  return base({
+    recipes: [
+      recipe(1, 'Linsen-Dal', id('a', 2)),
+      recipe(2, 'Lasagne', id('a', 2)),
+      recipe(3, 'Reispfanne', RICE),
+    ],
+    articles: [
+      { id: id('a', 1), name: 'Linsen', synonyms: ['Tellerlinsen'], diet: 'vegan' },
+      { id: id('a', 2), name: 'Rote Linsen', synonyms: [], diet: 'vegan' },
+      { id: id('a', 3), name: 'Belugalinsen', synonyms: [], diet: 'vegan' },
+      { id: RICE, name: 'Reis', synonyms: [], diet: 'vegan' },
+    ],
+  });
+}
+
 describe('spec 0069 REQ-021: the tools give everything, in pages', () => {
   it('AC-028: the recipes of one article, by the article itself and not by the text', () => {
     const all = run('list_recipes', { article: 'spinat', limit: 100 }, spinachHousehold());
@@ -1116,6 +1222,30 @@ describe('spec 0069 REQ-021: the tools give everything, in pages', () => {
     expect(open.json).toMatchObject({ total: 40, recipes_with_article: 60 });
     expect(open.output).not.toContain('200 g');
     expect(open.step.detail).toContain('Zutat „Spinat“ · Menge nicht in g');
+  });
+
+  it('spec 0193, AC-003: „Linsen“ names the other lentils with their recipes', () => {
+    const result = run('list_recipes', { article: 'Linsen' }, lentilHousehold());
+    expect(result.json).toMatchObject({ total: 0, article: 'Linsen', recipes_with_article: 0 });
+    expect(result.json.related_articles).toEqual([
+      {
+        article: 'Rote Linsen',
+        recipes: [
+          { id: id('r', 2), title: 'Lasagne' },
+          { id: id('r', 1), title: 'Linsen-Dal' },
+        ],
+      },
+    ]);
+  });
+
+  it('spec 0193, AC-004: an article nobody has names the related ones with their recipes', () => {
+    const result = run('list_recipes', { article: 'Linse' }, lentilHousehold());
+    expect(result.json).toMatchObject({ total: 0, article: null });
+    expect(result.json.related_articles).toEqual([
+      expect.objectContaining({ article: 'Rote Linsen' }),
+    ]);
+    // Only articles in a recipe: Linsen and Belugalinsen are in none.
+    expect(JSON.stringify(result.json.related_articles)).not.toContain('Beluga');
   });
 
   it('an unknown article finds nothing and names similar ones', () => {
@@ -1289,7 +1419,7 @@ describe('spec 0069 REQ-021: several words in a search', () => {
     expect(hint({ cuisine: 'Vietnam' })).toBeUndefined();
   });
 
-  it('"… und …" or a comma means either, words side by side mean all', () => {
+  it('"… und …" or a comma means either, words side by side mean all when one has all', () => {
     const data = base({
       areas: [],
       articles: [
@@ -1301,7 +1431,8 @@ describe('spec 0069 REQ-021: several words in a search', () => {
     expect(total('Zahnpasta und Duschgel')).toBe(2);
     expect(total('Zahnpasta, Milch')).toBe(1);
     expect(total('mild Duschgel')).toBe(1);
-    expect(total('Zahnpasta Duschgel')).toBe(0);
+    // Spec 0204, AC-002: no article has both words, so either counts.
+    expect(total('Zahnpasta Duschgel')).toBe(2);
   });
 });
 
@@ -1312,5 +1443,233 @@ describe('spec 0069 REQ-021: what the model sends for "does not matter"', () => 
     expect(run('list_trips', range, data).json.total).toBe(1);
     expect(run('list_trips', { upcoming: false }, data).json.total).toBe(0);
     expect(run('list_trips', { upcoming: true }, data).json.total).toBe(1);
+  });
+});
+
+// ---------- Spec 0204: review 12 (K12-01, K12-02, A12-07) ----------
+
+const CHICKEN = 'a0000000-0000-4000-8000-000000000011';
+const TOFU_V = 'v0000000-0000-4000-8000-000000000001';
+const CHICKEN_V = 'v0000000-0000-4000-8000-000000000002';
+
+function curryHousehold(): ToolData {
+  return base({
+    recipes: [
+      {
+        id: id('r', 1),
+        kind: 'recipe',
+        title: 'Mango-Curry',
+        tags: ['schnell'],
+        total_minutes: 25,
+        ingredients: [
+          { id: 'i1', articleId: RICE },
+          { id: 'i2', articleId: TOFU, variantId: TOFU_V },
+          { id: 'i3', articleId: CHICKEN, variantId: CHICKEN_V },
+        ],
+        variants: [
+          { id: TOFU_V, name: 'mit Tofu', isDefault: true },
+          { id: CHICKEN_V, name: 'mit Hähnchen', isDefault: false },
+        ],
+        steps: [],
+        created_at: '2026-01-01T10:00:00Z',
+      },
+      {
+        id: id('r', 2),
+        kind: 'recipe',
+        title: 'Reispfanne',
+        tags: [],
+        total_minutes: 20,
+        ingredients: [{ id: 'i4', articleId: RICE }],
+        variants: [],
+        steps: [],
+        created_at: '2026-01-01T10:00:00Z',
+      },
+    ],
+    meal_plan_entries: [],
+    collection_recipes: [],
+    articles: [
+      { id: TOFU, name: 'Tofu', diet: 'vegan' },
+      { id: RICE, name: 'Reis', diet: 'vegan' },
+      { id: CHICKEN, name: 'Hähnchenbrust', diet: 'meat' },
+    ],
+  });
+}
+
+describe('spec 0204: review 12', () => {
+  it('AC-001: a recipe fits a diet when one of its variants does, and names its variants', () => {
+    const meat = run('list_recipes', { diet: ['meat'], max_minutes: 30 }, curryHousehold());
+    expect(meat.json.total).toBe(1);
+    expect((meat.json.items as ToolRow[])[0]).toMatchObject({
+      title: 'Mango-Curry',
+      diet: 'vegan',
+      variant_diets: ['mit Tofu: vegan', 'mit Hähnchen: mit Fleisch'],
+    });
+    const vegan = run('list_recipes', { diet: ['vegan'] }, curryHousehold());
+    expect(vegan.json.total).toBe(2);
+    // Without variants there is nothing to name.
+    expect(
+      (vegan.json.items as ToolRow[]).find((item) => item.title === 'Reispfanne'),
+    ).not.toHaveProperty('variant_diets');
+    expect(run('list_recipes', { diet: ['fish'] }, curryHousehold()).json.total).toBe(0);
+  });
+
+  it('AC-002: „Milch Eier“ on the list finds both when no item has both words', () => {
+    const data = shoppingHousehold();
+    const found = run('shopping_list', { query: 'Milch Eier', include_checked: true }, data);
+    expect((found.json.items as ToolRow[]).map((item) => item.article).sort()).toEqual([
+      'Eier',
+      'Milch',
+    ]);
+    expect(found.json.any_word).toBe(true);
+    // Words of one name still all have to fit when an item has them all.
+    const names = base({
+      areas: [],
+      articles: [
+        { id: 'a', name: 'Rote Linsen' },
+        { id: 'b', name: 'Rote Bete' },
+      ],
+    });
+    const lentils = run('list_articles', { query: 'Rote Linsen' }, names);
+    expect(lentils.json.total).toBe(1);
+    expect(lentils.json.any_word).toBeUndefined();
+  });
+
+  it('AC-003: a day in the step reads as a German date', () => {
+    const result = run('list_chores', { due_before: '2026-12-22' }, shoppingHousehold());
+    expect(stepLine(result.step)).toContain('fällig bis 22. Dez.');
+    expect(stepLine(result.step)).not.toContain('2026-12-22');
+  });
+});
+
+// Spec 0216 (D15-01): a chat in which the agent read chores did not open again – the step's
+// „Felder: …“ line was longer than AgentStepSchema allows. The call and its output as the local
+// Foundry stored them on 23.12. (household-agent-local v61), the output shortened to one entry.
+const STORED_CHORE_CALL = JSON.stringify({
+  query: 'Bad putzen',
+  sort: 'next_due',
+  descending: false,
+  limit: 10,
+  offset: 0,
+  fields: [
+    'id',
+    'title',
+    'next_due_on',
+    'assignee',
+    'recurrence',
+    'assignment',
+    'overdue',
+    'status',
+    'turn',
+    'upcoming',
+  ],
+  room: null,
+  assignee: null,
+  due_before: null,
+  overdue: null,
+});
+const STORED_CHORE_OUTPUT = JSON.stringify({
+  total: 1,
+  offset: 0,
+  limit: 10,
+  next_offset: null,
+  items: [
+    {
+      id: '75da8c66-f05b-501d-9521-ef7d3039f680',
+      title: 'Bad putzen',
+      next_due_on: '2026-12-29',
+      assignee: 'Enrico (Test)',
+      recurrence: 'wöchentlich Di',
+      assignment: 'Enrico (Test)',
+      overdue: false,
+      status: 'Nächstes Mal Di 29.12. · nach der Reise',
+      turn: null,
+      upcoming: [
+        {
+          date: '2026-12-29',
+          people: ['Enrico (Test)'],
+          approximate: false,
+          reasons: ['Verschoben von Di 22.12.: Enrico (Test) war auf Reise bis Di 22.12.'],
+          weekday: 'Dienstag',
+        },
+      ],
+    },
+  ],
+});
+const STORED_CHORE_ITEMS = [
+  {
+    type: 'message',
+    role: 'user',
+    content: [
+      { type: 'input_text', text: '[KONTEXT]\nOrt: keiner mitgeschickt\n[/KONTEXT]' },
+      { type: 'input_text', text: 'Wer ist bei Bad putzen die nächsten drei Male dran?' },
+    ],
+    status: 'completed',
+  },
+  { type: 'reasoning', summary: [], content: [] },
+  {
+    type: 'function_call',
+    call_id: 'call_chores',
+    name: 'list_chores',
+    arguments: STORED_CHORE_CALL,
+    status: 'completed',
+  },
+  { type: 'function_call_output', call_id: 'call_chores', output: STORED_CHORE_OUTPUT },
+  {
+    type: 'message',
+    role: 'assistant',
+    content: [
+      {
+        type: 'output_text',
+        text: 'Bei **Bad putzen** bist du die nächsten drei Male dran: Di 29.12., Di 12.01., Di 19.01.',
+        annotations: [],
+      },
+    ],
+    status: 'completed',
+  },
+];
+
+describe('spec 0216: steps fit the schema (D15-01)', () => {
+  it('AC-001: a stored chat with list_chores and status, turn, upcoming loads', () => {
+    const messages = messagesFromItems(STORED_CHORE_ITEMS, {
+      toolStep: storedToolStep,
+      stepKey: agentStepKey,
+      blocks: true,
+      full: true,
+      edits: true,
+      drafts: true,
+      forms: true,
+      collections: true,
+      variants: true,
+      surveys: true,
+      handover: true,
+    });
+    const reply = AgentLoadReplySchema.parse({ messages });
+    const step = reply.messages[1]?.steps[0];
+    expect(step?.label).toBe('Liest die Aufgaben');
+    expect(step?.count).toBe(1);
+    expect(step?.details.find((line) => line.startsWith('Felder:'))).toBe(
+      'Felder: ID, Titel, fällig am, dran ist, Rhythmus, wer es macht, überfällig, Stand, Durchgang, die nächsten Male',
+    );
+  });
+
+  it('AC-002: every list tool with all its fields and a long search makes a valid step', () => {
+    for (const name of AGENT_TOOL_NAMES) {
+      if (name === 'household_values') continue;
+      const properties = agentToolParameters(name).properties as Record<
+        string,
+        { items?: { enum?: string[] } }
+      >;
+      const fields = properties.fields?.items?.enum?.filter((field) => field !== null) ?? [];
+      const args = JSON.stringify({
+        query: 'x'.repeat(AGENT_TOOL_LIMITS.query),
+        fields,
+        ...(name === 'calendar' ? { from: '2026-12-21', to: '2026-12-27' } : {}),
+      });
+      const step = storedToolStep(name, args, '{"total":3,"items":[{},{},{}]}', 't1');
+      const parsed = AgentStepSchema.safeParse(step);
+      expect(parsed.success, `${name}: ${JSON.stringify(parsed.error?.issues)}`).toBe(true);
+      const long = [step.detail ?? '', ...step.details].filter((line) => line.length === 200);
+      for (const line of long) expect(line.endsWith('…'), name).toBe(true);
+    }
   });
 });

@@ -31,12 +31,18 @@ export function pageOffset(
   return Math.max(0, Math.min(next, row.content - row.view));
 }
 
-/** The CSS mask for those edges; undefined when nothing fades. */
-export function scrollFadeMask(fade: ScrollFade): string | undefined {
+/**
+ * The CSS mask for those edges; undefined when nothing fades. A row fades to the right, a column
+ * (the sidebar's "Verwalten", spec 0197, REQ-007) to the bottom.
+ */
+export function scrollFadeMask(
+  fade: ScrollFade,
+  direction: 'to right' | 'to bottom' = 'to right',
+): string | undefined {
   if (!fade.start && !fade.end) return undefined;
   const start = fade.start ? FADE : 0;
   const end = fade.end ? FADE : 0;
-  return `linear-gradient(to right, transparent 0px, #000 ${start}px, #000 calc(100% - ${end}px), ${fade.end ? 'transparent' : '#000'} 100%)`;
+  return `linear-gradient(${direction}, transparent 0px, #000 ${start}px, #000 calc(100% - ${end}px), ${fade.end ? 'transparent' : '#000'} 100%)`;
 }
 
 /**
@@ -47,10 +53,12 @@ export function scrollFadeMask(fade: ScrollFade): string | undefined {
 export function revealOffset(
   row: { offset: number; content: number; view: number },
   item: { start: number; end: number },
+  /** Room kept at both edges: the fade, or an arrow over it (spec 0208, REQ-009). */
+  margin = FADE,
 ): number | undefined {
   let next = row.offset;
-  if (item.end + FADE > next + row.view) next = item.end + FADE - row.view;
-  if (item.start - FADE < next) next = item.start - FADE;
+  if (item.end + margin > next + row.view) next = item.end + margin - row.view;
+  if (item.start - margin < next) next = item.start - margin;
   next = Math.min(Math.max(next, 0), Math.max(row.content - row.view, 0));
   return Math.abs(next - row.offset) < 1 ? undefined : next;
 }

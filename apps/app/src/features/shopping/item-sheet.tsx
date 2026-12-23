@@ -1,4 +1,5 @@
 import {
+  commitHeld,
   ITEM_NOTE_MAX_LENGTH,
   removeItemOrigin,
   setItemChecked,
@@ -7,11 +8,14 @@ import {
   snapshot,
   useAreas,
   useArticlesById,
+  useCurrentMemberId,
+  useMembers,
   useShoppingItems,
   type ItemRemoval,
 } from '@housekeeping/api';
 import {
   AMOUNT_NOT_RECOGNIZED,
+  doneByLabel,
   itemCount,
   manualAmountText,
   noteChangeHint,
@@ -27,6 +31,7 @@ import {
   IconButton,
   List,
   ListRow,
+  Notice,
   Row,
   Sheet,
   Stack,
@@ -45,7 +50,9 @@ import { undoAction, useOnlineOnly } from '@/features/shell/offline';
 import { AreaPicker } from '@/features/stores/area-picker';
 
 import { CountStepper, removeAfterAsking } from './item-controls';
+import { useDatedOrigins } from './origin-line';
 import { errorMessage } from '@/features/shell/error-message';
+import { useHeldSave } from '@/features/shell/held-save';
 
 const NOTE_TOO_LONG = `Höchstens ${ITEM_NOTE_MAX_LENGTH} Zeichen`;
 const FAILED = 'Das hat nicht geklappt.';
@@ -62,6 +69,19 @@ export function checkOnList(itemId: Id, name: string): void {
     message: `${name} erledigt`,
     actionLabel: 'Rückgängig',
     onAction: () => setItemChecked(itemId, false),
+  });
+}
+
+/**
+ * A tap on a row under "Erledigt" (spec 0215, REQ-020, L14-14): open again at once, and said like
+ * ticking it, with "Rückgängig" that ticks it again.
+ */
+export function reopenOnList(itemId: Id, name: string): void {
+  setItemChecked(itemId, false);
+  toast.show({
+    message: `${name} wieder offen`,
+    actionLabel: 'Rückgängig',
+    onAction: () => setItemChecked(itemId, true, { onList: true }),
   });
 }
 
@@ -142,6 +162,8 @@ export function ItemSheet(props: {
   name: string;
   onClose: () => void;
   onGone: () => void;
+  /** What is typed and not saved yet, for the hint if the item goes (spec 0207, REQ-014). */
+  onTyped?: (typed: string | undefined) => void;
 }) {
   const items = useShoppingItems();
   const item = items.find((candidate) => candidate.id === props.itemId);
@@ -158,16 +180,23 @@ function ItemEditor(props: {
   name: string;
   onClose: () => void;
   onGone: () => void;
+  onTyped?: (typed: string | undefined) => void;
 }) {
   const { item } = props;
   const articlesById = useArticlesById();
   const areas = useAreas();
   const online = useOnlineOnly();
+  const members = useMembers();
+  const me = useCurrentMemberId();
+  const dated = useDatedOrigins();
   const initialNote = summarizeItem(item).notes.join(', ');
   const initialManual = manualAmountText(item);
   const [note, setNote] = useState(initialNote);
   const [manual, setManual] = useState(initialManual);
   const [error, setError] = useState<string | undefined>();
+  // Spec 0192, REQ-005 (O11-01): the window waits for the server; a lost connection keeps it open.
+  const held = useHeldSave();
+  const { saving, notSaved } = held;
   const [step, setStep] = useState<Step>('main');
   const [merging, setMerging] = useState<Id | undefined>();
   const [synonymTyped, setSynonymTyped] = useState(false);
@@ -182,42 +211,50 @@ function ItemEditor(props: {
   const manualError = manualAmount === undefined ? AMOUNT_NOT_RECOGNIZED : undefined;
   const noteHint = note.trim() === initialNote.trim() ? undefined : noteChangeHint(item, note);
 
-  const write = (action: () => void): boolean => {
-    try {
-      action();
-      return true;
-    } catch (caught) {
-      setError(errorMessage(caught, FAILED));
-      return false;
-    }
-  };
+  const noteChanged = note.trim() !== initialNote.trim();
+  const manualChanged = count === undefined && manual.trim() !== initialManual.trim();
+  const typed = [noteChanged ? note : '', manualChanged ? manual : '']
+    .map((text) => text.trim())
+    .filter(Boolean)
+    .join(', ');
+  const { onTyped } = props;
+  useEffect(() => {
+    onTyped?.(typed || undefined);
+  }, [typed, onTyped]);
 
-  const done = () => {
-    if (tooLong || manualError) return;
-    if (note.trim() !== initialNote.trim() && !write(() => setItemNote(item.id, note))) return;
-    if (count === undefined && manual.trim() !== initialManual.trim()) {
-      const restore = snapshot();
-      let removed = false;
-      if (
-        !write(() => {
-          const change = setManualAmount(item.id, manual);
-          if (change === null) props.onGone();
-          removed = change?.removed === true;
-        })
-      ) {
-        return;
-      }
-      props.onClose();
-      if (removed) {
-        toast.show({
-          message: `${name} entfernt`,
-          actionLabel: 'Rückgängig',
-          onAction: undoAction(restore),
-        });
-      }
+  const done = async () => {
+    if (tooLong || manualError || saving || (online.disabled && (noteChanged || manualChanged))) {
       return;
     }
+    if (!noteChanged && !manualChanged) {
+      props.onClose();
+      return;
+    }
+    setError(undefined);
+    const restore = snapshot();
+    const result = await held.run(async () => {
+      if (noteChanged) await commitHeld(() => setItemNote(item.id, note));
+      if (!manualChanged) return { gone: false, removed: false };
+      const change = await commitHeld(() => setManualAmount(item.id, manual));
+      return change === null ? { gone: true, removed: false } : { gone: false, ...change };
+    }, name);
+    if (!result.ok) {
+      if (held.isOpen()) setError(result.message);
+      return;
+    }
+    if (result.value.gone) {
+      props.onGone();
+      return;
+    }
+    const { removed } = result.value;
     props.onClose();
+    if (removed) {
+      toast.show({
+        message: `${name} entfernt`,
+        actionLabel: 'Rückgängig',
+        onAction: undoAction(restore),
+      });
+    }
   };
 
   // Taking one origin off asks first (spec 0036, Entscheidung 1).
@@ -244,15 +281,19 @@ function ItemEditor(props: {
 
   // Spec 0174, REQ-001 (E6-03): a typed Zusatz or amount asks before it goes; the stepper saves
   // at once and loses nothing.
-  const dirty =
-    note.trim() !== initialNote.trim() ||
-    (count === undefined && manual.trim() !== initialManual.trim());
+  const dirty = noteChanged || manualChanged;
   const close = () => discardFirst(dirty, props.onClose);
 
   const markDone = () => {
     props.onClose();
     checkOnList(item.id, name);
   };
+  // Spec 0191, REQ-002 (Z11-05): checked meanwhile (another device) — the window says so.
+  const reopen = () => {
+    props.onClose();
+    setItemChecked(item.id, false);
+  };
+  const doneBy = doneByLabel(item.checkedBy, me, members);
   const remove = () => removeAfterAsking(item.id, name, props.onClose);
 
   if (step === 'area') {
@@ -319,7 +360,10 @@ function ItemEditor(props: {
     );
   }
 
-  const origins = originRows(item);
+  const origins = originRows(dated(item));
+  // Spec 0202, REQ-007 (O12-04): a failed save ("Nicht gespeichert – keine Verbindung.") says it; the
+  // fields do not repeat the offline sentence under it.
+  const fieldOffline = error ? undefined : online.hint;
   const footer = (
     <Row gap={10} style={{ justifyContent: 'space-between' }} wrap>
       <Button
@@ -331,13 +375,23 @@ function ItemEditor(props: {
         onPress={remove}
         testID="item-sheet-remove"
       />
-      <Button
-        label="Als erledigt markieren"
-        icon="check"
-        variant="secondary"
-        onPress={markDone}
-        testID="item-sheet-check"
-      />
+      {item.checked ? (
+        <Button
+          label="Wieder auf die Liste"
+          icon="undo"
+          variant="secondary"
+          onPress={reopen}
+          testID="item-sheet-reopen"
+        />
+      ) : (
+        <Button
+          label="Als erledigt markieren"
+          icon="check"
+          variant="secondary"
+          onPress={markDone}
+          testID="item-sheet-check"
+        />
+      )}
     </Row>
   );
 
@@ -352,20 +406,33 @@ function ItemEditor(props: {
       actions={{
         // Spec 0171, REQ-008 (BL-15): beside "Abbrechen" the button says what it does.
         primary: {
-          label: 'Speichern',
-          disabled: tooLong || manualError !== undefined,
-          onPress: done,
+          label: notSaved ? 'Erneut versuchen' : 'Speichern',
+          // Spec 0192, REQ-007 (O11-04): offline a typed Zusatz or amount cannot be saved; the
+          // field says why, once.
+          disabled: tooLong || manualError !== undefined || saving || (online.disabled && dirty),
+          hint: online.disabled && dirty ? online.hint : undefined,
+          onPress: () => void done(),
           testID: 'item-sheet-done',
         },
       }}
       testID="item-sheet"
     >
       <Stack gap={18}>
+        {item.checked ? (
+          <Notice
+            icon="check"
+            text={doneBy ? `Erledigt · ${doneBy}` : 'Erledigt'}
+            testID="item-sheet-checked"
+          />
+        ) : null}
         {/* Spec 0171, REQ-008 (BL-15): no empty "Menge" row. */}
         {count !== undefined || totalAmount ? (
           <List>
             <ListRow
               title="Menge"
+              // Spec 0203, REQ-009 (T12-06): the same stepper as on the list, it counts at once
+              // (offline too, as a store action); „Abbrechen“ does not take it back.
+              subtitle={count !== undefined ? 'Gilt sofort' : undefined}
               trailing={
                 count !== undefined ? (
                   <CountStepper
@@ -391,13 +458,14 @@ function ItemEditor(props: {
             onChangeText={(value) => {
               setManual(value);
               setError(undefined);
+              held.clearNotSaved();
             }}
             placeholder="z. B. 500 g oder 2"
-            hint={online.hint ?? 'Kommt zu den Mengen aus Rezepten dazu. Leer: keine eigene Menge'}
+            hint={fieldOffline ?? 'Kommt zu den Mengen aus Rezepten dazu. Leer: keine eigene Menge'}
             editable={!online.disabled}
             error={manualError}
             returnKeyType="done"
-            onSubmitEditing={done}
+            onSubmitEditing={() => void done()}
             testID="item-sheet-manual"
           />
         ) : null}
@@ -408,13 +476,14 @@ function ItemEditor(props: {
           onChangeText={(value) => {
             setNote(value);
             setError(undefined);
+            held.clearNotSaved();
           }}
           placeholder="z. B. laktosefrei"
-          hint={online.hint ?? 'Erscheint in Klammern hinter dem Artikel'}
+          hint={fieldOffline ?? 'Erscheint in Klammern hinter dem Artikel'}
           editable={!online.disabled}
           error={tooLong ? NOTE_TOO_LONG : undefined}
           returnKeyType="done"
-          onSubmitEditing={done}
+          onSubmitEditing={() => void done()}
           testID="item-sheet-note"
         />
         {noteHint && !online.hint ? (

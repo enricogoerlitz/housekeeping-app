@@ -5,6 +5,7 @@ import {
   ToastHost,
   getTheme,
   installMarginWheel,
+  installSpaceKey,
   useTheme,
   useThemeFonts,
 } from '@housekeeping/ui';
@@ -23,12 +24,15 @@ import { PortraitHint } from '@/features/shell/portrait-hint';
 import { APP_VARIANT, IS_SPORT, WEB_ORIGINS } from '@/lib/app-variant';
 import { AssistantProvider } from '@/lib/assistant';
 import { features } from '@/lib/features';
+import { installedWebApp } from '@/lib/installed-web-app';
 import { SettingsProvider, useSettings } from '@/lib/settings';
 import { PlaceTracker } from '@/lib/url-state';
 
 export default function RootLayout() {
   // Spec 0074, AC-006: the wheel beside a page's column scrolls the page (web).
   useEffect(() => (Platform.OS === 'web' ? installMarginWheel() : undefined), []);
+  // Spec 0194, REQ-004 (Y11-04): the space bar ticks, chooses and switches like a real control.
+  useEffect(() => (Platform.OS === 'web' ? installSpaceKey() : undefined), []);
   return (
     <SafeAreaProvider>
       <SettingsProvider>
@@ -94,10 +98,7 @@ function paintBrowserChrome(color: string, mode: 'light' | 'dark') {
   });
 }
 
-const HOME_SCREEN_APP =
-  Platform.OS === 'web' &&
-  typeof window !== 'undefined' &&
-  window.matchMedia?.('(display-mode: standalone)').matches === true;
+const HOME_SCREEN_APP = installedWebApp();
 
 /**
  * The home-screen app: iOS 26 and later blurs and fades the page below the status bar (its scroll

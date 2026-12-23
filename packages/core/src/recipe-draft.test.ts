@@ -94,6 +94,22 @@ describe('draftToPageInput: ingredients map to the household articles (AC-002)',
     expect(groups).toEqual(['Beilage/Kartoffelsalat', 'a/b/c – d']);
   });
 
+  it('spec 0210, AC-009 (D13-09): "0,5" of a piece or a spoon becomes "½" for card and editor', () => {
+    const rows = draftToPageInput(
+      {
+        ...draft,
+        ingredients: [
+          { name: 'Zitrone', amount: '0,5' },
+          { name: 'Salz', amount: '0,5 TL' },
+          { name: 'Mehl', amount: '1,5 kg' },
+        ],
+      },
+      [],
+      context,
+    ).ingredients;
+    expect(rows?.map((row) => row.amountText)).toEqual(['½', '½ TL', '1,5 kg']);
+  });
+
   it('a starter catalog entry is created on saving, like a pasted line', () => {
     expect(rows[2]?.article).toMatchObject({ kind: 'hit', hit: { kind: 'starter', name: 'Zimt' } });
   });

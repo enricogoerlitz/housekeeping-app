@@ -72,6 +72,9 @@ test.describe('REQ-003: "Reisen" by month', () => {
     await expect(page).toHaveURL(new RegExp(`zeitraum=${mallorcaMonth}`));
     // On the phone the window "Zeitraum" closes with ✕, no "Fertig" (spec 0187, AC-012).
     await tid(page, 'trips-period-panel-close').click();
+    // Closed first: its step back in the history would take the next page's place (spec 0190).
+    await expect(tid(page, 'trips-period-panel')).toHaveCount(0);
+    await expect(page).toHaveURL(new RegExp(`zeitraum=${mallorcaMonth}`));
     await expect(tid(page, `trip-${MALLORCA}`)).toBeVisible();
     await open(page, '/reisen?zeitraum=2030');
     await expect(tid(page, 'trips-period-empty')).toContainText('Nichts in diesem Zeitraum.');
@@ -279,8 +282,8 @@ test.describe('REQ-008: trips act only on chores', () => {
     await tid(page, 'plan-recipe-week-next').click();
     await tid(page, 'plan-recipe-week-next').click();
     await tid(page, `plan-recipe-day-${day(14)}`).click();
-    await expect(tid(page, `eater-${ENRICO_ID}`)).toHaveAttribute('aria-selected', 'true');
-    await expect(tid(page, `eater-${NADJA_ID}`)).toHaveAttribute('aria-selected', 'true');
+    await expect(tid(page, `eater-${ENRICO_ID}`)).toHaveAttribute('aria-pressed', 'true');
+    await expect(tid(page, `eater-${NADJA_ID}`)).toHaveAttribute('aria-pressed', 'true');
   });
 
   test('AC-031: a hand-made "Wer isst mit?" stays when changing the day, the week or "Vormerken"', async ({
@@ -289,13 +292,13 @@ test.describe('REQ-008: trips act only on chores', () => {
     await open(page, `/rezept/${LASAGNE}`);
     await tid(page, 'recipe-plan').click();
     await tid(page, `eater-${NADJA_ID}`).click();
-    await expect(tid(page, `eater-${NADJA_ID}`)).toHaveAttribute('aria-selected', 'false');
+    await expect(tid(page, `eater-${NADJA_ID}`)).toHaveAttribute('aria-pressed', 'false');
     await tid(page, 'plan-recipe-week-next').click();
     // A day of next week whatever today is (day(8) lies two weeks ahead on a Sunday).
     await tid(page, `plan-recipe-day-${nextWeekDay(2)}`).click();
     await tid(page, 'plan-recipe-later').click();
-    await expect(tid(page, `eater-${ENRICO_ID}`)).toHaveAttribute('aria-selected', 'true');
-    await expect(tid(page, `eater-${NADJA_ID}`)).toHaveAttribute('aria-selected', 'false');
+    await expect(tid(page, `eater-${ENRICO_ID}`)).toHaveAttribute('aria-pressed', 'true');
+    await expect(tid(page, `eater-${NADJA_ID}`)).toHaveAttribute('aria-pressed', 'false');
   });
 
   test('AC-026 / AC-030: saving a trip asks nothing about dishes; the note names no eaters', async ({

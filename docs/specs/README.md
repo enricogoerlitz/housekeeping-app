@@ -195,6 +195,44 @@ Ablauf und Regeln: siehe `AGENTS.md`, Abschnitt „Workflow per feature“.
 | [0186](0186-wischen-navigation-review-10/spec.md)           | Wischen und Navigation (UX-Review 10)                                       | umgesetzt   |
 | [0187](0187-blaetter-kopf-logik-code/spec.md)               | Blätter, Kopf, Logik und Code (Review 10)                                   | umgesetzt   |
 | [0188](0188-abgleich-haengt-nicht/spec.md)                  | Abgleich bleibt nicht hängen                                                | umgesetzt   |
+| [0189](0189-tastatur-wisch-reste/spec.md)                   | Tastatur- und Wisch-Reste (Triage nach Review 10)                           | umgesetzt   |
+| [0190](0190-zurueck-schliesst-fenster/spec.md)              | Zurück schließt erst das Fenster und fragt vor dem Verwerfen                | umgesetzt   |
+| [0191](0191-zwei-geraete/spec.md)                           | Zwei Geräte: keine Geister, kein stilles Überschreiben                      | umgesetzt   |
+| [0192](0192-abgleich-offline-ehrlich/spec.md)               | Abgleich und Offline: ehrlich und sparsam                                   | umgesetzt   |
+| [0193](0193-ki-agent-haushalt-suche-entwuerfe/spec.md)      | KI-Agent: richtiger Haushalt, bessere Suche, klare Entwürfe                 | entwurf     |
+| [0194](0194-barrierefreiheit/spec.md)                       | Barrierefreiheit (Review 11)                                                | umgesetzt   |
+| [0195](0195-tempo-paketgroesse/spec.md)                     | Tempo und Paketgröße                                                        | umgesetzt   |
+| [0196](0196-alltagslogik-und-texte/spec.md)                 | Alltagslogik und Texte (Review 11)                                          | freigegeben |
+| [0197](0197-layout-schmal-und-desktop/spec.md)              | Layout schmal und groß, Desktop-Details (Review 11)                         | freigegeben |
+| [0198](0198-code-hygiene-review-11/spec.md)                 | Code-Hygiene nach Review 11                                                 | umgesetzt   |
+| [0199](0199-tastatur-reste-nachgemessen/spec.md)            | Tastatur-Reste nachgemessen (Nachfolge 0189)                                | umgesetzt   |
+| [0200](0200-sport-fenster-start/spec.md)                    | Sport: Fenster, Tastatur und Start-Blatt (Review 11)                        | freigegeben |
+| [0201](0201-sport-plaene-offline/spec.md)                   | Sport: Pläne, Gemeinsam, Offline und Zahlen                                 | freigegeben |
+| [0202](0202-liste-einkauf-reste/spec.md)                    | Liste und Einkauf: Reste aus Review 12                                      | umgesetzt   |
+| [0203](0203-zurueck-kochen-laden/spec.md)                   | Zurück, Fenster, Kochen, Laden (Review 12)                                  | umgesetzt   |
+| [0204](0204-ki-agent-reste/spec.md)                         | KI-Agent: Reste aus Review 12                                               | umgesetzt   |
+| [0205](0205-barrierefreiheit-desktop-reste/spec.md)         | Barrierefreiheit, Desktop, Layout-Reste (Review 12)                         | umgesetzt   |
+| [0206](0206-gewichtetes-abwechseln/spec.md)                 | Abwechseln mit Gewicht (Durchgänge je Person)                               | freigegeben |
+| [0207](0207-was-fehlt-einkauf/spec.md)                      | „Was fehlt?“ und Einkauf (Review 13)                                        | umgesetzt   |
+| [0208](0208-haushalt-kalender-desktop/spec.md)              | Haushalt, Kalender, Desktop (Review 13)                                     | umgesetzt   |
+| [0209](0209-fenster-kochen-offline/spec.md)                 | Fenster, Kochen, Offline-Reste (Review 13)                                  | umgesetzt   |
+| [0210](0210-ki-agent-review-13/spec.md)                     | KI-Agent: Befunde aus Review 13                                             | umgesetzt   |
+| [0211](0211-aufgaben-review-13/spec.md)                     | Aufgaben aus Review 13 (Buchung inzwischen, Reisen, Saison)                 | freigegeben |
+| [0212](0212-tastatur-reste/spec.md)                         | Tastatur-Reste (Review 14)                                                  | umgesetzt   |
+| [0213](0213-aufgaben-kalender/spec.md)                      | Aufgaben und Kalender aus Review 14                                         | freigegeben |
+| [0214](0214-ki-agent-review-14/spec.md)                     | KI-Agent: Befunde aus Review 14                                             | umgesetzt   |
+| [0215](0215-alltag-einkauf-fenster/spec.md)                 | Alltag, Einkauf, Fenster, Desktop (Review 14)                               | umgesetzt   |
+| [0216](0216-ki-agent-review-15/spec.md)                     | KI-Agent: Befunde aus Review 15                                             | umgesetzt   |
+| [0217](0217-tastatur-review-15/spec.md)                     | Tastatur aus Review 15                                                      | umgesetzt   |
+| [0218](0218-kalender-aufgaben-review-15/spec.md)            | Kalender und Aufgaben aus Review 15                                         | umgesetzt   |
+| [0219](0219-haushalt-start-review-15/spec.md)               | Haushalt und Start (Review 15)                                              | umgesetzt   |
+| [0220](0220-einkauf-desktop-review-15/spec.md)              | Einkauf und Desktop (Review 15)                                             | umgesetzt   |
+| [0221](0221-undo-fremde-arbeit/spec.md)                     | „Rückgängig“ schützt fremde Arbeit                                          | umgesetzt   |
+| [0222](0222-konto-loeschen/spec.md)                         | Konto löschen                                                               | umgesetzt   |
+| [0223](0223-sport-saetze-zusammenfuehren/spec.md)           | Gemeinsames Training: Sätze gehen nicht verloren                            | umgesetzt   |
+| [0224](0224-getipptes-bleibt/spec.md)                       | Getipptes bleibt (Fehler aus den E2E-Tests)                                 | umgesetzt   |
+| [0225](0225-rueckgaengig-vollstaendig/spec.md)              | „Rückgängig“ bringt alles zurück                                            | umgesetzt   |
+| [0226](0226-fensterfahrt/spec.md)                           | Fensterfahrt ohne Rücksprung                                                | umgesetzt   |
 
 ## Welle 2 (0019–0028): Bau-Reihenfolge und Regeln
 

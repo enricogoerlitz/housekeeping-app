@@ -7,7 +7,9 @@ import {
   dropRejectedOutside,
   dropSettled,
   needsFullLoad,
+  overriddenLabels,
   pullRequestFor,
+  settledRows,
   type HouseholdCache,
   type SmallRow,
   type SyncCache,
@@ -15,12 +17,15 @@ import {
 } from '@housekeeping/core';
 
 import { isReflected } from './changes';
+import { readableWorkout } from './db/mapping';
 import {
   canReachServer,
   report,
+  unsent,
   WRITE_REJECTED_MESSAGE,
   type EngineContext,
 } from './engine-context';
+import { tellLost } from './engine-offline-queue';
 import { persistCache } from './engine-persistence';
 import { isNetworkFailure, isTransient, TransportError } from './transport';
 
@@ -134,8 +139,11 @@ function settle(ctx: EngineContext): void {
   );
   let lost = false;
   for (const entry of ctx.commits) {
-    if (kept.has(entry.changeset.id) || !entry.unknownOutcome) continue;
+    if (kept.has(entry.changeset.id)) continue;
     const base = ctx.baseTables(entry.changeset.householdId);
+    // Spec 0191, REQ-003: the rows as this change left them, for a later "Rückgängig".
+    if (base) entry.settled = settledRows(entry.changeset.ops, base);
+    if (!entry.unknownOutcome) continue;
     if (!base || !isReflected(base, entry.changeset.ops)) {
       entry.rejected = true;
       lost = true;
@@ -147,6 +155,30 @@ function settle(ctx: EngineContext): void {
   ctx.commits = ctx.commits.filter((entry) => kept.has(entry.changeset.id));
   ctx.settling = ctx.settling.filter((settled) => settled.confirmedAt >= ctx.appliedGeneration);
   if (lost) ctx.options.onWriteRejected?.(WRITE_REJECTED_MESSAGE);
+}
+
+/**
+ * Spec 0223, AC-007: another device merged a training, and its later version of a set replaced one
+ * of this person's: said when the pull brings it. Not where a change of this device, waiting or
+ * settling with this pull, has the same value: it merged that itself, or wants the same.
+ */
+function tellOverridden(ctx: EngineContext, before: SyncCache, after: SyncCache): void {
+  const own = [...ctx.settling.map(({ entry }) => entry), ...unsent(ctx)].flatMap((entry) =>
+    entry.kind === 'saveWorkout' ? [entry.workout] : [],
+  );
+  for (const [householdId, household] of Object.entries(after.households)) {
+    const old = before.households[householdId]?.tables.workouts;
+    const rows = household.tables.workouts;
+    if (!old || !rows || old === rows) continue;
+    for (const [id, row] of Object.entries(rows)) {
+      if (old[id] === row) continue;
+      const [was, is] = [readableWorkout(old[id]), readableWorkout(row)];
+      if (!was || !is) continue;
+      const mine = own.filter((workout) => workout.id === id);
+      const labels = overriddenLabels(ctx.userId, was, is, mine);
+      if (labels.length > 0) tellLost(ctx, is, labels);
+    }
+  }
 }
 
 async function pullOnce(ctx: EngineContext): Promise<void> {
@@ -181,8 +213,10 @@ async function pullOnce(ctx: EngineContext): Promise<void> {
   ctx.cache = next;
   ctx.appliedGeneration = generation;
   ctx.lastSyncedAt = result.serverTime;
+  ctx.pullRetryAttempt = 0;
   ctx.networkFailed = false;
   ctx.lastPullFailed = false;
+  tellOverridden(ctx, base, next);
   settle(ctx);
   // Refused trainings of a household the user lost go with it (ADR-0024, 5).
   ctx.queue = dropRejectedOutside(ctx.queue, next.householdIds);
@@ -196,9 +230,50 @@ async function pullOnce(ctx: EngineContext): Promise<void> {
     throw error;
   }
   // A household joined since the last pull is loaded in full right away (first start: 2 trips).
-  if (memberOf.some((householdId) => !next.households[householdId]?.pulledAt)) {
-    ctx.pullAgain = true;
-  }
+  ctx.joinedPending = memberOf.some((householdId) => !next.households[householdId]?.pulledAt);
+  if (ctx.joinedPending) ctx.pullAgain = true;
+}
+
+/**
+ * Spec 0219, REQ-001 (L15-04, L15-06): after a pull ended, the ones waiting for a pull that started
+ * after them go on, unless a household joined in it still waits for its full load (the next pull,
+ * already due). `all`: the loop ended, nobody waits for more.
+ */
+function releaseWaiters(ctx: EngineContext, all: boolean): void {
+  if (ctx.pullWaiters.length === 0) return;
+  const done = (waiter: { after: number }) =>
+    all || (ctx.startedGeneration > waiter.after && !ctx.joinedPending);
+  const waiting = ctx.pullWaiters.filter((waiter) => !done(waiter));
+  for (const waiter of ctx.pullWaiters) if (done(waiter)) waiter.resolve();
+  ctx.pullWaiters = waiting;
+}
+
+/**
+ * Pulls now, or once more after the pull that is running, and resolves when a pull that started
+ * after this call ended (spec 0219, REQ-001). `requestPull` resolves only with the end of the loop,
+ * which realtime signals of a busy household kept going for minutes ("Wird angelegt …" 100 s).
+ */
+export function pullFresh(ctx: EngineContext): Promise<void> {
+  const after = ctx.startedGeneration;
+  const fresh = new Promise<void>((resolve) => ctx.pullWaiters.push({ after, resolve }));
+  void requestPull(ctx);
+  return fresh;
+}
+
+/**
+ * Spec 0192, REQ-006 (O11-02): a pull that failed on the network while the browser says online
+ * (a flaky connection, no `online` event will come) is tried again after the queue's delays
+ * (1, 2, 5, 10, then every 30 s), not only by the 60-s interval.
+ */
+function schedulePullRetry(ctx: EngineContext): void {
+  if (ctx.pullRetryTimer || !ctx.running) return;
+  const { retryDelays } = ctx;
+  const delay = retryDelays[Math.min(ctx.pullRetryAttempt, retryDelays.length - 1)] ?? 30_000;
+  ctx.pullRetryAttempt += 1;
+  ctx.pullRetryTimer = setTimeout(() => {
+    ctx.pullRetryTimer = undefined;
+    if (ctx.running) void requestPull(ctx);
+  }, delay);
 }
 
 /** Pulls now, or once more after the pull that is running. */
@@ -212,18 +287,24 @@ export function requestPull(ctx: EngineContext): Promise<void> {
       do {
         ctx.pullAgain = false;
         try {
+          ctx.joinedPending = false;
           await pullOnce(ctx);
         } catch (error) {
-          if (isNetworkFailure(error)) ctx.networkFailed = !ctx.transport.isBlocked();
-          else ctx.lastPullFailed = !isTransient(error);
+          if (isNetworkFailure(error)) {
+            ctx.networkFailed = !ctx.transport.isBlocked();
+            if (ctx.networkFailed) schedulePullRetry(ctx);
+          } else ctx.lastPullFailed = !isTransient(error);
           if (!(error instanceof TransportError)) {
             console.warn(`Sync failed: ${error instanceof Error ? error.name : 'unknown'}`);
           }
           ctx.pullAgain = false;
+          ctx.joinedPending = false;
         }
+        releaseWaiters(ctx, false);
       } while (ctx.pullAgain && ctx.running);
     } finally {
       ctx.pullPromise = undefined;
+      releaseWaiters(ctx, true);
       ctx.firstPullDone = true;
       ctx.rebuild();
     }

@@ -21,7 +21,7 @@ import {
   householdAwayNotice,
   householdAwayOn,
   MAX_WAIT_DAYS,
-  pointsLabel,
+  dueLoadLabel,
   postponedNotice,
   postponeOptions,
   type ChoreAway,
@@ -186,8 +186,25 @@ describe('REQ-009: one wording for what is due', () => {
     const friday = { ...bath, nextDueOn: '2026-11-20' };
     expect(choreNextLabel(friday, '2026-11-21', home)).toBe('Fällig seit gestern (Fr 20.11.)');
     expect(choreNextLabel(friday, today, home)).toBe('Fällig seit 2 Tagen (Fr 20.11.)');
-    expect(choreNextLabel(friday, '2026-11-20', home)).toBe('Nächstes Mal Fr 20.11.');
+    // Spec 0218, REQ-008 (L15-09): on its day „Fällig heute“.
+    expect(choreNextLabel(friday, '2026-11-20', home)).toBe('Fällig heute');
     expect(choreNextLabel(friday, '2026-11-19', home)).toBe('Nächstes Mal Fr 20.11.');
+  });
+
+  it('spec 0211, AC-013 to AC-015 (D13-05): a paused seasonal chore names no day in its pause', () => {
+    const balkon = chore({
+      id: 'balkon',
+      title: 'Balkon gießen',
+      recurrence: { type: 'flexible', everyDays: 3 },
+      activeMonths: [4, 5, 6, 7, 8, 9],
+      nextDueOn: '2026-11-20',
+    });
+    expect(choreNextLabel(balkon, today, trips)).toBe('Pausiert – wieder ab April');
+    const winter = { ...balkon, activeMonths: [10, 11, 12, 1, 2, 3] };
+    expect(choreNextLabel(winter, '2026-06-10', home)).toBe('Pausiert – wieder ab Oktober');
+    expect(choreNextLabel({ ...balkon, nextDueOn: '2026-05-12' }, '2026-05-10', home)).toBe(
+      'Nächstes Mal etwa Di 12.5.',
+    );
   });
 
   it('AC-028: Fri 20.11. not done: Sat "fällig seit gestern", Sun "fällig seit 2 Tagen", in the row only today', () => {
@@ -238,16 +255,20 @@ describe('REQ-010: the same points for today', () => {
   const trash = chore({ id: 'm', title: 'Müll rausbringen', nextDueOn: '2026-11-19' });
   const bath = chore({ id: 'b', title: 'Bad putzen', nextDueOn: today, effort: 2 });
 
-  it('AC-031: "Bad putzen" (2), "Fenster Wohnzimmer" (2), "Müll rausbringen" (1): "ca. 5 Punkte"', () => {
-    expect(pointsLabel(duePoints([bath, window, trash], today, home))).toBe('ca. 5 Punkte');
+  // Spec 0196, AC-014: the number of chores and the effort in words, no "Punkte".
+  it('AC-031: "Bad putzen" (2), "Fenster Wohnzimmer" (2), "Müll rausbringen" (1): "3 Aufgaben · mittlerer Aufwand"', () => {
+    expect(dueLoadLabel([bath, window, trash], today, home)).toBe('3 Aufgaben · mittlerer Aufwand');
   });
 
-  it('AC-032: only "Müll rausbringen": "ca. 1 Punkt"; once booked no points at all', () => {
-    expect(pointsLabel(duePoints([trash], today, home))).toBe('ca. 1 Punkt');
+  it('AC-032: only "Müll rausbringen": "1 Aufgabe · wenig Aufwand"; once booked nothing', () => {
+    expect(dueLoadLabel([trash], today, home)).toBe('1 Aufgabe · wenig Aufwand');
     const done = completionOutcome(trash, { kind: 'done', doneOn: today, doneBy: enrico.id });
-    expect(
-      pointsLabel(duePoints([{ ...trash, nextDueOn: done.nextDueOn }], today, home)),
-    ).toBeUndefined();
+    expect(dueLoadLabel([{ ...trash, nextDueOn: done.nextDueOn }], today, home)).toBeUndefined();
+  });
+
+  it('spec 0196, AC-014: from 7 on "viel Aufwand"', () => {
+    const big = [bath, window, { ...trash, effort: 3 as const }];
+    expect(dueLoadLabel(big, today, home)).toBe('3 Aufgaben · viel Aufwand');
   });
 
   it('AC-049: no points during a trip of the whole household', () => {
@@ -283,28 +304,41 @@ describe('REQ-011: a date waits for the first free day', () => {
     expect(choreDueLabel(badNadja, '2026-12-12', trips)).toBe('fällig seit gestern');
   });
 
-  it('AC-034: "Staubsaugen" (Mon, Thu) shows once on Fri 11.12.; checked off next Mon 14.12.', () => {
+  // Spec 0196, AC-011 (replaces spec 0026, AC-034): a fixed weekday waits for its next day.
+  it('AC-034 / spec 0196 AC-011: "Staubsaugen" (Mon, Thu) waits for Mon 14.12., not Fri 11.12.', () => {
     const row = householdRow({
       chores: [staubsaugen],
       events: [],
       members,
       trips: [mallorca],
       from: '2026-12-04',
-      to: '2026-12-13',
+      to: '2026-12-17',
       today,
     });
-    expect(Object.keys(row)).toEqual(['2026-12-11']);
-    expect(ids(dueChores([staubsaugen], '2026-12-11', trips))).toEqual(['Staubsaugen']);
-    const done = completionOutcome(staubsaugen, {
-      kind: 'done',
-      doneOn: '2026-12-11',
-      doneBy: nadja.id,
-    });
-    expect(done.nextDueOn).toBe('2026-12-14');
+    expect(Object.keys(row)).toEqual(['2026-12-14', '2026-12-17']);
+    expect(dueChores([staubsaugen], '2026-12-11', trips)).toEqual([]);
+    expect(choreDueLabel(staubsaugen, '2026-12-11', trips)).toBe('nach der Reise am Mo 14.12.');
+    expect(ids(dueChores([staubsaugen], '2026-12-14', trips))).toEqual(['Staubsaugen']);
+    expect(choreDueLabel(staubsaugen, '2026-12-14', trips)).toBe('heute, nach der Reise');
   });
 
-  it('AC-035: Hamburg moves the fixed and the together chore to Sun 20.12., not the one for anyone', () => {
-    expect(choreDueLabel(muell, '2026-12-17', trips)).toBe('nach der Reise am So 20.12.');
+  it('spec 0196 AC-011: "alle 2 Wochen" keeps its rhythm; "Später" waits for the first free day', () => {
+    const fortnight = {
+      ...staubsaugen,
+      recurrence: { type: 'weekly' as const, every: 2, weekdays: [1] },
+    };
+    expect(choreDueOn(fortnight, trips)).toBe('2026-12-21');
+    const moved = {
+      ...staubsaugen,
+      postponed: { from: '2026-12-03', by: enrico.id, at: '2026-12-01T10:00:00Z' },
+    };
+    expect(choreDueOn(moved, trips)).toBe('2026-12-11');
+  });
+
+  // Spec 0196, AC-012: "Müll rausbringen" (Sat) waits for the next Saturday.
+  it('AC-035: Hamburg moves the fixed and the together chore, not the one for anyone', () => {
+    expect(choreDueLabel(muell, '2026-12-17', trips)).toBe('nach der Reise am Sa 26.12.');
+    expect(choreDueLabel(badNadja, '2026-12-03', trips)).toBe('nach der Reise am Fr 11.12.');
     expect(choreDueLabel(fensterPutzen, '2026-12-17', trips)).toBe('nach der Reise am So 20.12.');
     expect(ids(dueChores([muell, fensterPutzen, blumen], '2026-12-18', trips))).toEqual([
       'Blumen gießen',
@@ -359,10 +393,11 @@ describe('REQ-011: a date waits for the first free day', () => {
     );
   });
 
-  it('AC-040: a longer trip moves it to Sun 13.12., without the trip it is Fri 4.12. again; nothing stored', () => {
+  // Spec 0196, REQ-007: "Bad putzen" (Fr) waits for its next Friday, not Sun 13.12.
+  it('AC-040: a longer trip moves it to Fri 18.12., without the trip it is Fri 4.12. again; nothing stored', () => {
     const longer = trip('mallorca', [enrico.id, nadja.id], '2026-12-04', '2026-12-12');
     expect(choreDueLabel(badNadja, '2026-12-03', { members, trips: [longer] })).toBe(
-      'nach der Reise am So 13.12.',
+      'nach der Reise am Fr 18.12.',
     );
     expect(choreNextDate(badNadja, '2026-12-03', home)).toEqual({
       date: '2026-12-04',
@@ -545,6 +580,7 @@ describe('REQ-013: while the whole household is away', () => {
     expect(day.kind === 'away' && day.notice).toBe('Aufgaben warten bis Fr 11.12.');
   });
 
+  // Spec 0196, REQ-007: "Staubsaugen" (Mo, Do) waits for Mon 14.12.
   it('AC-051: the household row is empty 4.–10.12. and has the moved chores on Fri 11.12.', () => {
     const row = householdRow({
       chores: [fensterWohnzimmer, staubsaugen, badNadja, pflanzen, paket],
@@ -552,7 +588,7 @@ describe('REQ-013: while the whole household is away', () => {
       members,
       trips: [mallorca],
       from: '2026-11-30',
-      to: '2026-12-13',
+      to: '2026-12-14',
       today,
     });
     for (let day = '2026-12-04'; day <= '2026-12-10'; day = addDays(day, 1)) {
@@ -563,8 +599,8 @@ describe('REQ-013: while the whole household is away', () => {
       '○ Paket abholen',
       '○ Pflanzen gießen, etwa',
       '○ Fenster Wohnzimmer (E)',
-      '○ Staubsaugen',
     ]);
+    expect(short(row['2026-12-14'])).toContain('○ Staubsaugen');
   });
 
   it('AC-052: a trip of Enrico alone has no sentence', () => {
@@ -649,8 +685,9 @@ describe('REQ-014: notifications by the same rule', () => {
 const PARITY: Record<string, string> = {
   bad: '2026-12-11 ..........toooooooooooooooo nnnnnnnnnnnnnnnnnnnnnnnnnnn',
   fenster: '2026-12-11 ..........toooooo..oooooooo eeeeeeeeeeeeeeeeeeeeeeeeeee',
-  staub: '2026-12-11 ..........toooooooooooooooo ---------------------------',
-  muell: '2026-12-20 ...................tooooooo eeeeeeeeeeeeeeeeeeeeeeeeeee',
+  // Spec 0196, AC-011/AC-012: fixed weekdays wait for their next day after the trip.
+  staub: '2026-12-14 .............tooooooooooooo ---------------------------',
+  muell: '2026-12-26 .........................to eeeeeeeeeeeeeeeeeeeeeeeeeee',
   fp: '2026-12-20 ...................tooooooo ---------------------------',
   blumen: '2026-12-18 .................tooooooooo ---------------------------',
   keller: '2026-11-30 ooo.......ooooooo..oooooooo eeeeeeeeeeeeeeeeeeeeeeeeeee',

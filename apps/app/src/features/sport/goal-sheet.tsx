@@ -40,6 +40,7 @@ import {
   Button,
   Chip,
   ChoiceChips,
+  focusAfterChange,
   GroupLabel,
   ListRow,
   Row,
@@ -51,7 +52,8 @@ import {
   toast,
   Unfold,
 } from '@housekeeping/ui';
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState, type ComponentRef, type Ref } from 'react';
+import type { TextInput } from 'react-native';
 
 import { confirmFirst, discardFirst } from '@/features/shell/confirm-dialog';
 import { errorMessage, FAILED_MESSAGE } from '@/features/shell/error-message';
@@ -137,6 +139,7 @@ export function GoalSheet(props: { goalId?: Id; onClose: () => void }) {
   );
   const [calendar, setCalendar] = useState(false);
   const [picking, setPicking] = useState(false);
+  const search = useRef<ComponentRef<typeof TextInput>>(null);
   const [dirty, setDirty] = useState(false);
   const [error, setError] = useState<string | undefined>();
 
@@ -297,6 +300,7 @@ export function GoalSheet(props: { goalId?: Id; onClose: () => void }) {
     >
       {picking ? (
         <ExerciseStep
+          inputRef={search}
           memberId={existing?.memberId ?? me}
           onPick={(choice) => {
             if (choice.metric !== exercise?.metric) setTarget('');
@@ -356,7 +360,13 @@ export function GoalSheet(props: { goalId?: Id; onClose: () => void }) {
                 <ListRow
                   title={exercise?.name ?? 'Übung wählen …'}
                   trailing={<Text color="muted">›</Text>}
-                  onPress={() => setPicking(true)}
+                  // Spec 0200, REQ-002 (SC11-02): the search of the next step with the keyboard.
+                  onPress={() =>
+                    focusAfterChange(
+                      () => setPicking(true),
+                      () => search.current,
+                    )
+                  }
                   testID="goal-exercise"
                 />
               </Stack>
@@ -519,6 +529,7 @@ export function GoalSheet(props: { goalId?: Id; onClose: () => void }) {
 
 /** Step „Übung wählen“ (AC-009): the person's recent exercises, or a search of the catalogue. */
 function ExerciseStep(props: {
+  inputRef: Ref<ComponentRef<typeof TextInput>>;
   memberId: Id | null;
   onPick: (choice: ExerciseGoalChoice) => void;
 }) {
@@ -550,6 +561,7 @@ function ExerciseStep(props: {
         createOptions={[]}
         onCreate={() => undefined}
         autoFocus
+        inputRef={props.inputRef}
         testID="goal-exercise-search"
       />
       {choices.length === 0 ? (

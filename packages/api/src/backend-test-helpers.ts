@@ -14,7 +14,8 @@ import { createEngine, startBackend, stopBackend, type Engine, type Environment 
 import { householdToRows, membersToRows } from './db/mapping';
 import { createInitialState, DEMO_HOUSEHOLD_ID, ENRICO, NADJA } from './seed/demo';
 import { createMemoryStorage, type Storage } from './storage';
-import type { HouseholdData } from './store';
+import { planTraining } from './commands-training';
+import { getState, type HouseholdData } from './store';
 import type { Transport } from './transport';
 import { createFakeServer, type FakeServer } from './transport-fake';
 
@@ -83,7 +84,7 @@ export interface Call {
 }
 
 /** Records every write and request a device sends, in order. */
-function recordCalls(inner: Transport): { transport: Transport; calls: Call[] } {
+export function recordCalls(inner: Transport): { transport: Transport; calls: Call[] } {
   const calls: Call[] = [];
   const transport = new Proxy(inner, {
     get(target, property, receiver) {
@@ -218,4 +219,18 @@ export function originSummary(item: ShoppingItem): string {
       return amount === '' ? label : `${label}: ${amount}`;
     })
     .join(' · ');
+}
+
+/**
+ * „Training starten“ as the app does it (spec 0158: planTraining for today; spec 0201, SC11-08
+ * removed the unused startTraining): a new training of the signed-in member for today.
+ */
+export function startToday(input: {
+  sportKey: string;
+  name: string | null;
+  link?: Parameters<typeof planTraining>[0]['link'];
+  exercises?: Parameters<typeof planTraining>[0]['exercises'];
+}) {
+  const state = getState();
+  return planTraining({ ...input, date: state.today, memberId: state.currentMemberId });
 }

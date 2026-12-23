@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  cookingKey,
   cookingKeyStep,
+  leaveCookingPrompt,
   otherStepTimers,
   pauseStepTimer,
   resetStepTimer,
@@ -66,6 +68,15 @@ describe('cookingKeyStep', () => {
   });
 });
 
+describe('cookingKey (spec 0209, REQ-004, Y13-03)', () => {
+  it('AC-007: Escape leaves the cooking mode like ✕; the arrows still page', () => {
+    expect(cookingKey('Escape', 2, 5)).toEqual({ leave: true });
+    expect(cookingKey('ArrowRight', 0, 5)).toEqual({ step: 1 });
+    expect(cookingKey('ArrowLeft', 0, 5)).toBeUndefined();
+    expect(cookingKey('Enter', 1, 5)).toBeUndefined();
+  });
+});
+
 describe('a run-out timer rings once (spec 0056, REQ-007)', () => {
   const two = startStepTimer({}, { stepId: 's2', stepNumber: 2, minutes: 1 }, 0);
 
@@ -89,5 +100,36 @@ describe('a run-out timer rings once (spec 0056, REQ-007)', () => {
   it('AC-028: a paused timer does not ring', () => {
     const paused = pauseStepTimer(two, 's2', 30_000);
     expect(timersToRing(new Set(), paused, 10 * MINUTE).ring).toEqual([]);
+  });
+});
+
+describe('spec 0196, REQ-002: "Fertig" asks while a timer runs', () => {
+  const step = (id: string, minutes = 10) => ({ stepId: id, stepNumber: 1, minutes });
+
+  it('AC-003: one running timer asks before the cooking mode ends', () => {
+    const timers = startStepTimer({}, step('s1'), 0);
+    expect(leaveCookingPrompt(timers, 60_000)).toEqual({
+      title: 'Timer läuft noch',
+      message: 'Kochmodus trotzdem beenden? Der Timer endet mit ihm.',
+      confirmLabel: 'Beenden',
+      cancelLabel: 'Weiterkochen',
+      // Spec 0209, REQ-004 (T13-07, Y13-03): ending loses the timers, so „Beenden“ is the
+      // destructive answer and the question starts on the neutral „Weiterkochen“.
+      destructive: true,
+    });
+  });
+
+  it('AC-004: two running timers say so; paused, finished or none do not ask', () => {
+    let timers = startStepTimer({}, step('s1'), 0);
+    timers = startStepTimer(timers, step('s2'), 0);
+    expect(leaveCookingPrompt(timers, 60_000)?.title).toBe('2 Timer laufen noch');
+    expect(leaveCookingPrompt(timers, 60_000)?.message).toBe(
+      'Kochmodus trotzdem beenden? Die Timer enden mit ihm.',
+    );
+    expect(
+      leaveCookingPrompt(pauseStepTimer(startStepTimer({}, step('s1'), 0), 's1', 1_000), 2_000),
+    ).toBeUndefined();
+    expect(leaveCookingPrompt(startStepTimer({}, step('s1', 1), 0), 61 * MINUTE)).toBeUndefined();
+    expect(leaveCookingPrompt({}, 0)).toBeUndefined();
   });
 });

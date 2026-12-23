@@ -84,7 +84,7 @@ describe('REQ-004: a new training only at a fitting Termin (SP-05, SP-16)', () =
         online: true,
       }),
     ).toBe(NEW_ENTRY);
-    // With two Termine of other sports one is chosen by hand.
+    // Spec 0200, REQ-012 (replaces Entscheidung 15): with two Termine of other sports a new one.
     expect(
       entryChoiceDefault({
         ...base,
@@ -92,7 +92,7 @@ describe('REQ-004: a new training only at a fitting Termin (SP-05, SP-16)', () =
         activitiesById: byId(skating, BOULDER),
         online: true,
       }),
-    ).toBeUndefined();
+    ).toBe(NEW_ENTRY);
   });
 
   it('AC-012: offline with only a foreign Termin nothing is chosen', () => {

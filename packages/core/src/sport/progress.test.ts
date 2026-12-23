@@ -442,6 +442,28 @@ describe('Fortschritt: Übung über die Zeit (REQ-007)', () => {
     expect(progressHeadline([], 'weight')).toBeUndefined();
   });
 
+  it('AC-031 (spec 0201): two trainings on the last day count with the better one', () => {
+    expect(
+      progressHeadline(
+        [
+          { date: '2026-12-01', value: 55 },
+          { date: '2026-12-22', value: 65 },
+          { date: '2026-12-22', value: 60 },
+        ],
+        'weight',
+      ),
+    ).toEqual({ value: '65 kg', change: '+10 kg seit 1.12.' });
+    expect(
+      progressHeadline(
+        [
+          { date: '2026-12-22', value: 65 },
+          { date: '2026-12-22', value: 60 },
+        ],
+        'weight',
+      ),
+    ).toEqual({ value: '65 kg' });
+  });
+
   it('AC-033: the range leaves older trainings out', () => {
     const workouts = [
       training('2026-07-22', { exercises: [bench([lift(5, 70)])] }),

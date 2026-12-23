@@ -188,7 +188,7 @@ test('AC-019: one draft opens "Vorschlag prüfen" with its values; "Einplanen" a
       },
     ),
   ]);
-  await expect(tid(page, `${ROW}-row-0`)).toContainText('18:00–20:00 · verknüpft');
+  await expect(tid(page, `${ROW}-row-0`)).toContainText('18:00–20:00');
   await tid(page, `${ROW}-open`).click();
   await expect(tid(page, 'add-entry-sheet')).toContainText('Vorschlag prüfen');
   await expect(tid(page, 'add-entry-notes')).toHaveValue('Wagen 12, Platz 15');

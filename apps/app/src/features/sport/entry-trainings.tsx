@@ -2,6 +2,7 @@ import {
   useActivitiesById,
   useActivityKindsById,
   useCurrentMemberId,
+  useHousehold,
   useSportColors,
   useSportTypes,
   useToday,
@@ -17,7 +18,8 @@ import {
   isSportCalendarEntry,
   sportKeysFromText,
   sportTypeOf,
-  trainingAtEntryLabel,
+  togetherAtEntryLabel,
+  togetherRows,
   withTime,
   type MealPlanEntry,
 } from '@housekeeping/core';
@@ -108,16 +110,21 @@ const ACTION_LABEL: Record<EntryAction, string> = {
   plan: 'Training planen',
 };
 
-/** Every training at the entry, each in its person's colour (AC-016, AC-018). */
+/**
+ * Every training at the entry, each in its person's colour (AC-016, AC-018); spec 0201, REQ-008
+ * (SH11-05, SA11-08): a group as one row, „Enrico + Nadja · Push · heute“, mine leading.
+ */
 function EntryTrainingList(props: {
   trainings: WorkoutListItem[];
   onOpen: (workout: WorkoutListItem) => void;
-  /** Spec 0143, REQ-010: what stands under a training, e.g. „Für mich kopieren“. */
-  actions?: (workout: WorkoutListItem) => ReactNode;
+  /** Spec 0143, REQ-010: what stands under a row, e.g. „Für mich kopieren“; its trainings. */
+  actions?: (lead: WorkoutListItem, members: readonly WorkoutListItem[]) => ReactNode;
   testID: string;
 }) {
   const names = useMemberNames();
   const workouts = useWorkouts();
+  const me = useCurrentMemberId();
+  const memberIds = useHousehold().memberIds;
   const today = useToday();
   const theme = useTheme();
   const colors = useSportColors();
@@ -131,15 +138,21 @@ function EntryTrainingList(props: {
   }
   return (
     <List testID={props.testID}>
-      {props.trainings.flatMap((workout) => {
+      {togetherRows(props.trainings, props.trainings, me, memberIds).flatMap((group) => {
+        const workout = group.lead;
         const color = workout.memberId === null ? undefined : colors[workout.memberId];
         const sport = sportTypeOf(workout.sportKey, sportTypes);
-        const actions = props.actions?.(workout);
+        const actions = props.actions?.(workout, group.members);
+        const sync = group.members.some((member) => member.sync === 'rejected')
+          ? 'rejected'
+          : group.members.some((member) => member.sync === 'pending')
+            ? 'pending'
+            : 'saved';
         const row = (
           <ListRow
             key={workout.id}
-            title={trainingAtEntryLabel(
-              workout,
+            title={togetherAtEntryLabel(
+              group,
               names,
               sportTypes,
               today,
@@ -153,9 +166,9 @@ function EntryTrainingList(props: {
               )
             }
             trailing={
-              workout.sync === 'saved' ? undefined : (
-                <Text variant="small" color={workout.sync === 'rejected' ? 'warn' : 'muted'}>
-                  {workout.sync === 'rejected' ? 'Nicht gespeichert' : 'Wird gesendet'}
+              sync === 'saved' ? undefined : (
+                <Text variant="small" color={sync === 'rejected' ? 'warn' : 'muted'}>
+                  {sync === 'rejected' ? 'Nicht gespeichert' : 'Wird gesendet'}
                 </Text>
               )
             }
@@ -322,9 +335,10 @@ function SportEntryTraining(props: {
       <EntryTrainingList
         trainings={training.trainings}
         onOpen={(workout) => router.push(workoutHref(workout.id))}
-        // Spec 0143, REQ-010: under every training of another person.
-        actions={(workout) =>
-          workout.memberId !== null && workout.memberId !== me ? (
+        // Spec 0143, REQ-010: under every training of others; spec 0201, REQ-008 (SH11-05): none
+        // under a training I am in already.
+        actions={(workout, members) =>
+          workout.memberId !== null && members.every((member) => member.memberId !== me) ? (
             <TogetherActions workout={workout} testID={`sport-entry-${workout.id}`} />
           ) : undefined
         }

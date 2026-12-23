@@ -5,8 +5,10 @@ import {
   repeatPlanEntry,
   saveEntry,
   setVisitComment,
+  snapshot,
   updatePlanEntry,
   useActivitiesById,
+  useActivityKindsById,
   useCurrentMember,
   useHousehold,
   useMembers,
@@ -19,6 +21,9 @@ import {
   type EntryFields,
 } from '@housekeeping/api';
 import {
+  datedOriginLabel,
+  shownActivityIcon,
+  untilHint,
   defaultRepeat,
   repeatRule,
   type RepeatDraft,
@@ -27,6 +32,8 @@ import {
   canMarkNotDone,
   canPutRecipeOnList,
   changedEntryFields,
+  entryConflicts,
+  followEntryDraft,
   checkComment,
   checkEntryNote,
   checkEntryNotes,
@@ -57,6 +64,8 @@ import {
   type Recipe,
   type TimeOfDay,
   lostStarsText,
+  leftoversGoingWith,
+  leftoversGoText,
   canRateVisit,
   isPastVisit,
   notThereHint,
@@ -94,7 +103,7 @@ import {
   type ChangeProposal,
 } from '@/features/shell/change-proposal';
 import { confirmFirst, discardFirst } from '@/features/shell/confirm-dialog';
-import { useOnlineOnly } from '@/features/shell/offline';
+import { undoAction, useOnlineOnly } from '@/features/shell/offline';
 import { VisitStars } from '@/features/shell/visit-stars';
 import { PantryCheckSheet } from '@/features/shopping/pantry-check-sheet';
 import { RepeatFields } from '@/features/activities/series-fields';
@@ -143,6 +152,25 @@ function draftOf(entry: MealPlanEntry | undefined, recipe: Recipe | undefined): 
         : [],
     reminderText: entry?.reminder?.text ?? '',
   };
+}
+
+/** Whether the recipe, restaurant or activity an entry stands for is gone from the cache. */
+function targetGone(
+  entry: MealPlanEntry,
+  recipesById: Record<Id, unknown>,
+  restaurantsById: Record<Id, unknown>,
+  activitiesById: Record<Id, unknown>,
+): boolean {
+  if (entry.kind === 'restaurant')
+    return !entry.restaurantId || !restaurantsById[entry.restaurantId];
+  if (entry.kind === 'activity') return !entry.activityId || !activitiesById[entry.activityId];
+  if (entry.kind === 'recipe') return !entry.recipeId || !recipesById[entry.recipeId];
+  return false;
+}
+
+/** Spec 0190, REQ-004 (Z11-04): the entry was removed on another device while its window was open. */
+function goneHint(title: string): string {
+  return `„${title}“ wurde gelöscht. Dein Text bleibt hier, bis du das Fenster schließt.`;
 }
 
 /** Spec 0128, decision 3: day, Tageszeit and cook of a proposal wait for "Speichern". */
@@ -213,8 +241,9 @@ export function EntrySheet(props: {
   const entry = current ?? last;
   const recipe = entry?.recipeId ? recipesById[entry.recipeId] : undefined;
 
-  // What the window opened with: closing sends only what differs from it (AC-049).
-  const [opened] = useState<EntryDraft>(() => draftOf(entry, recipe));
+  // What the window opened with: closing sends only what differs from it (AC-049). Fields not
+  // touched here follow the server (spec 0191, REQ-004), so it moves with them.
+  const [opened, setOpened] = useState<EntryDraft>(() => draftOf(entry, recipe));
   const { proposal } = props;
   // Spec 0128, REQ-003: the fields start with the proposal, so the same diff carries it.
   const [seeded] = useState<EntryDraft>(() => (proposal ? draftOf(proposal.row, recipe) : opened));
@@ -269,6 +298,54 @@ export function EntrySheet(props: {
     },
     [],
   );
+  /** The window's fields now; the reminder text as opened (it never follows, spec 0191). */
+  const draftNow = (): EntryDraft => ({
+    text,
+    note,
+    notes,
+    startsAt,
+    endsAt,
+    ...portions.state,
+    reminderText: opened.reminderText,
+  });
+  // Spec 0191, REQ-004 (Z11-03): someone else saved the entry meanwhile. Every field not touched
+  // here shows her value; closing sends only the touched ones.
+  // Spec 0224, REQ-001: not while the own save is under way. It shows at once and springs back when
+  // the server refuses it; followed there, the typed text counted as saved and then sprang back too.
+  const followed = useRef(current);
+  const sending = useRef(false);
+  useEffect(() => {
+    if (sending.current || !current || current === followed.current) return;
+    followed.current = current;
+    const next = followEntryDraft(current.kind, opened, draftNow(), draftOf(current, recipe));
+    setOpened(next.opened);
+    setText(next.draft.text);
+    setNote(next.draft.note);
+    setNotes(next.draft.notes);
+    setStartsAt(next.draft.startsAt);
+    setEndsAt(next.draft.endsAt);
+    const { eaterIds, guests, portions: count, variants } = next.draft;
+    portions.setState({ eaterIds, guests, portions: count, variants });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only a newer entry moves the fields
+  }, [current, saving]);
+  // Spec 0201, REQ-016 (SA11-09): „Aktivität öffnen“ carries the activity's own symbol.
+  const kindsById = useActivityKindsById();
+  // Spec 0203 (Z12-04): the hint stands at the top of the window, maybe scrolled away while one
+  // types further down; a toast says it once where one is. The window does not scroll up to it:
+  // the field would move away under the finger.
+  useEffect(() => {
+    if (!gone || !last) return;
+    // Spec 0218, REQ-003 (L15-03): deleted from the page of its restaurant, activity or recipe
+    // standing above, the entry went with it; that page's notice says so, the window closes.
+    if (props.suspended && targetGone(last, recipesById, restaurantsById, activitiesById)) {
+      props.onClose();
+      return;
+    }
+    toast.show({
+      message: goneHint(entryTitle(last, recipesById, entries, restaurantsById, activitiesById)),
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when the entry goes
+  }, [gone]);
   if (!entry) return null;
   const title = entryTitle(entry, recipesById, entries, restaurantsById, activitiesById);
   const activity =
@@ -320,6 +397,8 @@ export function EntrySheet(props: {
           recipeId: recipe.id,
           portions: portions.state.portions,
           variants: storedVariants(portions.state),
+          // Spec 0218, REQ-001 (L15-01): the contributions belong to this entry, as from the plan.
+          entryId: entry.id,
         }
       : undefined;
   const canGoOnList =
@@ -405,22 +484,40 @@ export function EntrySheet(props: {
       setRefused(WRITE_REJECTED_MESSAGE);
       return;
     }
+    // Spec 0191, AC-015: someone else changed one of these fields meanwhile; mine wins, said once.
+    const overwrote =
+      current !== undefined &&
+      entryConflicts(entry.kind, opened, draftNow(), draftOf(current, recipe));
+    const otherName =
+      current?.updatedBy !== undefined && current.updatedBy !== me.id
+        ? members.find((member) => member.id === current.updatedBy)?.name
+        : undefined;
+    sending.current = true;
     try {
       saved = saveEntry(entry.id, fields);
     } catch (caught) {
+      sending.current = false;
       setRefused(errorMessage(caught));
       return;
     }
     setSaving(true);
     saved.then(
       (listLabel) => {
+        sending.current = false;
         if (!open.current) return;
         setSaving(false);
         after();
-        if (listLabel) toast.show({ message: `Einkaufsliste angepasst: ${listLabel}` });
+        const hints = [
+          overwrote
+            ? `${otherName ?? 'Jemand'} hatte das gerade auch geändert – deine Änderung gilt`
+            : undefined,
+          listLabel ? `Einkaufsliste angepasst: ${listLabel}` : undefined,
+        ].filter(Boolean);
+        if (hints.length > 0) toast.show({ message: hints.join(' · ') });
       },
       // The entry and the list sprang back; what was typed stays (AC-027).
       () => {
+        sending.current = false;
         if (!open.current) return;
         setSaving(false);
         setRefused(WRITE_REJECTED_MESSAGE);
@@ -461,7 +558,8 @@ export function EntrySheet(props: {
       return;
     }
     if (saving) return;
-    if (gone && (how === 'dismiss' || refused)) {
+    // Spec 0190, REQ-004: removed elsewhere, nothing is left to save; the window said so.
+    if (gone) {
       props.onClose();
       return;
     }
@@ -522,17 +620,19 @@ export function EntrySheet(props: {
       setErrors(invalid);
       return;
     }
+    // Spec 0191, REQ-008 (K11-11): the move's "Rückgängig" takes back all this "Speichern" wrote.
+    const undo = { restore: snapshot(), onUndone: proposal.onUndone };
     try {
       if (pending.date !== null) {
         if (pending.date !== entry.date || pending.slotId !== entry.slotId) {
           const target = { kind: 'slot', date: pending.date, slotId: pending.slotId } as const;
-          const moved = moveEntry(entry, target);
-          if (moved === 'blocked' || moved === 'failed') return;
+          const moved = moveEntry(entry, target, undo);
+          if (moved === 'blocked' || moved === 'failed' || moved === 'gone') return;
         }
       } else {
         if (entry.date !== null) {
-          const moved = moveEntry(entry, { kind: 'parked' });
-          if (moved === 'blocked' || moved === 'failed') return;
+          const moved = moveEntry(entry, { kind: 'parked' }, undo);
+          if (moved === 'blocked' || moved === 'failed' || moved === 'gone') return;
         }
         // "Vorgemerkt" with another Tageszeit, as its chip moves it.
         if (pending.slotId !== entry.slotId) movePlanEntry(entry.id, null, pending.slotId);
@@ -620,6 +720,9 @@ export function EntrySheet(props: {
 
   const share = entryListShare(items, entry.id);
   const remove = (withList: boolean) => {
+    // Spec 0218, REQ-002 (L15-02): "Rückgängig" brings the entry back with its leftovers and its
+    // contributions (spec 0215, AC-023).
+    const restore = snapshot();
     const taken = removePlanEntry(entry.id, { withList });
     setConfirmRemove(false);
     props.onClose();
@@ -628,8 +731,12 @@ export function EntrySheet(props: {
         taken > 0
           ? `${title} entfernt · ${ingredientCountLabel(taken)} von der Liste genommen`
           : `„${title}“ entfernt`,
+      actionLabel: 'Rückgängig',
+      onAction: undoAction(restore),
     });
   };
+  // Spec 0215, REQ-014 (L14-05): the leftovers that go with the dish, named in the question.
+  const leftoversGo = leftoversGoText(leftoversGoingWith(entries, entry.id, today));
   // Without list ingredients the plain question; with them the window below (spec 0036,
   // Entscheidung 1; spec 0021, REQ-015).
   const askRemove = () =>
@@ -637,7 +744,7 @@ export function EntrySheet(props: {
       ? setConfirmRemove(true)
       : confirmFirst({
           title: `„${title}“ entfernen?`,
-          message: lostStarsText(entry),
+          message: [leftoversGo, lostStarsText(entry)].filter(Boolean).join(' ') || undefined,
           confirmLabel: 'Entfernen',
           onConfirm: () => remove(false),
           testID: 'confirm-remove-entry',
@@ -744,6 +851,13 @@ export function EntrySheet(props: {
       }
     >
       <Stack gap={20}>
+        {gone ? (
+          // Spec 0190, REQ-004 (Z11-04): removed on another device while open; what was typed
+          // stays to copy until the window closes.
+          <Text variant="small" color="warn" testID="entry-gone">
+            {goneHint(title)}
+          </Text>
+        ) : null}
         {proposal ? (
           <View style={{ gap: 10 }}>
             <Text variant="cardTitle" numberOfLines={2} testID="entry-proposal-title">
@@ -798,7 +912,7 @@ export function EntrySheet(props: {
             {ownPage(activity?.id ?? restaurant?.id) ? null : activity ? (
               <Button
                 label="Aktivität öffnen"
-                icon="mountain"
+                icon={shownActivityIcon(activity, kindsById)}
                 variant="secondary"
                 testID="entry-open-activity"
                 // The entry stays open underneath: "Zurück" returns to it (spec 0019, AC-016).
@@ -905,6 +1019,8 @@ export function EntrySheet(props: {
             }}
             hint={
               online.hint ??
+              // Spec 0196, REQ-006: an end before the start is the next day.
+              untilHint(startsAt, endsAt) ??
               (entry.kind === 'restaurant'
                 ? 'Die Uhrzeit, für die ihr reserviert habt.'
                 : 'Wann es losgeht.')
@@ -1110,7 +1226,9 @@ export function EntrySheet(props: {
         >
           <Text testID="entry-remove-message">
             {[
-              `Für ${share.label} stehen ${ingredientCountLabel(share.articles)} auf der Einkaufsliste.`,
+              // Spec 0207, REQ-016 (L13-04): the dish as the list names it, dated outside this week.
+              `Für ${datedOriginLabel(share.label, entry.date, today)} stehen ${ingredientCountLabel(share.articles)} auf der Einkaufsliste.`,
+              leftoversGo,
               lostStarsText(entry),
             ]
               .filter(Boolean)

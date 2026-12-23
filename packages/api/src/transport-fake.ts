@@ -22,6 +22,7 @@ import {
   acknowledgedAfter,
   addDays,
   compareTimestamps,
+  laterEditedAt,
   householdClock,
   householdOwnerId,
   isHalfStar,
@@ -171,6 +172,7 @@ type RpcName =
   | 'add_workout_capture_photos'
   | 'begin_household_deletion'
   | 'delete_household'
+  | 'delete_account'
   | 'acknowledge_notices'
   | 'set_app_view'
   | 'resolve-maps-link'
@@ -579,6 +581,16 @@ const constraintOf = (reference: { table: string; column: string }) =>
   `${reference.table}_${reference.column.replace(/_id$/, '')}_fkey`;
 
 /** private.deletions of a recipe (spec 0008, E4; spec 0024): what restore_recipe brings back. */
+/**
+ * What a recipe, restaurant or activity takes along besides its ratings, favourites and entries:
+ * its series with their exceptions (specs 0041, 0071), their Notizen and its comments (spec 0225).
+ */
+interface ItemExtras {
+  series: Row[];
+  exceptions: Row[];
+  seriesNotes: Row[];
+  comments: Row[];
+}
 interface RecipeDeletion {
   householdId: string;
   kind: 'recipe';
@@ -603,6 +615,7 @@ interface RecipeDeletion {
   collectionRecipes: Row[];
   /** Spec 0023, Decision 15: the contributions taken off the list, as restore_cleared_items takes. */
   list: ClearedItems;
+  extras: ItemExtras;
 }
 /** private.deletions of a chore (spec 0031, REQ-016): the row and the ids of its entries. */
 interface ChoreDeletion {
@@ -627,9 +640,7 @@ interface PlaceDeletion {
   /** The old values of the entries that became free text, and the text written. */
   converted: (Row & { new_text: string })[];
   removed: Row[];
-  /** Spec 0041: the series of an activity and their exceptions. */
-  series: Row[];
-  exceptions: Row[];
+  extras: ItemExtras;
 }
 type PlaceKind = 'restaurant' | 'activity';
 /** A row of private.deletions: primary key (household, kind, target), the snapshot by kind. */
@@ -1538,6 +1549,63 @@ export function createFakeServer(): FakeServer {
     }
   }
 
+  /** What the foreign keys do when a membership ends ("Haushalt verlassen"). */
+  function endMembership(householdId: string, profileId: string): void {
+    members = members.filter(
+      (m) => !(m.household_id === householdId && m.profile_id === profileId),
+    );
+    // on delete set null (member_id / packed_by) of the packing tables (spec 0012); the
+    // notification settings go with the member (on delete cascade, spec 0013).
+    transaction(householdId, (tables) => {
+      let next = withoutRows(
+        tables,
+        'notification_settings',
+        Object.values(tables.notification_settings ?? {})
+          .filter((row) => row.member_id === profileId)
+          .map((row) => row.id),
+      );
+      // Spec 0022, AC-044: she leaves her trips; a trip without anybody goes with its list.
+      next = withoutRows(
+        next,
+        'trip_members',
+        Object.values(next.trip_members ?? {})
+          .filter((row) => row.member_id === profileId)
+          .map((row) => row.id),
+      );
+      const withPeople = new Set(
+        Object.values(next.trip_members ?? {}).map((row) => String(row.trip_id)),
+      );
+      next = withoutRows(
+        next,
+        'trips',
+        Object.keys(next.trips ?? {}).filter((tripId) => !withPeople.has(tripId)),
+      );
+      for (const reference of PACKING_MEMBER_COLUMNS) {
+        for (const row of Object.values(next[reference.table] ?? {})) {
+          if (row[reference.column] !== profileId) continue;
+          next = withRow(next, reference.table, { ...row, [reference.column]: null });
+        }
+      }
+      // Spec 0111, Entscheidung 5: her trainings stay, without the person; spec 0133,
+      // Entscheidung 3: her Körperprofil and Gewichtseinträge too.
+      // Spec 0138, Entscheidung 16: her goals too.
+      for (const table of ['workouts', 'body_profiles', 'weight_entries', 'sport_goals']) {
+        for (const row of Object.values(next[table] ?? {})) {
+          if (row.member_id === profileId) {
+            next = withRow(next, table, { ...row, member_id: null });
+          }
+        }
+      }
+      // Spec 0142: her templates stay the household's, without a creator.
+      for (const row of Object.values(next.workout_templates ?? {})) {
+        if (row.created_by === profileId) {
+          next = withRow(next, 'workout_templates', { ...row, created_by: null });
+        }
+      }
+      return [next, undefined];
+    });
+  }
+
   function notify(householdId: string): void {
     for (const listener of subscribers.get(householdId) ?? []) queueMicrotask(listener);
   }
@@ -1546,8 +1614,12 @@ export function createFakeServer(): FakeServer {
    * Stores the outcome of a transaction: new or changed rows get their timestamps, removed rows a
    * tombstone. Rows are compared by identity, as every change creates a new row object.
    */
+  /** The caller of the running RPC: the trigger of spec 0191 stamps plan entries with her. */
+  let actor: string | undefined;
+
   function commit(householdId: string, before: TableRows, after: TableRows): void {
     const time = now();
+    const editor = actor !== undefined && isMember(actor, householdId) ? actor : undefined;
     const next: TableRows = {};
     for (const table of new Set([...Object.keys(before), ...Object.keys(after)])) {
       const old = before[table] ?? {};
@@ -1560,6 +1632,7 @@ export function createFakeServer(): FakeServer {
             household_id: householdId,
             created_at: old[id]?.created_at ?? row.created_at ?? time,
             updated_at: time,
+            ...(table === 'meal_plan_entries' && editor ? { updated_by: editor } : {}),
           };
       }
       for (const id of Object.keys(old)) {
@@ -1606,7 +1679,13 @@ export function createFakeServer(): FakeServer {
     await Promise.resolve();
     const rule = failure(fn);
     if (rule && !rule.afterApply) throw rule.error;
-    const result = body();
+    actor = userId;
+    let result: T;
+    try {
+      result = body();
+    } finally {
+      actor = undefined;
+    }
     if (rule) throw rule.error;
     return result;
   }
@@ -1960,6 +2039,7 @@ export function createFakeServer(): FakeServer {
     householdId: string,
     workout: Workout,
     restore: boolean,
+    baseEditedAt?: string | null,
   ): WorkoutSaveResult {
     memberOf(userId, householdId);
     // Spec 0140: a plan up to the UTC day + 366, else at most tomorrow.
@@ -2022,7 +2102,14 @@ export function createFakeServer(): FakeServer {
         if (!isPerson(workout.memberId)) {
           throw new TransportError('permanent', 'invalid_member', 409);
         }
-        if (compareTimestamps(String(stored.edited_at), editedAt) >= 0) return [tables, 'stale'];
+        const storedAt = String(stored.edited_at);
+        if (baseEditedAt !== undefined) {
+          // Spec 0223: only the state the device built on is replaced, whatever the clocks say.
+          if (baseEditedAt === null || compareTimestamps(storedAt, baseEditedAt) !== 0) {
+            return [tables, 'stale'];
+          }
+          row.edited_at = laterEditedAt(editedAt, storedAt);
+        } else if (compareTimestamps(storedAt, editedAt) >= 0) return [tables, 'stale'];
         return [withRow(tables, 'workouts', { ...stored, ...row }), 'saved'];
       }
       const tombstone = deletedRecords.some(
@@ -2675,6 +2762,9 @@ export function createFakeServer(): FakeServer {
           if (op.table === 'meal_plan_entries') {
             tables = restoreVisitRatings(userId, householdId, tables, op.row.id);
           }
+          if (op.table === 'trips') {
+            tables = restoreTripRatings(userId, householdId, tables, op.row.id);
+          }
           if (op.table === 'packing_items' && inserted) {
             tables = withRow(tables, op.table, {
               ...inserted,
@@ -2752,6 +2842,7 @@ export function createFakeServer(): FakeServer {
           }
           if (op.table === 'meal_plan_entries')
             keepVisitRatings(userId, householdId, tables, op.id);
+          if (op.table === 'trips') keepTripRatings(userId, householdId, tables, op.id);
           // item_comments_delete (spec 0098, AC-011): RLS hides a foreign comment from the delete;
           // one of a member who left (author_id null) any member deletes (spec 0109, AC-001).
           const author = tables.item_comments?.[op.id]?.author_id;
@@ -2911,7 +3002,11 @@ export function createFakeServer(): FakeServer {
   ] as const;
   const visitTargetOf = (entry: Row | undefined) =>
     VISIT_TARGETS.find((target) => target.kind === entry?.kind);
-  const keptVisits = new Map<string, { by: string; target: string; visits: Row[]; taken: Row[] }>();
+  const keptVisits = new Map<
+    string,
+    { by: string; at: number; target: string; visits: Row[]; taken: Row[] }
+  >();
+  const keptTrips = new Map<string, { by: string; at: number; ratings: Row[] }>();
 
   /** meal_plan_entries_keep_visit_ratings: only for deleted entries (a converted one keeps them). */
   function keepVisitRatings(
@@ -2928,6 +3023,7 @@ export function createFakeServer(): FakeServer {
     if (!entry || !target || visits.length === 0) return;
     keptVisits.set(`${householdId}:${entryId}`, {
       by: userId,
+      at: Date.now(),
       target: String(entry[target.column]),
       visits,
       taken: Object.values(tables[target.ratings] ?? {}).filter(
@@ -2947,15 +3043,51 @@ export function createFakeServer(): FakeServer {
     const entry = before.meal_plan_entries?.[entryId];
     const target = visitTargetOf(entry);
     if (!kept || kept.by !== userId || !entry || !target) return before;
+    if (kept.at <= Date.now() - RESTORABLE_MS) return before;
     if (String(entry[target.column]) !== kept.target) return before;
     keptVisits.delete(`${householdId}:${entryId}`);
-    let tables = withRows(before, 'visit_ratings', kept.visits.map(withoutTimestamps));
+    let tables = withRows(before, 'visit_ratings', ofMembers(householdId, kept.visits));
     for (const taken of kept.taken) {
       const now = tables[target.ratings]?.[taken.id];
       if (!now || now.from_entry_id != null || now.stars !== taken.stars) continue;
       tables = withRow(tables, target.ratings, { ...now, from_entry_id: entryId });
     }
     return tables;
+  }
+
+  /** The kept ratings of persons who are still members, as the restoring triggers insert them. */
+  function ofMembers(householdId: string, ratings: readonly Row[]): Row[] {
+    const current = new Set(memberIdsOf(householdId));
+    return ratings.filter((row) => current.has(String(row.member_id))).map(withoutTimestamps);
+  }
+
+  /** trips_keep_ratings (spec 0225, REQ-002). */
+  function keepTripRatings(
+    userId: string,
+    householdId: string,
+    tables: TableRows,
+    tripId: string,
+  ): void {
+    const key = `${householdId}:${tripId}`;
+    const ratings = Object.values(tables.trip_ratings ?? {}).filter(
+      (row) => row.trip_id === tripId,
+    );
+    if (ratings.length > 0) keptTrips.set(key, { by: userId, at: Date.now(), ratings });
+    else keptTrips.delete(key);
+  }
+
+  /** trips_restore_ratings: only for the person who deleted it, within an hour. */
+  function restoreTripRatings(
+    userId: string,
+    householdId: string,
+    before: TableRows,
+    tripId: string,
+  ): TableRows {
+    const key = `${householdId}:${tripId}`;
+    const kept = keptTrips.get(key);
+    if (!kept || kept.by !== userId || kept.at <= Date.now() - RESTORABLE_MS) return before;
+    keptTrips.delete(key);
+    return withRows(before, 'trip_ratings', ofMembers(householdId, kept.ratings));
   }
 
   /** private.set_visit_rating: the caller's stars, and the first rating taken over (REQ-002). */
@@ -3251,6 +3383,7 @@ export function createFakeServer(): FakeServer {
         removed: later,
         collectionRecipes,
         list: [],
+        extras: itemExtrasOf(before, 'recipe_id', recipeId),
       };
       let tables = before;
       if (withList && found.length > 0) {
@@ -3344,6 +3477,7 @@ export function createFakeServer(): FakeServer {
         checkCollectionRecipeInsert(restored, tables);
         tables = withRow(tables, 'collection_recipes', restored);
       }
+      tables = restoreItemExtras(tables, current, deletion.extras);
       const removedIds = new Set(deletion.removed.map((entry) => entry.id));
       for (const entry of deletion.removed) {
         if (tables.meal_plan_entries?.[entry.id]) continue;
@@ -3378,6 +3512,54 @@ export function createFakeServer(): FakeServer {
     });
     deletions.delete(deletionKey(deletion));
     return true;
+  }
+
+  /** deletions_keep_item_extras and the series of the snapshots of delete_*. */
+  function itemExtrasOf(tables: TableRows, column: string, targetId: string): ItemExtras {
+    const rows = (table: string) => Object.values(tables[table] ?? {});
+    const series = rows('activity_series').filter((row) => row[column] === targetId);
+    const ofSeries = (row: Row) => series.some((one) => one.id === row.series_id);
+    return {
+      series,
+      exceptions: rows('activity_series_exceptions').filter(ofSeries),
+      seriesNotes: rows('activity_series_notes').filter(ofSeries),
+      comments: rows('item_comments').filter((row) => row[column] === targetId),
+    };
+  }
+
+  /** The series of restore_* and private.restore_item_extras: ids taken meanwhile are left alone. */
+  function restoreItemExtras(
+    before: TableRows,
+    current: ReadonlySet<string>,
+    extras: ItemExtras,
+  ): TableRows {
+    const free = (table: string, rows: readonly Row[]) =>
+      rows.filter((row) => !before[table]?.[row.id]);
+    let tables = withRows(
+      before,
+      'activity_series',
+      free('activity_series', extras.series).map((row) => ({
+        ...withoutTimestamps(row),
+        eater_ids: Array.isArray(row.eater_ids)
+          ? row.eater_ids.filter((id) => current.has(String(id)))
+          : [],
+      })),
+    );
+    for (const [table, rows] of [
+      ['activity_series_exceptions', extras.exceptions],
+      ['activity_series_notes', extras.seriesNotes],
+    ] as const) {
+      tables = withRows(tables, table, free(table, rows).map(withoutTimestamps));
+    }
+    return withRows(
+      tables,
+      'item_comments',
+      free('item_comments', extras.comments).map((row) => ({
+        ...withoutTimestamps(row),
+        created_at: row.created_at,
+        author_id: current.has(String(row.author_id)) ? row.author_id : null,
+      })),
+    );
   }
 
   // ---------- delete_chore / restore_chore (spec 0031, REQ-016) ----------
@@ -3483,13 +3665,7 @@ export function createFakeServer(): FakeServer {
         favorites: parentRows(place.favorites).map((favorite) => String(favorite.member_id)),
         converted,
         removed: later,
-        series: kind === 'activity' ? parentRows('activity_series') : [],
-        exceptions:
-          kind === 'activity'
-            ? Object.values(before.activity_series_exceptions ?? {}).filter((exception) =>
-                parentRows('activity_series').some((series) => series.id === exception.series_id),
-              )
-            : [],
+        extras: itemExtrasOf(before, place.column, targetId),
       };
       let tables = before;
       for (const entry of converted) {
@@ -3559,18 +3735,7 @@ export function createFakeServer(): FakeServer {
           cook_id: current.has(String(entry.cook_id)) ? entry.cook_id : null,
         });
       }
-      for (const series of deletion.series) {
-        if (tables.activity_series?.[series.id]) continue;
-        const eaters = Array.isArray(series.eater_ids) ? series.eater_ids.map(String) : [];
-        tables = withRow(tables, 'activity_series', {
-          ...withoutTimestamps(series),
-          eater_ids: eaters.filter((id) => current.has(id)),
-        });
-      }
-      for (const exception of deletion.exceptions) {
-        if (tables.activity_series_exceptions?.[exception.id]) continue;
-        tables = withRow(tables, 'activity_series_exceptions', withoutTimestamps(exception));
-      }
+      tables = restoreItemExtras(tables, current, deletion.extras);
       for (const entry of deletion.converted) {
         const now = tables.meal_plan_entries?.[entry.id];
         if (
@@ -3782,8 +3947,10 @@ export function createFakeServer(): FakeServer {
           setPackingItemsPacked(userId, householdId, changes),
         ),
 
-      saveWorkout: (householdId, workout, restore) =>
-        run(userId, 'save_workout', () => saveWorkout(userId, householdId, workout, restore)),
+      saveWorkout: (householdId, workout, restore, baseEditedAt) =>
+        run(userId, 'save_workout', () =>
+          saveWorkout(userId, householdId, workout, restore, baseEditedAt),
+        ),
 
       // Deleting wins whatever edited_at says; a training already gone changes nothing.
       deleteWorkout: (requestedHouseholdId, workoutId) =>
@@ -3808,7 +3975,7 @@ export function createFakeServer(): FakeServer {
             if (taken) throw new TransportError('permanent', 'run_id_taken', 409);
             const time = now();
             return [
-              withRow(tables, 'shopping_runs', { id: runId, created_at: time }),
+              withRow(tables, 'shopping_runs', { id: runId, created_at: time, started_by: userId }),
               { run_id: runId, started_at: time },
             ];
           });
@@ -4444,59 +4611,7 @@ export function createFakeServer(): FakeServer {
           if (members.filter((m) => m.household_id === householdId).length === 1) {
             throw new TransportError('permanent', 'last_member', 400);
           }
-          members = members.filter(
-            (m) => !(m.household_id === householdId && m.profile_id === profileId),
-          );
-          // on delete set null (member_id / packed_by) of the packing tables (spec 0012); the
-          // notification settings go with the member (on delete cascade, spec 0013).
-          transaction(householdId, (tables) => {
-            let next = withoutRows(
-              tables,
-              'notification_settings',
-              Object.values(tables.notification_settings ?? {})
-                .filter((row) => row.member_id === profileId)
-                .map((row) => row.id),
-            );
-            // Spec 0022, AC-044: she leaves her trips; a trip without anybody goes with its list.
-            next = withoutRows(
-              next,
-              'trip_members',
-              Object.values(next.trip_members ?? {})
-                .filter((row) => row.member_id === profileId)
-                .map((row) => row.id),
-            );
-            const withPeople = new Set(
-              Object.values(next.trip_members ?? {}).map((row) => String(row.trip_id)),
-            );
-            next = withoutRows(
-              next,
-              'trips',
-              Object.keys(next.trips ?? {}).filter((tripId) => !withPeople.has(tripId)),
-            );
-            for (const reference of PACKING_MEMBER_COLUMNS) {
-              for (const row of Object.values(next[reference.table] ?? {})) {
-                if (row[reference.column] !== profileId) continue;
-                next = withRow(next, reference.table, { ...row, [reference.column]: null });
-              }
-            }
-            // Spec 0111, Entscheidung 5: her trainings stay, without the person; spec 0133,
-            // Entscheidung 3: her Körperprofil and Gewichtseinträge too.
-            // Spec 0138, Entscheidung 16: her goals too.
-            for (const table of ['workouts', 'body_profiles', 'weight_entries', 'sport_goals']) {
-              for (const row of Object.values(next[table] ?? {})) {
-                if (row.member_id === profileId) {
-                  next = withRow(next, table, { ...row, member_id: null });
-                }
-              }
-            }
-            // Spec 0142: her templates stay the household's, without a creator.
-            for (const row of Object.values(next.workout_templates ?? {})) {
-              if (row.created_by === profileId) {
-                next = withRow(next, 'workout_templates', { ...row, created_by: null });
-              }
-            }
-            return [next, undefined];
-          });
+          endMembership(householdId, profileId);
           notify(householdId);
         }),
 
@@ -4655,6 +4770,43 @@ export function createFakeServer(): FakeServer {
             if (deletion.householdId === householdId) deletions.delete(key);
           }
           notify(householdId);
+        }),
+
+      deleteAccount: (expectedProfileId) =>
+        run(userId, 'delete_account', () => {
+          if (expectedProfileId !== userId)
+            throw new TransportError('permanent', 'wrong_person', 403);
+          const mine = members.filter((m) => m.profile_id === userId).map((m) => m.household_id);
+          const ids = mine.map(String);
+          if (ids.some((id) => memberIdsOf(id).length === 1)) throw reject('household_remaining');
+          const chatLeft = ids.some((id) =>
+            Object.values(data.get(id)?.ai_chats ?? {}).some((row) => row.created_by === userId),
+          );
+          if (chatLeft) throw reject('ai_chats_remaining');
+          for (const id of ids) {
+            transaction(id, (tables) => {
+              let next = tables;
+              for (const table of ['workouts', 'weight_entries', 'body_profiles', 'sport_goals']) {
+                const own = Object.values(next[table] ?? {}).filter(
+                  (row) => row.member_id === userId,
+                );
+                next = withoutRows(
+                  next,
+                  table,
+                  own.map((row) => row.id),
+                );
+              }
+              return [next, undefined];
+            });
+            endMembership(id, userId);
+            notify(id);
+          }
+          const email = profiles.get(userId)?.email;
+          invitations = invitations.filter((invitation) => invitation.email !== email);
+          for (const [key, deletion] of deletions) {
+            if (deletion.deletedBy === userId) deletions.delete(key);
+          }
+          profiles.delete(userId);
         }),
 
       acknowledgeNotices: (householdId, keys) =>

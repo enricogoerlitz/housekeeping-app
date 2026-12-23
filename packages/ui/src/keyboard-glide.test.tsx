@@ -19,20 +19,31 @@ const OPEN: KeyboardState = { open: true, inset: 330, visibleHeight: 514 };
 
 let keyboard: KeyboardState = CLOSED;
 let layoutListener: ((next: KeyboardState) => void) | undefined;
+/** Spec 0207: told when the engine moved a predicted rise to the keyboard's report. */
+let retimedListener: (() => void) | undefined;
 /** The engine's keyboard motion (spec 0179). */
 let motion: KeyboardMotion | undefined;
 /** True while the layout the keyboard will give is measured. */
 let measuring = false;
+/** How often the layout with the keyboard was measured. */
+let measured = 0;
 vi.mock('./keyboard', () => ({
   useKeyboard: () => keyboard,
   keyboardMotion: () => motion,
   measureWithKeyboard: <T,>(_next: KeyboardState, measure: () => T): T => {
     measuring = true;
+    measured += 1;
     try {
       return measure();
     } finally {
       measuring = false;
     }
+  },
+  onKeyboardRetimed: (listener: () => void) => {
+    retimedListener = listener;
+    return () => {
+      retimedListener = undefined;
+    };
   },
   onKeyboardLayout: (listener: (next: KeyboardState) => void) => {
     layoutListener = listener;
@@ -240,6 +251,46 @@ describe('useKeyboardGlide', () => {
       view.rerender(<WithField />);
       layoutListener?.({ ...EXPECTED });
       expect(animate).toHaveBeenCalledTimes(1);
+      view.unmount();
+    });
+
+    it('spec 0207, AC-003 (T13-01): reported before its prediction, the held glide is made anew and starts with the report', () => {
+      vi.spyOn(performance, 'now').mockReturnValue(1000);
+      const view = render(<WithField />);
+      (view.getByTestId('field') as HTMLInputElement).focus();
+      // A delay learnt on a loaded phone: predicted 320 ms after the tap.
+      motion = { ...PREDICTED, start: 1320 };
+      keyboard = EXPECTED;
+      layoutListener?.(EXPECTED);
+      const held = animate.mock.results.at(-1)?.value as { cancel: ReturnType<typeof vi.fn> };
+      const measuredAtTap = measured;
+      vi.spyOn(performance, 'now').mockReturnValue(1110);
+      motion = { ...PREDICTED, start: 1130 };
+      retimedListener?.();
+      // Laid out with the keyboard again while it is reported, Safari scrolls the page for a frame.
+      expect(measured).toBe(measuredAtTap);
+      expect(held.cancel).toHaveBeenCalled();
+      expect(animate).toHaveBeenCalledTimes(2);
+      expect(lastGlide().frames).toEqual([
+        { transform: 'translateY(0px)', offset: 0 },
+        {
+          transform: 'translateY(0px)',
+          offset: 20 / 370,
+          easing: 'cubic-bezier(0.25, 0.9, 0.3, 1)',
+        },
+        { transform: 'translateY(-250px)', offset: 1 },
+      ]);
+      view.unmount();
+    });
+
+    it('spec 0207, AC-003: told without a held glide of its own (the field is elsewhere), it stays', () => {
+      vi.spyOn(performance, 'now').mockReturnValue(1000);
+      const view = render(<WithField />);
+      motion = PREDICTED;
+      keyboard = EXPECTED;
+      layoutListener?.(EXPECTED);
+      retimedListener?.();
+      expect(animate).not.toHaveBeenCalled();
       view.unmount();
     });
 

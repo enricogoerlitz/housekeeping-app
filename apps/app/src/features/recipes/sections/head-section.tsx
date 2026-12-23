@@ -1,4 +1,4 @@
-import type { HeadDraft, Recipe } from '@housekeeping/core';
+import { servingsLabel, type HeadDraft, type Recipe } from '@housekeeping/core';
 import { Icon, Row, Stack, Text, TextField, useLargeTitle } from '@housekeeping/ui';
 import type { ReactNode } from 'react';
 import { View } from 'react-native';
@@ -19,6 +19,8 @@ export function HeadSection(props: {
   badge?: ReactNode;
   /** Replaces the line with portions and time, e.g. "für 6 · 2 Rezepte · 4 eigene Zutaten". */
   meta?: ReactNode;
+  /** The portions chosen on the page; the recipe's own when not given. */
+  servings?: number;
 }) {
   const { recipe, editor } = props;
   const draft = editor.draft?.head;
@@ -54,7 +56,7 @@ export function HeadSection(props: {
               <Row gap={5}>
                 <Icon name="users" size={16} color="muted" />
                 <Text variant="small" color="muted" testID="recipe-servings">
-                  {recipe.servings === 1 ? '1 Portion' : `${recipe.servings} Portionen`}
+                  {servingsLabel(props.servings ?? recipe.servings)}
                 </Text>
               </Row>
             )}
@@ -83,6 +85,7 @@ function HeadFields(props: { draft: HeadDraft; editor: PageEditor }) {
         value={draft.title}
         onChangeText={(title) => set({ title })}
         error={editor.problem('title')}
+        inputRef={editor.fieldRef('title')}
         testID="recipe-head-title"
       />
       <TextField
@@ -90,6 +93,7 @@ function HeadFields(props: { draft: HeadDraft; editor: PageEditor }) {
         value={draft.description}
         onChangeText={(description) => set({ description })}
         error={editor.problem('description')}
+        inputRef={editor.fieldRef('description')}
         multiline
         testID="recipe-head-description"
       />
@@ -99,6 +103,7 @@ function HeadFields(props: { draft: HeadDraft; editor: PageEditor }) {
           value={draft.servings}
           onChangeText={(servings) => set({ servings })}
           error={editor.problem('servings')}
+          inputRef={editor.fieldRef('servings')}
           keyboardType="number-pad"
           style={{ flex: 1 }}
           testID="recipe-head-servings"
@@ -109,6 +114,7 @@ function HeadFields(props: { draft: HeadDraft; editor: PageEditor }) {
           value={draft.totalMinutes}
           onChangeText={(totalMinutes) => set({ totalMinutes })}
           error={editor.problem('totalMinutes')}
+          inputRef={editor.fieldRef('totalMinutes')}
           keyboardType="number-pad"
           style={{ flex: 1 }}
           testID="recipe-head-minutes"

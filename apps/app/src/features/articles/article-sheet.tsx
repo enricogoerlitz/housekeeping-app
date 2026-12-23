@@ -1,4 +1,5 @@
 import {
+  commitHeld,
   confirmArticle,
   deleteArticle,
   updateArticle,
@@ -10,8 +11,10 @@ import {
 } from '@housekeeping/api';
 import {
   articleUsage,
+  collapseSpaces,
   seriesRuleLabel,
   mergeTargets,
+  articleNameExit,
   changedArticleName,
   validateArticleDraft,
   withTypedSynonym,
@@ -28,6 +31,7 @@ import {
   List,
   ListRow,
   Notice,
+  revealInScrollParent,
   Row,
   SearchOrCreate,
   Sheet,
@@ -37,10 +41,20 @@ import {
   Text,
   TextField,
   toast,
+  useFinePointer,
+  useListDetailClose,
   type SheetAction,
   type SheetActions,
 } from '@housekeeping/ui';
-import { Fragment, useRef, useState, type ComponentRef, type ReactNode, type Ref } from 'react';
+import {
+  Fragment,
+  useEffect,
+  useRef,
+  useState,
+  type ComponentRef,
+  type ReactNode,
+  type Ref,
+} from 'react';
 import { View, type TextInput } from 'react-native';
 
 import { useOpenRecipe } from '@/features/recipes/navigation';
@@ -50,6 +64,7 @@ import {
   type ChangeProposal,
 } from '@/features/shell/change-proposal';
 import { confirmFirst, discardFirst } from '@/features/shell/confirm-dialog';
+import { useHeldSave } from '@/features/shell/held-save';
 import { useOnlineOnly } from '@/features/shell/offline';
 import { useRecurringForm } from '@/features/recurring/recurring-form';
 import { AreaPicker } from '@/features/stores/area-picker';
@@ -60,7 +75,6 @@ import { errorMessage } from '@/features/shell/error-message';
 const EDIT_TITLE = 'Artikel bearbeiten';
 
 const FAILED = 'Das hat nicht geklappt.';
-const collapse = (text: string) => text.replace(/\s+/g, ' ').trim();
 const messageOf = (error: unknown) => errorMessage(error, FAILED);
 
 export interface ArticleEditorProps {
@@ -164,6 +178,8 @@ export function useArticleEditor(props: ArticleEditorProps): {
   const recurringItems = useRecurringItems();
   const online = useOnlineOnly();
   const openRecipe = useOpenRecipe();
+  // Spec 0220, REQ-006 (D15-03): Enter saves the name and leaves the cursor in it with a keyboard.
+  const finePointer = useFinePointer();
   const article = articles.find((candidate) => candidate.id === props.articleId);
   // Spec 0060, REQ-002: at most one Dauerposten per article.
   const recurring = recurringItems.find((item) => item.articleId === props.articleId);
@@ -198,6 +214,30 @@ export function useArticleEditor(props: ArticleEditorProps): {
   const [synonym, setSynonym] = useState('');
   const [synonymError, setSynonymError] = useState<string | undefined>();
   const [error, setError] = useState<string | undefined>();
+  // Spec 0215, REQ-006 (D14-04, Y14-02): what went wrong is seen where the window or the column
+  // was scrolled to, and holds the focus a disabled "Erneut versuchen" dropped.
+  const errorLine = useRef<ComponentRef<typeof View>>(null);
+  useEffect(() => {
+    if (!error || typeof requestAnimationFrame === 'undefined') return undefined;
+    const frame = requestAnimationFrame(() => {
+      const node = errorLine.current as unknown;
+      revealInScrollParent(node, { align: 'nearest' });
+      if (
+        typeof document !== 'undefined' &&
+        node instanceof HTMLElement &&
+        (document.activeElement === null || document.activeElement === document.body)
+      ) {
+        node.focus({ preventScroll: true });
+      }
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [error]);
+  // Spec 0203, REQ-018 (O12-02): "Fertig" waits for the server; a lost connection keeps the window
+  // open with the typed name, as in "Posten bearbeiten" (spec 0192, REQ-005).
+  const held = useHeldSave();
+  // A save of the name running now (blur starts it before the tap on "Fertig" arrives).
+  const nameSave = useRef<Promise<boolean> | undefined>(undefined);
+  const finishing = useRef(false);
   // "Prüfen" in a recipe leads to the next article in the same window (spec 0076, REQ-010).
   const [openedFor, setOpenedFor] = useState(props.articleId);
   if (openedFor !== props.articleId) {
@@ -238,17 +278,32 @@ export function useArticleEditor(props: ArticleEditorProps): {
           { id: article.id, name: newName, synonyms: article.synonyms },
           articles,
         ).find((problem) => problem.field === 'name');
-  // Blur, Enter and "Fertig" write nothing without a change (AC-057).
-  const saveName = (): boolean => {
-    if (newName === undefined) return true;
-    if (nameProblem) return false;
-    if (!write(() => updateArticle(article.id, { name: newName }))) return false;
-    setShownName(newName);
-    return true;
+  // Blur, Enter and "Fertig" write nothing without a change (AC-057). One save at a time: "Fertig"
+  // joins the one the blur started instead of finding the name already "saved".
+  const saveName = (): Promise<boolean> => {
+    if (newName === undefined) return Promise.resolve(true);
+    if (nameProblem) return Promise.resolve(false);
+    if (nameSave.current) return nameSave.current;
+    setError(undefined);
+    const saving = held
+      .run(() => commitHeld(() => updateArticle(article.id, { name: newName })), article.name)
+      .then((result) => {
+        nameSave.current = undefined;
+        if (!result.ok) {
+          // Spec 0215, REQ-007 (O14-01): offline the offline hint says it, and it goes with the
+          // network; as an error it stayed after the network was back.
+          if (held.isOpen() && !online.disabled) setError(result.message);
+          return false;
+        }
+        setShownName(newName);
+        return true;
+      });
+    nameSave.current = saving;
+    return saving;
   };
   /** Adds the typed synonym; false when it cannot be (the field says why). Nothing typed: true. */
   const addSynonym = (): boolean => {
-    if (!collapse(synonym)) return true;
+    if (!collapseSpaces(synonym)) return true;
     const synonyms = withTypedSynonym(shown.synonyms, synonym);
     const [problem] = validateArticleDraft(
       { id: article.id, name: article.name, synonyms },
@@ -267,9 +322,21 @@ export function useArticleEditor(props: ArticleEditorProps): {
     setSynonym('');
     return true;
   };
+  // Spec 0209, REQ-001 (O13-01): a typed name that cannot reach the server is never dropped
+  // silently – "Fertig"/"Erneut versuchen" waits offline, closing asks.
+  const nameExit = articleNameExit({
+    changed: newName !== undefined,
+    offline: online.disabled,
+    notSaved: held.notSaved || error !== undefined || nameProblem !== undefined,
+  });
   // Spec 0178, REQ-002 (E7-06): "Fertig" takes a typed synonym along, like the name.
-  const done = () => {
-    if (online.disabled || (saveName() && addSynonym())) props.onClose();
+  const done = async () => {
+    // A second tap while the first waits for the server would add the typed synonym twice.
+    if (finishing.current || nameExit.done === 'wait') return;
+    finishing.current = true;
+    const saved = online.disabled || ((await saveName()) && held.isOpen() && addSynonym());
+    finishing.current = false;
+    if (saved) props.onClose();
   };
   const removeSynonym = (removed: string) => {
     const synonyms = shown.synonyms.filter((candidate) => candidate !== removed);
@@ -347,7 +414,8 @@ export function useArticleEditor(props: ArticleEditorProps): {
   const offlineGrey = online.disabled ? { opacity: 0.45 } : undefined;
   const rule: RuleChoice = shown.defaultShoppingRule ?? 'unset';
 
-  const typed = collapse(synonym) !== '';
+  // A typed synonym, or a typed name that would go unsaved (spec 0209, REQ-001), asks first.
+  const typed = collapseSpaces(synonym) !== '' || (!proposal && nameExit.closeAsks);
   // A step's head says "‹ Zurück" top left, as every window's head does (spec 0090, REQ-008).
   const stepBack: SheetAction = {
     label: 'Zurück',
@@ -460,7 +528,20 @@ export function useArticleEditor(props: ArticleEditorProps): {
           testID="article-needs-review"
         />
       ) : null}
-      {online.hint ? (
+      {/* Spec 0209, REQ-002 (O13-02): what went wrong stands at the top, where one looks, and
+          replaces the offline hint: one sentence, not two. */}
+      {error ? (
+        <View
+          ref={errorLine}
+          accessibilityRole="alert"
+          {...({ tabIndex: -1 } as object)}
+          style={{ outlineWidth: 0 }}
+        >
+          <Text variant="small" color="warn" testID="article-error">
+            {error}
+          </Text>
+        </View>
+      ) : online.hint ? (
         <Text variant="small" color="warn" testID="article-offline-hint">
           {online.hint}
         </Text>
@@ -472,10 +553,13 @@ export function useArticleEditor(props: ArticleEditorProps): {
           onChangeText={(value) => {
             setName(value);
             setError(undefined);
+            held.clearNotSaved();
           }}
           // A proposal saves its name with "Speichern" (spec 0128, decision 3).
-          onSubmitEditing={() => (proposal ? undefined : saveName())}
-          onBlur={() => (proposal ? undefined : saveName())}
+          onSubmitEditing={() => (proposal ? undefined : void saveName())}
+          onBlur={() => (proposal ? undefined : void saveName())}
+          // A screen reader keeps its place; a touch keyboard goes away as „Fertig“ says.
+          blurOnSubmit={!finePointer}
           returnKeyType="done"
           editable={!online.disabled}
           error={nameProblem?.message}
@@ -661,12 +745,6 @@ export function useArticleEditor(props: ArticleEditorProps): {
         )}
       </View>
 
-      {error ? (
-        <Text variant="small" color="warn" testID="article-error">
-          {error}
-        </Text>
-      ) : null}
-
       {proposal ? null : (
         <View style={{ gap: 8 }}>
           <Row wrap gap={10}>
@@ -715,8 +793,9 @@ export function useArticleEditor(props: ArticleEditorProps): {
         testID: 'article-proposal-save',
       }
     : {
-        label: 'Fertig',
-        disabled: !online.disabled && nameProblem !== undefined,
+        label: held.notSaved ? 'Erneut versuchen' : 'Fertig',
+        disabled: nameExit.done === 'wait' || (!online.disabled && nameProblem !== undefined),
+        hint: nameExit.done === 'wait' ? online.hint : undefined,
         onPress: done,
         testID: 'article-done',
       };
@@ -768,6 +847,10 @@ export function ArticleSheet(
 /** "Artikel bearbeiten" in the right column of "Liste und Detail" (AC-025). */
 export function ArticlePanel(props: ArticleEditorProps) {
   const editor = useArticleEditor(props);
+  const close = () => discardFirst(editor.typed, props.onClose);
+  // Spec 0215, REQ-005 (Y14-02); spec 0220, REQ-007: another row chosen in the list leaves
+  // through it, so a typed name asks "Änderungen verwerfen?" as ✕ does.
+  const closeRef = useListDetailClose(close, (then) => discardFirst(editor.typed, then));
   return (
     <Surface testID="article-panel" padding={20} style={{ gap: 18 }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
@@ -780,9 +863,10 @@ export function ArticlePanel(props: ArticleEditorProps) {
           {editor.title}
         </Text>
         <IconButton
+          ref={closeRef}
           icon="x"
           label="Schließen"
-          onPress={() => discardFirst(editor.typed, props.onClose)}
+          onPress={close}
           testID="article-panel-close"
         />
       </View>

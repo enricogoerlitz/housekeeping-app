@@ -97,6 +97,8 @@ function normalised(data: HouseholdData): HouseholdData {
       ratedAt: ratedNow(activity.ratings),
     })),
     choreEvents: data.choreEvents.map((event) => ({ ...event, createdAt: SERVER_TIME })),
+    // Spec 0191: a plan entry carries the server's created_at (read only).
+    planEntries: data.planEntries.map((entry) => ({ ...entry, createdAt: SERVER_TIME })),
     feedback: [...data.feedback].sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
   };
 }
@@ -793,6 +795,33 @@ describe('mapping between domain and rows', () => {
     expect(diffHousehold(back, changed, { mode: 'send' }).ops).toEqual([
       { kind: 'patch', table: 'chore_events', id: 'ev-5', changes: { done_by: NADJA } },
     ]);
+  });
+
+  it('spec 0196, AC-015: an entry that finished a one-off chore knows it from prev_chore_id', () => {
+    const { data } = demo();
+    const { tables, small } = asServerTables(householdToRows(data));
+    const once = {
+      ...tables.chore_events?.['ev-5'],
+      id: 'ev-5',
+      chore_id: null,
+      kind: 'done',
+      prev_chore_id: 'chore-once',
+    };
+    const deleted = {
+      ...tables.chore_events?.['ev-3'],
+      id: 'ev-3',
+      chore_id: null,
+      prev_chore_id: null,
+    };
+    const back = rowsToHousehold(
+      { ...tables, chore_events: { ...tables.chore_events, 'ev-5': once, 'ev-3': deleted } },
+      small,
+      DEMO_HOUSEHOLD_ID,
+    );
+    expect(back.choreEvents.find((candidate) => candidate.id === 'ev-5')?.onceDone).toBe(true);
+    expect(back.choreEvents.find((candidate) => candidate.id === 'ev-3')?.onceDone).toBeUndefined();
+    const written = householdToRows(back).chore_events?.find((row) => row.id === 'ev-5');
+    expect(Object.keys(written ?? {})).not.toContain('prev_chore_id');
   });
 
   it('spec 0011: ratedAt is updated_at of the own rating row; a diff never sends it', () => {

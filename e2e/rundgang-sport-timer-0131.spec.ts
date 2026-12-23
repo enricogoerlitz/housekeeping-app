@@ -154,7 +154,8 @@ test('AC-016, AC-032, AC-020, AC-014, AC-024, AC-023, AC-025, AC-034: a circuit'
   await expect(tid(page, 'sport-timer-bar-label')).toHaveText('Zirkel · Geschafft');
   await tid(page, 'sport-timer-bar').click();
   await expect(phase(page)).toHaveText('Geschafft');
-  await expect(tid(page, 'sport-timer-total')).toHaveText('4:00');
+  // Spec 0201, REQ-015: without the 10 seconds before the start.
+  await expect(tid(page, 'sport-timer-total')).toHaveText('3:50');
   await tid(page, 'sport-timer-done').click();
   await expect(tid(page, 'sport-timer-bar')).toHaveCount(0);
   await removeLeftovers(page);

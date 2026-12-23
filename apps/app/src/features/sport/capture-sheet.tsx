@@ -39,6 +39,7 @@ import {
   Icon,
   IconButton,
   LoadingLines,
+  openKeyboardNow,
   Photo,
   pickImageFiles,
   ScrollRow,
@@ -87,6 +88,12 @@ export function CaptureButton(props: {
   const online = useOnlineOnly();
   const { isPhone } = useBreakpoint();
   const [open, setOpen] = useState(false);
+  // Spec 0200, REQ-007 (SH11-10): the field has the cursor, so the keyboard comes with the tap
+  // (autocorrect off, as the field: gym shorthand is no German word).
+  const openSheet = () => {
+    openKeyboardNow();
+    setOpen(true);
+  };
   return (
     <>
       {isPhone ? (
@@ -97,7 +104,7 @@ export function CaptureButton(props: {
           size={props.iconSize}
           disabled={online.disabled}
           hint={online.hint}
-          onPress={() => setOpen(true)}
+          onPress={openSheet}
           testID="workout-page-capture-open"
         />
       ) : (
@@ -109,7 +116,7 @@ export function CaptureButton(props: {
             size="sm"
             disabled={online.disabled}
             hint={online.hint}
-            onPress={() => setOpen(true)}
+            onPress={openSheet}
             testID="workout-page-capture-open"
           />
         </View>
@@ -197,6 +204,7 @@ function CaptureSheet(props: {
     [members],
   );
   const me = workout.memberId ?? '';
+  const partners = useMemo(() => groupPartners(workout, workouts), [workout, workouts]);
   const trainingOf = useCallback(
     (memberId: string) =>
       memberId === me
@@ -298,7 +306,7 @@ function CaptureSheet(props: {
     // Spec 0154, REQ-015 (R-10): ten seconds at a fixed place; „1 Wert prüfen“ leads to the
     // yellow value.
     toast.show({
-      message: enteredMessage(result.entered, me, names),
+      message: enteredMessage(result.entered, me, names, partners.length > 0),
       actionLabel: 'Rückgängig',
       onAction: undo,
       duration: ENTERED_TOAST_MS,
@@ -384,6 +392,7 @@ function CaptureSheet(props: {
           maxLength={WORKOUT_CAPTURE_MAX}
           // Gym shorthand is no German word: iOS made „Dips“ into „Duos“ (simulator, 11.12.).
           autoCorrect={false}
+          autoFocus
           editable={!reading}
           hint="Text oder Screenshots, z. B. aus Apple Fitness – die KI trägt es ins Training ein."
           testID={`${testID}-text`}
@@ -446,8 +455,10 @@ function enteredMessage(
   parts: readonly { memberId: string; entered: CaptureEntered }[],
   me: string,
   names: Record<string, string>,
+  shared: boolean,
 ): string {
-  const alone = parts.length === 1 && parts[0]?.memberId === me;
+  // Spec 0200, REQ-009 (SH11-09): in a training of several the person is always named.
+  const alone = !shared && parts.length === 1 && parts[0]?.memberId === me;
   return parts
     .map((part) => {
       // „1 Wert prüfen“ is the toast's own button (spec 0154, AC-019), not part of its text.

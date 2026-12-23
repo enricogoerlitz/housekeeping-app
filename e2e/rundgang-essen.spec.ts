@@ -73,7 +73,7 @@ test('AC-018 (0001): the quick chip "Vegetarisch" keeps Mango-Curry and hides Sp
   await open(page, '/rezepte');
   await expect(tid(page, card('rec-spaghetti-bolognese'))).toBeVisible();
   await tid(page, 'recipe-quick-vegetarian').click();
-  await expect(tid(page, 'recipe-quick-vegetarian')).toHaveAttribute('aria-selected', 'true');
+  await expect(tid(page, 'recipe-quick-vegetarian')).toHaveAttribute('aria-pressed', 'true');
   await expect(tid(page, card('rec-mango-curry'))).toBeVisible();
   await expect(tid(page, card('rec-spaghetti-bolognese'))).toBeHidden();
 });
@@ -193,21 +193,22 @@ test('AC-001 / AC-004 / AC-007 / AC-011 (0007): "+ Zutat" picks an article; a hi
   await expect(page.getByText('gut geschüttelt')).toHaveCount(0);
 });
 
-test('AC-022 (0001) / AC-008 / AC-010 (0007): a pasted block saves the sure lines; an unknown one stays orange', async ({
+test('AC-022 (0001) / AC-008 / AC-010 (0007): a pasted block saves the sure lines; a look-alike stays orange', async ({
   page,
 }) => {
   await open(page, '/rezepte');
   await newRecipe(page, 'Paste-Curry');
   await tid(page, 'recipe-edit').click();
   await tid(page, 'recipe-paste-ingredients').click();
+  // Spec 0196, REQ-005: only a look-alike waits; an unknown name becomes a new article.
   await tid(page, 'ingredients-paste').fill(
-    '200 ml Kokosmilch\n1 Mango\n1 Prise Salz\n2 Drachenfrüchte',
+    '200 ml Kokosmilch\n1 Mango\n1 Prise Salz\n2 Kreuzkümel',
   );
   await tid(page, 'ingredients-paste-save').click();
   await expect(tid(page, 'recipe-ingredients-missing')).toHaveText(
     '1 Zutat braucht noch einen Artikel',
   );
-  const orange = tidPrefix(page, 'open-row-').filter({ hasText: 'Drachenfrüchte' });
+  const orange = tidPrefix(page, 'open-row-').filter({ hasText: 'Kreuzkümel' });
   await expect(orange.first()).toBeVisible();
   await tid(page, 'recipe-edit-save').click();
   // Spec 0037: the edit mode stays open with the orange line until it has an article or goes.

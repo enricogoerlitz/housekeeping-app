@@ -143,8 +143,7 @@ export function TripsScreen() {
       header={
         <ScreenHeader
           title="Urlaub & Reisen"
-          backLabel={back.label}
-          onBack={back.back}
+          {...back.header}
           right={
             <CreateButton
               label="Eintragen"
@@ -240,7 +239,7 @@ function DateTile(props: { stripe: TripStripe }) {
         ...stripeSurface(colors, props.stripe.draft),
       }}
     >
-      <Text variant="caption" color="muted">
+      <Text variant="caption" color="text">
         {tile.weekday}
       </Text>
       <Text variant="bodyStrong">{tile.day}</Text>

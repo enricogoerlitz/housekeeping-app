@@ -5,6 +5,7 @@ import {
   CALENDAR_FORM_FIELDS,
   SERIES_FORM_FIELDS,
   calendarDraftSeed,
+  draftDayDetail,
   draftEntryWrite,
   draftPlaceChoice,
   draftProblemLine,
@@ -206,10 +207,11 @@ describe('the dialog with the draft (spec 0123, REQ-005)', () => {
 
 describe('the problems in the card and the window (spec 0123, REQ-004)', () => {
   it('AC-014: a row shows the target, day and times and whether it is linked', () => {
+    // Spec 0204, AC-009 (K12-05): a found target needs no word; „verknüpft“ was technical.
     expect(draftRow(one(entry({})))).toEqual({
       title: 'DB Fahrt',
       detail: 'Fr 11.12. · 07:10–11:40',
-      status: 'verknüpft',
+      status: '',
       creates: false,
     });
     const weekly = one(
@@ -298,5 +300,15 @@ describe('a row names people, guests and cook (spec 0127, Risiken)', () => {
       cook: 'Nadja',
     });
     expect(draftRow(one(curry)).saves).toBe('Wer kocht: Nadja');
+  });
+});
+
+describe('the row after the dialog saved it (spec 0193, REQ-009)', () => {
+  it('AC-016: the day it was saved on, as the card names a day', () => {
+    expect(draftDayDetail({ date: '2026-12-25', slotName: 'Abend' })).toBe('Fr 25.12. · Abend');
+    expect(draftDayDetail({ date: '2026-12-25', startsAt: '18:00', endsAt: '20:00' })).toBe(
+      'Fr 25.12. · 18:00–20:00',
+    );
+    expect(draftDayDetail({ date: null, slotName: 'Abend' })).toBe('vorgemerkt · Abend');
   });
 });

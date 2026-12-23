@@ -161,7 +161,7 @@ test('AC-003: while A still answers a new chat sends, and the end of A changes n
   await expect(tid(page, 'agent-send')).toBeVisible();
 });
 
-test('AC-003: ⊞ → "AI Agent" while A answers starts an empty chat that can send', async ({
+test('AC-003, spec 0190 AC-014: ⊞ → "KI-Agent" while A answers opens A again; "Neuer Chat" can send', async ({
   page,
 }) => {
   const a = chatRow('Chat A 0075');
@@ -174,6 +174,9 @@ test('AC-003: ⊞ → "AI Agent" while A answers starts an empty chat that can s
   await expect(page).toHaveURL(new RegExp(`chat=${a}`));
   await tid(page, 'agent-close').click();
   await openManaged(page, 'agent');
+  await expect(page).toHaveURL(new RegExp(`chat=${a}`));
+  await expect(tid(page, 'agent-turn-1-text')).toHaveText('Moment');
+  await tid(page, 'agent-new').click();
   await expect(tid(page, 'agent-start')).toBeVisible();
   await expect(tid(page, 'agent-stop')).toHaveCount(0);
   await ask(page, 'Frage B');

@@ -19,6 +19,7 @@ import {
   defaultEaterIds,
   movePlanEntry,
   RECIPE_GONE_MESSAGE,
+  plannedEntryUndo,
   removePlanEntry,
   saveEntry,
   setEntryReminder,
@@ -116,6 +117,39 @@ describe('meal plan (diff path)', () => {
       leftovers_of_entry_id: null,
     });
     expect(entryById(leftovers.id)).toBeDefined();
+  });
+
+  it('spec 0215, AC-023 (L14-05): removing a dish not cooked yet removes its leftovers too; undo brings both back', async () => {
+    await fx.startEnrico();
+    const date = addDays(TODAY, 4);
+    const recipeId = getData().recipes[0]?.id;
+    if (!recipeId) throw new Error('fixture');
+    const dish = addPlanEntry({
+      date,
+      slotId: SLOT_DINNER,
+      kind: 'recipe',
+      recipeId,
+      eaterIds: [ENRICO],
+    });
+    const leftovers = addPlanEntry({
+      date: addDays(date, 1),
+      slotId: SLOT_LUNCH,
+      kind: 'leftovers',
+      recipeId,
+      leftoversOfEntryId: dish,
+      eaterIds: [ENRICO],
+    });
+    await fx.settle();
+    const restore = snapshot();
+    removePlanEntry(dish);
+    expect(entryById(leftovers)).toBeUndefined();
+    await fx.settle();
+    expect(fx.server.row(H, 'meal_plan_entries', leftovers)).toBeUndefined();
+    restore();
+    await fx.settle();
+    expect(entryById(dish)).toBeDefined();
+    expect(entryById(leftovers)).toBeDefined();
+    expect(fx.server.row(H, 'meal_plan_entries', leftovers)).toBeDefined();
   });
 
   it('removing a free-text dish removes its leftovers with it, in the same call', async () => {
@@ -1024,6 +1058,19 @@ describe('entry reminders (spec 0017, diff path)', () => {
     expect(stored(id)).toMatchObject({ date: SATURDAY, reminder_day_offset: 1 });
   });
 
+  it('AC-016: moving an entry that is gone writes nothing and says so (false), a live one says true', async () => {
+    await fx.startEnrico();
+    const id = await lasagne();
+    expect(movePlanEntry(id, SUNDAY)).toBe(true);
+    await fx.settle();
+    removePlanEntry(id);
+    await fx.settle();
+    fx.clearCalls();
+    expect(movePlanEntry(id, TODAY)).toBe(false);
+    await fx.settle();
+    expect(fx.calls).toEqual([]);
+  });
+
   it('AC-023: "Vormerken" clears the reminder in the same patch; undo restores date and reminder', async () => {
     await fx.startEnrico();
     const id = await lasagne({ offsetDays: 0, at: '17:00', text: 'Käse kaufen' });
@@ -1350,5 +1397,204 @@ describe('spec 0016, REQ-004: moving an entry', () => {
     expect(messages).toEqual([WRITE_REJECTED_MESSAGE]);
     expect(entryById(id)).toBeUndefined();
     stop();
+  });
+});
+
+// Spec 0191, REQ-003 (Z11-02): "Rückgängig" takes nothing back that someone changed since.
+describe('Rückgängig after a change by someone else (spec 0191)', () => {
+  const plan = () =>
+    addPlanEntry({
+      date: addDays(TODAY, 2),
+      slotId: SLOT_DINNER,
+      kind: 'recipe',
+      recipeId: 'rec-mango-curry',
+      eaterIds: [ENRICO],
+    });
+  /** Nadja moves the entry on her device (the server stamps her as its editor). */
+  const nadjaMoves = (id: string, date: string) =>
+    fx.server
+      .transport(NADJA)
+      .applyChanges(H, [{ kind: 'patch', table: 'meal_plan_entries', id, changes: { date } }]);
+
+  it('AC-007: Nadja moved it after me → nothing taken back, her name in the hint', async () => {
+    const enrico = await fx.startEnrico();
+    const id = plan();
+    await fx.settle(enrico);
+    const messages: string[] = [];
+    const stop = onWriteRejected((message) => messages.push(message));
+    const restore = snapshot();
+    movePlanEntry(id, addDays(TODAY, 4));
+    await fx.settle(enrico);
+    await nadjaMoves(id, addDays(TODAY, 6));
+    await fx.settle(enrico);
+    expect(entryById(id)?.updatedBy).toBe(NADJA);
+
+    expect(restore()).toBe(false);
+    await fx.settle(enrico);
+    stop();
+    expect(entryById(id)?.date).toBe(addDays(TODAY, 6));
+    expect(messages).toEqual(['Inzwischen von Nadja geändert – nichts rückgängig gemacht']);
+  });
+
+  it('AC-008, AC-009: nobody else changed it → the move and the later cook go back', async () => {
+    const enrico = await fx.startEnrico();
+    const id = plan();
+    await fx.settle(enrico);
+    const restore = snapshot();
+    movePlanEntry(id, addDays(TODAY, 4));
+    await fx.settle(enrico);
+    updatePlanEntry(id, { cookId: NADJA });
+    await fx.settle(enrico);
+    expect(restore()).toBe(true);
+    await fx.settle(enrico);
+    expect(entryById(id)?.date).toBe(addDays(TODAY, 2));
+    expect(entryById(id)?.cookId).toBeUndefined();
+  });
+
+  it('AC-010: deleted on her device meanwhile → "Inzwischen gelöscht"', async () => {
+    const enrico = await fx.startEnrico();
+    const id = plan();
+    await fx.settle(enrico);
+    const messages: string[] = [];
+    const stop = onWriteRejected((message) => messages.push(message));
+    const restore = snapshot();
+    movePlanEntry(id, addDays(TODAY, 4));
+    await fx.settle(enrico);
+    await fx.server
+      .transport(NADJA)
+      .applyChanges(H, [{ kind: 'delete', table: 'meal_plan_entries', id }]);
+    await fx.settle(enrico);
+    expect(restore()).toBe(false);
+    stop();
+    expect(entryById(id)).toBeUndefined();
+    expect(messages).toEqual(['Inzwischen gelöscht – nichts rückgängig gemacht']);
+  });
+
+  it('AC-011: undo before the server answered → taken back as before', async () => {
+    const enrico = await fx.startEnrico();
+    const id = plan();
+    await fx.settle(enrico);
+    const restore = snapshot();
+    movePlanEntry(id, addDays(TODAY, 4));
+    expect(restore()).toBe(true);
+    await fx.settle(enrico);
+    expect(entryById(id)?.date).toBe(addDays(TODAY, 2));
+  });
+
+  it('offline: refused as before, with the offline error', async () => {
+    const enrico = await fx.startEnrico();
+    const id = plan();
+    await fx.settle(enrico);
+    const restore = snapshot();
+    movePlanEntry(id, addDays(TODAY, 4));
+    await fx.settle(enrico);
+    fx.environment.setOnline(false);
+    expect(() => restore()).toThrow(OfflineError);
+  });
+});
+
+// Spec 0221, REQ-002: "Rückgängig" of the duplicate hint deletes only the own, unchanged entry.
+describe('Rückgängig of the duplicate hint (spec 0221)', () => {
+  const dish = {
+    date: addDays(TODAY, 2),
+    slotId: SLOT_DINNER,
+    kind: 'recipe' as const,
+    recipeId: 'rec-mango-curry',
+    eaterIds: [ENRICO],
+  };
+  const nadja = () => fx.server.transport(NADJA);
+
+  it('AC-005: Nadja changes it while the hint stands → it stays with her change', async () => {
+    const enrico = await fx.startEnrico();
+    const id = addPlanEntry(dish);
+    await fx.settle(enrico);
+    const undo = plannedEntryUndo(id);
+    await nadja().applyChanges(H, [
+      { kind: 'patch', table: 'meal_plan_entries', id, changes: { notes: 'Ohne Koriander' } },
+    ]);
+    await fx.settle(enrico);
+    fx.clearCalls();
+    expect(undo).toThrow('Inzwischen von Nadja geändert – nichts rückgängig gemacht');
+    await fx.settle(enrico);
+    expect(entryById(id)?.notes).toBe('Ohne Koriander');
+    expect(fx.calls).toEqual([]);
+  });
+
+  it('AC-006: unchanged → only this entry goes', async () => {
+    const enrico = await fx.startEnrico();
+    const other = addPlanEntry(dish);
+    const id = addPlanEntry(dish);
+    await fx.settle(enrico);
+    const undo = plannedEntryUndo(id);
+    await fx.settle(enrico);
+    undo();
+    await fx.settle(enrico);
+    expect(entryById(id)).toBeUndefined();
+    expect(entryById(other)).toBeDefined();
+    expect(fx.server.row(H, 'meal_plan_entries', id)).toBeUndefined();
+  });
+
+  it('AC-007: Nadja deleted it meanwhile → said, nothing sent', async () => {
+    const enrico = await fx.startEnrico();
+    const id = addPlanEntry(dish);
+    await fx.settle(enrico);
+    const undo = plannedEntryUndo(id);
+    await nadja().applyChanges(H, [{ kind: 'delete', table: 'meal_plan_entries', id }]);
+    await fx.settle(enrico);
+    fx.clearCalls();
+    expect(undo).toThrow('Inzwischen gelöscht – nichts rückgängig gemacht');
+    await fx.settle(enrico);
+    expect(fx.calls).toEqual([]);
+  });
+
+  it('AC-008: leftovers of it planned since would go with it → both stay', async () => {
+    const enrico = await fx.startEnrico();
+    const id = addPlanEntry(dish);
+    await fx.settle(enrico);
+    const undo = plannedEntryUndo(id);
+    const leftovers = crypto.randomUUID();
+    const { created_at, updated_at, updated_by, ...row } = fx.server.row(
+      H,
+      'meal_plan_entries',
+      id,
+    )!;
+    await nadja().applyChanges(H, [
+      {
+        kind: 'insert',
+        table: 'meal_plan_entries',
+        row: {
+          ...row,
+          id: leftovers,
+          kind: 'leftovers',
+          leftovers_of_entry_id: id,
+          date: addDays(TODAY, 3),
+        },
+      },
+    ]);
+    await fx.settle(enrico);
+    expect(entryById(leftovers)?.kind).toBe('leftovers');
+    expect(undo).toThrow('Inzwischen von Nadja geändert – nichts rückgängig gemacht');
+    await fx.settle(enrico);
+    expect(entryById(id)).toBeDefined();
+    expect(entryById(leftovers)).toBeDefined();
+  });
+
+  it('AC-006: leftovers planned along with it by myself go too', async () => {
+    const enrico = await fx.startEnrico();
+    const id = addPlanEntry(dish);
+    const leftovers = addPlanEntry({
+      date: addDays(TODAY, 3),
+      slotId: SLOT_DINNER,
+      kind: 'leftovers',
+      recipeId: 'rec-mango-curry',
+      leftoversOfEntryId: id,
+      eaterIds: [ENRICO],
+    });
+    const undo = plannedEntryUndo(id);
+    await fx.settle(enrico);
+    undo();
+    await fx.settle(enrico);
+    expect(entryById(id)).toBeUndefined();
+    expect(entryById(leftovers)).toBeUndefined();
   });
 });

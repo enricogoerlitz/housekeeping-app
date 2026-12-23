@@ -418,21 +418,10 @@ export function removeBagFromPackingList(listBagId: Id): void {
           { kind: 'delete', table: 'packing_list_bags', id: listBagId },
         ]),
       inverse: (transport, context) =>
-        transport.applyChanges(context.householdId, [
-          {
-            kind: 'insert',
-            table: 'packing_list_bags',
-            row: insertRow(packingListBagToRow(context.householdId, listBag)),
-          },
-          ...(items.length > 0
-            ? [
-                {
-                  kind: 'restore_packing_items' as const,
-                  items: restoreRows(items),
-                },
-              ]
-            : []),
-        ]),
+        transport.applyChanges(
+          context.householdId,
+          restorePackingListOps(context.householdId, [listBag], items),
+        ),
     },
     () =>
       updateData((data) => ({
@@ -443,8 +432,26 @@ export function removeBagFromPackingList(listBagId: Id): void {
   );
 }
 
+/** Puts bags of a packing list back with their Packstücke and the packed state of those. */
+export function restorePackingListOps(
+  householdId: Id,
+  listBags: readonly PackingListBag[],
+  items: readonly PackingItem[],
+): ChangeOp[] {
+  return [
+    ...listBags.map((listBag) => ({
+      kind: 'insert' as const,
+      table: 'packing_list_bags',
+      row: insertRow(packingListBagToRow(householdId, listBag)),
+    })),
+    ...(items.length > 0
+      ? [{ kind: 'restore_packing_items' as const, items: restoreRows(items) }]
+      : []),
+  ];
+}
+
 /** An insert of `apply_changes` carries no household_id (the call names the household). */
-function insertRow(row: Record<string, unknown>): { id: string } & Record<string, unknown> {
+export function insertRow(row: Record<string, unknown>): { id: string } & Record<string, unknown> {
   const copy = { ...row };
   delete copy.household_id;
   return { ...copy, id: String(row.id) };

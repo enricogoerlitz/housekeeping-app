@@ -7,7 +7,11 @@
 export const AUTO_SCROLL_BAND = 64;
 /** Pixels per second at the very edge; the speed falls off linearly across the band. */
 export const AUTO_SCROLL_MAX_SPEED = 1200;
-/** The paging zones keep clear of the system back gesture at the screen edge. */
+/**
+ * The margin at the screen edge where the slim ‹ › handles are drawn. It pages like the zone
+ * beside it (spec 0197, REQ-008): a drag comes from the middle, so it never starts the system's
+ * back gesture there, and on a desktop one aims at the handle.
+ */
 export const EDGE_ZONE_INSET = 20;
 /**
  * Width of a paging zone. Narrow, so that on a 390 px phone it does not reach the middle of the
@@ -54,7 +58,7 @@ export interface Span {
 }
 
 /**
- * The paging zone under the pointer's x, or null (also within the outermost 20 px). Over a
+ * The paging zone under the pointer's x, or null: from the screen edge 52 px inwards. Over a
  * target the zone ends at the target's middle line, so a day at the edge of a narrow grid stays a
  * drop target where one aims at it, and pages only when the pointer pushes past its middle.
  */
@@ -70,9 +74,8 @@ export function edgeZoneAt(
     );
   const middle = target ? target.x + target.width / 2 : null;
   const inZone = (distanceToEdge: number, middleFromEdge: number | null) =>
-    distanceToEdge >= EDGE_ZONE_INSET &&
     distanceToEdge <
-      (middleFromEdge === null ? EDGE_ZONE_INSET + EDGE_ZONE_WIDTH : reach(middleFromEdge));
+    (middleFromEdge === null ? EDGE_ZONE_INSET + EDGE_ZONE_WIDTH : reach(middleFromEdge));
   if (inZone(x, middle)) return 'previous';
   if (inZone(viewport.width - x, middle === null ? null : viewport.width - middle)) return 'next';
   return null;

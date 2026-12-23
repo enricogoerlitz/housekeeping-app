@@ -33,12 +33,14 @@ import Animated, {
 } from 'react-native-reanimated';
 
 import { caretAtPoint } from './caret-at-point';
-import { installedApp, TAP_SLOP } from './dom-input';
+import { installedApp, isTextField, TAP_SLOP } from './dom-input';
 import { disguiseContactWords, fieldAutofill, isAppleTouchBrowser } from './field-autofill';
-import { mergeRefs, useHint } from './hint';
+import { ariaRef, mergeRefs, useHint } from './hint';
 import { HitArea } from './hit-area';
+import { lastInputWasKeyboard } from './input-modality';
+import { useTooltip } from './tooltip';
 import { icons, type IconName } from './icons';
-import { useFinePointer, useHover } from './pointer';
+import { finePointer as finePointerNow, useFinePointer, useHover } from './pointer';
 import { Icon, Text, useColor, type ColorToken } from './primitives';
 import {
   IDLE_STAR_POINTER,
@@ -80,7 +82,9 @@ const FILL_MIN_HEIGHT = 200;
 /** On the web a click also focuses a focusable view; only keyboard focus gets the ring. */
 export function keyboardFocus(event: unknown): boolean {
   const target = (event as { target?: { matches?: (selector: string) => boolean } }).target;
-  return target?.matches?.(':focus-visible') ?? true;
+  // Spec 0194, REQ-002 (A11-09, Z11-10): after a tap or a click no ring, also where the browser
+  // still counts letters typed in a window's field as the keyboard.
+  return (target?.matches?.(':focus-visible') ?? true) && lastInputWasKeyboard();
 }
 
 /**
@@ -91,7 +95,10 @@ export function keyboardFocus(event: unknown): boolean {
  * (`FOCUS_RING_ROOM`, e.g. `ScrollRow`).
  */
 export function keyboardFocusRing(theme: Theme, focused: boolean | undefined): ViewStyle | null {
-  if (!keyboardFocused(focused)) return null;
+  if (!focused) return null;
+  // Spec 0203, REQ-006 (T12-03): focused by a tap or by script after one, the browser's own ring
+  // goes too; Safari draws it where it counts a script's focus as `:focus-visible`.
+  if (!keyboardFocused(focused)) return NO_RING;
   return {
     outlineWidth: 2,
     outlineColor: theme.colors.text,
@@ -112,6 +119,7 @@ export function keyboardFocused(focused: boolean | undefined): boolean {
   return keyboardFocus({ target: active });
 }
 
+const NO_RING = { outlineStyle: 'none' } as unknown as ViewStyle;
 const FOCUS_RING_OFFSET = 2;
 /** The room the ring needs around a control: width plus offset. */
 export const FOCUS_RING_ROOM = 2 + FOCUS_RING_OFFSET;
@@ -193,7 +201,15 @@ export function Button(props: ButtonProps) {
             paddingHorizontal: variant === 'link' ? 0 : small ? 14 : 18,
             borderRadius: theme.shape.radius.button,
             alignSelf: props.full ? 'stretch' : 'flex-start',
-            opacity: props.disabled ? 0.45 : pressed ? 0.75 : hover(hovered) ? 0.9 : 1,
+            // Spec 0205, REQ-007 (Y12-08): a text link under the mouse keeps its contrast and is
+            // underlined instead (below); every other button lightens a little.
+            opacity: props.disabled
+              ? 0.45
+              : pressed
+                ? 0.75
+                : hover(hovered) && variant !== 'link'
+                  ? 0.9
+                  : 1,
           },
           variant === 'primary' ? { backgroundColor: area?.fill ?? c.accent } : null,
           variant === 'secondary' ? { backgroundColor: c.surfaceSunken } : null,
@@ -202,12 +218,22 @@ export function Button(props: ButtonProps) {
         ];
       }}
     >
-      <ToneContext.Provider value={inArea ? { fg: area.onFill } : undefined}>
-        {props.icon ? <Icon name={props.icon} size={small ? 17 : 19} color={textColor} /> : null}
-        <Text variant={small ? 'smallStrong' : 'button'} color={textColor}>
-          {props.label}
-        </Text>
-      </ToneContext.Provider>
+      {(state) => (
+        <ToneContext.Provider value={inArea ? { fg: area.onFill } : undefined}>
+          {props.icon ? <Icon name={props.icon} size={small ? 17 : 19} color={textColor} /> : null}
+          <Text
+            variant={small ? 'smallStrong' : 'button'}
+            color={textColor}
+            style={
+              variant === 'link' && !props.disabled && hover((state as PressState).hovered)
+                ? { textDecorationLine: 'underline' }
+                : undefined
+            }
+          >
+            {props.label}
+          </Text>
+        </ToneContext.Provider>
+      )}
     </Pressable>
   );
 }
@@ -255,6 +281,11 @@ export interface IconButtonProps {
    * negative margin keeps the layout of the small button (spec 0047, AC-005).
    */
   touchFrame?: boolean;
+  /**
+   * False: a mouse aid the keyboard does not need, no tab stop (spec 0208, REQ-009: the arrows of
+   * a chip row); screen readers still find the button.
+   */
+  focusable?: boolean;
 }
 
 /** The minimum touch target (DESIGN.md, 40-ui.md). */
@@ -316,6 +347,8 @@ export function IconButton({ ref, ...props }: IconButtonProps) {
             : 'muted');
   const hintRef = useHint(props.hint);
   const keepRef = useKeepFieldFocus(fieldSize !== undefined);
+  // Spec 0194, REQ-016 (D11-03): with a mouse a symbol says what it does, in its name's words.
+  const tip = useTooltip(props.label, props.testID, true);
   const slop = size < TOUCH_TARGET ? (TOUCH_TARGET - size) / 2 : 0;
   const framed = (props.touchFrame ?? fieldSize !== undefined) && slop > 0;
   // "Wolke" (spec 0058, REQ-004): every icon button sits on a soft bubble, even a plain one.
@@ -360,42 +393,47 @@ export function IconButton({ ref, ...props }: IconButtonProps) {
     </ToneContext.Provider>
   );
   return (
-    <Pressable
-      ref={mergeRefs(ref, hintRef, keepRef)}
-      testID={props.testID}
-      {...(props.keepsField ? KEEPS_FIELD : null)}
-      aria-pressed={variant === 'live' ? true : props.toggled}
-      accessibilityRole="button"
-      accessibilityLabel={props.label}
-      accessibilityHint={props.hint}
-      accessibilityState={{ disabled: !!props.disabled }}
-      disabled={props.disabled}
-      onPress={props.onPress}
-      hitSlop={framed ? 0 : slop}
-      style={(state) => {
-        const { pressed, hovered, focused } = state as PressState;
-        const opacity = props.disabled ? 0.4 : pressed ? 0.6 : 1;
-        if (framed) {
-          return [
-            {
-              width: TOUCH_TARGET,
-              height: TOUCH_TARGET,
-              margin: -slop,
-              borderRadius: TOUCH_TARGET / 2,
-              alignItems: 'center',
-              justifyContent: 'center',
-              opacity,
-            },
-            keyboardFocusRing(theme, focused),
-          ];
+    <>
+      <Pressable
+        ref={mergeRefs(ref, hintRef, keepRef, tip.onTarget)}
+        testID={props.testID}
+        {...tip.hoverProps}
+        {...(props.keepsField ? KEEPS_FIELD : null)}
+        aria-pressed={variant === 'live' ? true : props.toggled}
+        accessibilityRole="button"
+        accessibilityLabel={props.label}
+        accessibilityHint={props.hint}
+        tabIndex={props.focusable === false ? -1 : undefined}
+        accessibilityState={{ disabled: !!props.disabled }}
+        disabled={props.disabled}
+        onPress={props.onPress}
+        hitSlop={framed ? 0 : slop}
+        style={(state) => {
+          const { pressed, hovered, focused } = state as PressState;
+          const opacity = props.disabled ? 0.4 : pressed ? 0.6 : 1;
+          if (framed) {
+            return [
+              {
+                width: TOUCH_TARGET,
+                height: TOUCH_TARGET,
+                margin: -slop,
+                borderRadius: TOUCH_TARGET / 2,
+                alignItems: 'center',
+                justifyContent: 'center',
+                opacity,
+              },
+              keyboardFocusRing(theme, focused),
+            ];
+          }
+          return [...circle(hovered), { opacity }, keyboardFocusRing(theme, focused)];
+        }}
+      >
+        {(state) =>
+          framed ? <View style={circle((state as PressState).hovered)}>{icon}</View> : icon
         }
-        return [...circle(hovered), { opacity }, keyboardFocusRing(theme, focused)];
-      }}
-    >
-      {(state) =>
-        framed ? <View style={circle((state as PressState).hovered)}>{icon}</View> : icon
-      }
-    </Pressable>
+      </Pressable>
+      {tip.tooltip}
+    </>
   );
 }
 
@@ -449,6 +487,11 @@ export interface ChipProps {
    * keyboard.
    */
   opensWindow?: boolean;
+  /**
+   * Spec 0207, REQ-006 (A13-01): it takes what a field holds (a suggestion under "Was fehlt?"): a
+   * finger leaves the cursor in the field, so the keyboard stays for the next one (`KEEPS_FIELD`).
+   */
+  keepsField?: boolean;
   testID?: string;
 }
 
@@ -458,8 +501,15 @@ export function Chip(props: ChipProps) {
 }
 
 /** A chip as a button (filters, toggles) or as one option of a ChoiceChips group. */
-export function ChipView(props: ChipProps & { role: 'button' | 'radio' }) {
+export function ChipView(
+  props: ChipProps & {
+    role: 'button' | 'radio';
+    /** An option's keys in its radio group (`useRadioKeys`, spec 0194, REQ-004). */
+    keys?: object;
+  },
+) {
   const theme = useTheme();
+  const { ref: keysRef, ...keys } = (props.keys ?? {}) as { ref?: Ref<HostInstance> };
   const hover = useHover();
   const hintRef = useHint(props.hint);
   // In a row that scrolls, a chosen chip stands whole, not half under its fade (iN-08).
@@ -587,11 +637,15 @@ export function ChipView(props: ChipProps & { role: 'button' | 'radio' }) {
   }
   return (
     <Pressable
-      ref={mergeRefs(hintRef, own)}
+      ref={mergeRefs(hintRef, own, keysRef)}
+      {...keys}
       testID={props.testID}
       // A chip with a selection sets a value, a removable one takes one away (specs 0173, 0176);
       // one without may open something.
-      {...((props.selected !== undefined || props.role === 'radio' || props.removable) &&
+      {...((props.selected !== undefined ||
+        props.role === 'radio' ||
+        props.removable ||
+        props.keepsField) &&
       !props.opensWindow
         ? KEEPS_FIELD
         : null)}
@@ -607,7 +661,8 @@ export function ChipView(props: ChipProps & { role: 'button' | 'radio' }) {
           : { selected: !!props.selected, disabled: !!props.disabled }
       }
       aria-checked={props.role === 'radio' ? !!props.selected : undefined}
-      aria-selected={props.role === 'button' ? !!props.selected : undefined}
+      // Spec 0194, REQ-007 (Y11-07): a button says its state with aria-pressed, never
+      // aria-selected, which only tabs, options and cells have.
       aria-pressed={props.role === 'button' && !props.removable ? !!props.selected : undefined}
       disabled={props.disabled}
       onPress={props.onPress}
@@ -634,7 +689,7 @@ function ChipIcon(props: { name: IconName; selected: boolean; toneFg?: string })
   // Chips colour their icon from the tone foreground, which is outside the colour tokens.
   const Glyph = icons[props.name];
   const color = props.selected ? theme.colors.onAccent : (props.toneFg ?? theme.colors.text);
-  return <Glyph size={16} color={color} strokeWidth={theme.shape.stroke} />;
+  return <Glyph aria-hidden size={16} color={color} strokeWidth={theme.shape.stroke} />;
 }
 
 export interface CheckboxProps {
@@ -642,6 +697,11 @@ export interface CheckboxProps {
   onChange?: (checked: boolean) => void;
   /** Accessible name, e.g. the item's title. */
   label: string;
+  /**
+   * Read after the name: what the row shows beside the box, e.g. the dishes and who checked it
+   * (spec 0207, REQ-010).
+   */
+  hint?: string;
   disabled?: boolean;
   testID?: string;
 }
@@ -666,6 +726,8 @@ export function Checkbox(props: CheckboxProps) {
     <Pressable
       testID={props.testID}
       {...KEEPS_FIELD}
+      // react-native-web drops accessibilityHint.
+      ref={ariaRef({ 'aria-description': props.hint })}
       accessibilityRole="checkbox"
       accessibilityLabel={props.label}
       accessibilityState={{ checked: props.checked, disabled: !!props.disabled }}
@@ -790,6 +852,8 @@ export function SwitchRow(props: SwitchRowProps) {
         value={props.value}
         onValueChange={props.onValueChange}
         disabled={props.disabled}
+        // Spec 0192, REQ-009 (O11-06): greyed out like every other disabled control.
+        style={props.disabled ? { opacity: 0.45 } : undefined}
         trackColor={{ false: c.switchOff, true: c.success }}
         thumbColor={c.surface}
         // react-native-web reads these two for the "on" state.
@@ -1386,6 +1450,21 @@ export function TextField(props: TextFieldProps) {
     autoComplete: props.autoComplete,
   });
   const words = autofill.disguise && onAppleTouch() ? disguiseContactWords : unchanged;
+  // Spec 0194, REQ-006 (Y11-06): the error or hint under the field describes it.
+  const messageId = `${autofill.id}-message`;
+  const errorShown = useRef(props.error);
+  useEffect(() => {
+    const appeared = !!props.error && props.error !== errorShown.current;
+    errorShown.current = props.error;
+    if (!appeared || Platform.OS !== 'web' || !finePointerNow()) return;
+    // With a mouse or a keyboard the first field with an error takes the cursor, as on the recipe
+    // page (spec 0189); on a touch screen that would open no keyboard (decision 6).
+    const input = own.current as unknown;
+    if (!(input instanceof HTMLElement) || isTextField(document.activeElement)) return;
+    const scope = input.closest('[aria-modal="true"]') ?? document;
+    if (scope.querySelector('[aria-invalid="true"]') === input)
+      input.focus({ preventScroll: true });
+  }, [props.error]);
   const inWindow = claimFocus !== undefined;
   useTapFocusInPlace(
     own,
@@ -1409,6 +1488,21 @@ export function TextField(props: TextFieldProps) {
     node.setAttribute('data-1p-ignore', 'true');
     node.setAttribute('data-lpignore', 'true');
   }, [autofill.name, composer]);
+  // Spec 0220, REQ-005 (D15-02): Chromium scrolls the window to its end (or start) when End (or
+  // Home) finds the cursor of a one-line field already there; a key that moves nothing does nothing.
+  const oneLine = props.multiline !== true;
+  useLayoutEffect(() => {
+    const node = own.current as unknown;
+    if (Platform.OS !== 'web' || !oneLine || !(node instanceof HTMLInputElement)) return undefined;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'End' && event.key !== 'Home') return;
+      if (event.ctrlKey || event.metaKey || event.altKey) return;
+      const edge = event.key === 'End' ? node.value.length : 0;
+      if (node.selectionStart === edge && node.selectionEnd === edge) event.preventDefault();
+    };
+    node.addEventListener('keydown', onKeyDown);
+    return () => node.removeEventListener('keydown', onKeyDown);
+  }, [oneLine]);
   // The composer (composer polish 28.11.): Enter sends and the cursor stays, as in the chat apps;
   // Shift+Enter and a word being composed (iOS marked text) stay a new line or the word.
   const composerKeyPress: TextInputProps['onKeyPress'] = (event) => {
@@ -1625,6 +1719,7 @@ export function TextField(props: TextFieldProps) {
             ref={mergeRefs(own, inputRef)}
             nativeID={autofill.id}
             aria-invalid={error || invalid ? true : undefined}
+            aria-describedby={error || hint ? messageId : undefined}
             testID={testID}
             placeholder={props.placeholder === undefined ? undefined : words(props.placeholder)}
             accessibilityLabel={accessibleName === undefined ? undefined : words(accessibleName)}
@@ -1685,13 +1780,19 @@ export function TextField(props: TextFieldProps) {
         </FieldRow>
       </View>
       {error ? (
-        <View ref={errorRef}>
-          <Text variant="small" color="warn" testID={testID ? `${testID}-error` : undefined}>
+        // Read out as it appears (spec 0194, REQ-006).
+        <View ref={errorRef} accessibilityRole="alert">
+          <Text
+            variant="small"
+            color="warn"
+            nativeID={messageId}
+            testID={testID ? `${testID}-error` : undefined}
+          >
             {error}
           </Text>
         </View>
       ) : hint ? (
-        <Text variant="small" color="muted">
+        <Text variant="small" color="muted" nativeID={messageId}>
           {hint}
         </Text>
       ) : null}

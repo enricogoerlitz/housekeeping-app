@@ -4,7 +4,13 @@ import { useReducedMotion } from 'react-native-reanimated';
 
 import { EASE_OUT, installedApp as installed } from './dom-input';
 import { cubicBezier } from './glide';
-import { keyboardMotion, measureWithKeyboard, onKeyboardLayout, useKeyboard } from './keyboard';
+import {
+  keyboardMotion,
+  measureWithKeyboard,
+  onKeyboardLayout,
+  onKeyboardRetimed,
+  useKeyboard,
+} from './keyboard';
 import {
   KEYBOARD_RISE,
   KEYBOARD_SINK,
@@ -247,7 +253,9 @@ function place(element: HTMLElement, seen: GlideMemory, now: KeyboardState, redu
   seen.motion = {
     from: track.from,
     target,
-    startedAt: track.start,
+    get startedAt() {
+      return track.start;
+    },
     duration: track.duration,
     ease: cubicBezier(...track.curve),
     going,
@@ -286,6 +294,17 @@ function riseAhead(
   const target = Math.round(ahead - top);
   seen.ahead = engine;
   if (target >= 0) return;
+  glideAhead(element, seen, target, engine, clock);
+}
+
+/** The glide to `target` (measured at the tap) along the engine's predicted rise. */
+function glideAhead(
+  element: HTMLElement,
+  seen: GlideMemory,
+  target: number,
+  engine: KeyboardMotion,
+  clock: number,
+) {
   seen.glide?.cancel();
   seen.reclip ??= unclip(element);
   const { keyframes, options, track } = motionAnimation(0, target, engine, clock);
@@ -296,7 +315,9 @@ function riseAhead(
   seen.motion = {
     from: track.from,
     target,
-    startedAt: track.start,
+    get startedAt() {
+      return track.start;
+    },
     duration: track.duration,
     ease: cubicBezier(...track.curve),
     going: false,
@@ -337,6 +358,26 @@ export function useKeyboardGlide() {
       if (element instanceof HTMLElement) place(element, memory.current, next, reducedMotion);
     });
   }, [reducedMotion]);
+
+  // Spec 0207, REQ-001 (T13-01): the keyboard came before its prediction; a glide still held for
+  // it starts with the keyboard instead (from its place: a held glide has not moved yet).
+  useEffect(() => {
+    if (Platform.OS !== 'web') return undefined;
+    return onKeyboardRetimed(() => {
+      const element = node.current as unknown;
+      const seen = memory.current;
+      const engine = keyboardMotion();
+      const target = seen.motion?.target;
+      if (!(element instanceof HTMLElement) || !seen.ahead || !seen.glide || !engine?.rising) {
+        return;
+      }
+      if (target === undefined || seen.motion?.going) return;
+      // The target measured at the tap still holds: laid out with the keyboard again while it is
+      // reported, Safari would scroll the page for a frame.
+      seen.ahead = engine;
+      glideAhead(element, seen, target, engine, performance.now());
+    });
+  }, []);
 
   useLayoutEffect(() => {
     const element = node.current as unknown;

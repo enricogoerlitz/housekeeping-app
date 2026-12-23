@@ -75,7 +75,7 @@ test.describe('the Tagesleiste and its head', () => {
     await expectDayNamed(page, day(2), GREETING);
     await expect(tid(page, 'today-week-today')).toBeEnabled();
     await tid(page, 'today-week-today').click();
-    await expect(tid(page, `today-week-${day(0)}`)).toHaveAttribute('aria-selected', 'true');
+    await expect(tid(page, `today-week-${day(0)}`)).toHaveAttribute('aria-pressed', 'true');
     await expect(tid(page, 'today-week-today')).toBeDisabled();
   });
 

@@ -196,6 +196,8 @@ export function EntryLine(props: {
   compact?: boolean;
   /** The bell of the entry's reminder under the text (spec 0017): week and day panel only. */
   withReminder?: boolean;
+  /** Day and Tageszeit said at the end of the name in the week grid (spec 0218, REQ-011). */
+  place?: string;
 }) {
   const { entry, data } = props;
   const online = useOnlineOnly();
@@ -289,6 +291,7 @@ export function EntryLine(props: {
           entry.notes,
           stars === undefined ? undefined : formatAverage(stars),
           trainings.map((training) => training.label),
+          props.place,
         )}
         accessibilityAction={{
           label: 'Verschieben',
@@ -324,6 +327,7 @@ function withPeople(
   notes?: string,
   stars?: string,
   trainings: string[] = [],
+  place?: string,
 ): string {
   return [
     label,
@@ -331,6 +335,7 @@ function withPeople(
     series ? 'Serie' : undefined,
     stars ? `${stars} Sterne` : undefined,
     trainings.length > 0 ? `Training: ${trainings.join(', ')}` : undefined,
+    place,
     notes ? `Notiz: ${notes}` : undefined,
   ]
     .filter(Boolean)
@@ -378,6 +383,15 @@ function TrainingLines(props: { trainings: CalendarTraining[]; testID: string })
   );
 }
 
+/** "Enrico und Nadja": who a chore line shows, for its name (spec 0218, REQ-010, Y15-05). */
+function peopleNames(ids: readonly Id[], data: CalendarData): string | undefined {
+  const names = ids.flatMap((id) => data.membersById[id]?.name ?? []);
+  if (names.length === 0) return undefined;
+  return names.length === 1
+    ? names[0]
+    : `${names.slice(0, -1).join(', ')} und ${names[names.length - 1] ?? ''}`;
+}
+
 function People(props: { ids: Id[]; data: CalendarData }) {
   const people = props.ids.flatMap((id) => props.data.membersById[id] ?? []);
   return people.length > 0 ? <AvatarStack members={people} size="xs" /> : null;
@@ -392,9 +406,12 @@ function ChoreLine(props: {
   data: CalendarData;
   compact?: boolean;
   peopleBelow?: boolean;
+  /** Day and Tageszeit said at the end of the name in the week grid (spec 0218, REQ-011). */
+  place?: string;
   onOpenChore: (choreId: Id) => void;
 }) {
   const { item } = props;
+  const doneBy = peopleNames(item.memberIds, props.data);
   const [doneOpen, setDoneOpen] = useState(false);
   const people = <People ids={item.memberIds} data={props.data} />;
   const choreId = props.data.chores.some((chore) => chore.id === item.choreId)
@@ -419,7 +436,14 @@ function ChoreLine(props: {
         detail={props.peopleBelow ? people : undefined}
         onPress={onPress}
         tooltip={lineTooltip('chore', householdItemTitle(item))}
-        accessibilityLabel={`Erledigt: ${householdItemTitle(item)}`}
+        accessibilityLabel={[
+          doneBy
+            ? `Erledigt von ${doneBy}: ${householdItemTitle(item)}`
+            : `Erledigt: ${householdItemTitle(item)}`,
+          props.place,
+        ]
+          .filter(Boolean)
+          .join(', ')}
         testID={`chore-occ-${item.key}`}
       />
       {doneOpen && item.eventId !== undefined ? (
@@ -447,6 +471,8 @@ export function HouseholdDay(props: {
   compact?: boolean;
   /** The avatars under the title, so a narrow column gives the title its whole width (REQ-033). */
   peopleBelow?: boolean;
+  /** The day said at the end of every name in the week grid (spec 0218, REQ-011, Y15-06). */
+  place?: string;
   onOpenChore: (choreId: Id) => void;
 }) {
   const online = useOnlineOnly();
@@ -496,10 +522,10 @@ export function HouseholdDay(props: {
               struck={checked}
               dashed={item.approximate}
               size={props.compact ? 'compact' : 'row'}
-              leading={
+              beside={
                 <Checkbox
                   checked={checked}
-                  label={item.title}
+                  label={`${item.title} erledigt`}
                   disabled={online.disabled}
                   onChange={() => check.toggle(chore)}
                   testID={`chore-check-${chore.id}`}
@@ -510,11 +536,16 @@ export function HouseholdDay(props: {
               onPress={() => props.onOpenChore(chore.id)}
               tooltip={lineTooltip('chore', householdItemTitle(item))}
               hoverText={reasons}
+              // Spec 0218, REQ-010/REQ-011 (Y15-05, Y15-06): who does it, and the day in the grid.
               accessibilityLabel={[
                 householdItemTitle(item),
+                peopleNames(item.memberIds, props.data),
                 ...(item.reasons ?? []),
+                props.place,
                 'Details',
-              ].join(', ')}
+              ]
+                .filter(Boolean)
+                .join(', ')}
               testID={`chore-occ-${item.key}`}
             />
           </RowTransition>
@@ -527,6 +558,7 @@ export function HouseholdDay(props: {
           data={props.data}
           compact={props.compact}
           peopleBelow={props.peopleBelow}
+          place={props.place}
           onOpenChore={props.onOpenChore}
         />
       ))}

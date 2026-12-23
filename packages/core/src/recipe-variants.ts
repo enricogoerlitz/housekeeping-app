@@ -1,3 +1,4 @@
+import { normalizeText } from './text';
 import type { Id, Recipe, RecipeIngredient } from './types';
 
 // Internal module, reachable from outside only through recipes.ts. It exists because recipes.ts
@@ -14,6 +15,25 @@ export function ingredientsForVariant(recipe: Recipe, variantId?: Id): RecipeIng
   return recipe.ingredients.filter(
     (ingredient) => ingredient.variantId === undefined || ingredient.variantId === chosen,
   );
+}
+
+/**
+ * Spec 0210, REQ-004 (K13-06): the recipe as a card of the agent shows it in the variant it meant
+ * („Mango-Curry · mit Hähnchen“). Spec 0214, AC-024 (K14-05): only that variant, so the diet badge
+ * is its own and no „vegan möglich“ of another variant. The standard variant, an unknown name or
+ * none leave the recipe as it is.
+ */
+export function recipeInVariant(recipe: Recipe, variantName: string | undefined): Recipe {
+  if (!variantName) return recipe;
+  const wanted = normalizeText(variantName);
+  const variant = recipe.variants.find((entry) => normalizeText(entry.name) === wanted);
+  if (!variant || variant.id === defaultVariantId(recipe)) return recipe;
+  return {
+    ...recipe,
+    title: `${recipe.title} · ${variant.name}`,
+    variants: [{ ...variant, isDefault: true }],
+    ingredients: ingredientsForVariant(recipe, variant.id),
+  };
 }
 
 /**

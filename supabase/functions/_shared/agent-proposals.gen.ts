@@ -455,10 +455,14 @@ const PARAMETERS: Record<AgentProposalTool, Record<string, unknown>> = {
         items: {
           type: 'object',
           additionalProperties: false,
-          required: ['kind', 'id'],
+          required: ['kind', 'id', 'variant'],
           properties: {
             kind: { type: 'string', enum: [...AGENT_ENTITY_KINDS] },
             id: { type: 'string', description: 'die id aus dem Werkzeug-Ergebnis' },
+            variant: nullable(
+              'string',
+              'nur bei einem Rezept in einer bestimmten Variante: ihr Name (aus variant_diets), sonst null',
+            ),
           },
         },
       },
@@ -1371,6 +1375,8 @@ export function parseImageArgs(raw: string, max: number): ImageArgs | undefined 
 export const AgentEntityRefSchema = z.strictObject({
   kind: z.enum(AGENT_ENTITY_KINDS),
   id: z.uuid(),
+  /** Spec 0210, REQ-004 (K13-06): the variant of a recipe the agent means („mit Hähnchen“). */
+  variant: z.string().min(1).max(80).optional(),
 });
 export type AgentEntityRef = z.infer<typeof AgentEntityRefSchema>;
 
@@ -1387,7 +1393,13 @@ export function parseEntitiesArgs(raw: string): {
   const args = record(json(raw));
   const items: AgentEntityRef[] = [];
   for (const entry of Array.isArray(args.items) ? args.items : []) {
-    const parsed = AgentEntityRefSchema.safeParse(entry);
+    const raw = record(entry);
+    const variant = typeof raw.variant === 'string' ? oneLine(raw.variant).slice(0, 80) : '';
+    const parsed = AgentEntityRefSchema.safeParse({
+      kind: raw.kind,
+      id: raw.id,
+      ...(variant ? { variant } : {}),
+    });
     if (!parsed.success || items.some((item) => item.id === parsed.data.id)) continue;
     if (items.length >= AGENT_PROPOSAL_LIMITS.entities) break;
     items.push(parsed.data);
@@ -1395,4 +1407,59 @@ export function parseEntitiesArgs(raw: string): {
   const title = typeof args.title === 'string' ? oneLine(args.title).slice(0, 60) : '';
   const allFrom = AGENT_LIST_SOURCES.find((source) => source === args.all_from);
   return { ...(title ? { title } : {}), items, ...(allFrom ? { allFrom } : {}) };
+}
+
+/**
+ * Spec 0204, REQ-004 (Z12-06): the entities a change card finds by id only – the app has no name
+ * to fall back on, so a wrong id would show „Den Eintrag gibt es nicht“.
+ */
+export const ID_CHECKED_ENTITIES = ['calendar', 'trip', 'recurring'] as const;
+export type IdCheckedEntity = (typeof ID_CHECKED_ENTITIES)[number];
+
+type IdAction = Pick<AgentAction, 'kind' | 'entity' | 'id' | 'name'>;
+
+const idChecked = (action: IdAction): IdCheckedEntity | undefined =>
+  action.kind === 'change_entry'
+    ? ID_CHECKED_ENTITIES.find((entity) => entity === action.entity)
+    : undefined;
+
+/** The ids per entity the edge function looks up in the chat's household. */
+export function idCheckIds(
+  actions: readonly IdAction[],
+): Partial<Record<IdCheckedEntity, string[]>> {
+  const ids: Partial<Record<IdCheckedEntity, string[]>> = {};
+  for (const action of actions) {
+    const entity = idChecked(action);
+    if (entity && action.id) ids[entity] = [...(ids[entity] ?? []), action.id];
+  }
+  return ids;
+}
+
+const ID_FIX: Record<IdCheckedEntity, string> = {
+  calendar:
+    'Nimm die id des Eintrags aus calendar (Feld id, nicht item_id) und schick die Karte noch einmal. Ein Termin einer Serie hat keine id: den ändert die Person im Kalender.',
+  trip: 'Nimm die id aus list_trips und schick die Karte noch einmal.',
+  recurring: 'Nimm die id aus list_recurring_items und schick die Karte noch einmal.',
+};
+
+/** The lines whose id the household does not have; an entity whose lookup failed is not judged. */
+export function unknownIdProblems(
+  actions: readonly IdAction[],
+  known: Partial<Record<IdCheckedEntity, ReadonlySet<string>>>,
+): AgentProblem[] {
+  return actions.flatMap((action, index) => {
+    const entity = idChecked(action);
+    const found = entity ? known[entity] : undefined;
+    if (!entity || !found || !action.id || found.has(action.id)) return [];
+    return [
+      {
+        line: index + 1,
+        name: action.name,
+        field: 'id',
+        value: action.id,
+        problem: 'Diesen Eintrag gibt es nicht',
+        fix: ID_FIX[entity],
+      },
+    ];
+  });
 }

@@ -2,7 +2,7 @@ import { moveInOrder } from './areas';
 import { daysBetween, formatShortDate, weekdayShort } from './dates';
 import { groupPath, groupProblem } from './ingredient-groups';
 import { overviewSection } from './overview';
-import { normalizeText } from './text';
+import { collapseSpaces, normalizeText } from './text';
 import { stripeText, tripEndLabel, type TripStripe } from './trips';
 import type {
   Id,
@@ -119,7 +119,7 @@ export function perDayDescription(days: number, perDay: number): string {
 
 /** Collapses inner whitespace and trims, the form the database stores (`name = btrim(name)`). */
 export function cleanPackingName(text: string): string {
-  return text.replace(/\s+/g, ' ').trim();
+  return collapseSpaces(text);
 }
 
 /**

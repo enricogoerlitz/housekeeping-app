@@ -10,6 +10,7 @@ import {
   newRecipe,
   parseIngredientBlock,
   placeIngredientRow,
+  recipeDeletionCounts,
   recipeDeletionEffect,
   removeEntryContributions,
   removeIngredient,
@@ -476,6 +477,25 @@ export function recipeDeletionListShare(
     entries: effect.removedIds.length,
     ingredients: entriesOnList(data.items, effect.removedIds),
   };
+}
+
+/**
+ * Spec 0215, REQ-013 (L14-03): what deleting the recipe does besides, for its question: entries
+ * that go, entries kept as text, stars and comments that go with it.
+ */
+export function recipeDeletionSummary(
+  recipeId: Id,
+): { removed: number; kept: number; ratings: number; comments: number } | undefined {
+  const data = getData();
+  const recipe = data.recipes.find((candidate) => candidate.id === recipeId);
+  if (!recipe) return undefined;
+  return recipeDeletionCounts({
+    recipe,
+    entries: data.planEntries,
+    today: getState().today,
+    collectionRecipes: data.collectionRecipes,
+    comments: data.itemComments,
+  });
 }
 
 /**

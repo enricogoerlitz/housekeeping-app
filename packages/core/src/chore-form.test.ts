@@ -43,7 +43,7 @@ describe('newChoreDraft (spec 0003, AC-036)', () => {
     expect(draft).toMatchObject({
       title: '',
       rhythm: 'weekly',
-      weekdays: [],
+      weekdays: [5],
       monthDay: 20,
       assignment: 'rotating',
       fixedMemberId: enrico.id,
@@ -65,7 +65,7 @@ describe('choreDraftErrors (AC-052)', () => {
   });
 
   it('a weekly rhythm needs at least one day; other rhythms do not', () => {
-    const draft = { ...newChoreDraft(today, enrico.id), title: 'Bad putzen' };
+    const draft = { ...newChoreDraft(today, enrico.id), title: 'Bad putzen', weekdays: [] };
     expect(choreDraftErrors(draft)).toEqual({ weekdays: 'Wähle mindestens einen Tag.' });
     expect(choreDraftErrors({ ...draft, rhythm: 'monthly' })).toEqual({});
     expect(choreDraftErrors({ ...draft, weekdays: [1] })).toEqual({});
@@ -329,5 +329,11 @@ describe('choreDraftChanged (spec 0174, REQ-001)', () => {
 
   it('AC-002: spaces around the title do not count', () => {
     expect(choreDraftChanged({ ...opened, title: ` ${opened.title} ` }, opened)).toBe(false);
+  });
+});
+
+describe("spec 0196, REQ-008: a new weekly chore has today's weekday", () => {
+  it('AC-013: on a Tuesday "Di" is chosen', () => {
+    expect(newChoreDraft('2026-12-22', enrico.id).weekdays).toEqual([2]);
   });
 });

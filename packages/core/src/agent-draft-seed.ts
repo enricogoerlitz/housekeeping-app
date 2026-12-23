@@ -25,7 +25,7 @@ import {
   type ResolvedDraft,
 } from './agent-drafts';
 import { formatShortDate, isoWeekday, weekdayShort } from './dates';
-import type { Activity, Id, MealSlot, Member, Recipe, Restaurant } from './types';
+import type { Activity, Id, ISODate, MealSlot, Member, Recipe, Restaurant } from './types';
 
 // Spec 0123, REQ-004/REQ-005: an agent's calendar entry draft in the app. The card resolves the
 // drafts against the cache with the same rules as the edge function (resolveDrafts), and each
@@ -202,11 +202,12 @@ export function calendarDraftSeed(
   };
 }
 
-/** A row of the drafts card (AC-014): "DB Fahrt" · "Fr 11.12. · 07:10–11:40" · "verknüpft". */
+/** A row of the drafts card (AC-014): "DB Fahrt" · "Fr 11.12. · 07:10–11:40" · "neu". */
 export interface DraftRow {
   title: string;
   detail: string;
-  status: 'verknüpft' | 'neu' | 'mehrdeutig' | 'Freitext' | 'offen';
+  /** Empty for a found target: nothing to say about it (spec 0204, AC-009). */
+  status: '' | 'neu' | 'mehrdeutig' | 'Freitext' | 'offen';
   /** Saving it creates the activity or restaurant first ("Prüfen und anlegen"). */
   creates: boolean;
   /**
@@ -227,25 +228,44 @@ function preview(label: string, value: string | null | undefined): string | unde
 }
 
 const STATUS: Record<ResolvedDraft['target']['status'], DraftRow['status']> = {
-  linked: 'verknüpft',
+  linked: '',
   new: 'neu',
   ambiguous: 'mehrdeutig',
   text: 'Freitext',
   open: 'offen',
 };
 
+/**
+ * The day and time of a row: "Fr 11.12. · 07:10–11:40", "Do 24.12. · Abend", "vorgemerkt"; also
+ * what the dialog saved (spec 0193, AC-016: the day may have changed there).
+ */
+export function draftDayDetail(input: {
+  date: ISODate | null | undefined;
+  startsAt?: string;
+  endsAt?: string;
+  slotName?: string;
+}): string {
+  const day = input.date
+    ? `${weekdayShort(input.date)} ${formatShortDate(input.date)}`
+    : 'vorgemerkt';
+  const time = input.startsAt
+    ? input.endsAt
+      ? `${input.startsAt}–${input.endsAt}`
+      : input.startsAt
+    : input.slotName;
+  return [day, time].filter(Boolean).join(' · ');
+}
+
 export function draftRow(resolved: ResolvedDraft): DraftRow {
   const { target } = resolved;
   const { entry } = resolved.draft;
   const title = target.status === 'text' ? target.text : (target.name ?? 'Was steht an?');
-  const day = entry.date
-    ? `${weekdayShort(entry.date)} ${formatShortDate(entry.date)}`
-    : 'vorgemerkt';
-  const time = entry.starts_at
-    ? entry.ends_at
-      ? `${entry.starts_at}–${entry.ends_at}`
-      : entry.starts_at
-    : resolved.slot?.name;
+  const when = draftDayDetail({
+    date: entry.date,
+    ...(entry.starts_at ? { startsAt: entry.starts_at } : {}),
+    ...(entry.ends_at ? { endsAt: entry.ends_at } : {}),
+    ...(resolved.slot?.name ? { slotName: resolved.slot.name } : {}),
+  });
   const repeat = repeatOf(entry);
   const rule = repeat && entry.date ? repeatRule(repeat) : undefined;
   const create = target.status === 'new' ? target.create : undefined;
@@ -262,7 +282,7 @@ export function draftRow(resolved: ResolvedDraft): DraftRow {
   ].filter(Boolean);
   return {
     title,
-    detail: [day, time, rule && entry.date ? seriesRuleLabel(rule, entry.date) : undefined]
+    detail: [when, rule && entry.date ? seriesRuleLabel(rule, entry.date) : undefined]
       .filter(Boolean)
       .join(' · '),
     status: STATUS[target.status],

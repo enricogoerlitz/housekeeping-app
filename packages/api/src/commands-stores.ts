@@ -1,5 +1,6 @@
 import {
   areaSortPatches,
+  collapseSpaces,
   moveInOrder,
   nextAreaSort,
   normalizeText,
@@ -19,10 +20,8 @@ import { commit, getData, newId, updateData } from './store';
 export const AREA_NAME_MAX_LENGTH = 80;
 const STORE_NAME_MAX_LENGTH = 80;
 
-const collapse = (text: string) => text.replace(/\s+/g, ' ').trim();
-
 function storeName(name: string): string {
-  const trimmed = collapse(name);
+  const trimmed = collapseSpaces(name);
   if (!trimmed) throw new Error('Name fehlt');
   if (Array.from(trimmed).length > STORE_NAME_MAX_LENGTH) {
     throw new Error(`Höchstens ${STORE_NAME_MAX_LENGTH} Zeichen`);
@@ -45,7 +44,7 @@ function patchStore(storeId: Id, patch: (store: Store) => Store): void {
  * one. Online only; assigning it to an article is `assignArticleArea`.
  */
 export function createArea(name: string): Id {
-  const trimmed = name.trim().replace(/\s+/g, ' ');
+  const trimmed = collapseSpaces(name);
   if (!trimmed) throw new Error('Name fehlt');
   if (trimmed.length > AREA_NAME_MAX_LENGTH) {
     throw new Error(`Höchstens ${AREA_NAME_MAX_LENGTH} Zeichen`);
@@ -66,7 +65,7 @@ export function createArea(name: string): Id {
 export function renameArea(areaId: Id, name: string): void {
   const problem = validateAreaName(name, getData().areas, areaId);
   if (problem) throw new Error(problem.message);
-  const trimmed = collapse(name);
+  const trimmed = collapseSpaces(name);
   commit({ path: 'diff' }, () =>
     updateData((data) => ({
       ...data,

@@ -15,6 +15,8 @@ import {
   groupName,
   groupPath,
   groupProblem,
+  ingredientArticleName,
+  parseAmount,
   ingredientLine,
   ingredientSections,
   ingredientsForVariant,
@@ -78,6 +80,7 @@ import { IngredientsPasteSheet } from '../ingredients-paste-sheet';
 import { ServingsStepper } from '../servings-stepper';
 
 import { CopyIngredientsSheet } from './copy-ingredients-sheet';
+import { ingredientEmptyLabel } from './ingredient-label';
 import { RecipeSection } from './common';
 import { OpenRows } from './open-rows';
 import { TextSheet } from './text-sheet';
@@ -310,8 +313,10 @@ function IngredientsRead(props: {
                     key={ingredient.id}
                     testID={`ingredient-${ingredient.id}`}
                     onPress={() => edit(ingredient)}
+                    // Spec 0197, REQ-011: amount and name can be marked and copied.
+                    selectable
                     hint={online.hint}
-                    title={<IngredientTitle ingredient={ingredient} />}
+                    title={<IngredientTitle ingredient={ingredient} factor={factor} />}
                     accessibilityLabel={[
                       ingredientLine(
                         ingredient,
@@ -337,7 +342,9 @@ function IngredientsRead(props: {
                         {/* ⋯ last in the row (review 03.12., finding 35). */}
                         <IconButton
                           icon="shopping-basket"
-                          label={`${articlesById[ingredient.articleId]?.name ?? ''} ist alle`}
+                          label={ingredientEmptyLabel(
+                            articlesById[ingredient.articleId]?.name ?? '',
+                          )}
                           onPress={() => markEmpty(ingredient)}
                           testID={`ingredient-empty-${ingredient.id}`}
                         />
@@ -486,7 +493,10 @@ function householdArticleId(draft: IngredientsDraft, key: string): Id | undefine
 }
 
 function rowName(row: IngredientRow, articlesById: Record<Id, Article>): string {
-  return [row.amountText.trim(), rowArticleName(row, articlesById)].filter(Boolean).join(' ');
+  // Spec 0218, REQ-005 (L15-12): "1 Zwiebel" as on the recipe page.
+  const amount = row.amountText.trim();
+  const name = ingredientArticleName(rowArticleName(row, articlesById), parseAmount(amount));
+  return [amount, name].filter(Boolean).join(' ');
 }
 
 type FieldsSheet =
@@ -947,14 +957,16 @@ function VariantSheet(props: {
  * The article's name, the Hinweis after "·" (only for cooking, spec 0007, AC-011) and the default
  * "Zusatz" that goes onto the shopping list: "Frischkäse · zimmerwarm (Philadelphia)" (AC-012).
  */
-function IngredientTitle(props: { ingredient: RecipeIngredient }) {
+function IngredientTitle(props: { ingredient: RecipeIngredient; factor: number }) {
   const { ingredient } = props;
   const article = useArticlesById()[ingredient.articleId];
+  // Spec 0196, AC-008: "1 Zwiebel" after the scaled amount.
+  const scaled = ingredient.amount ? scaleAmount(ingredient.amount, props.factor) : undefined;
   return (
     <View>
       {/* Content to copy stays selectable, unlike the controls around it (spec 0019, AC-002). */}
       <Text variant="rowTitle" selectable>
-        {article?.name ?? ''}
+        {ingredientArticleName(article?.name ?? '', scaled)}
         {ingredient.prepNote ? (
           <Text variant="body" testID={`ingredient-prep-note-${ingredient.id}`}>
             {' · '}

@@ -1,11 +1,13 @@
 import { useSyncState } from '@housekeeping/api';
-import { highlightedTab, type Origin } from '@housekeeping/core';
+import { highlightedTab, SECTION_START, type Origin } from '@housekeeping/core';
 import {
-  KEYBOARD_HIDES,
+  TAB_BAR_ROOM,
   NotesArea,
   OfflineBanner,
+  SkipLink,
   TAB_BAR_HEIGHT,
   TabBar,
+  Text,
   useBottomInset,
   useBreakpoint,
   useKeyboard,
@@ -27,7 +29,7 @@ import { Platform, View } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
 import { SafeAreaInsetsContext, useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { OFFLINE_BANNER_TEXT } from '@/features/shell/offline';
+import { OFFLINE_BANNER_TEXT, pendingText, useSentNotice } from '@/features/shell/offline';
 import { InstallHint, useInstallHintVisible } from '@/features/shell/install-hint';
 import {
   followTabs,
@@ -48,11 +50,16 @@ import { useActiveSection, usePressSection } from '@/lib/url-state';
 // (offline, update, install), the tab bar on phones or the sidebar on wider screens, and the moves
 // between the tabs. Each experience passes its tabs, its bar and its sidebar.
 
+/** The name of the tab bar and the sidebar (spec 0194, REQ-013). */
+export const NAVIGATION_LABEL = 'Hauptnavigation';
+
 /** What the sidebar of an experience gets. */
 export interface ExperienceSidebarProps {
   items: NavItem[];
   activeKey: string;
   onSelect: (key: string) => void;
+  /** The start page of an area, for its link (spec 0197, REQ-010). */
+  itemHref: (key: string) => string | undefined;
   /** Tab route that is open, to highlight an entry outside the bar (none while a tab is). */
   activeRoute: string;
 }
@@ -100,6 +107,7 @@ export function ExperienceTabs(props: ExperienceTabsProps) {
     settled.current = shown;
   }, [shown, pathname, reducedMotion]);
   const insets = useSafeAreaInsets();
+  useSentNotice();
   const notesVisible = useShellNotesVisible(props.hideOfflineNote?.(segments) ?? false);
   // Spec 0171, REQ-009 (BL-03): the notes glide in and out; going ones keep what they said.
   const presence = useNotesPresence(notesVisible !== undefined);
@@ -121,6 +129,8 @@ export function ExperienceTabs(props: ExperienceTabsProps) {
         paddingRight: insets.right,
       }}
     >
+      {/* Spec 0194, REQ-013 (Y11-11): the first stop of the keyboard, past the navigation. */}
+      {Platform.OS === 'web' ? <SkipLink label="Zum Inhalt" /> : null}
       {presence.present && notes ? (
         // Closed it is as high as the status bar, the room the pages keep free without notes.
         <NotesArea open={presence.open} collapsedHeight={insets.top} testID="shell-notes">
@@ -143,9 +153,13 @@ export function ExperienceTabs(props: ExperienceTabsProps) {
             // Spec 0069 (Enrico 01.12.): on phones the bar lies over the pages and each page keeps its
             // room free itself, so a page opened without the bar (the agent) slides in over a page
             // that keeps its layout; before, the bar went at the tap and the page behind grew.
-            screenLayout={
-              isPhone ? (args) => <BarRoom route={args.route}>{args.children}</BarRoom> : undefined
-            }
+            // Spec 0215, REQ-002 (D14-02): on every width, so the page keeps its tree (and what is
+            // typed in its window) when the window gets narrower than a phone or wider again.
+            screenLayout={(args) => (
+              <BarRoom route={args.route} phone={isPhone}>
+                {args.children}
+              </BarRoom>
+            )}
             // "Zurück" from a page under "Verwalten" or the settings returns to the tab it was opened
             // from (spec 0005, AC-054).
             backBehavior="history"
@@ -195,6 +209,7 @@ function ShellNotes(props: { offline: boolean; install: boolean; offlineText: st
       }}
     >
       {props.offline ? <OfflineBanner text={props.offlineText} /> : null}
+      {props.offline ? <PendingLine /> : null}
       <UpdateBanner />
       {props.install ? <InstallHint /> : null}
     </View>
@@ -202,10 +217,33 @@ function ShellNotes(props: { offline: boolean; install: boolean; offlineText: st
 }
 
 /**
- * The room of the tab bar under a page on phones; none under a page that covers the bar: the agent,
- * or cooking and store mode while their tab is the one shown.
+ * Spec 0192, REQ-010 (O11-07): what waits for the network, with the same dot as the items on
+ * "Liste", so the dot explains itself; on every page, store mode included.
  */
-function BarRoom(props: { route: { name: string }; children: ReactNode }) {
+function PendingLine() {
+  const theme = useTheme();
+  const { unsent } = useSyncState();
+  if (unsent === 0) return null;
+  return (
+    <View
+      testID="pending-note"
+      style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12 }}
+    >
+      <View
+        style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: theme.colors.accent }}
+      />
+      <Text variant="small" color="muted">
+        {pendingText(unsent)}
+      </Text>
+    </View>
+  );
+}
+
+/**
+ * The room of the tab bar under a page on phones; none under a page that covers the bar: the agent,
+ * or cooking and store mode while their tab is the one shown. Wider, only the page's frame.
+ */
+function BarRoom(props: { route: { name: string }; phone: boolean; children: ReactNode }) {
   const bottom = useBottomInset();
   const keyboard = useKeyboard();
   const focused = useIsFocused();
@@ -220,10 +258,10 @@ function BarRoom(props: { route: { name: string }; children: ReactNode }) {
       <View style={{ flex: 1 }}>{props.children}</View>
       {/* Spec 0091: a keyboard only expected leaves the bar its room until it comes. Spec 0168,
           AC-002: on the web the room goes and comes back with the page height, as the bar does. */}
-      {(Platform.OS === 'web' || !keyboard.open || keyboard.expected) && !covers ? (
-        <View style={{ height: TAB_BAR_HEIGHT + bottom }} {...KEYBOARD_HIDES} />
+      {props.phone && (Platform.OS === 'web' || !keyboard.open || keyboard.expected) && !covers ? (
+        <View style={{ height: TAB_BAR_HEIGHT + bottom }} {...TAB_BAR_ROOM} />
       ) : null}
-      {barLeaves ? <TabBarCopy /> : null}
+      {props.phone && barLeaves ? <TabBarCopy /> : null}
     </View>
   );
 }
@@ -276,6 +314,10 @@ function Navigation(props: BottomTabBarProps & { config: ExperienceTabsProps }) 
       items: nav,
       activeKey,
       onSelect: select,
+      itemHref: (key) => {
+        const section = config.sectionOfKey[key];
+        return section ? SECTION_START[section] : undefined;
+      },
       // One mark only: an entry under "Verwalten" only while no tab is highlighted (spec 0057,
       // AC-017; spec 0035, K-04).
       activeRoute: activeKey ? '' : activeRoute,
@@ -287,7 +329,7 @@ function Navigation(props: BottomTabBarProps & { config: ExperienceTabsProps }) 
     // Over the pages: each keeps the room under it itself (BarRoom).
     <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0 }}>
       {config.renderAboveBar?.(activeKey)}
-      <TabBar items={nav} activeKey={activeKey} onSelect={select} />
+      <TabBar label={NAVIGATION_LABEL} items={nav} activeKey={activeKey} onSelect={select} />
     </View>
   );
 }

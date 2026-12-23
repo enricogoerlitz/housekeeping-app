@@ -17,11 +17,14 @@ import {
 // Spec 0063 — Planvorschläge: three suggestions in the add window of a day (A) and "Was kochen
 // wir?" above the week (C). The seed's recipes have ingredients and little history, so the
 // suggestions exist; which three they are is the core's business (plan-suggestions.test.ts),
-// here only what a person sees and does. The week two weeks ahead has free evenings.
+// here only what a person sees and does. The week three weeks ahead has free evenings: in the one
+// before, "Urlaub Mallorca" (today + 12 to 18) takes the whole household away (spec 0196, REQ-001).
 
 freshSeed();
 
-const LATER_WEEK = day(14);
+const LATER_WEEK = day(21);
+/** Still free after the test that plans a dish on `LATER_WEEK` (spec 0208: no suggestions on a taken evening). */
+const FREE_DAY = day(22);
 
 function entriesOf(page: Page, date: string): Locator {
   return dayBlock(page, date).locator(PLAN_ENTRY);
@@ -143,7 +146,7 @@ test('AC-019 / AC-021: a vorgemerkt dish stands under "Vorgemerkt" and a tap mov
 
 test('AC-023: offline the suggestions stay visible and "+" is greyed out', async ({ page }) => {
   // Offline the day's "Hinzufügen" is greyed out itself, so the window is opened online.
-  await openAddWindow(page, LATER_WEEK);
+  await openAddWindow(page, FREE_DAY);
   const add = tid(page, 'plan-suggestions-list')
     .locator('[data-testid^="plan-suggestion-add-"]')
     .first();

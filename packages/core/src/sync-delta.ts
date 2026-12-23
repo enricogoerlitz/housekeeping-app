@@ -179,7 +179,8 @@ function applyHousehold(
     for (const tombstone of incomingTombstones) cursor = later(cursor, tombstone.deletedAt);
     if (cursor === undefined) continue;
 
-    // A tombstone older than the next request's start can no longer meet an older row version.
+    // A tombstone older than any next request's start can no longer meet an older row version
+    // (the start is never before cursor minus the window).
     const horizon = minus(cursor, SAFETY_WINDOW_MS);
     const kept = Object.entries(applied.tombstones).filter(
       ([, deletedAt]) => compareTimestamps(deletedAt, horizon) >= 0,
@@ -206,8 +207,11 @@ export function applyPull(cache: SyncCache, pull: PullResult): SyncCache {
 }
 
 /**
- * What to ask the server for: per household the tables' cursors minus the safety window, or a
- * full load for households never loaded and for the ones named.
+ * What to ask the server for: per table changes since the later of its cursor and the household's
+ * last pull, minus the safety window; a full load for households never loaded and for the ones
+ * named. Spec 0192, REQ-001: a row the last pull (server time S) could not see commits after its
+ * snapshot, so its `updated_at` (start of its transaction) is after S minus the window. Measuring
+ * from the cursor alone sent a quiet table's last two minutes again with every pull.
  */
 export function pullRequestFor(cache: SyncCache, fullHouseholdIds: string[] = []): PullRequest {
   const households: Record<string, HouseholdPullRequest> = {};
@@ -219,7 +223,7 @@ export function pullRequestFor(cache: SyncCache, fullHouseholdIds: string[] = []
     }
     const since: Record<string, string> = {};
     for (const [table, cursor] of Object.entries(household.cursors)) {
-      since[table] = minus(cursor, SAFETY_WINDOW_MS);
+      since[table] = minus(later(cursor, household.pulledAt), SAFETY_WINDOW_MS);
     }
     households[householdId] = { full: false, since };
   }

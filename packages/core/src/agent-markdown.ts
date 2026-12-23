@@ -1,5 +1,6 @@
 // Spec 0069, REQ-007 (AC-011): a chat with the agent as Markdown, for the clipboard or the share
 // menu of the device. Stays on the device; there is no link on a server (decision 3).
+import { markdownPlainText } from './answer-plain';
 
 /** A paragraph of text, or the names of a set of cards (a list). */
 export type ChatExportPart = string | readonly string[];
@@ -19,9 +20,14 @@ function partMarkdown(part: ChatExportPart): string {
     .join('\n');
 }
 
-/** One message without a heading ("Kopieren" under it). */
+/** One message without a heading. */
 export function messageMarkdown(parts: readonly ChatExportPart[]): string {
   return parts.map(partMarkdown).filter(Boolean).join('\n\n');
+}
+
+/** Spec 0193, REQ-012: "Kopieren" under a message, as plain text for a messenger or a note. */
+export function messagePlainText(parts: readonly ChatExportPart[]): string {
+  return markdownPlainText(messageMarkdown(parts));
 }
 
 /** The whole chat: the title as `#`, each message under `## Du` or `## Agent`. */

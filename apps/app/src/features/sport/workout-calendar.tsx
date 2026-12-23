@@ -1,5 +1,5 @@
 import {
-  moveTraining,
+  moveTrainingWithTermin,
   useActivitySeries,
   useActivitySeriesExceptions,
   usePlanEntries,
@@ -8,10 +8,11 @@ import {
   type WorkoutListItem,
 } from '@housekeeping/api';
 import {
-  addDays,
   choreDayLabel,
   hasLink,
   linkedEntry,
+  sportQuickDays,
+  terminOnlyFor,
   type ISODate,
   type MealPlanEntry,
 } from '@housekeeping/core';
@@ -65,11 +66,13 @@ export function WorkoutCalendar(props: { workout: WorkoutListItem; readOnly: boo
           testID="workout-calendar"
         />
       ) : null}
-      {props.readOnly ? null : (
+      {/* Spec 0200, REQ-015 (SA11-13): with a Termin the day chip in the head is the one way to
+          change it; „Termin wählen“ stays for a training without one. */}
+      {props.readOnly || linked ? null : (
         <Row>
           <Button
-            label={linked ? 'Termin ändern' : 'Termin wählen'}
-            icon={linked ? 'calendar-days' : 'calendar-plus'}
+            label="Termin wählen"
+            icon="calendar-plus"
             variant="secondary"
             size="sm"
             onPress={() => setAsking(true)}
@@ -94,14 +97,22 @@ function useLinkedEntry(workout: WorkoutListItem): MealPlanEntry | undefined {
 
 /**
  * Spec 0170, AC-022 (SP-27): the name of the Termin that stays in the calendar when this training
- * goes and no other one hangs at it; the Termin itself is never deleted with it.
+ * goes and no other one hangs at it. Spec 0201, REQ-006: a Termin made for this training only goes
+ * with it online (`goes`, „am Mi 23.12.“); offline it stays as before.
  */
-export function useTerminLeftAlone(workout: WorkoutListItem): string | undefined {
+export function useTerminLeftAlone(
+  workout: WorkoutListItem,
+  online: boolean,
+): { name: string; goes?: { name: string; day: string } } | undefined {
   const linked = useLinkedEntry(workout);
   const nameOf = useEntryName();
+  const today = useToday();
   const at = useWorkoutsAtEntry(linked);
   if (!linked || at.some((other) => other.id !== workout.id)) return undefined;
-  return nameOf(linked);
+  const name = nameOf(linked);
+  return online && linked.date !== null && terminOnlyFor(linked, workout, at)
+    ? { name, goes: { name, day: choreDayLabel(linked.date, today) } }
+    : { name };
 }
 
 /**
@@ -131,7 +142,8 @@ export function TerminSheet(props: {
     setBusy(true);
     try {
       const link = await termin.resolve();
-      moveTraining(workout.id, date, link);
+      // Spec 0201, REQ-006: the Termin made for this training only goes along.
+      moveTrainingWithTermin(workout.id, date, link);
       props.onClose();
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Das ging nicht.');
@@ -164,11 +176,8 @@ export function TerminSheet(props: {
             today={today}
             value={date}
             onChange={setDate}
-            quick={[
-              { date: today, label: 'Heute' },
-              { date: addDays(today, 1), label: 'Morgen' },
-              { date: addDays(today, -1), label: 'Gestern' },
-            ]}
+            // Spec 0200, REQ-014 (SA11-17): the chips of every Sport sheet, the training's day its own.
+            quick={sportQuickDays(today, { past: true, suggested: props.date })}
             past
             testIDPrefix="workout-calendar-day"
           />
