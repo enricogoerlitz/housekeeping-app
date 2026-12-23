@@ -50,6 +50,11 @@ auf „Abbrechen“ und verlangt das Wort „löschen“. Offline: nur online.
   bestätigt · Dann wird nichts gelöscht, das Fenster nennt „Enrico & Nadja“ jetzt bei den zu löschenden
   Haushalten, sagt „Inzwischen hat sich etwas geändert“ und verlangt das Wort noch einmal
 
+- AC-024: Angenommen Nadja hat früher einen Haushalt verlassen und ist jetzt in keinem · Wenn sie auf
+  „Willkommen“ „Konto löschen“ wählt · Dann nennt das Fenster nur das Profil als gelöscht und sagt, dass
+  im früheren Haushalt alles von damals ohne ihren Namen stehen bleibt, auch Trainings, Körperdaten und
+  KI-Chats; derselbe Satz steht im Fenster auch mit Haushalten
+
 **REQ-003 — Haushalte mit anderen Mitgliedern.** Die Person verlässt sie über `private.remove_member`
 wie bei „Haushalt verlassen“; Gemeinsames bleibt. Offline: nur online.
 
@@ -94,15 +99,25 @@ Konto). Offline: nur online.
   Mal · Dann ist das kein Fehler: Die App erkennt, dass es das Konto nicht mehr gibt, und zeigt dasselbe
   Ergebnis
 
-**REQ-007 — Nur das eigene Konto.** `delete_account` nimmt keine Angabe entgegen und wirkt auf
-`auth.uid()`. Offline: nur online.
+- AC-022: Angenommen der letzte Schritt bekommt keine Antwort und der Abgleich danach auch nicht · Dann
+  sagt das Fenster „Ob dein Konto gelöscht ist, zeigt sich, sobald wieder eine Verbindung da ist“ statt
+  „noch da“, auch beim nächsten Versuch ohne Verbindung
 
-- AC-017: Angenommen jemand ist nicht angemeldet · Wenn `delete_account` aufgerufen wird · Dann lehnt der
-  Server ab; ein zusätzlicher Parameter findet keine Funktion
+**REQ-007 — Nur das eigene Konto.** `delete_account` wirkt auf `auth.uid()`; die mitgeschickte ID
+vergleicht es nur damit. Wechselt die Anmeldung unterwegs, hört die App auf. Offline: nur online.
+
+- AC-017: Angenommen jemand ist nicht angemeldet, oder die mitgeschickte ID ist leer oder nicht die der
+  angemeldeten Person · Wenn `delete_account` aufgerufen wird · Dann lehnt der Server ab
+  (`not_authenticated`, `wrong_person`), bevor er irgendetwas anderes prüft oder ändert
 - AC-018: Angenommen Ben löscht sein Konto · Dann sind Konto, Profil und alle Daten von Enrico, Nadja und
   ihren Haushalten unverändert
 - AC-019: Angenommen Nadjas Zugangstoken gilt nach dem Löschen noch bis zu einer Stunde · Dann liest sie
   damit keine Zeile und kann keinen Haushalt anlegen
+
+- AC-023: Angenommen Nadjas Löschen läuft in einem Tab, und in einem zweiten meldet sie sich ab und
+  Enrico an · Wenn der laufende Schritt (Chat, Haushalt oder der letzte davor) endet · Dann sendet die App
+  keinen weiteren, sagt „Inzwischen hat sich die Anmeldung geändert“, und von Enrico ist nichts berührt,
+  auch seine Sitzung nicht
 
 **REQ-008 — Danach.** Das Gerät wird geleert wie beim Abmelden, und die Anmeldeseite sagt es. Offline:
 entfällt.
@@ -118,8 +133,8 @@ entfällt.
    oder verlässt, behält das Konto weiterhin.
 2. **`security definer`-Funktion statt Edge Function.** `postgres` darf auf dem gehosteten Projekt
    Zeilen in `auth.users` löschen (am 23.12.2026 in der Vorschau nur lesend geprüft:
-   `has_table_privilege` für `auth.users` und `auth.audit_log_entries`, alle Fremdschlüssel kaskadieren
-   oder leeren). So liegen Austritte, persönliche Zeilen und Konto in **einer** Transaktion; eine Edge
+   `has_table_privilege` für `auth.users`, `auth.audit_log_entries` und `auth.flow_state`; RLS ist dort an
+   und ohne Regel, `postgres` hat aber `BYPASSRLS`; alle Fremdschlüssel kaskadieren oder leeren). So liegen Austritte, persönliche Zeilen und Konto in **einer** Transaktion; eine Edge
    Function bräuchte den Server-Schlüssel und könnte dazwischen abbrechen. Kein neues Geheimnis.
 3. **Trainings, Körperdaten und eigene Ziele werden gelöscht**, abweichend vom Austritt (Specs 0111,
    0133, 0138: sie bleiben als „Ehemaliges Mitglied“). Es sind Gesundheitsdaten einer Person; im
@@ -145,14 +160,19 @@ entfällt.
 12. **Sicherungen** behalten gelöschte Daten bis zum Ende ihrer Frist (31 Tage täglich, 366 Tage
     monatlich, ADR-0015); nach einer Wiederherstellung wird die Löschung nachgeholt (`betrieb.md`).
 
+13. **Kein Löschen beim Verlassen und kein Nachziehen.** Was in früher verlassenen Haushalten steht, hat
+    keinen Bezug zur Person mehr und lässt sich nicht zuordnen; das Fenster sagt es (AC-024).
+14. **`auth.flow_state`** (nicht beendete Google-Anmeldungen, evtl. mit Google-Token) hat keinen
+    Fremdschlüssel und wird deshalb ausdrücklich gelöscht.
+
 ## Daten
 
-Migration `20261223060000_delete_account.sql`: `private.delete_account()` und die Hülle
-`public.delete_account()`; keine neue Tabelle oder Spalte.
+Migration `20261223060000_delete_account.sql`: `private.delete_account(uuid)` und die Hülle
+`public.delete_account(expected_profile_id)`; keine neue Tabelle oder Spalte.
 
 | Was                                                                                                                                              | Haushalt bleibt                                              | Haushalt nur mit dieser Person |
 | ------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------ | ------------------------------ |
-| `auth.users`, Identitäten, Sitzungen, Anmeldeprotokoll                                                                                           | gelöscht                                                     | gelöscht                       |
+| `auth.users`, Identitäten, Sitzungen, Anmeldeprotokoll, `auth.flow_state`                                                                        | gelöscht                                                     | gelöscht                       |
 | `profiles` (Name, E-Mail, Farbe, Ernährung, Abneigungen, Ansicht)                                                                                | gelöscht (Kaskade)                                           | gelöscht                       |
 | `household_members` (mit Sport-Farbe), `notification_settings`, `saved_prompt_pins`                                                              | gelöscht                                                     | gelöscht                       |
 | Bewertungen und Favoriten: `recipe_`, `restaurant_`, `activity_`, `visit_`, `trip_ratings`, `*_favorites`, `feedback_votes`                      | gelöscht                                                     | gelöscht                       |
@@ -172,17 +192,21 @@ Migration `20261223060000_delete_account.sql`: `private.delete_account()` und di
 
 ## Risiken
 
-| Risiko                                                     | Gegenmaßnahme                                                                                          | Test                      |
-| ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ | ------------------------- |
-| Jemand löscht ein fremdes Konto                            | nur `auth.uid()`, kein Parameter; `anon` ohne Recht                                                    | pgTAP AC-017, AC-018      |
-| Konto weg, Haushalt ohne Mitglied bleibt                   | `household_remaining` unter Sperre von Profil und Haushalten, dieselbe Transaktion                     | pgTAP AC-010              |
-| Zwei Mitglieder löschen ihr Konto gleichzeitig             | beide sperren die Haushaltszeile; die zweite Person sieht sich allein und wird abgelehnt               | zwei Sitzungen (Nachweis) |
-| Haushalt wird gelöscht, ohne dass die Rückfrage ihn nannte | Abgleich und Vergleich vor dem ersten Schritt; `begin_household_deletion` prüft „letztes Mitglied“     | api AC-006                |
-| Daten anderer Mitglieder gehen mit                         | jedes `delete` filtert auf die eigene ID; Austritt über `remove_member`                                | pgTAP AC-007, AC-011      |
-| Neue Tabelle mit Personenbezug wird vergessen              | pgTAP prüft alle Fremdschlüssel auf Mitgliedschaft und Profil: keine Zeile zeigt danach auf die Person | pgTAP AC-011              |
-| Abbruch mittendrin                                         | Konto zuletzt, eine Transaktion; vorherige Schritte sind wiederholbar                                  | api AC-014, pgTAP AC-015  |
-| Foundry-Inhalte bleiben                                    | `ai_chats_remaining`                                                                                   | pgTAP AC-012, api AC-014  |
-| Token gilt nach dem Löschen noch bis zu 1 Stunde           | ohne Mitgliedschaft liest RLS nichts; Anlegen scheitert am Fremdschlüssel                              | pgTAP AC-019              |
+| Risiko                                                                                                                                              | Gegenmaßnahme                                                                                                                                  | Test                              |
+| --------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------- |
+| Jemand löscht ein fremdes Konto                                                                                                                     | gelöscht wird immer `auth.uid()`; `anon` ohne Recht                                                                                            | pgTAP AC-017, AC-018              |
+| Konto weg, Haushalt ohne Mitglied bleibt                                                                                                            | `household_remaining` unter Sperre von Profil und Haushalten, dieselbe Transaktion                                                             | pgTAP AC-010                      |
+| Zwei Mitglieder löschen ihr Konto gleichzeitig                                                                                                      | beide sperren die Haushaltszeile; die zweite Person sieht sich allein und wird abgelehnt                                                       | zwei Sitzungen (Nachweis)         |
+| Anmeldung wechselt in einem anderen Tab, während das Löschen läuft (Tabs teilen sich die Sitzung)                                                   | Server vergleicht die erwartete Person zuerst; App prüft vor jeder Anfrage Sitzung und gespeicherte Person und beendet nie eine fremde Sitzung | pgTAP AC-017, api AC-023, Browser |
+| RLS auf `auth.users` macht das Löschen still wirkungslos                                                                                            | gab es das Profil und wurde keine Zeile gelöscht: `account_not_deleted`, alles zurück                                                          | pgTAP AC-015                      |
+| Früher verlassene Haushalte behalten Trainings, Körperdaten und Chats ohne Person (Specs 0111, 0133); nach dem Austritt ist niemand mehr zuzuordnen | bewusst so; das Fenster sagt es, auch auf „Willkommen“                                                                                         | core AC-024                       |
+| Fenster sagt „noch da“, obwohl das Konto weg ist                                                                                                    | unbekannter Ausgang hat einen eigenen Text                                                                                                     | api AC-022                        |
+| Haushalt wird gelöscht, ohne dass die Rückfrage ihn nannte                                                                                          | Abgleich und Vergleich vor dem ersten Schritt; `begin_household_deletion` prüft „letztes Mitglied“                                             | api AC-006                        |
+| Daten anderer Mitglieder gehen mit                                                                                                                  | jedes `delete` filtert auf die eigene ID; Austritt über `remove_member`                                                                        | pgTAP AC-007, AC-011              |
+| Neue Tabelle mit Personenbezug wird vergessen                                                                                                       | pgTAP prüft alle Fremdschlüssel auf Mitgliedschaft und Profil: keine Zeile zeigt danach auf die Person                                         | pgTAP AC-011                      |
+| Abbruch mittendrin                                                                                                                                  | Konto zuletzt, eine Transaktion; vorherige Schritte sind wiederholbar                                                                          | api AC-014, pgTAP AC-015          |
+| Foundry-Inhalte bleiben                                                                                                                             | `ai_chats_remaining`                                                                                                                           | pgTAP AC-012, api AC-014          |
+| Token gilt nach dem Löschen noch bis zu 1 Stunde                                                                                                    | ohne Mitgliedschaft liest RLS nichts; Anlegen scheitert am Fremdschlüssel                                                                      | pgTAP AC-019                      |
 
 Aus dem Security-Check (23.12.2026), keine Befunde ab „mittel“; bewusst so belassen:
 
@@ -190,8 +214,6 @@ Aus dem Security-Check (23.12.2026), keine Befunde ab „mittel“; bewusst so b
   schreibt (`chat_busy`). Vertrauen im Haushalt; ein neuer Versuch genügt.
 - Hinweis: Mit dem alten Zugangstoken (höchstens 1 Stunde) lassen sich Edge Functions ohne Haushaltsbezug
   noch aufrufen, wie nach jedem Abmelden; Daten sind nicht mehr erreichbar.
-- Hinweis: `auth.flow_state` (abgebrochene Google-Anmeldungen) hat keinen Fremdschlüssel; Supabase Auth
-  verwaltet die Zeilen selbst.
 - Hinweis: Schlägt beim Löschen eines Haushalts der KI-Agent fehl, sind dessen Fotos schon weg, wie bei
   „Haushalt löschen“ (Spec 0027). Hat die Person eigene Chats in gemeinsamen Haushalten, fällt der
   Ausfall vorher auf.
@@ -204,10 +226,14 @@ Aus dem Security-Check (23.12.2026), keine Befunde ab „mittel“; bewusst so b
 - [x] 4. App: Knopf, Fenster, Anmeldeseite (AC-001 bis AC-005, AC-020)
 - [x] 5. `betrieb.md`, `sync.md`, Glossar, Verweis in Spec 0027
 - [x] Nachweis (23.12.2026): pgTAP, core und api zuerst rot, dann grün; `pnpm format:check && pnpm check`
-      grün. pgTAP `delete_account` 41/41. Zwei Sitzungen gleichzeitig in der lokalen Datenbank: beide
+      grün. pgTAP `delete_account` 45/45. Zwei Sitzungen gleichzeitig in der lokalen Datenbank: beide
       Mitglieder löschen ihr Konto → die zweite Person bekommt `household_remaining`; Haushalt anlegen
       gegen Löschen → der eine wartet, dann lehnt der andere ab. Browser mit Wegwerf-Konten, Desktop
       hell und dunkel, Handy (Pixel 7) hell und dunkel: Fokus auf „Abbrechen“, Wort, offline, KI-Agent
       nicht erreichbar, letzter Schritt gescheitert, zweiter Versuch, echtes Foundry-Gespräch und Foto
       weg, zweites Gerät abgemeldet, verlorene Antwort, „Willkommen“; in Sport AC-006. Nicht im Browser:
       AC-005 (Unit-Test). e2e nicht gelaufen (Enricos Vorgabe bis zum Release).
+- [x] Nachbesserung nach dem unabhängigen Audit (23.12.2026), Tests zuerst rot: AC-017 mit erwarteter
+      Person, AC-015 `account_not_deleted`, `auth.flow_state`, AC-022, AC-023, AC-024. Im Browser mit zwei
+      Tabs: Löschen hängt im KI-Agenten, der andere Tab meldet eine zweite Person an → danach keine
+      weitere Anfrage, beide Konten, Haushalte und die neue Sitzung unberührt.

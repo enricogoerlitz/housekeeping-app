@@ -723,7 +723,8 @@ p_edited_at)` immer `deleted`. Beide `security invoker`, RLS prüft. Im Gerät
 
 - Nur online, nie über die Warteschlange. Reihenfolge der App: erst abgleichen, dann die selbst
   begonnenen KI-Chats in Haushalten mit anderen (`ai-agent` `delete`), dann die Haushalte ohne andere
-  Mitglieder wie bei „Haushalt löschen“, zuletzt `delete_account` (ohne Parameter, für `auth.uid()`).
+  Mitglieder wie bei „Haushalt löschen“, zuletzt `delete_account` (für `auth.uid()`; die mitgeschickte ID wird nur verglichen).
+  Vor jeder Anfrage prüft die App, ob Sitzung und Person noch dieselben sind; sonst hört sie auf.
 - `delete_account` lehnt mit `household_remaining` oder `ai_chats_remaining` ab, solange davon etwas
   übrig ist. Sonst löscht es in einer Transaktion Trainings, Körperdaten, eigene Ziele, das eigene
   „Rückgängig“ und Einladungen an die eigene Adresse, beendet die Mitgliedschaften (`remove_member`)

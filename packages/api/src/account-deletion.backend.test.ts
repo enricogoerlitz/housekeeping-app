@@ -1,12 +1,12 @@
 // Spec 0222 "Konto löschen", against the in-memory server: the own chats, the households only this
 // person is in, then the account; a failure on the way leaves an account that can try again.
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 
 import { currentAccountDeletionPlan, deleteAccountOnServer } from './account-deletion';
 import { H, withBackend } from './backend-test-helpers';
 import { createHousehold } from './commands-household';
 import { ENRICO, NADJA } from './seed/demo';
-import { OfflineError } from './store';
+import { getState, OfflineError } from './store';
 import { TransportError } from './transport';
 
 const fx = withBackend();
@@ -25,8 +25,29 @@ const MINE = ['0f222000-0000-4000-8000-000000000001', '0f222000-0000-4000-8000-0
 const HERS = '0f222000-0000-4000-8000-000000000003';
 
 const plan = () => currentAccountDeletionPlan(ENRICO);
-const deleteNow = () => deleteAccountOnServer(ENRICO, plan());
+const same = () => Promise.resolve(true);
+const deleteNow = () => deleteAccountOnServer(ENRICO, plan(), same);
 const sent = () => fx.calls.map((call) => call.fn);
+
+type Hook = () => unknown;
+const hooks = new Map<string, Hook>();
+const HOOKED = new Set(['agentDelete', 'syncPull']);
+beforeEach(() => {
+  hooks.clear();
+  const { server } = fx;
+  const transport = server.transport.bind(server);
+  server.transport = (userId) =>
+    new Proxy(transport(userId), {
+      get(target, property, receiver) {
+        const value: unknown = Reflect.get(target, property, receiver);
+        if (typeof value !== 'function' || !HOOKED.has(String(property))) return value;
+        return async (...args: unknown[]) => {
+          await hooks.get(String(property))?.();
+          return (value as (...values: unknown[]) => unknown).apply(target, args);
+        };
+      },
+    });
+});
 
 /** Enrico with two chats beside Nadja's, and "WG Köln" with a photo, only his. */
 async function start() {
@@ -61,7 +82,7 @@ describe('Konto löschen (spec 0222)', () => {
     ]);
     expect(fx.calls.slice(0, 2).map((call) => call.args)).toEqual(MINE.map((id) => [H, id]));
     expect(fx.calls[4]?.args[0]).toBe(wg);
-    expect(fx.calls.at(-1)?.args).toEqual([]);
+    expect(fx.calls.at(-1)?.args).toEqual([ENRICO]);
     expect(fx.server.media(photo)).toBeUndefined();
     await nadja.pull();
     const data = fx.nadjaData(nadja);
@@ -74,7 +95,7 @@ describe('Konto löschen (spec 0222)', () => {
     const { wg } = await start();
     const confirmed = plan();
     await fx.server.transport(NADJA).removeMember(H, NADJA);
-    await expect(deleteAccountOnServer(ENRICO, confirmed)).rejects.toThrow(
+    await expect(deleteAccountOnServer(ENRICO, confirmed, same)).rejects.toThrow(
       'Inzwischen hat sich etwas geändert.',
     );
     expect(sent()).toEqual([]);
@@ -113,7 +134,7 @@ describe('Konto löschen (spec 0222)', () => {
 
   it('AC-010: the server refuses while a household has only this person', async () => {
     await start();
-    await expect(fx.server.transport(ENRICO).deleteAccount()).rejects.toMatchObject({
+    await expect(fx.server.transport(ENRICO).deleteAccount(ENRICO)).rejects.toMatchObject({
       code: 'household_remaining',
     });
   });
@@ -121,14 +142,16 @@ describe('Konto löschen (spec 0222)', () => {
   it('AC-016: a second call of the server is no error', async () => {
     await start();
     await deleteNow();
-    await expect(fx.server.transport(ENRICO).deleteAccount()).resolves.toBeUndefined();
+    await expect(fx.server.transport(ENRICO).deleteAccount(ENRICO)).resolves.toBeUndefined();
   });
 
   it('AC-002: offline nothing is sent', async () => {
     const { engine } = await start();
     const confirmed = plan();
     engine.setSimulatedOffline(true);
-    await expect(deleteAccountOnServer(ENRICO, confirmed)).rejects.toBeInstanceOf(OfflineError);
+    await expect(deleteAccountOnServer(ENRICO, confirmed, same)).rejects.toBeInstanceOf(
+      OfflineError,
+    );
     expect(sent()).toEqual([]);
   });
 
@@ -136,9 +159,118 @@ describe('Konto löschen (spec 0222)', () => {
     await start();
     const confirmed = plan();
     fx.server.failNext('sync_pull', new TransportError('transient', 'server', 503));
-    await expect(deleteAccountOnServer(ENRICO, confirmed)).rejects.toThrow(
+    await expect(deleteAccountOnServer(ENRICO, confirmed, same)).rejects.toThrow(
       'Dein Konto ist noch da. Bitte mit Netz noch einmal löschen.',
     );
     expect(sent()).toEqual([]);
+  });
+
+  it('AC-017: the server refuses when the token is not the person the app deletes', async () => {
+    await start();
+    await expect(fx.server.transport(ENRICO).deleteAccount(NADJA)).rejects.toMatchObject({
+      code: 'wrong_person',
+    });
+  });
+
+  it('AC-022: nobody knows whether the last step arrived: the error says so, also the next one', async () => {
+    await start();
+    const confirmed = plan();
+    fx.server.failNext('delete_account', new TransportError('transient', 'network'), {
+      afterApply: true,
+    });
+    const offline = new TransportError('transient', 'network');
+    // The pull before it works, the one after it does not.
+    let pulls = 0;
+    beforeCall('syncPull', () => {
+      pulls += 1;
+      if (sent().includes('deleteAccount')) throw offline;
+    });
+    const unknown = 'Ob dein Konto gelöscht ist, zeigt sich, sobald wieder eine Verbindung da ist.';
+    await expect(deleteAccountOnServer(ENRICO, confirmed, same)).rejects.toThrow(unknown);
+    await expect(deleteAccountOnServer(ENRICO, plan(), same)).rejects.toThrow(unknown);
+    expect(pulls).toBeGreaterThan(1);
+  });
+});
+
+/** Runs `hook` before each call of `fn` that the running device makes, also of the next one. */
+function beforeCall(fn: 'agentDelete' | 'syncPull', hook: () => unknown) {
+  hooks.set(fn, hook);
+}
+
+// Tab B signs out and another person signs in while tab A still deletes: both share one session.
+describe('Konto löschen: the person changes meanwhile (spec 0222, AC-023)', () => {
+  /** Nadja signs in on this device during the n-th agentDelete. */
+  function nadjaSignsInDuring(call: number) {
+    let count = 0;
+    beforeCall('agentDelete', async () => {
+      count += 1;
+      if (count === call) await fx.startAs(NADJA);
+    });
+  }
+  const untouched = async () => {
+    // fx.calls starts anew with Nadja: nothing ran in her session.
+    expect(sent()).toEqual([]);
+    expect(getState().currentMemberId).toBe(NADJA);
+    const engine = await fx.startNadja();
+    expect(engine.getState()?.members.map((member) => member.id)).toContain(NADJA);
+    expect(fx.nadjaData(engine).aiChats.map((entry) => entry.id)).toContain(HERS);
+  };
+  const changed = 'Inzwischen hat sich die Anmeldung geändert. Es wurde nicht weiter gelöscht.';
+
+  it('during the first chat: the second chat is not deleted', async () => {
+    await start();
+    nadjaSignsInDuring(1);
+    await expect(deleteNow()).rejects.toThrow(changed);
+    await untouched();
+    const engine = await fx.startNadja();
+    expect(fx.nadjaData(engine).aiChats.map((entry) => entry.id)).toContain(MINE[1]);
+  });
+
+  it('during the last chat: no household is deleted', async () => {
+    const { wg, photo } = await start();
+    nadjaSignsInDuring(2);
+    await expect(deleteNow()).rejects.toThrow(changed);
+    await untouched();
+    expect(fx.server.media(photo)).toBeDefined();
+    await fx.startEnrico();
+    expect(plan().remove.map((household) => household.id)).toEqual([wg]);
+  });
+
+  it('in the middle of a household: the household itself stays', async () => {
+    const { wg } = await start();
+    nadjaSignsInDuring(3);
+    await expect(deleteNow()).rejects.toThrow(changed);
+    await untouched();
+    await fx.startEnrico();
+    expect(plan().remove.map((household) => household.id)).toEqual([wg]);
+  });
+
+  it('before the last step: no account is deleted', async () => {
+    fx.server.insertRows(H, { ai_chats: [chat(MINE[0] ?? '', ENRICO), chat(HERS, NADJA)] });
+    await fx.startEnrico();
+    nadjaSignsInDuring(1);
+    await expect(deleteNow()).rejects.toThrow(changed);
+    await untouched();
+    await fx.startEnrico();
+    expect(getState().currentMemberId).toBe(ENRICO);
+  });
+
+  it('the same person signed out and in again: it stops too', async () => {
+    await start();
+    beforeCall('agentDelete', () => fx.startEnrico());
+    await expect(deleteNow()).rejects.toThrow(changed);
+    expect(sent()).toEqual([]);
+  });
+
+  it('the stored session is already someone else, this tab has not heard of it: nothing is sent', async () => {
+    await start();
+    let checks = 0;
+    const until = (step: number) => () => Promise.resolve((checks += 1) <= step);
+    await expect(deleteAccountOnServer(ENRICO, plan(), until(0))).rejects.toThrow(changed);
+    expect(sent()).toEqual([]);
+    // Before and after the pull, before the first chat; then not any more.
+    checks = 0;
+    await expect(deleteAccountOnServer(ENRICO, plan(), until(3))).rejects.toThrow(changed);
+    expect(sent()).toEqual(['agentDelete']);
   });
 });

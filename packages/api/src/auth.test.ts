@@ -15,8 +15,10 @@ import {
   type AuthControllerOptions,
   type AuthApi,
   type AuthErrorLike,
+  type AuthUser,
   type SessionLike,
 } from './auth';
+import { SessionChangedError } from './account-deletion';
 import {
   resetLocalData,
   startBackend,
@@ -533,6 +535,58 @@ describe('createAuthController', () => {
     });
     expect(control.getState()).toEqual({ status: 'signedOut', notice: ACCOUNT_DELETED_MESSAGE });
     expect(resets).toBe(1);
+  });
+
+  it('spec 0222, AC-023: before each step the stored session decides whether it is still her', async () => {
+    auth.session = session('nadja');
+    let stored: AuthUser | undefined = { id: 'nadja', email: 'nadja@example.com' };
+    const control = controller({ storedUser: async () => stored });
+    await control.start();
+    await flush();
+    const answers: boolean[] = [];
+    const done = control.deleteAccount(async (_userId, stillHer) => {
+      answers.push(await stillHer());
+      // Tab B: signed out, then Enrico signs in; this tab hears of it later.
+      stored = undefined;
+      answers.push(await stillHer());
+      stored = { id: 'enrico', email: 'enrico@example.com' };
+      answers.push(await stillHer());
+      auth.emit('SIGNED_OUT', null);
+      auth.emit('SIGNED_IN', session('enrico'));
+      await flush();
+      throw new SessionChangedError();
+    });
+    await expect(done).rejects.toBeInstanceOf(SessionChangedError);
+    expect(answers).toEqual([true, false, false]);
+    expect(control.getState()).toEqual({
+      status: 'signedIn',
+      user: { id: 'enrico', email: 'enrico@example.com' },
+    });
+    // Only the change of user cleared this device, not the deletion.
+    expect(resets).toBe(1);
+    expect(auth.calls).not.toContain('signOut:local');
+  });
+
+  it('spec 0222, AC-023: deleted, but someone else is already signed in in another tab: her session stays', async () => {
+    auth.session = session('nadja');
+    let stored: AuthUser | undefined = { id: 'nadja', email: 'nadja@example.com' };
+    let forgotten = 0;
+    const control = controller({
+      storedUser: async () => stored,
+      forgetSession: async () => {
+        forgotten += 1;
+      },
+    });
+    await control.start();
+    await flush();
+    await control.deleteAccount(async () => {
+      stored = { id: 'enrico', email: 'enrico@example.com' };
+    });
+    expect(forgotten).toBe(0);
+    expect(auth.calls).not.toContain('signOut:local');
+    auth.emit('SIGNED_IN', session('enrico'));
+    await flush();
+    expect(control.getState().user?.id).toBe('enrico');
   });
 
   it('spec 0222, AC-020: when the device cannot be cleared the login says both', async () => {

@@ -6,7 +6,7 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { useSyncExternalStore } from 'react';
 import { z } from 'zod';
 
-import { deleteAccountOnServer } from './account-deletion';
+import { deleteAccountOnServer, SessionChangedError } from './account-deletion';
 import {
   fetchPublishedVersion,
   readMinAppVersion,
@@ -267,9 +267,12 @@ export interface AuthController {
   /**
    * Spec 0222: runs `work`, which deletes the account on the server, then clears this device like a
    * sign-out; the login says it is deleted. Rejects with the error of `work` while the account is
-   * still there; the session stays then.
+   * still there; the session stays then. `stillHer`: whether the session stored now is still this
+   * person's; another tab may have changed it before this one hears of it.
    */
-  deleteAccount(work: (userId: string) => Promise<void>): Promise<void>;
+  deleteAccount(
+    work: (userId: string, stillHer: () => Promise<boolean>) => Promise<void>,
+  ): Promise<void>;
   /** Asks the server whether the signed-in account still exists (start, back online). */
   checkAccount(): Promise<void>;
   /** The sync found no profile of this user: the account was deleted. */
@@ -503,6 +506,10 @@ export function createAuthController(options: AuthControllerOptions): AuthContro
   function accountGone(userId: string): Promise<void> {
     return enqueue(async () => {
       if (active !== userId) return;
+      // Another tab signed someone else in: that session is not ours to end (spec 0222, AC-023);
+      // its event brings this tab along.
+      const stored = await options.storedUser();
+      if (stored && stored.id !== userId) return;
       await signOutHere(ACCOUNT_GONE_MESSAGE, deleting === userId);
     });
   }
@@ -633,11 +640,15 @@ export function createAuthController(options: AuthControllerOptions): AuthContro
       deleting = userId;
       try {
         try {
-          await work(userId);
+          await work(
+            userId,
+            async () =>
+              active === userId && (await options.storedUser())?.id === userId && active === userId,
+          );
         } catch (error) {
           // A pull after a lost answer may have found the account gone (AC-016).
           await chain;
-          if (active === userId) throw error;
+          if (active === userId || error instanceof SessionChangedError) throw error;
           return;
         }
         await accountGone(userId);
@@ -843,7 +854,9 @@ export const signInWithTestAccount = (key: TestAccountKey) =>
 export const signOut = () => requireController().signOut();
 /** "Konto löschen" (spec 0222): deletes what `confirmed` named, then signs out on this device. */
 export const deleteAccount = (confirmed: AccountDeletionPlan) =>
-  requireController().deleteAccount((userId) => deleteAccountOnServer(userId, confirmed));
+  requireController().deleteAccount((userId, stillHer) =>
+    deleteAccountOnServer(userId, confirmed, stillHer),
+  );
 
 /** Sign-in state for the auth gate; "loading" until startAuth has read the session. */
 export function useAuth(): AuthState {

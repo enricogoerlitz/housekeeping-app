@@ -291,8 +291,17 @@ export function renameHousehold(input: string): 'saved' | 'kept' {
 /** Our own code: online, but the agent function did not answer (spec 0075, AC-052). */
 const AGENT_UNREACHABLE = 'agent_unreachable';
 
+/** Runs before every request of a deletion with several; throws to stop it (spec 0222, AC-023). */
+type BeforeStep = () => Promise<void>;
+const always: BeforeStep = () => Promise.resolve();
+
 /** Deletes a KI-Agent chat with its conversation in Foundry; without `chatId` all of a household. */
-export async function deleteAgentChats(householdId: Id, chatId?: Id): Promise<void> {
+export async function deleteAgentChats(
+  householdId: Id,
+  chatId?: Id,
+  before: BeforeStep = always,
+): Promise<void> {
+  await before();
   try {
     await onlineCall((transport) => transport.agentDelete(householdId, chatId));
   } catch (error) {
@@ -315,20 +324,27 @@ export async function deleteAgentChats(householdId: Id, chatId?: Id): Promise<vo
  * on the way leaves the household with its rows; trying again is safe (AC-023). Also for "Konto
  * löschen" (spec 0222).
  */
-export async function deleteHouseholdOnServer(householdId: Id): Promise<void> {
+export async function deleteHouseholdOnServer(
+  householdId: Id,
+  before: BeforeStep = always,
+): Promise<void> {
+  await before();
   const names = await onlineCall((transport) => transport.beginHouseholdDeletion(householdId));
   // Photos and, since spec 0043, videos (AC-010): each from its own bucket.
   const photos = names.filter((name) => !isVideoPath(name));
   const videos = names.filter(isVideoPath);
   for (let start = 0; start < photos.length; start += 100) {
     const batch = photos.slice(start, start + 100);
+    await before();
     await onlineCall((transport) => transport.removeMedia(batch));
   }
   for (let start = 0; start < videos.length; start += 100) {
     const batch = videos.slice(start, start + 100);
+    await before();
     await onlineCall((transport) => transport.removeVideos(batch));
   }
-  await deleteAgentChats(householdId);
+  await deleteAgentChats(householdId, undefined, before);
+  await before();
   await householdCall((transport) => transport.deleteHousehold(householdId));
 }
 

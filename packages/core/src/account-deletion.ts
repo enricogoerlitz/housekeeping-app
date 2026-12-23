@@ -69,8 +69,12 @@ export function accountDeletionPrompt(plan: AccountDeletionPlan, unsent: number)
       `${quoted(plan.remove)} ${plan.remove.length === 1 ? 'wird' : 'werden'} ganz gelöscht, mit Rezepten, Kalender, Listen und allen Fotos: Du bist dort das einzige Mitglied.${lapse ? ` ${lapse}` : ''}`,
     );
   }
+  // AC-024: only what is still hers; leaving a household kept it there without her name.
   paragraphs.push(
-    `Gelöscht werden ${plan.remove.length > 0 ? 'auch ' : ''}dein Profil, deine Bewertungen und Favoriten, die Chats, die du mit dem KI-Agenten begonnen hast, und in Sport deine Trainings, Körperdaten und Ziele.`,
+    plan.leave.length + plan.remove.length === 0
+      ? 'Gelöscht wird dein Profil.'
+      : `Gelöscht werden ${plan.remove.length > 0 ? 'auch ' : ''}dein Profil und aus ${plan.leave.length + plan.remove.length === 1 ? 'diesem Haushalt' : 'diesen Haushalten'} deine Bewertungen und Favoriten, die Chats, die du mit dem KI-Agenten begonnen hast, und in Sport deine Trainings, Körperdaten und Ziele.`,
+    'Hast du früher schon einen Haushalt verlassen, bleibt dort alles von damals ohne deinen Namen stehen, auch Trainings, Körperdaten und KI-Chats.',
   );
   if (unsent > 0) {
     paragraphs.push(

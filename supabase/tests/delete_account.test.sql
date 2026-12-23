@@ -4,7 +4,7 @@
 -- failure in the middle, the second call and a token that outlives the account.
 begin;
 \ir _helpers.psql
-select plan(41);
+select plan(45);
 
 create temp table fx (key text primary key, id uuid not null default gen_random_uuid()) on commit drop;
 grant select on fx to anon, authenticated;
@@ -200,6 +200,9 @@ select is_empty(
   format($$ select col from tests.person_columns(%L) where n = 0 $$, tests.fx('nadja')),
   'the fixture has a row of Nadja in every column that references a member or a profile (add new ones here and to the table in spec 0222)');
 
+insert into auth.flow_state (id, user_id, provider_type, authentication_method, provider_access_token, email_optional)
+select gen_random_uuid(), tests.fx(m), 'google', 'oauth', 'f0222-token', false from unnest(array['nadja', 'enrico']) m;
+
 create temp table before_rows as
   select k.key, r.rel, r.content from (values ('home'), ('ben_home')) k (key), lateral tests.household_rows(tests.fx(k.key)) r;
 create temp table before_people as
@@ -210,26 +213,32 @@ create temp table before_people as
   where p.id in (tests.fx('enrico'), tests.fx('tom'), tests.fx('ben'));
 
 -- ===================== REQ-007: only the own account =====================
-select has_function('public', 'delete_account', '{}'::text[], 'AC-017: delete_account() takes nothing');
 select is(
-  (select count(*)::int from pg_proc where proname = 'delete_account' and pronargs > 0), 0,
-  'AC-017: no variant of delete_account takes a person');
+  (select array_agg(oid::regprocedure::text order by pronamespace::regnamespace::text) from pg_proc where proname = 'delete_account'),
+  array['private.delete_account(uuid)', 'delete_account(uuid)'],
+  'AC-017: delete_account takes only the person the app believes signed in; no other variant');
 select tests.authenticate_as_anon();
-select throws_ok($$ select public.delete_account() $$, '42501', null, 'AC-017: signed out it is refused');
+select throws_ok($$ select public.delete_account(auth.uid()) $$, '42501', null, 'AC-017: signed out it is refused');
 select tests.clear_authentication();
 select set_config('role', 'authenticated', true);
 select set_config('request.jwt.claims', json_build_object('role', 'authenticated')::text, true);
-select throws_ok($$ select public.delete_account() $$, '42501', 'not_authenticated',
+select throws_ok($$ select public.delete_account(auth.uid()) $$, '42501', 'not_authenticated',
   'AC-017: a token without a user is refused');
 select tests.authenticate_as(tests.fx('enrico'));
 select throws_ok(
-  format('select public.delete_account(%L::uuid)', tests.fx('nadja')), '42883', null,
-  'AC-017: naming someone else finds no function');
+  format('select public.delete_account(%L)', tests.fx('nadja')), '42501', 'wrong_person',
+  'AC-017: Enrico''s token with Nadja''s id (the person changed in another tab) deletes nobody');
+select throws_ok($$ select public.delete_account(null) $$, '42501', 'wrong_person',
+  'AC-017: without the expected person it is refused');
+select tests.authenticate_as(tests.fx('ben'));
+select throws_ok(
+  format('select public.delete_account(%L)', tests.fx('nadja')), '42501', 'wrong_person',
+  'AC-017: checked before anything else: Ben, alone in his household, is not told household_remaining');
 select tests.clear_authentication();
 
 -- ===================== REQ-004, REQ-005: what must be gone before =====================
 select tests.authenticate_as(tests.fx('nadja'));
-select throws_ok($$ select public.delete_account() $$, 'P0001', 'household_remaining',
+select throws_ok($$ select public.delete_account(auth.uid()) $$, 'P0001', 'household_remaining',
   'AC-010: refused while "WG Köln" has only Nadja');
 select tests.clear_authentication();
 select ok(
@@ -239,7 +248,7 @@ select ok(
   'AC-010: the refusal changed nothing');
 select tests.authenticate_as(tests.fx('nadja'));
 select public.delete_household(tests.fx('wg'));
-select throws_ok($$ select public.delete_account() $$, 'P0001', 'ai_chats_remaining',
+select throws_ok($$ select public.delete_account(auth.uid()) $$, 'P0001', 'ai_chats_remaining',
   'AC-012: refused while a chat Nadja began is still there (its conversation is in Foundry)');
 select public.delete_ai_chat(tests.fx('chat'));
 select tests.clear_authentication();
@@ -248,7 +257,7 @@ select tests.clear_authentication();
 create function tests.refuse() returns trigger language plpgsql as $$ begin raise exception 'broken'; end $$;
 create trigger refuse before delete on public.profiles for each row execute function tests.refuse();
 select tests.authenticate_as(tests.fx('nadja'));
-select throws_ok($$ select public.delete_account() $$, 'P0001', 'broken', 'AC-015: the last step fails');
+select throws_ok($$ select public.delete_account(auth.uid()) $$, 'P0001', 'broken', 'AC-015: the last step fails');
 select tests.clear_authentication();
 select ok(
   exists (select 1 from auth.users where id = tests.fx('nadja'))
@@ -260,9 +269,20 @@ select ok(
   'AC-015: she can sign in, is a member as before and none of her rows is missing');
 drop trigger refuse on public.profiles;
 
+-- A delete that touches no row (row level security without BYPASSRLS, a trigger) must not pass as done.
+create function tests.skip() returns trigger language plpgsql as $$ begin return null; end $$;
+create trigger skip before delete on auth.users for each row execute function tests.skip();
+select tests.authenticate_as(tests.fx('nadja'));
+select throws_ok($$ select public.delete_account(auth.uid()) $$, 'P0001', 'account_not_deleted',
+  'AC-015: a user that was not deleted is an error, not a success');
+select tests.clear_authentication();
+drop trigger skip on auth.users;
+select ok(exists (select 1 from public.workouts where id = tests.fx('workout')),
+  'AC-015: … and nothing else is gone');
+
 -- ===================== The deletion =====================
 select tests.authenticate_as(tests.fx('nadja'));
-select lives_ok($$ select public.delete_account() $$, 'AC-007: Nadja deletes her account');
+select lives_ok($$ select public.delete_account(auth.uid()) $$, 'AC-007: Nadja deletes her account');
 select tests.clear_authentication();
 set constraints all immediate;
 set constraints all deferred;
@@ -285,6 +305,11 @@ select is(
 select is(
   (select count(*)::int from auth.audit_log_entries where payload ->> 'actor_id' = tests.fx('enrico')::text), 1,
   'AC-018: Enrico''s entries in the sign-in log stay');
+
+select results_eq(
+  $$ select user_id from auth.flow_state where provider_access_token = 'f0222-token' $$,
+  format($$ values (%L::uuid) $$, tests.fx('enrico')),
+  'AC-011: her unfinished sign-ins with their Google tokens are gone, Enrico''s stay');
 
 -- ===================== REQ-005: her rows in a household that stays =====================
 select results_eq(
@@ -361,7 +386,7 @@ select set_eq(
 
 -- ===================== AC-016, AC-019: afterwards with the old token =====================
 select tests.authenticate_as(tests.fx('nadja'));
-select lives_ok($$ select public.delete_account() $$, 'AC-016: a second call is no error');
+select lives_ok($$ select public.delete_account(auth.uid()) $$, 'AC-016: a second call is no error');
 select is(
   (select count(*)::int from public.households) + (select count(*)::int from public.profiles)
     + (select count(*)::int from public.recipes) + (select count(*)::int from public.household_invitations),
@@ -380,7 +405,7 @@ select ok(
 -- ===================== AC-018: Ben goes, nothing of the others moves =====================
 select tests.authenticate_as(tests.fx('ben'));
 select public.delete_household(tests.fx('ben_home'));
-select lives_ok($$ select public.delete_account() $$, 'AC-018: Ben deletes his account without a household');
+select lives_ok($$ select public.delete_account(auth.uid()) $$, 'AC-018: Ben deletes his account without a household');
 select tests.clear_authentication();
 select ok(
   not exists (select 1 from auth.users where id = tests.fx('ben'))

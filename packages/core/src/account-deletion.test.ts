@@ -50,12 +50,16 @@ describe('Konto löschen: what happens to the households (spec 0222)', () => {
   });
 });
 
+const EARLIER =
+  'Hast du früher schon einen Haushalt verlassen, bleibt dort alles von damals ohne deinen Namen stehen, auch Trainings, Körperdaten und KI-Chats.';
+
 describe('Konto löschen: the question (spec 0222)', () => {
   it('AC-003: names the households, the own data, Sport and that it is final', () => {
     expect(accountDeletionPrompt(plan(), 0)).toEqual([
       'Du verlässt „Enrico & Nadja“. Was ihr dort teilt, bleibt für die anderen, ohne deinen Namen.',
       '„WG Köln“ wird ganz gelöscht, mit Rezepten, Kalender, Listen und allen Fotos: Du bist dort das einzige Mitglied. Die Einladung an tom@example.com verfällt.',
-      'Gelöscht werden auch dein Profil, deine Bewertungen und Favoriten, die Chats, die du mit dem KI-Agenten begonnen hast, und in Sport deine Trainings, Körperdaten und Ziele.',
+      'Gelöscht werden auch dein Profil und aus diesen Haushalten deine Bewertungen und Favoriten, die Chats, die du mit dem KI-Agenten begonnen hast, und in Sport deine Trainings, Körperdaten und Ziele.',
+      EARLIER,
       'Das lässt sich nicht rückgängig machen. Zurück kommst du nur mit einer neuen Einladung.',
     ]);
   });
@@ -78,10 +82,13 @@ describe('Konto löschen: the question (spec 0222)', () => {
     expect(remove).toMatch(/^„C“, „D“ und „E“ werden ganz gelöscht, /);
   });
 
-  it('AC-003: without a household only the own data is named', () => {
+  it('AC-003: without a household only the profile is named, and what stayed in earlier ones (AC-024)', () => {
     const paragraphs = accountDeletionPrompt({ leave: [], remove: [], lapsing: [] }, 0);
-    expect(paragraphs).toHaveLength(2);
-    expect(paragraphs[0]).toMatch(/^Gelöscht werden dein Profil, /);
+    expect(paragraphs).toEqual([
+      'Gelöscht wird dein Profil.',
+      EARLIER,
+      'Das lässt sich nicht rückgängig machen. Zurück kommst du nur mit einer neuen Einladung.',
+    ]);
   });
 
   it('AC-005: unsent changes are named like on sign-out', () => {

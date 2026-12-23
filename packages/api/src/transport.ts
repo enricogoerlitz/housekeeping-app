@@ -727,9 +727,10 @@ export interface Transport {
   /**
    * Spec 0222: deletes the caller's account, her own rows and her memberships in one transaction;
    * `household_remaining` while a household has only her, `ai_chats_remaining` while a chat she
-   * began is there. A second call is no error.
+   * began is there. `expectedProfileId` is only compared: `wrong_person` when the token is someone
+   * else's by now (another tab). A second call is no error.
    */
-  deleteAccount(): Promise<void>;
+  deleteAccount(expectedProfileId: string): Promise<void>;
   /**
    * Spec 0051: acknowledges in-app notices of the caller in one of her households (her own row of
    * notification_settings); `invalid_notice`, `not_found`.

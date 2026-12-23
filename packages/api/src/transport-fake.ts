@@ -4674,8 +4674,10 @@ export function createFakeServer(): FakeServer {
           notify(householdId);
         }),
 
-      deleteAccount: () =>
+      deleteAccount: (expectedProfileId) =>
         run(userId, 'delete_account', () => {
+          if (expectedProfileId !== userId)
+            throw new TransportError('permanent', 'wrong_person', 403);
           const mine = members.filter((m) => m.profile_id === userId).map((m) => m.household_id);
           const ids = mine.map(String);
           if (ids.some((id) => memberIdsOf(id).length === 1)) throw reject('household_remaining');
