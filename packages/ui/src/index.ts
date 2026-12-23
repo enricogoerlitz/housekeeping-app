@@ -13,6 +13,7 @@ export {
   SwitchRow,
   Stars,
   TextField,
+  GLASS_BUTTON,
   InlineField,
   FIELD_WITH_ACTIONS,
   keyboardFocusRing,
@@ -78,6 +79,7 @@ export {
   dropPageCopy,
   holdPageCopy,
   markPageLeaving,
+  afterPageBack,
   slidePageCopyOut,
   slidePageIn,
 } from './page-exit';
@@ -148,20 +150,27 @@ export {
 export {
   Screen,
   ScreenHeader,
-  TabBar,
   Sidebar,
   Fab,
   ComposerBar,
-  TAB_BAR_HEIGHT,
-  KEYBOARD_HIDES,
-  TAB_BAR_ROOM,
   useBottomInset,
   useLargeTitle,
   useStickyTop,
   WIDE_GUTTER,
-  type NavItem,
   type SidebarGroup,
 } from './shell';
+export { TabBar, type NavItem } from './tab-bar';
+export {
+  BarDock,
+  BarRoomContext,
+  DockHostContext,
+  GLASS_GAP,
+  KEYBOARD_HIDES,
+  useBarRoom,
+  useTabBarGap,
+  useTabBarRoom,
+} from './tab-bar-room';
+export { useGlass } from './use-glass';
 export { SkipLink } from './skip-link';
 export { installSpaceKey } from './space-key';
 export { columnsFor } from './grid-columns';

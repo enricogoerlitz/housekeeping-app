@@ -40,6 +40,7 @@ import { ariaRef, mergeRefs, useHint } from './hint';
 import { HitArea } from './hit-area';
 import { lastInputWasKeyboard } from './input-modality';
 import { useTooltip } from './tooltip';
+import { useGlass } from './use-glass';
 import { icons, type IconName } from './icons';
 import { finePointer as finePointerNow, useFinePointer, useHover } from './pointer';
 import { Icon, Text, useColor, type ColorToken } from './primitives';
@@ -58,7 +59,6 @@ import {
   COMPOSER,
   COMPOSER_HANDLE_ROOM,
   composerLayout,
-  glassStyle,
   growHeight,
   keepScrolls,
   followsEnd,
@@ -1137,6 +1137,8 @@ export interface TextFieldProps extends Pick<
   left?: ReactNode;
   /** Pill-shaped field for search and composer bars. */
   round?: boolean;
+  /** Spec 0227: no box of its own: it lies in a pane of glass with its buttons. */
+  bare?: boolean;
   /**
    * With `grow`: the chat composer of the agent (spec 0067; Enrico 28.11., like the Gemini and
    * ChatGPT apps). One field 46 pt high at one line with 34 pt buttons, the same inset on every
@@ -1379,9 +1381,14 @@ function useCaretNotAtStart(field: { current: unknown }, active: boolean) {
   }, [field, active]);
 }
 
+/** A round button beside a `bare` field in its pane of glass (spec 0227). */
+export const GLASS_BUTTON = 44;
+
 export function TextField(props: TextFieldProps) {
   const theme = useTheme();
   const c = theme.colors;
+  // The chat's field is of the glass that floats at the bottom of a phone (spec 0227).
+  const glass = useGlass(COMPOSER.height / 2);
   const [focused, setFocused] = useState(false);
   const placeholderColor = useColor('muted');
   const errorRef = useRef<HostInstance>(null);
@@ -1406,6 +1413,7 @@ export function TextField(props: TextFieldProps) {
     right,
     left,
     round,
+    bare,
     composer,
     grow: growProp,
     growLines,
@@ -1616,36 +1624,42 @@ export function TextField(props: TextFieldProps) {
                   : 'center',
           ...(fill ? { flexGrow: 1 } : {}),
           gap: framed ? 0 : layout ? COMPOSER.gap : 6,
-          minHeight: layout ? COMPOSER.height : 50,
+          minHeight: layout ? COMPOSER.height : bare ? 48 : 50,
           paddingLeft: framed ? 0 : layout ? layout.inset : left ? 12 : 14,
           paddingRight: framed ? 0 : layout ? layout.inset : right ? 5 : 14,
           paddingTop: hasTop ? 8 : !framed && layout ? layout.inset : 0,
           paddingBottom: !framed && layout ? layout.inset : 0,
           borderRadius: composer
             ? COMPOSER.height / 2
-            : round
+            : round || bare
               ? theme.shape.radius.input
               : theme.shape.radius.control,
-          backgroundColor:
-            composer || theme.shape.cardBorder || focused ? c.surface : c.surfaceSunken,
+          backgroundColor: bare
+            ? 'transparent'
+            : theme.shape.cardBorder || focused
+              ? c.surface
+              : c.surfaceSunken,
           borderWidth: BORDER,
           borderColor:
             error || invalid
               ? c.warnText
               : listening
                 ? c.listening
-                : focused
-                  ? c.accent
-                  : theme.shape.cardBorder && !composer
-                    ? c.border
-                    : 'transparent',
+                : // In glass the caret alone says where one types (spec 0227).
+                  composer || bare
+                  ? 'transparent'
+                  : focused
+                    ? c.accent
+                    : theme.shape.cardBorder
+                      ? c.border
+                      : 'transparent',
           // Spec 0069 (Gemini): the chat's field floats on a soft shadow instead of a line.
-          ...(composer ? { boxShadow: c.shadowRaised, ...glassStyle(c.surface) } : {}),
+          ...(composer ? glass : {}),
           // REQ-022: the ring is the border and as much again outside it, so nothing moves.
           ...(listening && !error && !invalid
             ? {
                 boxShadow: [`0px 0px 0px ${BORDER}px ${c.listening}`]
-                  .concat(composer ? [c.shadowRaised] : [])
+                  .concat(composer ? [String(glass.boxShadow)] : [])
                   .join(', '),
               }
             : {}),

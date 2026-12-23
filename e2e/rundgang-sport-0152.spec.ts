@@ -49,8 +49,7 @@ test('REQ-001 to REQ-004, REQ-006, REQ-007: navigation, tabs, old addresses, set
 
   if (phone) {
     // AC-002: Heute · Trainings · ⊕ · Kalender · Fortschritt.
-    const labels = await page.locator('[data-testid^="tab-"]').allInnerTexts();
-    expect(labels.join('|')).toContain('Kalender');
+    await expect(tid(page, 'tab-kalender')).toHaveAccessibleName('Kalender');
     await expect(tid(page, 'tab-kalender')).toBeVisible();
     const kalender = await tid(page, 'tab-kalender').boundingBox();
     const fortschritt = await tid(page, 'tab-fortschritt').boundingBox();

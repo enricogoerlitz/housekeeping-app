@@ -29,8 +29,8 @@ function subscribeHosts(listener: () => void): () => void {
 const hostsSnapshot = () => hosts;
 
 /**
- * The way back to a running timer (spec 0131, REQ-010): „Zirkel · Runde 3/8 · 0:23 ›“ over the tab
- * bar on phones, at the foot of the sidebar on wider screens. None without a timer and none on the
+ * The way back to a running timer (spec 0131, REQ-010): „Zirkel · Runde 3/8 · 0:23 ›“ on phones in
+ * the glass of the tab bar above its icons (spec 0227), at the foot of the sidebar on wider screens. None without a timer and none on the
  * timer itself.
  */
 export function TimerBar() {
@@ -59,6 +59,7 @@ function TimerPill({ hosted = false }: { hosted?: boolean }) {
   const router = useRouter();
   const pathname = usePathname();
   const { isPhone } = useBreakpoint();
+  const inBar = isPhone && !hosted;
   // Spec 0154, AC-008 (R-34): a toast stands above the bar, not on it; hosted at the bottom of a
   // training's page too (spec 0157, AC-013).
   const own = useRef<HostInstance>(null);
@@ -73,13 +74,15 @@ function TimerPill({ hosted = false }: { hosted?: boolean }) {
     <View
       ref={own}
       style={
-        isPhone
+        hosted
           ? {
               paddingHorizontal: theme.shape.gutter,
-              paddingBottom: hosted ? bottomEdge + 8 : 8,
-              paddingTop: hosted ? 8 : 0,
+              paddingBottom: bottomEdge + 8,
+              paddingTop: 8,
             }
-          : undefined
+          : inBar
+            ? { paddingHorizontal: 6, paddingTop: 6 }
+            : undefined
       }
     >
       <Pressable
@@ -96,8 +99,9 @@ function TimerPill({ hosted = false }: { hosted?: boolean }) {
               gap: 10,
               minHeight: 44,
               paddingHorizontal: 14,
-              borderRadius: theme.shape.radius.control,
-              backgroundColor: theme.colors.accentSoft,
+              // In the bar's glass no box of its own; as round as the mark below it.
+              borderRadius: inBar ? 24 : theme.shape.radius.control,
+              backgroundColor: inBar ? 'transparent' : theme.colors.accentSoft,
               opacity: state.pressed ? 0.8 : 1,
             },
             keyboardFocusRing(theme, focused),

@@ -1,6 +1,6 @@
 import { useAppView } from '@housekeeping/api';
 import type { Origin } from '@housekeeping/core';
-import { Fab, TAB_BAR_HEIGHT, useBottomInset, useKeyboard } from '@housekeeping/ui';
+import { Fab, useKeyboard, useTabBarRoom } from '@housekeeping/ui';
 
 import { useSearchIndexAtStart } from '@/features/ai-agent/search-index';
 import { AppSidebar } from '@/features/shell/app-sidebar';
@@ -61,7 +61,7 @@ export default function TabsLayout() {
 /** The assistant button over the tab bar on phones. */
 function AssistantFab(props: { activeKey: string }) {
   const assistant = useAssistant();
-  const bottom = useBottomInset();
+  const room = useTabBarRoom();
   // While typing neither the tab bar nor the assistant button take room (spec 0032, AC-001).
   const keyboard = useKeyboard();
   // On the list the assistant entry sits in the input bar, so the thumb zone stays free. A panel
@@ -74,11 +74,6 @@ function AssistantFab(props: { activeKey: string }) {
   )
     return null;
   return (
-    <Fab
-      icon="sparkles"
-      label="Assistent"
-      onPress={() => assistant.open()}
-      bottom={TAB_BAR_HEIGHT + bottom + 14}
-    />
+    <Fab icon="sparkles" label="Assistent" onPress={() => assistant.open()} bottom={room + 14} />
   );
 }

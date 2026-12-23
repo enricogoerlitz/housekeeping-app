@@ -15,6 +15,9 @@ const UNCLAIMED_MS = 800;
 
 let held:
   | {
+      /** Fixed over the app; it stays where it is and cuts the tab bar out. */
+      frame: HTMLElement;
+      /** The copy in it, which moves. */
       copy: HTMLElement;
       drop: ReturnType<typeof setTimeout>;
       /** The windows a covering copy took along, hidden meanwhile. */
@@ -143,7 +146,16 @@ export function holdPageCopy(
   const hidden = Array.from(root.querySelectorAll('[data-testid^="scene-"]')).filter(
     (scene) => !drawn(scene, root),
   );
-  const copy = copyWithout(root, hidden) as HTMLElement;
+  // Spec 0186, REQ-003 (N10-03): the tab bar stays where it is, one and still. It floats over the
+  // page (spec 0227), so the copy is the whole page without it, and the frame around the copy has a
+  // hole where the bar shows. A picture of the bar inside a page (it leaves with that page under one
+  // without it) is part of the page.
+  const bar = options.cover
+    ? undefined
+    : Array.from(root.querySelectorAll<HTMLElement>('[data-tab-bar]')).find(
+        (element) => !element.closest('[data-testid^="scene-"]') && drawn(element, root),
+      );
+  const copy = copyWithout(root, bar ? [...hidden, bar] : hidden) as HTMLElement;
   const box = root.getBoundingClientRect();
   const view = doc.defaultView;
   // The page's own background, where the copy shows no element (html, as the body has none).
@@ -151,14 +163,6 @@ export function holdPageCopy(
     .map((element) => view?.getComputedStyle(element).backgroundColor)
     .find((color) => color && color !== 'transparent' && !/^rgba\(.*,\s*0\)$/.test(color));
   copy.removeAttribute('id');
-  // Spec 0186, REQ-003 (N10-03): the tab bar stays where it is, one and still; the copy ends above
-  // it and keeps the page's whole height, cut off there instead of squeezed. A picture of the bar
-  // inside a page (it leaves with that page under one without it) is part of the page.
-  const bar = Array.from(root.querySelectorAll('[data-tab-bar]')).find(
-    (element) => !element.closest('[data-testid^="scene-"]') && drawn(element, root),
-  );
-  const barTop = options.cover ? undefined : bar?.getBoundingClientRect().top;
-  const height = barTop !== undefined && barTop > box.top ? barTop - box.top : box.height;
   // Spec 0186, N10-08: a covering copy takes the windows open over the page with it (layers of
   // their own beside the root); they cover the tab bar, so it keeps the whole height.
   const covered = options.cover
@@ -168,7 +172,7 @@ export function holdPageCopy(
           element instanceof HTMLElement &&
           element.tagName === 'DIV' &&
           element.id === '' &&
-          !element.hasAttribute('data-page-exit') &&
+          !element.hasAttribute('data-page-exit-frame') &&
           (element.textContent ?? '').trim() !== '',
       )
     : [];
@@ -177,27 +181,40 @@ export function holdPageCopy(
   Object.assign(copy.style, {
     display: 'flex',
     flex: '1',
-    height: height < box.height ? `${box.height}px` : '100%',
+    height: '100%',
     minWidth: '0',
+  });
+  const frame = doc.createElement('div');
+  frame.setAttribute('data-page-exit-frame', '');
+  Object.assign(frame.style, {
+    position: 'fixed',
+    left: `${box.left}px`,
+    top: `${box.top}px`,
+    width: `${box.width}px`,
+    height: `${box.height}px`,
+    overflow: 'hidden',
+    pointerEvents: 'none',
+    // Above react-native-web's Modal layers (z-index 9999): a window that comes back with its
+    // page stands below the page leaving.
+    zIndex: '10001',
   });
   const host = doc.createElement('div');
   host.setAttribute('data-page-exit', '');
   host.setAttribute('inert', '');
   host.setAttribute('aria-hidden', 'true');
   Object.assign(host.style, {
-    position: 'fixed',
+    position: 'absolute',
     display: 'flex',
-    left: `${box.left}px`,
-    top: `${box.top}px`,
+    left: '0px',
+    top: '0px',
     width: `${box.width}px`,
-    height: `${height}px`,
+    height: `${box.height}px`,
     overflow: 'hidden',
     pointerEvents: 'none',
-    // Above react-native-web's Modal layers (z-index 9999): a window that comes back with its
-    // page stands below the page leaving.
-    zIndex: '10001',
     ...(background ? { backgroundColor: background } : {}),
   });
+  frame.appendChild(host);
+  if (bar) showBarThrough(frame, bar, box);
   // In a shadow tree with a snapshot of the page's styles: the rules the page coming back adds
   // meanwhile (react-native-web writes one per new style) restyle only the document, not the copy;
   // in the document, every one of them restyled the copy too, and the page came 1.5 s late on the
@@ -256,12 +273,48 @@ export function holdPageCopy(
     if (copied instanceof HTMLInputElement || copied instanceof HTMLTextAreaElement)
       copied.value = value;
   }
-  held = { copy: host, drop: setTimeout(dropPageCopy, UNCLAIMED_MS), covered };
+  held = { frame, copy: host, drop: setTimeout(dropPageCopy, UNCLAIMED_MS), covered };
   if (options.cover) {
-    doc.body.appendChild(host);
+    doc.body.appendChild(frame);
     // The windows leave in the copy only: their own exit would show under it.
     for (const layer of covered) layer.style.visibility = 'hidden';
   }
+}
+
+/**
+ * Cuts the tab bar's rounded box out of `frame`, so the bar under it stays to be seen, and lays its
+ * shadow over the copy: one drawn by the bar itself falls on the page under the copy.
+ */
+function showBarThrough(frame: HTMLElement, bar: HTMLElement, box: DOMRect): void {
+  const hole = bar.getBoundingClientRect();
+  if (hole.width === 0 || hole.height === 0) return;
+  const style = getComputedStyle(bar);
+  const r = Math.min(parseFloat(style.borderTopLeftRadius) || 0, hole.width / 2, hole.height / 2);
+  const left = hole.left - box.left;
+  const top = hole.top - box.top;
+  const right = left + hole.width;
+  const bottom = top + hole.height;
+  const arc = (x: number, y: number) => `A${r} ${r} 0 0 1 ${x} ${y}`;
+  const page = `M0 0H${box.width}V${box.height}H0Z`;
+  const cut = [
+    `M${left + r} ${top}H${right - r}${arc(right, top + r)}`,
+    `V${bottom - r}${arc(right - r, bottom)}`,
+    `H${left + r}${arc(left, bottom - r)}`,
+    `V${top + r}${arc(left + r, top)}Z`,
+  ].join('');
+  frame.style.clipPath = `path(evenodd, "${page}${cut}")`;
+  const shadow = frame.ownerDocument.createElement('div');
+  Object.assign(shadow.style, {
+    position: 'absolute',
+    left: `${left}px`,
+    top: `${top}px`,
+    width: `${hole.width}px`,
+    height: `${hole.height}px`,
+    borderRadius: `${r}px`,
+    // The bar draws its glass, and with it the shadow, in a layer below its icons.
+    boxShadow: getComputedStyle(bar.firstElementChild ?? bar).boxShadow,
+  });
+  frame.appendChild(shadow);
 }
 
 /** Shows the windows a covering copy hid again, those still there. */
@@ -273,7 +326,7 @@ function uncover(layers: readonly HTMLElement[]): void {
 export function dropPageCopy(): void {
   if (!held) return;
   clearTimeout(held.drop);
-  held.copy.remove();
+  held.frame.remove();
   uncover(held.covered);
   held = undefined;
 }
@@ -289,10 +342,10 @@ export function slidePageCopyOut(options: {
   under?: Element | null;
 }): boolean {
   if (!held) return false;
-  const { copy, covered } = held;
+  const { frame, copy, covered } = held;
   clearTimeout(held.drop);
   held = undefined;
-  copy.ownerDocument.body.appendChild(copy);
+  frame.ownerDocument.body.appendChild(frame);
   // The page shown comes back now, and its windows with it.
   restoring = true;
   const under = options.under instanceof HTMLElement ? options.under : undefined;
@@ -314,13 +367,24 @@ export function slidePageCopyOut(options: {
       if (under) under.style.transform = `translateX(${-30 * (1 - share)}%)`;
     },
     onDone: () => {
-      copy.remove();
+      frame.remove();
       uncover(covered);
       if (under) under.style.transform = '';
       restoring = false;
+      const waiting = [...afterBack];
+      afterBack.clear();
+      for (const then of waiting) then();
     },
   });
   return true;
+}
+
+const afterBack = new Set<() => void>();
+
+/** Runs `then` once the page left has slid out over the page coming back; at once without one. */
+export function afterPageBack(then: () => void): void {
+  if (restoring) afterBack.add(then);
+  else then();
 }
 
 /**

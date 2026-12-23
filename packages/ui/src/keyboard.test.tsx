@@ -236,6 +236,27 @@ describe('the cursor moving between fields on iPhone (spec 0044, REQ-005)', () =
     expect(area.scrollTop).toBe(1180);
   });
 
+  it('spec 0227, AC-018: the tab bar’s room at the end of the page goes with the keyboard, so a field there rises only as far as the page can then scroll', () => {
+    asIPhone();
+    render(<Listener />);
+    const { area, field } = scrollArea(100, 700);
+    // The page of the test above with 80 pt for the floating bar at its end.
+    Object.defineProperty(area, 'scrollHeight', { configurable: true, value: 1624 });
+    area.scrollTop = 800;
+    const content = document.createElement('div');
+    area.prepend(content);
+    const room = document.createElement('div');
+    room.dataset.barRoom = 'end';
+    Object.defineProperty(room, 'offsetHeight', { value: 80 });
+    area.append(room);
+    field.getBoundingClientRect = () => {
+      const at = 1500 - area.scrollTop;
+      return { top: at, bottom: at + 44 } as DOMRect;
+    };
+    act(() => field.focus());
+    expect(area.scrollTop).toBe(1180);
+  });
+
   it('spec 0168, AC-016 (TF-19): the page rising with the tap starts at the second frame, after the render for the coming keyboard, so its first step is not drawn at once', () => {
     asIPhone();
     render(<Listener />);

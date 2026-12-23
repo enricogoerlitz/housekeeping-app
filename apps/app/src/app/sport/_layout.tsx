@@ -41,8 +41,8 @@ function SportTabs() {
       nav={SPORT_NAV}
       screens={SPORT_SCREENS}
       renderSidebar={(props) => <SportSidebar {...props} />}
-      // Spec 0131, REQ-010: the bar back to a running timer (spec 0148: no training runs).
-      renderAboveBar={() => <TimerBar />}
+      // Spec 0131, REQ-010: the way back to a running timer (spec 0148: no training runs).
+      renderInBar={() => <TimerBar />}
       onAction={(key) => {
         if (key === SPORT_ADD_KEY) start.open();
       }}

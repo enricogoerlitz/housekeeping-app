@@ -1,6 +1,7 @@
 import { Platform } from 'react-native';
 
 import { AUTO_SCROLL_BAND, autoScrollSpeed } from './edge-pager';
+import { barRoomIn } from './bar-room-dom';
 import { scrollParent } from './scroll-reveal';
 
 export interface ReorderScroll {
@@ -34,7 +35,15 @@ export function reorderScroll(row: unknown, onScrolled: () => void): ReorderScro
     const elapsed = last === undefined ? 0 : Math.min(MAX_FRAME_MS, time - last);
     last = time;
     if (pointer === undefined) return;
-    const view = area.getBoundingClientRect();
+    const box = area.getBoundingClientRect();
+    // The lower band lies above the floating tab bar (spec 0227).
+    const under = barRoomIn(area);
+    const view = {
+      top: box.top,
+      bottom: box.bottom - under,
+      width: box.width,
+      height: box.height - under,
+    };
     const speed = autoScrollSpeed(pointer - view.top, view);
     if (speed === 0) return;
     const rows = list.getBoundingClientRect();

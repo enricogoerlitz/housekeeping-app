@@ -17,13 +17,12 @@ import {
   Screen,
   ScreenHeader,
   Sidebar,
-  TabBar,
   useBottomInset,
   useLargeTitle,
   useStickyTop,
-  type NavItem,
   type PageScrollControl,
 } from './shell';
+import { TabBar, type NavItem } from './tab-bar';
 import { scrollShownToTop } from './scroll-top';
 import { TabArrivalContext, TabSwipeMotionContext } from './tab-arrival';
 import { TabPreviewContext } from './tab-preview';
@@ -1459,55 +1458,6 @@ describe('TabBar', () => {
       </ThemeProvider>,
     );
     expect(screen.getByRole('link', { name: 'Rezepte' }).getAttribute('aria-current')).toBe('page');
-  });
-
-  it('spec 0070, AC-045 (replaces spec 0058, AC-009/AC-010): in "Wolke" and "Markthalle" the active tab has a soft accent ground and a bold label', () => {
-    for (const themeId of ['wolke', 'markthalle'] as const) {
-      const view = render(
-        <ThemeProvider themeId={themeId} mode="light">
-          <TabBar items={items} activeKey="recipes" onSelect={() => undefined} />
-        </ThemeProvider>,
-      );
-      const active = screen.getByTestId('tab-recipes').firstElementChild as HTMLElement;
-      const idle = screen.getByTestId('tab-today').firstElementChild as HTMLElement;
-      expect(active.style.backgroundColor).not.toBe('rgba(0, 0, 0, 0)');
-      expect(idle.style.backgroundColor).toBe('rgba(0, 0, 0, 0)');
-      const label = within(screen.getByTestId('tab-recipes')).getByText('Rezepte');
-      expect(label.style.fontWeight).toBe('700');
-      view.unmount();
-    }
-  });
-
-  it('spec 0067 (decision 35): the agent tab has its label in its own tone; chosen it is bolder, never a pill', () => {
-    const agent = {
-      key: 'agent',
-      label: 'AI Agent',
-      icon: 'sparkles',
-      tone: 'ki',
-      featured: true,
-    } as const;
-    const { rerender } = render(
-      <TabBar items={[...items, agent]} activeKey="today" onSelect={() => undefined} />,
-    );
-    const tab = screen.getByRole('link', { name: 'AI Agent' });
-    expect(tab.textContent).toBe('AI Agent');
-    const label = () =>
-      within(screen.getByRole('link', { name: 'AI Agent' })).getByText('AI Agent');
-    const other = within(screen.getByRole('link', { name: 'Rezepte' })).getByText('Rezepte');
-    expect(label().style.color).not.toBe(other.style.color);
-    const quiet = label().style.fontWeight;
-    rerender(<TabBar items={[...items, agent]} activeKey="agent" onSelect={() => undefined} />);
-    expect(Number(label().style.fontWeight)).toBeGreaterThan(Number(quiet || 400));
-    const face = screen.getByRole('link', { name: 'AI Agent' }).firstElementChild as HTMLElement;
-    expect(face.style.backgroundColor).toBe('rgba(0, 0, 0, 0)');
-  });
-
-  it('stands above the home bar', () => {
-    safeArea.insets = { top: 0, right: 0, bottom: 34, left: 0 };
-    render(<TabBar items={items} activeKey="today" onSelect={() => undefined} />);
-    const bar = screen.getByRole('navigation');
-    expect(bar.style.paddingBottom).toBe('42px');
-    expect(bar.style.height).toBe('104px');
   });
 });
 

@@ -21,6 +21,13 @@ describe('docked panel heights (spec 0016, REQ-006)', () => {
     expect(HEIGHTS).toEqual({ collapsed: 72, half: 350, full: 640 });
   });
 
+  it('spec 0227, AC-010: reaching down behind the floating tab bar, it shows as much above the bar', () => {
+    const behind = panelHeights({ container: 777, topGap: 60, collapsed: 72, below: 77 });
+    expect(behind.collapsed - 77).toBe(HEIGHTS.collapsed);
+    expect(behind.half - 77).toBe(HEIGHTS.half);
+    expect(behind.full - 77).toBe(HEIGHTS.full);
+  });
+
   it('never makes half or collapsed taller than full in a very low window', () => {
     expect(panelHeights({ container: 120, topGap: 60, collapsed: 72 })).toEqual({
       collapsed: 72,

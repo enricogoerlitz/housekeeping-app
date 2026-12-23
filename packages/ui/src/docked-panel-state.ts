@@ -26,17 +26,21 @@ const SIDE_SHARE = 0.3;
 const SIDE_FROM = 1100;
 
 /**
- * Heights in the space between the top of the screen area and its bottom edge (the tab bar):
- * full keeps `topGap` free, half is half of the area, collapsed is the measured header line.
+ * Heights in the space between the top of the screen area and its bottom edge: full keeps `topGap`
+ * free, half is half of the area, collapsed is the measured header line. The panel reaches down
+ * behind the floating tab bar; what that covers (`below`, spec 0227) comes on top of each.
  */
 export function panelHeights(input: {
   container: number;
   topGap: number;
   collapsed: number;
+  below?: number;
 }): PanelHeights {
-  const full = Math.max(input.container - input.topGap, Math.min(input.collapsed, input.container));
-  const collapsed = Math.min(input.collapsed, full);
-  const half = Math.min(full, Math.max(collapsed, Math.round(input.container / 2)));
+  const below = input.below ?? 0;
+  const line = input.collapsed + below;
+  const full = Math.max(input.container - input.topGap, Math.min(line, input.container));
+  const collapsed = Math.min(line, full);
+  const half = Math.min(full, Math.max(collapsed, Math.round((input.container + below) / 2)));
   return { collapsed, half, full };
 }
 

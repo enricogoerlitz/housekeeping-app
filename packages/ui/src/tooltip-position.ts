@@ -20,10 +20,13 @@ export function tooltipPosition(
   anchor: Rect,
   size: { width: number; height: number },
   viewport: { width: number; height: number },
+  /** Over the middle of the anchor, for one as small as an icon. */
+  centered = false,
 ): { left: number; top: number } {
   const above = anchor.y - GAP - size.height;
   const top = above >= EDGE ? above : anchor.y + anchor.height + GAP;
-  const left = Math.max(EDGE, Math.min(anchor.x, viewport.width - EDGE - size.width));
+  const start = centered ? anchor.x + (anchor.width - size.width) / 2 : anchor.x;
+  const left = Math.max(EDGE, Math.min(start, viewport.width - EDGE - size.width));
   return { left, top };
 }
 

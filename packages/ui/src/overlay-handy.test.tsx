@@ -847,7 +847,7 @@ describe('Toast clear of the page buttons (spec 0033, REQ-009)', () => {
       stubRect(screen.getByTestId('buttons'), { top: 717, height: 0 });
       act(() => toast.show({ message: '1 gekauft · 13 bleiben' }));
       act(() => vi.advanceTimersByTime(20));
-      expect(bottomOf()).toBe('74px');
+      expect(bottomOf()).toBe('84px');
       stubRect(screen.getByTestId('buttons'), { top: 717, height: 46 });
       act(() => vi.advanceTimersByTime(400));
       expect(bottomOf()).toBe(`${844 - 717 + 12}px`);
@@ -869,7 +869,7 @@ describe('Toast clear of the page buttons (spec 0033, REQ-009)', () => {
     );
     stubRect(screen.getByTestId('buttons'), { top: 717, height: 46 });
     act(() => toast.show({ message: 'Haushalt angelegt' }));
-    expect(bottomOf()).toBe('74px');
+    expect(bottomOf()).toBe('84px');
   });
 
   it('buttons elsewhere: the toast keeps its place above the tab bar', () => {
@@ -882,7 +882,7 @@ describe('Toast clear of the page buttons (spec 0033, REQ-009)', () => {
     );
     stubRect(screen.getByTestId('buttons'), { top: 300, height: 46 });
     act(() => toast.show({ message: 'Foto gespeichert' }));
-    expect(bottomOf()).toBe('74px');
+    expect(bottomOf()).toBe('84px');
   });
 
   it('AC-025: above the buttons it would cover the rating stars: it stands at the top (decision 12)', () => {

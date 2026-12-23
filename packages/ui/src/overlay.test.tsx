@@ -1098,11 +1098,12 @@ describe('Toast with "Rückgängig" (spec 0005; spec 0019, AC-024)', () => {
     const { rerender } = render(<ToastHost />);
     act(() => toast.show({ message: 'Gespeichert' }));
     // Tab bar 62 + gap 12.
-    expect(bottomOf()).toBe('74px');
+    expect(bottomOf()).toBe('84px');
     safeArea.insets = { top: 47, right: 0, bottom: 34, left: 0 };
     rerender(<ToastHost />);
     // Safe area 34 + home bar gap 8 + tab bar 62 + gap 12.
-    expect(bottomOf()).toBe('116px');
+    // Without a home bar of iOS (installed) the bar keeps the whole safe area (spec 0227).
+    expect(bottomOf()).toBe('106px');
   });
 
   it('wider screens: near the bottom edge, there is no tab bar', () => {
@@ -1281,7 +1282,7 @@ describe('Toast with "Rückgängig" (spec 0005; spec 0019, AC-024)', () => {
         <ToastHost />
       </>,
     );
-    expect(bottomOf()).toBe('74px');
+    expect(bottomOf()).toBe('84px');
   });
 });
 

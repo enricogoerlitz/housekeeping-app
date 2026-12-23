@@ -3,7 +3,7 @@ import type { NavItem } from '@housekeeping/ui';
 
 // The keys stay the test ids of the tab bar and the sidebar (`tab-rezepte`, `nav-liste`); the
 // areas with their own stack are route groups, so their pages keep their addresses.
-const OVERVIEW: NavItem = { key: 'index', label: 'Übersicht', icon: 'sun', tone: 'essen' };
+const OVERVIEW: NavItem = { key: 'index', label: 'Übersicht', icon: 'house', tone: 'essen' };
 // Spec 0070, REQ-001: "Erleben" with recipes, restaurants, activities and the selection.
 const EXPERIENCE: NavItem = {
   key: 'rezepte',
