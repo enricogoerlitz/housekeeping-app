@@ -97,5 +97,5 @@ src/commands-trip-ratings.backend.test.ts` (9 rot, „rateTrip is not a function
 - e2e `e2e/rundgang-reisen-bewerten-0099.spec.ts` (07.12., nach dem Rebase auf `develop`): `cd e2e && E2E_SKIP_RESET=1 pnpm exec playwright test rundgang-kommentare-0098.spec.ts rundgang-reisen-bewerten-0099.spec.ts --reporter=line` grün (Projekt `phone`; `desktop` führt die Datei nicht), auch mit `--repeat-each=3` (6 von 6). Behoben: der Titel im Fenster „Wie war’s?“ hatte dieselbe Test-ID wie die Überschrift des Fensters (App, jetzt `recap-sheet-name`); `rpc` in `e2e/helpers.ts` las die leere Antwort einer `void`-Funktion als JSON; der Rundgang lud die Seite neu, bevor der zweite Aufruf (Kommentar nach den Sternen) beim Server war (Test, wartet jetzt auf den Server).
 - Abweichungen: Im Durchschnitt zählen nur Sterne von Personen, die noch auf der Reise stehen (wie bei
   Besuchen). „Rückgängig“ nach „Reise löschen“ bringt die Bewertungen nicht zurück (der Server löscht
-  sie mit der Reise). Ohne eigene Sterne öffnet „Kommentar“ nichts; der Kommentar wird mit den Sternen
+  sie mit der Reise; seit Spec 0225 kommen sie zurück). Ohne eigene Sterne öffnet „Kommentar“ nichts; der Kommentar wird mit den Sternen
   über `set_trip_rating` gespeichert.

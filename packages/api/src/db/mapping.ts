@@ -933,6 +933,14 @@ export function packingListBagToRow(householdId: string, bag: PackingListBag): R
   return row;
 }
 
+/** The row of a trip and those of its people as inserts of `apply_changes` take them. */
+export function tripToRows(householdId: string, trip: Trip): { trip: Row; members: Row[] } {
+  const rows = tripRows(householdId, trip);
+  const row = rows.trips?.[0];
+  if (!row) throw new Error('trip row missing');
+  return { trip: row, members: rows.trip_members ?? [] };
+}
+
 function householdRows(household: Household): HouseholdRows {
   return rowsOf(household.id, household, () => ({
     households: [
