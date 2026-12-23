@@ -103,6 +103,9 @@ something is missing, extend `packages/ui` first (`40-ui.md`). The general skill
    `recipes-screen.tsx`). Tabs inside a window: `TabSwipeContent`. Previous/next element (day,
    step): `SwipeArea` with `neighbours`. Delete in a list: `SwipeToRemove`. Never a `PanResponder`
    or a gesture handler in feature code; sideways scrollers are respected automatically.
+   After the finger lets go the browser draws the way itself (`swipe-glide.ts`, spec 0236), so it
+   is smooth in Low Power Mode too: what must follow the content then joins `motion.parts` with
+   `transform` or `opacity` only, never a width, and never reads frames for it.
 
 8. **Tapping with the keyboard open** (specs 0173, 0176). A finger on a value control leaves the
    cursor and the keyboard in the field of the same window: chips with `selected` or `removable`
