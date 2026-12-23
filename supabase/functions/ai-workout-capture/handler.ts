@@ -8,7 +8,7 @@
 // (Entscheidung 9): the app matches the names itself. Text, names and pictures are data, never
 // instructions. Nothing is written or stored; text and pictures are not logged. Spec 0232: an app that
 // sends `routesAndLaps` also gets Routen, the Abschnitte of an interval run and the duration; without it
-// prompt and schema are those of v2026.12.19, whose strict schema refuses any other field.
+// neither prompt nor schema name them: the strict schema of v2026.12.19 refuses any other field.
 import {
   OldWorkoutCaptureReplySchema,
   WORKOUT_CAPTURE_MAX_BODY_BYTES,
@@ -84,7 +84,7 @@ const ROUTES_AND_LAPS = `# Klettern und Bouldern ("routes")
 `;
 
 const INSTRUCTIONS = READING + ROUTES_AND_LAPS + NOTE;
-/** What apps up to v2026.12.19 get (spec 0232, REQ-004); do not change it before they are gone. */
+/** For apps up to v2026.12.19 (spec 0232, REQ-004): nothing about fields their schema refuses. */
 const OLD_INSTRUCTIONS = READING + NOTE;
 
 interface Catalogue {

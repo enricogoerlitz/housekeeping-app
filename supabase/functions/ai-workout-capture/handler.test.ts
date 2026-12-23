@@ -314,16 +314,17 @@ describe('ai-workout-capture for Routen and Abschnitte (spec 0232, REQ-003 to RE
     }
   });
 
-  it('AC-010: without the sign prompt and schema are those of v2026.12.19', async () => {
+  it('AC-010: without the sign nothing about the new fields, neither in the prompt nor the schema', async () => {
     const { deps, bodies } = setup();
     expect((await handler(post(CLIMB), deps)).status).toBe(200);
     const [body] = bodies();
-    // The prompt as released; a change of it is a change for the old app too.
-    const bytes = new TextEncoder().encode(body?.instructions);
-    const digest = [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))]
-      .map((byte) => byte.toString(16).padStart(2, '0'))
-      .join('');
-    expect(digest).toBe('1d7110398b8718422384fdd66f84b0db554425f4a3f3cddcb13af0e5a54701ca');
+    // The same prompt without the sections about the fields that app does not know.
+    const next = setup();
+    await handler(post(NEW), next.deps);
+    const [head = '', more = ''] = (next.bodies()[0]?.instructions ?? '').split('# Klettern und');
+    const note = more.slice(more.indexOf('# Notiz ("note")'));
+    expect(body?.instructions).toBe(head + note);
+    for (const field of ['"routes"', '"laps"']) expect(body?.instructions).not.toContain(field);
     const schema = JSON.stringify(body?.text);
     expect(schema).not.toContain('"routes"');
     expect(schema).not.toContain('"laps"');

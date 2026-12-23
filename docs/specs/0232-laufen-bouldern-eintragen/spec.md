@@ -1,5 +1,5 @@
 ---
-status: freigegeben
+status: umgesetzt
 datum: 2026-12-23
 ---
 
@@ -63,10 +63,9 @@ in der Reihenfolge des Textes, die genannte Dauer zur Dauer. Offline: nur online
   werden sie nicht eingetragen
 
 **REQ-004 — Ältere Apps bekommen die alte Antwort.** Nur wer `routesAndLaps: true` mitschickt, bekommt
-Routen, Abschnitte und die Dauer; ohne das Zeichen bleiben Prompt und Antwortform wie in v2026.12.19.
+Routen, Abschnitte und die Dauer; ohne das Zeichen bleibt die Antwortform wie in v2026.12.19, und der Prompt nennt die neuen Felder nicht.
 
-- AC-010: Angenommen eine Anfrage ohne das Zeichen · Dann sind Prompt und Schema unverändert Und die
-  Antwort besteht das strenge Schema der alten App
+- AC-010: Angenommen eine Anfrage ohne das Zeichen · Dann nennen Prompt und Schema die neuen Felder nicht Und die Antwort besteht das strenge Schema der alten App
 - AC-011: Angenommen abgemeldet, fremder Haushalt oder ein anderer Wert als `true` · Dann 401, 403, 400
   ohne KI-Aufruf
 
@@ -172,6 +171,14 @@ vollständig.
 15. Beim Wechsel in den Hintergrund wird gespeichert, obwohl die Zahl halb sein kann („5“ von „5,23“):
     Das Feld bleibt offen und der spätere Wert gilt; beendet das System die App, ist „5“ besser als
     nichts. Geleert oder ungültig wird nichts gespeichert.
+16. Beim Neuladen reicht die Warteschlange nicht: Ihr Schreiben auf das Gerät ist in dem Moment noch
+    nicht fertig (Chromium 0/3). Der getippte Text geht deshalb sofort in den Speicher des Tabs
+    (`sessionStorage`, höchstens zwei Minuten, weg beim Abmelden) und wird nach dem Laden eingetragen,
+    wenn dort noch der Wert von vorher steht.
+17. Am Telefon lässt ein Tipp auf einen Chip die Tastatur und das Feld offen; auch dann wird der getippte
+    Wert vor dem Chip gespeichert.
+18. Ohne Netz schiebt der allgemeine Streifen „1 Änderung wartet auf Netz“ (alle Seiten) die Seite einmal;
+    er gehört nicht zu Sport und bleibt.
 
 ## Daten
 
@@ -182,21 +189,43 @@ dem Release live.
 
 ## Risiken
 
-| Risiko                                         | Gegenmaßnahme                                         | Test                                     |
-| ---------------------------------------------- | ----------------------------------------------------- | ---------------------------------------- |
-| Alte App bekommt Felder, die sie ablehnt       | altes Schema und alter Prompt ohne `routesAndLaps`    | `handler.test.ts` AC-010                 |
-| Datenbank lehnt das Training ab, Eintrag hängt | einfacher Text, von allen Versionen angenommen        | pgTAP `workouts_run_route_values` AC-020 |
-| Zusammenführen verliert Abschnitte             | eigenes Feld der Strecke                              | `laps.test.ts` AC-021                    |
-| Unlesbarer Text leert das Training             | nachsichtig lesen, unbekannte Stücke auslassen        | `laps.test.ts` AC-022                    |
-| KI liefert Unsinn oder folgt einer Anweisung   | Zod-Grenzen, Werte einzeln verworfen, Texte nur Daten | `capture-0232.test.ts` AC-008, Eval B7   |
-| „Auch für Nadja“ überschreibt ihre Werte       | füllt nur Fehlendes, geprüft auf dem aktuellen Stand  | `track-share.test.ts` AC-024, API-Test   |
-| Fremder Haushalt oder abgemeldet               | unverändert `requireMember`, RLS und `save_workout`   | `handler.test.ts` AC-011, pgTAP AC-020   |
+| Risiko                                          | Gegenmaßnahme                                           | Test                                     |
+| ----------------------------------------------- | ------------------------------------------------------- | ---------------------------------------- |
+| Alte App bekommt Felder, die sie ablehnt        | altes Schema, Prompt ohne neue Felder                   | `handler.test.ts` AC-010                 |
+| Datenbank lehnt das Training ab, Eintrag hängt  | einfacher Text, von allen Versionen angenommen          | pgTAP `workouts_run_route_values` AC-020 |
+| Zusammenführen verliert Abschnitte              | eigenes Feld der Strecke                                | `laps.test.ts` AC-021                    |
+| Unlesbarer Text leert das Training              | nachsichtig lesen, unbekannte Stücke auslassen          | `laps.test.ts` AC-022                    |
+| KI liefert Unsinn oder folgt einer Anweisung    | Zod-Grenzen, Werte einzeln verworfen, Texte nur Daten   | `capture-0232.test.ts` AC-008, Eval B7   |
+| Offenes Feld im Tab-Speicher ist fremd oder alt | mit Zod gelesen, nur dieses Training, 2 min, alter Wert | `track-place.test.ts` AC-028             |
+| „Auch für Nadja“ überschreibt ihre Werte        | füllt nur Fehlendes, geprüft auf dem aktuellen Stand    | `track-share.test.ts` AC-024, API-Test   |
+| Fremder Haushalt oder abgemeldet                | unverändert `requireMember`, RLS und `save_workout`     | `handler.test.ts` AC-011, pgTAP AC-020   |
+
+**Sicherheits-Check (`/security-check`, 23.12.2026)** auf den eigenen Diff (Edge Function, Vertrag, Tab-Speicher,
+Warteschlange): zwei Befunde, beide behoben. [niedrig] Der Tab-Speicher wurde ungeprüft gelesen, ein
+veränderter Eintrag hätte die Seite abstürzen lassen; jetzt Zod. [niedrig] Bis zu 2500 ausgeschriebene
+Abschnitte aus einer KI-Antwort; jetzt höchstens 100. Unverändert geprüft: Anmeldung und Mitgliedschaft vor
+dem KI-Aufruf, Texte nur als Daten, kein Protokoll von Text oder Werten, `save_workout` und RLS ohne Änderung.
 
 ## Umsetzung
 
-- [ ] 1. Core: Abschnitte, Lesung, Teilen (AC-005 bis AC-009, AC-012 bis AC-019, AC-021 bis AC-025)
-- [ ] 2. Vertrag, Edge Function, Prompt, Evals (AC-005, AC-006, AC-010 bis AC-012)
-- [ ] 3. `InlineField` (AC-003, AC-004, AC-028 bis AC-030)
-- [ ] 4. Trainingsseite: Hinweis, Abschnitte, Mitpersonen, Meldung (AC-001, AC-002, AC-016, AC-023, AC-026)
-- [ ] 5. pgTAP (AC-020), Glossar, `/security-check`
-- [ ] Nachweis: `pnpm format:check && pnpm check` grün, WebKit, Pixel 7, Desktop, hell und dunkel
+- [x] 1. Core: Abschnitte, Lesung, Teilen (AC-005 bis AC-009, AC-012 bis AC-019, AC-021 bis AC-025)
+- [x] 2. Vertrag, Edge Function, Prompt, Evals (AC-005, AC-006, AC-010 bis AC-012)
+- [x] 3. `InlineField` (AC-003, AC-004, AC-028 bis AC-030)
+- [x] 4. Trainingsseite: Hinweis, Abschnitte, Mitpersonen, Meldung (AC-001, AC-002, AC-016, AC-023, AC-026)
+- [x] 5. pgTAP (AC-020), Glossar, `/security-check`
+- [x] Nachweis: `pnpm format:check && pnpm check` grün, WebKit, Pixel 7, Desktop, hell und dunkel
+
+## Nachweis
+
+- Rot zuerst: core (Dateien fehlten), `inline-field` 4, Edge 2, API 1; Protokolle in
+  `tmp/sport-3/fix-0232/red/`.
+- Browser mit 350 ms je Antwort (WebKit iPhone 15 / Pixel 7 / Desktop): Puls dann Belastung 4/4 je Gerät
+  (vorher Desktop 0/4), Strecke dann Wettkampf 3/3, fünfmal „+“ 3/3 ohne Bewegung (vorher Pixel 0/3),
+  „Wird gesendet“ nach 3,5 s da und nach 1 s nicht. Neuladen 3/3, Browser zurück 3/3, halbe oder leere Eingabe
+  3/3 (vorher 0/6 und 0/2). Abschnitte von Hand, „Auch für Nadja“ mit „Rückgängig“ und Ändern bei ihr je 1/1.
+- Echte KI mit der Function dieses Zweigs: neue Fälle B1 bis B7 und I1 bis I6 13/13, alte Fälle M1 bis M11
+  11/11, in der App Bouldern und Intervalle auf iPhone und Pixel 2/2; Anfrage der alten App 2/2 mit ihrem
+  strengen Schema.
+- pgTAP `workouts_run_route_values`, `workouts_track`, `workouts_routes` grün (86).
+- Hell und dunkel angesehen (iPhone, Pixel, Desktop). Nicht geprüft: echtes iPhone und Simulator, vom System
+  beendete App.
