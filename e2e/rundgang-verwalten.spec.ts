@@ -37,7 +37,7 @@ test('AC-001, AC-006: inviting names the Google test users; "Zurückziehen" remo
   await openManaged(page, 'members');
   await expect(
     page.getByText(
-      'Ist die Adresse neu, muss Enrico sie zusätzlich bei Google als Testnutzer eintragen.',
+      'Ist die Adresse neu, musst du sie zusätzlich bei Google als Testnutzer eintragen.',
       {
         exact: false,
       },
@@ -47,7 +47,7 @@ test('AC-001, AC-006: inviting names the Google test users; "Zurückziehen" remo
   await tid(page, 'household-invite-input').fill(email);
   await tid(page, 'household-invite-submit').click();
   await expect(toastMessage(page)).toHaveText(
-    `${email} ist eingeladen. Ist die Adresse neu, muss Enrico sie bei Google eintragen.`,
+    `${email} ist eingeladen. Ist die Adresse neu, musst du sie bei Google eintragen.`,
   );
   const row = page.locator('[data-testid^="household-invitation-withdraw-"]').first();
   await row.click();
@@ -79,7 +79,7 @@ test('AC-017, AC-018, AC-019: the last member deletes the household after typing
   await expect(tid(page, 'household-delete-confirm')).toBeDisabled();
   await tid(page, 'household-delete-name').fill(` ${name} `);
   await tid(page, 'household-delete-confirm').click();
-  await expect(toastMessage(page)).toHaveText(`„${name}“ ist gelöscht`);
+  await expect(toastMessage(page)).toContainText(`„${name}“ ist gelöscht – du bist jetzt in „`);
   await expect(tid(page, `household-${householdId}`)).toHaveCount(0);
 });
 

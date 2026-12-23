@@ -124,7 +124,7 @@ test('AC-005, AC-007, AC-008, AC-010, AC-017 – AC-020: the chip, „Ausarbeite
 
   // AC-008: the address keeps it.
   await page.reload();
-  await expect(tid(page, 'recipe-quick-unfinished')).toHaveAttribute('aria-selected', 'true');
+  await expect(tid(page, 'recipe-quick-unfinished')).toHaveAttribute('aria-pressed', 'true');
 
   // AC-007: with „Vegan“ the button says two.
   await tid(page, 'recipe-quick-vegan').click();

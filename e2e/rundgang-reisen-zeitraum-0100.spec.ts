@@ -86,6 +86,9 @@ test('AC-001: "Zeitraum" lists the years with trips, newest first and folded', a
   const lastYear = tid(page, `trips-period-year-${LAST_YEAR}`);
   await expect(year).toBeVisible();
   await expect(lastYear).toBeVisible();
+  // The window is still sliding in: a trial click waits until a row stands still.
+  await year.click({ trial: true });
+  await lastYear.click({ trial: true });
   const yearBox = await year.boundingBox();
   const lastYearBox = await lastYear.boundingBox();
   expect(yearBox && lastYearBox && yearBox.y < lastYearBox.y).toBe(true);

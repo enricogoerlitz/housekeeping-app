@@ -162,11 +162,11 @@ test('REQ-001 to REQ-008: entered, today, gemeinsam with her own values, one row
   // The local stack is shared: another walk-through's plan for today wins the preselection.
   const todayPlans = tidPrefix(page, 'training-start-plan-');
   if ((await todayPlans.count()) > 0) {
-    await expect(todayPlans.first()).toHaveAttribute('aria-selected', 'true');
+    await expect(todayPlans.first()).toHaveAttribute('aria-current', 'true');
     await expect(todayPlans.first()).toBeInViewport();
     await earlier.click();
   }
-  await expect(earlier).toHaveAttribute('aria-selected', 'true');
+  await expect(earlier).toHaveAttribute('aria-current', 'true');
   await expect(earlier).toBeInViewport();
   await expect(tid(page, 'training-start-sport-more')).toBeVisible();
   await expect(tid(page, 'training-start-name')).toHaveValue(push);

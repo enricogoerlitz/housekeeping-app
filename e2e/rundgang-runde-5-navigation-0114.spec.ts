@@ -594,7 +594,7 @@ test.describe('REQ-015: "Kalender" in the tab bar leads back to today', () => {
     await awayFromToday(page);
     const left = await tid(page, 'calendar-title').textContent();
     await tid(page, 'tab-index').click();
-    await expect(tid(page, 'tab-index')).toHaveAttribute('aria-selected', 'true');
+    await expect(tid(page, 'tab-index')).toHaveAttribute('aria-current', 'page');
     await tid(page, 'tab-kalender').click();
     await awayFromToday(page);
     await expect(tid(page, 'calendar-title')).toHaveText(left ?? '');

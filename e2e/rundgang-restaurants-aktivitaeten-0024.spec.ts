@@ -155,7 +155,7 @@ test('AC-026, AC-028 (AC-030 replaced by spec 0070, AC-001): activities in "Erle
     return;
   }
   await expect(tid(page, 'activities-split')).toBeVisible();
-  await expect(tid(page, `activity-${EISLAUFEN}`)).toHaveAttribute('aria-selected', 'true');
+  await expect(tid(page, `activity-${EISLAUFEN}`)).toHaveAttribute('aria-current', 'true');
   await tid(page, `activity-${BOULDERN}`).click();
   await expect(tid(page, 'activity-title')).toHaveText('Bouldern');
   await tid(page, 'activity-close').click();

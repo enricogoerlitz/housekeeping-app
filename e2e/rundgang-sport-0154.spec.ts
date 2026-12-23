@@ -154,7 +154,7 @@ test('REQ-003, REQ-005, REQ-007, REQ-013 to REQ-016: training page and Mitschrif
   await start(page, `${PREFIX} Zweites`);
   await tid(page, 'training-add-exercise').click();
   await pick(page, 'dips', 'Dips');
-  // AC-017: searching on, the chosen Dips stay at the top under „Ausgewählt“.
+  // AC-017: searching on, the chosen Dips stay under „Ausgewählt“ (spec 0200: below the hits).
   await tid(page, 'exercise-picker-search-input').fill('klimm');
   await expect(tid(page, 'exercise-picker-chosen')).toContainText('Dips');
   await tid(page, 'exercise-picker-add').click();

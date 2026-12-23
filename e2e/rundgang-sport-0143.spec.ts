@@ -258,12 +258,11 @@ test('AC-012, AC-020, AC-023 to AC-025, AC-029, AC-032, AC-033: gemeinsam traini
   await expect(tid(page, `workout-page-more-copy:${NADJA_ID}`)).toHaveCount(0);
   await page.keyboard.press('Escape');
   await page.goto(termin);
-  await expect(tid(page, `entry-training-${mine}`)).toContainText('heute · gemeinsam', {
+  // Spec 0201, REQ-008: one row for both.
+  await expect(tid(page, `entry-training-${mine}`)).toContainText(/^Enrico.* \+ Nadja.* · heute$/, {
     timeout: 30_000,
   });
-  await expect(tid(page, `entry-training-${hers}`)).toContainText('heute · gemeinsam', {
-    timeout: 30_000,
-  });
+  await expect(tid(page, `entry-training-${hers}`)).toHaveCount(0);
   await nadja.context.close();
 });
 

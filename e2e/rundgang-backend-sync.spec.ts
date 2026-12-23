@@ -214,7 +214,7 @@ test('AC-012: Enrico removes Nadja; the household disappears from her device wit
   await nadja.bringToFront();
   await expect(tid(nadja, `household-${householdId}`)).toHaveCount(0, SYNC);
   // Another of her households is active now, and the removed one's list is gone.
-  await expect(tid(nadja, 'household-list').locator('[aria-label$=", aktiv"]')).toHaveCount(1);
+  await expect(tid(nadja, 'household-list').locator('[aria-label*=", aktiv"]')).toHaveCount(1);
   await leaveManaged(nadja);
   await nav(nadja, 'liste');
   await expect(tid(nadja, 'screen-title')).toBeVisible();
@@ -303,7 +303,7 @@ test('AC-011 / AC-027 (0006): a check in "Einkaufen" shows live on the list; an 
   await nadja.bringToFront();
   // The line carries "Beenden" since spec 0119, REQ-010 (AC-031).
   await expect(tid(nadja, 'list-active-shopper')).toHaveText(
-    /^Enrico \(Test\) kauft gerade ein · 1 von 2Beenden$/,
+    /^Enrico \(Test\) kauft gerade ein · 1\svon\s2Beenden$/,
     SYNC,
   );
   await expect(tid(nadja, 'list-end-run')).toHaveAccessibleName('Einkauf beenden');
@@ -627,7 +627,8 @@ test('AC-025: Enrico checks "Eier" offline, Nadja deletes it; online again it is
   await expect(smCheck(enrico, 'Eier')).toHaveCount(0, SYNC);
   await expect(smCheck(enrico, 'Milch')).toHaveCount(1);
   expect(await serverItems(householdId, 'Eier')).toEqual([]);
-  expect(await toasts(), 'no error after coming back online').toEqual([]);
+  // Spec 0192, REQ-010: the check was sent; no error about the item gone.
+  expect(await toasts(), 'no error after coming back online').toEqual(['Alle Änderungen gesendet']);
 });
 
 test('AC-001 (0018): a new recipe keeps its pasted ingredients, also after a reload', async ({

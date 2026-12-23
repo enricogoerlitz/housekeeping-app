@@ -206,7 +206,7 @@ test('AC-071: an entry of the household is opened, planned, marked and shared fr
   // Opened beside the chat, the card is marked.
   await tid(page, `recipe-card-${soup}`).click();
   await expect(tid(page, 'agent-open-panel')).toBeVisible();
-  await expect(tid(page, `recipe-card-${soup}`)).toHaveAttribute('aria-selected', 'true');
+  await expect(tid(page, `recipe-card-${soup}`)).toHaveAttribute('aria-current', 'true');
 });
 
 test('AC-072: a place from the web has website and Google Maps, is saved and planned in one go', async ({
@@ -275,7 +275,9 @@ test('AC-073: a proposal is declined and brought back, nothing is written', asyn
     },
   });
   await tid(page, `${ROW}-decline`).click();
-  await expect(tid(page, `${ROW}-declined`)).toContainText('Für die Liste · Abgelehnt');
+  await expect(tid(page, `${ROW}-declined`)).toContainText(
+    `Hafer ${suffix} · Auf die Liste · Abgelehnt`,
+  );
   await expect(tid(page, `${ROW}-apply`)).toHaveCount(0);
   await tid(page, `${ROW}-undecline`).click();
   await tid(page, `${ROW}-apply`).click();

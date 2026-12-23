@@ -226,7 +226,7 @@ test('AC-028: a file that only calls itself a PDF is refused, a PDF opens as one
   if ((await tile.count()) === 0) await attach('rezept.pdf', 'application/pdf', '%PDF-1.4 Rezept');
   await expect.poll(pdfs).toEqual(['application/pdf']);
   await tid(page, 'agent-close').click();
-  await page.getByRole('tab', { name: 'Übersicht' }).first().click();
+  await tid(page, 'tab-index').click();
   await page.getByRole('button', { name: 'Profil und Einstellungen' }).first().click();
   await tid(page, 'settings-sign-out').click();
   await expect(tid(page, 'login-dev-enrico')).toBeVisible();

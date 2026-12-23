@@ -107,10 +107,10 @@ test('AC-019, AC-034: empty, and the way to „Ziele“', async ({ page }) => {
   await expect(tid(page, 'sport-goals')).toBeVisible();
   await expect(tid(page, 'sport-progress-tab-ziele')).toHaveAttribute('aria-selected', 'true');
   if (isPhone(page)) {
-    await expect(tid(page, 'tab-fortschritt')).toHaveAttribute('aria-selected', 'true');
+    await expect(tid(page, 'tab-fortschritt')).toHaveAttribute('aria-current', 'page');
   } else {
     // AC-034 (spec 0152, AC-001): „Fortschritt“ in the sidebar, „Ziele“ its tab.
-    await expect(tid(page, 'nav-fortschritt')).toHaveAttribute('aria-selected', 'true');
+    await expect(tid(page, 'nav-fortschritt')).toHaveAttribute('aria-current', 'page');
   }
   // AC-019
   await expect(tid(page, 'goals-empty')).toContainText('Noch keine Ziele');

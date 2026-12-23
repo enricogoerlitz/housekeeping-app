@@ -109,7 +109,8 @@ test('AC-017 (0022): a trip without a packing list is deleted after asking first
   await tid(page, 'trip-more-delete').click();
   await tid(page, 'confirm-delete-trip-confirm').click();
   await expect(toastMessage(page)).toHaveText('Reise gelöscht');
-  await expect(tid(page, 'toast-action')).toHaveCount(0);
+  // Spec 0218, REQ-002: the trip can come back.
+  await expect(tid(page, 'toast-action')).toHaveText('Rückgängig');
   await expect(tid(page, `trip-${HAMBURG}`)).toHaveCount(0);
 });
 

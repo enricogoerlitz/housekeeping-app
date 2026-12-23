@@ -79,7 +79,7 @@ test('dev smoke: every screen renders without a React warning or error', async (
   await tid(page, 'confirm-discard-confirm').click();
   await expect(tid(page, 'ingredient-sheet')).toBeHidden();
   await tid(page, 'recipe-paste-ingredients').click();
-  await tid(page, 'ingredients-paste').fill('2 Drachenfrüchte');
+  await tid(page, 'ingredients-paste').fill('2 Kreuzkümel');
   await tid(page, 'ingredients-paste-save').click();
   await expect(tid(page, 'recipe-ingredients-missing')).toHaveText(
     '1 Zutat braucht noch einen Artikel',

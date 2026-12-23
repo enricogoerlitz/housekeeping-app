@@ -234,7 +234,7 @@ export async function showDone(page: Page): Promise<void> {
 
 /** The checked row of `name` in "Erledigt" on the list screen (unfold it with `showDone`). */
 export function doneItem(page: Page, name: string): Locator {
-  return tid(page, 'done-section').locator(`[aria-label="${name}"][role="button"]`);
+  return itemRows(page, name).and(page.locator('[data-testid="done-section"] *'));
 }
 
 /** The checkbox of the article `name` in „Einkaufen“ (`sm-item-<id>-check`). */
@@ -387,10 +387,14 @@ export async function openManaged(page: Page, key: ManagedPage): Promise<void> {
   await settle(page);
 }
 
-/** Back from a page opened with `openManaged` to where it was opened (phones: via "Verwalten"). */
+/**
+ * Back from a page opened with `openManaged` to where it was opened, via "Verwalten". On wider
+ * screens the sidebar is the hub and the page has no way back (spec 0197, REQ-006).
+ */
 export async function leaveManaged(page: Page): Promise<void> {
+  if (!isPhone(page)) return;
   await back(page);
-  if (isPhone(page)) await back(page);
+  await back(page);
 }
 
 /** Makes `householdId` the active household on this device (Verwalten → Haushalt & Mitglieder). */
@@ -1052,7 +1056,8 @@ const literal = (value: string) => `'${value.replaceAll("'", "''")}'`;
  * Spec 0158, REQ-005/REQ-006: on a day without a sport Termin a sheet that creates a training
  * („Training starten“, „Nächstes Mal planen“, „Für mich kopieren“) offers „Neuer Termin“; while the
  * household has no sport activity, „Neue Aktivität“ is preselected and needs a name. Fills it with
- * `name` when asked; an existing Termin or activity stays as the sheet chose it.
+ * `name` when asked; an existing Termin or activity stays as the sheet chose it. Offline, where no
+ * new Termin can be made, a training takes an existing one.
  */
 export async function nameNewActivity(
   page: Page,
@@ -1074,7 +1079,15 @@ export async function nameNewActivity(
       return;
     }
     await tid(page, `${testIDPrefix}-entry-new`).click();
-    await tid(page, `${testIDPrefix}-activity-new`).click();
+    const newActivity = tid(page, `${testIDPrefix}-activity-new`);
+    const offline = tid(page, `${testIDPrefix}-entry-offline`);
+    await expect(newActivity.or(offline)).toBeVisible();
+    if (await offline.isVisible()) {
+      // Offline no new Termin can be made: the first one of the day, whatever its sport.
+      await firstTermin(page, testIDPrefix).click();
+      return;
+    }
+    await newActivity.click();
   }
   if (await field.isVisible()) await field.fill(name);
 }
@@ -1090,11 +1103,14 @@ export async function chooseTermin(page: Page, testIDPrefix = 'training-start'):
   if (!(await button.isDisabled())) return;
   await tid(page, `${testIDPrefix}-entry-new`).click();
   if (!(await button.isDisabled())) return;
-  await tid(page, `${testIDPrefix}-entry`)
+  await firstTermin(page, testIDPrefix).click();
+}
+
+function firstTermin(page: Page, testIDPrefix: string): Locator {
+  return tid(page, `${testIDPrefix}-entry`)
     .getByRole('radio')
     .filter({ hasNotText: 'Neuer Termin' })
-    .first()
-    .click();
+    .first();
 }
 
 /** Deletes the activities named `prefix …` a walk-through created, with their calendar entries. */

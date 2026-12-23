@@ -140,12 +140,13 @@ test('AC-009: collection, restaurant and activity have only "Zur Auswahl hinzuf√
     await expect(menuItems(page), route).toHaveText([...items]);
     await tid(page, `${more}-delete`).click();
     // A collection whose ingredients are on the list asks with its own three answers.
-    await expect(
-      page
-        .locator('[data-testid^="confirm-delete-"], [data-testid="recipe-delete-dialog"]')
-        .first(),
-    ).toBeVisible();
+    const question = page
+      .locator('[data-testid^="confirm-delete-"], [data-testid="recipe-delete-dialog"]')
+      .first();
+    await expect(question).toBeVisible();
+    // Closed first: its step back in the history would stop the next page from loading (spec 0190).
     await page.keyboard.press('Escape');
+    await expect(question).toHaveCount(0);
   }
 });
 

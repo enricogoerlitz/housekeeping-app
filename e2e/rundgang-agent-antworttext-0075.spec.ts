@@ -55,7 +55,7 @@ for (const viewport of [undefined, { width: 1440, height: 900 }]) {
         4,
       );
       await answer(page, `${long}\n\nZweiter Absatz.`);
-      const first = page.getByText(long.trim());
+      const first = tid(page, 'agent-turn-1-text').getByText(long.trim());
       await expect(first).toHaveCSS('font-size', '17px');
       await expect(first).toHaveCSS('line-height', '27px');
       const question = tid(page, 'agent-turn-0').getByText('Was koche ich?');
@@ -221,12 +221,12 @@ test('AC-050: a larger text size of the browser enlarges question and answer', a
   const devtools = await page.context().newCDPSession(page);
   await devtools.send('Page.setFontSizes', { fontSizes: { standard: 24 } });
   await answer(page, `Der Plan steht.\n\n${TABLE}`);
-  const line = await page.getByText('Der Plan steht.').boundingBox();
+  const line = await tid(page, 'agent-turn-1-text').getByText('Der Plan steht.').boundingBox();
   expect(Math.round(line?.height ?? 0)).toBeGreaterThanOrEqual(40);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
 });
 
-test('AC-051: "Kopieren" gives the Markdown of the answer, its table included', async ({
+test('AC-051, spec 0193 REQ-012: "Kopieren" gives the answer as plain text, its table included', async ({
   page,
   context,
 }) => {
@@ -235,7 +235,15 @@ test('AC-051: "Kopieren" gives the Markdown of the answer, its table included', 
   await tid(page, 'agent-turn-1-copy').click();
   await expect
     .poll(() => page.evaluate(() => navigator.clipboard.readText()))
-    .toBe(`Der **Plan**:\n\n${TABLE}`);
+    .toBe(
+      [
+        'Der Plan:',
+        '',
+        'Tag · Gericht · Menge · Zeit',
+        'Mo, 07.12. · Linsen-Dal mit Reis und Koriander · 300 g · 35 Min.',
+        'Mi, 09.12. · Ofengemüse mit Feta, dazu Joghurt · 1.200 g · 5 Min.',
+      ].join('\n'),
+    );
 });
 
 // Nachtrag 04.12.2026, REQ-025: underline, a part that folds and footnotes.

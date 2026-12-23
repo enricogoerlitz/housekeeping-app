@@ -97,10 +97,9 @@ test('AC-001 to AC-014: comments at a visit, in "Wie war\'s?" and at the recipe'
       .poll(() => comments(visited), SYNC)
       .toEqual([{ member_id: seedIds['m-enrico'], stars: 4, comment: 'Super' }]);
     await page.goto(`/restaurant/${mario}`);
-    await expect(tid(page, `restaurant-history-0-comment-${seedIds['m-enrico']}`)).toContainText(
-      'Super',
-      SYNC,
-    );
+    // Spec 0215, REQ-019: a visit's comment stands once, under "Kommentare".
+    await expect(tid(page, 'restaurant-comments')).toContainText('Super', SYNC);
+    await expect(tid(page, `restaurant-history-0-comment-${seedIds['m-enrico']}`)).toHaveCount(0);
 
     // Vorschau-Feedback 07.12.: a tap on the average brings the visits into view.
     await tid(page, 'restaurant-average-jump').click();
@@ -123,9 +122,8 @@ test('AC-001 to AC-014: comments at a visit, in "Wie war\'s?" and at the recipe'
     );
     await tid(page, 'recipe-history-0-comment-field-input').fill('Etwas zu salzig');
     await tid(page, 'recipe-history-0-comment-field-save').click();
-    await expect(tid(page, `recipe-history-0-comment-${seedIds['m-enrico']}`)).toContainText(
-      'Etwas zu salzig',
-    );
+    await expect(tid(page, 'recipe-comments')).toContainText('Etwas zu salzig');
+    await expect(tid(page, `recipe-history-0-comment-${seedIds['m-enrico']}`)).toHaveCount(0);
 
     // AC-001 for Nadja's device: the comment arrived at the server.
     await expect
@@ -140,7 +138,7 @@ test('AC-001 to AC-014: comments at a visit, in "Wie war\'s?" and at the recipe'
 
     // AC-013: the direct ones newest first, then the visit's with its day and stars.
     await expect(tid(page, 'recipe-comments-1-text')).toHaveText('Lecker wie immer', SYNC);
-    await expect(tid(page, 'recipe-comments-2-meta')).toContainText('Besuch am');
+    await expect(tid(page, 'recipe-comments-2-meta')).toContainText('Gekocht am');
     await expect(tid(page, 'recipe-comments-2-meta')).toContainText('★ 4');
 
     // AC-014: three comments: "3" at the top, a tap brings "Kommentare" into view.

@@ -147,7 +147,7 @@ test('spec 0119 AC-025, AC-026, AC-030, AC-033, AC-001, AC-006: "Fertig" closes,
 
   // AC-025: "Fertig" only closes: no message, nothing tidied, the gang goes on.
   await tid(page, 'shopping-close').click();
-  await expect(tid(page, 'list-run')).toHaveText(/Einkauf läuft · 1 von 2/);
+  await expect(tid(page, 'list-run')).toHaveText(/Einkauf läuft · 1 im Wagen, 1 offen/);
   await expect(toastMessage(page)).toHaveCount(0);
   await expect(tid(page, 'done-toggle')).toContainText('Erledigt (3)');
   await expect.poll(serverRuns, SYNC).toBe(1);
@@ -172,7 +172,7 @@ test('spec 0119 AC-025, AC-026, AC-030, AC-033, AC-001, AC-006: "Fertig" closes,
   await expect(toastMessage(page)).toHaveCount(0);
 });
 
-test('spec 0119 AC-027, AC-028, AC-032, AC-034: "Fertig" ends only when nothing is left; ⋯ ends in "Einkaufen"', async ({
+test('spec 0119 AC-027, AC-028, AC-032, AC-034: "Fertig" ends only when nothing is left; "Beenden" ends in "Einkaufen"', async ({
   page,
 }) => {
   await emptyList();
@@ -199,13 +199,12 @@ test('spec 0119 AC-027, AC-028, AC-032, AC-034: "Fertig" ends only when nothing 
   await expect(tid(page, 'start-shopping')).toHaveCount(0);
   await expect(tid(page, 'list-from-plan')).toBeVisible();
 
-  // AC-032: ⋯ › "Einkauf beenden …" in "Einkaufen" ends it and goes back to the list.
+  // AC-032 (spec 0196): "Beenden" in "Einkaufen" ends it and goes back to the list.
   await listItems('Runde5 Zucker');
   await tid(page, 'start-shopping').click();
   await expect(tid(page, 'shopping-progress')).toHaveText('0/1', SYNC);
   await expect.poll(serverRuns, SYNC).toBe(1);
-  await tid(page, 'shopping-more').click();
-  await page.getByText('Einkauf beenden …').click();
+  await tid(page, 'shopping-end-run').click();
   await expect(tid(page, 'confirm-end-run-message')).toHaveText(
     'Abgehakt ist nichts. 1 Posten bleibt. Der Einkauf endet für alle.',
   );
