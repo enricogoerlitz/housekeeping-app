@@ -116,12 +116,23 @@ test('REQ-003, REQ-005, REQ-007, REQ-013 to REQ-016: training page and Mitschrif
   await expect(weight).toBeInViewport();
   await weight.blur();
 
-  // AC-023: the AI fails: the sheet stays open, the line it should read stands in it, the text stays.
+  // AC-023: the AI fails: the sheet stays open and the text stays. Spec 0230, AC-015: it says that
+  // the AI cannot be reached instead of blaming the text.
   await page.route('**/functions/v1/ai-workout-capture', (route) =>
     fulfilFunction(route, 500, { error: 'internal' }),
   );
   await open();
   await capture.fill('Dips zehn mal');
+  await enter.click();
+  await expect(tid(page, 'capture-sheet-problem')).toHaveText(
+    'Die KI ist gerade nicht erreichbar – dein Text bleibt hier.',
+  );
+  await expect(capture).toHaveValue('Dips zehn mal');
+  // Spec 0230, AC-016: it answers and finds nothing: the line it could not read stands there.
+  await page.unroute('**/functions/v1/ai-workout-capture');
+  await page.route('**/functions/v1/ai-workout-capture', (route) =>
+    fulfilFunction(route, 200, { exercises: [] }),
+  );
   await enter.click();
   await expect(tid(page, 'capture-sheet-problem')).toHaveText(
     '„Dips zehn mal“ nicht verstanden – schreib z. B. Bankdrücken 8x60',

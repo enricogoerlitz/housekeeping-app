@@ -197,8 +197,9 @@ test("REQ-005, REQ-003, REQ-012: an exercise's page with its history", async ({ 
   await page.goto(`${SPORT}/sport/uebungen/00000000-0000-4000-8000-000000000999`);
   await expect(tid(page, 'exercise-not-found')).toBeVisible({ timeout: 60_000 });
 
-  // REQ-005, AC-029: from „Fortschritt“ to the history; „Wdh. je Satz“.
-  await page.goto(`${SPORT}/sport/fortschritt`);
+  // REQ-005, AC-029: from „Fortschritt“ to the history; „Wdh. je Satz“. Spec 0233, REQ-011: the
+  // exercises stand under their Sportart.
+  await page.goto(`${SPORT}/sport/fortschritt?sportart=strength`);
   await expect(tid(page, 'sport-progress')).toBeVisible({ timeout: 60_000 });
   await tid(page, 'progress-exercise').getByRole('radio', { name: 'Bankdrücken' }).click();
   await expect(tid(page, 'progress-table')).toContainText('Wdh. je Satz');

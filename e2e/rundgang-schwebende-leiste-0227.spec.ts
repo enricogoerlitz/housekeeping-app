@@ -17,8 +17,14 @@ test.describe('Schwebende Leiste (spec 0227)', () => {
       );
       const area = areas.find((div) => div.clientHeight > innerHeight / 2);
       if (!area) throw new Error('no scroll area');
-      // A long list draws more as it scrolls.
-      for (let round = 0; round < 12; round += 1) {
+      // A long list draws more as it scrolls, later on a slow machine: until its end stood still at
+      // the bottom for ten looks, at least the 12 rounds, at most 12 s.
+      let still = 0;
+      let height = 0;
+      for (let round = 0; round < 100 && (round < 12 || still < 10); round += 1) {
+        const atBottom = area.scrollTop + area.clientHeight >= area.scrollHeight - 1;
+        still = atBottom && area.scrollHeight === height ? still + 1 : 0;
+        height = area.scrollHeight;
         area.scrollTop = area.scrollHeight;
         await new Promise((done) => setTimeout(done, 120));
       }

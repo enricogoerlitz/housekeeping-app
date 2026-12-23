@@ -154,15 +154,19 @@ test('REQ-004 to REQ-006, REQ-008 to REQ-010, REQ-013: a training as a Trainings
   await bench.locator('[data-testid^="set-add-"]').click();
   await expect(tid(page, 'set-sheet-reps')).toHaveValue('');
   await expect(tid(page, 'set-sheet-take')).toHaveCount(0);
+  await expect(tid(page, 'set-sheet-repeat')).toHaveCount(0);
   await expect(tid(page, 'set-sheet-save')).toBeDisabled();
   // AC-031: saved values make the set done at once (today's training).
   await saveSheet(page, { reps: '12', weightKg: '22' });
   await done(bench, 0);
 
-  // AC-012: the next set starts empty, the set before stands above as „Wie Satz 1“; it is done
-  // with the first value saved (spec 0157: no grey placeholder with the plan).
+  // AC-012: the next set starts empty, the set before stands above as „Wie Satz 1“ (spec 0231,
+  // REQ-003: a tap there saves it, so it no longer fills the fields); it is done with the first
+  // value saved (spec 0157: no grey placeholder with the plan).
   await bench.locator('[data-testid^="set-add-"]').click();
-  await expect(tid(page, 'set-sheet-take')).toContainText('12');
+  await expect(tid(page, 'set-sheet-repeat')).toContainText('Wie Satz 1: 12 × 22 kg');
+  await expect(tid(page, 'set-sheet-repeat')).toContainText('eintragen');
+  await expect(tid(page, 'set-sheet-take')).toHaveCount(0);
   await expect(tid(page, 'set-sheet-reps')).toHaveValue('');
   await expect(tid(page, 'set-sheet-weightKg')).toHaveValue('');
   await saveSheet(page, { reps: '8' });

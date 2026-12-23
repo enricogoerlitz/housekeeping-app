@@ -121,7 +121,12 @@ const KW = `KW ${isoWeekNumber(TODAY)}`;
  * count and minutes for a person from `from` to `to`, so the numbers below stay exact. Without a
  * Dauer a training counts its first to last tick, 1 min to 4 h (spec 0155, REQ-009).
  */
-function others(member: string, from: string, to: string): { trainings: number; minutes: number } {
+function others(
+  member: string,
+  from: string,
+  to: string,
+  sport?: string,
+): { trainings: number; minutes: number } {
   const [count = '0', seconds = '0'] = sql(
     `select count(*), coalesce(sum(coalesce(w.duration_s, (
        select case when spread between 60 and 14400 then spread else 0 end from (
@@ -131,7 +136,8 @@ function others(member: string, from: string, to: string): { trainings: number; 
          where st ->> 'doneAt' is not null) ticks))), 0)
      from public.workouts w
      where household_id = '${HOUSEHOLD}' and member_id = '${member}' and status = 'done'
-       and date between '${from}' and '${to}' and coalesce(name, '') not like '${PREFIX}%';`,
+       and date between '${from}' and '${to}' and coalesce(name, '') not like '${PREFIX}%'
+       ${sport ? `and sport_key = '${sport}'` : ''};`,
   ).split('|');
   return { trainings: Number(count), minutes: Number(seconds) / 60 };
 }
@@ -239,7 +245,8 @@ test('AC-022, AC-023: „Nur ich“ is kept, also after a reload', async ({ page
   await expect(tid(page, 'sport-duel-title')).toHaveText(`Meine Woche · ${KW}`, {
     timeout: 60_000,
   });
-  await page.goto(`${SPORT}/sport/fortschritt`);
+  // Spec 0233, AC-003, REQ-011: the exercises and their table stand under „Krafttraining“.
+  await page.goto(`${SPORT}/sport/fortschritt?sportart=strength`);
   await expect(tid(page, 'progress-table')).toBeVisible({ timeout: 60_000 });
   await expect(tid(page, 'progress-table')).not.toContainText('Person');
   await choosePeople(page, 'all');
@@ -258,6 +265,13 @@ test('AC-025 to AC-030, AC-032 to AC-036: „Fortschritt“', async ({ page }) =
   }
   await expect(tid(page, 'sport-progress')).toBeVisible();
   await choosePeople(page, 'all');
+
+  // Spec 0233, REQ-001, REQ-002: it opens with „Überblick“, every Sportart per person; the
+  // exercises stand under theirs.
+  await expect(tid(page, 'progress-exercises')).toHaveCount(0);
+  await expect(tid(page, `progress-sports-${ENRICO}-strength`)).toBeVisible();
+  await expect(tid(page, `progress-sports-${NADJA}-running`)).toBeVisible();
+  await tid(page, 'progress-sport-strength').click();
 
   // AC-025: Bankdrücken is chosen, Enrico from 70 to 80 kg in 12 weeks.
   await tid(page, 'progress-exercise').getByRole('radio', { name: BENCH }).click();
@@ -294,16 +308,24 @@ test('AC-025 to AC-030, AC-032 to AC-036: „Fortschritt“', async ({ page }) =
   await expect(tid(page, `progress-change-${ENRICO}`)).toHaveText(/^\+20 kg seit /);
   await tid(page, 'progress-range-12').click();
 
-  // AC-032: the sums of the range per person.
-  const e12 = others(ENRICO, at(-77), TODAY);
-  await expect(tid(page, `progress-weeks-sum-${ENRICO}`)).toHaveText(
-    `Enrico (Test) ${6 + e12.trainings} Trainings · ${minutesText(Math.round(318 + e12.minutes))}`,
+  // AC-032: the sums of the range per person; since spec 0233 those of the Sportart, said by
+  // „Je Woche“ (Nadja's run does not count here).
+  const e12 = others(ENRICO, at(-77), TODAY, 'strength');
+  const n12 = others(NADJA, at(-77), TODAY, 'strength');
+  await expect(tid(page, 'progress-weeks-bars')).toHaveAttribute(
+    'aria-label',
+    `Trainings je Woche: Enrico (Test) ${6 + e12.trainings} Trainings, Nadja (Test) ${2 + n12.trainings} Trainings in 12 Wochen`,
+  );
+  await tid(page, 'progress-weeks-measure-minutes').click();
+  await expect(tid(page, 'progress-weeks-bars')).toHaveAttribute(
+    'aria-label',
+    `Minuten je Woche: Enrico (Test) ${minutesText(Math.round(318 + e12.minutes))}, Nadja (Test) ${minutesText(Math.round(80 + n12.minutes))} in 12 Wochen`,
   );
 
-  // AC-034
-  await expect(tid(page, `progress-body-${ENRICO}`)).toContainText('Enrico (Test) 80 kg');
-  await tid(page, 'progress-body-open').click();
-  // Spec 0152, REQ-002: „Körper“ is a tab of „Fortschritt“.
+  // AC-034: spec 0233, Entscheidung 4: no card „Körper“ any more, the tab stands right above.
+  await expect(tid(page, `progress-body-${ENRICO}`)).toHaveCount(0);
+  await tid(page, 'sport-progress-tab-koerper').click();
   await expect(tid(page, 'sport-body')).toBeVisible();
-  await expect(page).toHaveURL(/\/sport\/fortschritt\?reiter=koerper$/);
+  await expect(page).toHaveURL(/\/sport\/fortschritt\?(.*&)?reiter=koerper(&|$)/);
+  await expect(tid(page, 'body-weight-last')).toHaveText('80 kg');
 });
