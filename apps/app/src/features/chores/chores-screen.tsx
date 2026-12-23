@@ -1,6 +1,7 @@
 import { createChore, useChoreEvents, useChores, useMembers, useToday } from '@housekeeping/api';
 import {
   choreBucket,
+  choreGoneMessage,
   choreShownOn,
   dueChores,
   dueLoadLabel,
@@ -31,7 +32,7 @@ import {
   useBreakpoint,
   openKeyboardNow,
 } from '@housekeeping/ui';
-import { useMemo, type ReactElement } from 'react';
+import { useCallback, useMemo, useRef, useState, type ReactElement } from 'react';
 import { View } from 'react-native';
 
 import { StartPageActions } from '@/features/shell/profile-button';
@@ -119,18 +120,39 @@ export function ChoresScreen() {
   const tab: Tab = params.ansicht ? TAB_OF_VIEW[params.ansicht] : 'upcoming';
   useHandedHousehold(params.haushalt, address.replace);
 
-  // Deleted on another device (or here) while open: the window or column just closes; an id the
-  // household does not have closes with a toast (AC-052). Another own household's switches.
+  // An id the household does not have closes with a toast (AC-052). Another own household's
+  // switches.
   const openChore = chores.find((chore) => chore.id === params.aufgabe);
   const openEvent = events.find((event) => event.id === params.verlauf);
   const choreFound = useAddressedId('chores', params.aufgabe);
   const eventFound = useAddressedId('choreEvents', params.verlauf);
   const handed = params.haushalt !== undefined;
+  const split = wide && tab !== 'upcoming';
+  // Spec 0213, REQ-002 (Z14-01): deleted on another device while open, the window closes like ✕
+  // (its own history entry goes with it, so the first Back leaves the page) and says so, naming
+  // what the form had not saved. Deleted from its own window, its own toast says it.
+  const [lastTitle, setLastTitle] = useState<string | undefined>();
+  if (openChore && openChore.title !== lastTitle) setLastTitle(openChore.title);
+  const [closedHere, setClosedHere] = useState<Id | undefined>();
+  const unsaved = useRef<{ title: string } | undefined>(undefined);
+  const trackUnsaved = useCallback((next: { title: string } | undefined) => {
+    unsaved.current = next;
+  }, []);
+  const clearChore = () => {
+    if (split) {
+      address.replace({ aufgabe: undefined });
+      // The column goes; the focus stays on the page instead of falling to its end.
+      setTimeout(focusPageHeading, 0);
+    } else address.close({ aufgabe: undefined });
+  };
   useMissingObject(
     params.aufgabe,
     choreFound !== 'missing' || handed,
     'Diese Aufgabe gibt es nicht mehr',
-    () => address.replace({ aufgabe: undefined }),
+    clearChore,
+    lastTitle && closedHere !== params.aufgabe
+      ? () => choreGoneMessage(lastTitle, unsaved.current)
+      : undefined,
   );
   useMissingObject(
     params.verlauf,
@@ -138,7 +160,6 @@ export function ChoresScreen() {
     'Diesen Eintrag gibt es nicht mehr',
     () => address.replace({ verlauf: undefined }),
   );
-  const split = wide && tab !== 'upcoming';
   const creating = params.fenster === 'neu-aufgabe';
   const logging = params.fenster === 'erledigt';
 
@@ -152,8 +173,16 @@ export function ChoresScreen() {
     if (split) address.replace(patch);
     else address.close(patch);
   };
-  const setChoreId = (id: Id | undefined) =>
-    id ? select({ aufgabe: id }) : deselect({ aufgabe: undefined });
+  const setChoreId = (id: Id | undefined) => {
+    if (id) {
+      setClosedHere(undefined);
+      unsaved.current = undefined;
+      select({ aufgabe: id });
+      return;
+    }
+    setClosedHere(params.aufgabe);
+    deselect({ aufgabe: undefined });
+  };
   const setEventId = (id: Id | undefined) =>
     id ? select({ verlauf: id }) : deselect({ verlauf: undefined });
   const setCreating = (open: boolean) =>
@@ -247,6 +276,7 @@ export function ChoresScreen() {
             <ChorePanel
               key={openChore.id}
               chore={openChore}
+              onUnsaved={trackUnsaved}
               onClose={() => setChoreId(undefined)}
               onShowEntries={() => showEntries(openChore.id)}
             />
@@ -352,6 +382,7 @@ export function ChoresScreen() {
         <ChoreSheet
           key={openChore.id}
           chore={openChore}
+          onUnsaved={trackUnsaved}
           onClose={() => setChoreId(undefined)}
           onShowEntries={() => showEntries(openChore.id)}
         />

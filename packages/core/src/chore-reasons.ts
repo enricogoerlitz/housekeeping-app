@@ -139,8 +139,14 @@ export function standInReason(
   const acting = nameOf(away, actingId);
   const trip = lastEnding(tripsAway(regularId, day, away.trips));
   if (!regular || !acting || !trip) return undefined;
-  const text = `${acting} vertritt ${regular}: auf Reise bis ${choreDayLabel(trip.to, today)}`;
-  return { key: 'standIn', text, line: text, tripId: trip.id };
+  const until = `auf Reise bis ${choreDayLabel(trip.to, today)}`;
+  // Spec 0213, REQ-009 (L14-09): a row says the day first, like the other reasons' lines.
+  return {
+    key: 'standIn',
+    text: `${acting} vertritt ${regular}: ${until}`,
+    line: `${rowDay(day, today)} · ${acting} vertritt ${regular} (${until})`,
+    tripId: trip.id,
+  };
 }
 
 /** The reasons an opened or listed chore shows, in the order they happened (REQ-003). */

@@ -462,6 +462,11 @@ export interface CheckRowProps {
   onPress?: () => void;
   /** The checkbox's name, e.g. "Bad putzen erledigt"; the title by default. */
   checkLabel?: string;
+  /**
+   * The row's own name when the subtitle is no plain text, e.g. "Bad, wöchentlich Mi, heute, dran:
+   * Enrico (1 von 2), Details" (spec 0213, REQ-008, Y14-01); see ListRow `accessibilityLabel`.
+   */
+  accessibilityLabel?: string;
   testID?: string;
 }
 
@@ -482,6 +487,7 @@ export function CheckRow(props: CheckRowProps) {
       title={props.title}
       note={props.note}
       subtitle={props.subtitle}
+      accessibilityLabel={props.accessibilityLabel}
       strike={props.checked}
       // The details open even when checking is not possible, e.g. offline (spec 0095, REQ-002).
       disabled={props.onPress ? undefined : props.disabled}

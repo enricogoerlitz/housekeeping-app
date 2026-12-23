@@ -79,6 +79,19 @@ export function rotationTurns(assignment: Assignment, memberId: Id): number {
   return Math.min(MAX_TURNS, Math.max(1, Math.floor(value)));
 }
 
+/**
+ * The members in the order of the round, starting with whose turn it is (spec 0213, REQ-004,
+ * Z14-03): „Wie oft hintereinander“ and its summary read from the person who is up next. Without
+ * her among them the order stays.
+ */
+export function rotationFrom<T extends { id: Id }>(
+  members: readonly T[],
+  nextId: Id | undefined,
+): T[] {
+  const start = members.findIndex((member) => member.id === nextId);
+  return start <= 0 ? [...members] : [...members.slice(start), ...members.slice(0, start)];
+}
+
 /** „Enrico 2×, dann Nadja 1×“ in the order of the members (spec 0206, AC-001, AC-005). */
 export function turnsSummary(
   members: readonly Member[],
@@ -538,4 +551,18 @@ export function bookedMeanwhileNotice(event: ChoreEvent, name: string): string {
   return event.kind === 'skipped'
     ? bookedMeanwhileText(event, name)
     : fasterNotice(name, event.createdAt);
+}
+
+/**
+ * The hint when somebody else deleted a chore whose window was open (spec 0213, REQ-002, Z14-01):
+ * „„Dach“ gibt es nicht mehr“; what the form had changed went with it and is named, a changed
+ * title word for word, so it can be typed again (like spec 0207, REQ-014 for items).
+ */
+export function choreGoneMessage(title: string, unsaved: { title: string } | undefined): string {
+  const gone = `„${title}“ gibt es nicht mehr`;
+  if (!unsaved) return gone;
+  const typed = unsaved.title.trim();
+  return typed !== '' && typed !== title
+    ? `${gone}. Nicht gespeichert: „${typed}“`
+    : `${gone}. Deine Änderungen sind nicht gespeichert`;
 }

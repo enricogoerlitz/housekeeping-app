@@ -7,6 +7,7 @@ import {
 } from './chore-reasons';
 import {
   canDoChoreOn,
+  choreDueOn,
   choreIsPaused,
   choreMemberIds,
   choreTurn,
@@ -58,12 +59,16 @@ function avatarsOn(chore: Chore, day: ISODate, away: ChoreAway): Id[] {
   return choreMemberIds(chore, day, away);
 }
 
-/** Open today: its date is reached and somebody who can do it is at home (AC-028, AC-037). */
+/**
+ * Open today: its Zähltag is reached and somebody who can do it is at home (AC-028, AC-037). The
+ * Zähltag is the one of list, window and „Zu tun“ (choreDueOn): a date a trip moved to a later
+ * weekday is not open today, even when the person is back (spec 0213, REQ-001, A14-02).
+ */
 function isOpenToday(chore: Chore, today: ISODate, away: ChoreAway): boolean {
   // "bei Bedarf" is never due, even with a stray date (spec 0011, AC-043).
   if (chore.recurrence.type === 'asNeeded' || choreIsPaused(chore, today)) return false;
-  const stored = storedDueOn(chore);
-  return stored !== undefined && stored <= today && canDoChoreOn(chore, today, away);
+  const due = choreDueOn(chore, away);
+  return due !== undefined && due <= today && canDoChoreOn(chore, today, away);
 }
 
 interface FutureDate {
