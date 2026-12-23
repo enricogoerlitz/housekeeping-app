@@ -1,5 +1,5 @@
 ---
-status: freigegeben
+status: umgesetzt
 datum: 2026-12-23
 ---
 
@@ -173,16 +173,45 @@ Geschrieben wie bisher über `complete_chore` bzw. die Zeile `chores`.
 
 ## Umsetzung
 
-- [ ] 1. core: Kalender „heute offen“ aus `choreDueOn` (AC-001 bis AC-004)
-- [ ] 2. core: `choreGoneMessage` (AC-005 bis AC-008); app: Haushalt meldet und schließt wie ✕
-- [ ] 3. app: Abhak-Liste mit `seenEntryIds`, Hinweis „Gerade erledigt“ angesagt (AC-009 bis
+- [x] 1. core: Kalender „heute offen“ aus `choreDueOn` (AC-001 bis AC-004)
+- [x] 2. core: `choreGoneMessage` (AC-005 bis AC-008); app: Haushalt meldet und schließt wie ✕
+- [x] 3. app: Abhak-Liste mit `seenEntryIds`, Hinweis „Gerade erledigt“ angesagt (AC-009 bis
       AC-011)
-- [ ] 4. core: `turnsSummary` und Reihenfolge ab „Als Nächstes dran“ (AC-012, AC-013); app: „1 von
+- [x] 4. core: `turnsSummary` und Reihenfolge ab „Als Nächstes dran“ (AC-012, AC-013); app: „1 von
       2×“ (AC-014)
-- [ ] 5. app: Ansicht rechts bleibt offen (AC-015)
-- [ ] 6. ui: `Stepper` Fokus und Ansage; app: Namen der Durchgänge (AC-016, AC-017)
-- [ ] 7. ui: `CheckRow` mit eigenem Namen; app: „Zu tun“-Zeile (AC-018)
-- [ ] 8. core: Vertretung mit Tag (AC-019)
-- [ ] 9. app: Meldung „Wähle mindestens einen Tag.“ ins Bild (AC-020)
-- [ ] Nachweis: `pnpm format:check && pnpm check` grün, Playwright Telefon und Desktop, hell und
+- [x] 5. app: Ansicht rechts bleibt offen (AC-015)
+- [x] 6. ui: `Stepper` Fokus und Ansage; app: Namen der Durchgänge (AC-016, AC-017)
+- [x] 7. ui: `CheckRow` mit eigenem Namen; app: „Zu tun“-Zeile (AC-018)
+- [x] 8. core: Vertretung mit Tag (AC-019)
+- [x] 9. app: Meldung „Wähle mindestens einen Tag.“ samt Wochentagen ins Bild (AC-020)
+- [x] Nachweis: `pnpm format:check && pnpm check` grün, Playwright Telefon und Desktop, hell und
       dunkel, zwei Personen
+
+### Nachweis
+
+- Rot zuerst: `tmp/ux-review-14/fix-0213/red/core.log` (9 von 11 rot: AC-001, AC-002 – der
+  Kalender legte die Aufgabe zusätzlich auf Mi 23.12. –, AC-005 bis AC-007, AC-012, AC-013,
+  AC-019; AC-003 war schon grün und sichert den Fall „heute machbar“), `red/ui.log` (AC-016 Fokus
+  und Ansage, AC-018 Name der Zeile rot; AC-017 grün als Schutz).
+- Grün: `packages/core/src/chore-review-14.test.ts`, `packages/ui/src/stepper.test.tsx`,
+  `packages/ui/src/lists.test.tsx`; Spec 0211 (AC-007 bis AC-012) und 0206 unverändert grün; der
+  Test zur Vertretung in `chore-reasons.test.ts` erwartet die Zeile mit Tag (REQ-009).
+  `pnpm format:check && pnpm check` grün.
+- Playwright gegen den eigenen Dev-Server (Haushalt „Test“, Daten `F0213 …`, danach gelöscht):
+
+| Befund               | Stand   | Läufe | Beleg                                                                                                                                                   |
+| -------------------- | ------- | ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A14-02/D14-01/L14-01 | behoben | 3/3   | `s1` Desktop hell, iPhone dunkel, Pixel: Kalender nicht heute, nur Di 29.12. bzw. mit drei Reisen nur Di 12.1.2027; Fenster, „Alle“, Grund gleich       |
+| Z14-01               | behoben | 3/3   | `s2` iPhone (mit Getipptem), Pixel, Desktop: Hinweis, ein Zurück → Übersicht; Desktop-Fokus auf „Haushalt“; `s4` eigenes Löschen nur „… gelöscht“       |
+| Z14-03               | behoben | 3/3   | `s5`: Satz und Zähler beginnen bei „Als Nächstes dran“                                                                                                  |
+| D14-03               | behoben | 2/2   | `s3` Chromium hell, WebKit dunkel: Ansicht bleibt, „2 von 2“, kein „Gerade erledigt“                                                                    |
+| D14-05/Y14-03        | behoben | 3/3   | `s5`: Fokus auf „Enrico (Test) mehr“ bzw. „Wochen mehr“, angesagt „Enrico (Test) 1×“                                                                    |
+| Y14-01               | behoben | 3/3   | `s5`: „F0213 Dach, wöchentlich Mi, heute, dran: Enrico (Test) (1 von 2), Details“                                                                       |
+| Y14-06               | behoben | 2/2   | `s3`: Nadja hakt ab → angesagt „Gerade erledigt · von Nadja (Test) (hh:mm)“                                                                             |
+| L14-09               | behoben | 2/2   | `s6`: „Mi 30.12. · Nadja (Test) vertritt Enrico (Test) (auf Reise bis Do 31.12.)“                                                                       |
+| L14-13               | behoben | 3/3   | `s3`, `s5`: „1 von 2×“ neben dem Bild                                                                                                                   |
+| C14-04               | behoben | 2/2   | `s6`: Nadja überspringt/erledigt, Enrico hakt gleichzeitig ab → „Gerade übersprungen · von Nadja“ bzw. „Nadja war schneller“, nur ein Eintrag in der DB |
+| A14-04               | behoben | 3/3   | `s5` Desktop, Pixel dunkel, iPhone: Meldung und Wochentage im Bild                                                                                      |
+
+- Offen: Der KI-Agent liest `next_due_on` ohne Reisen und nennt eine verschobene Aufgabe am
+  gespeicherten Tag (D14-01, Nebenbefund) – gehört zum KI-Agent (Paket 0214).

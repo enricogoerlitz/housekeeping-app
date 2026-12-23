@@ -37,7 +37,7 @@ import {
   TextField,
   TimeField,
 } from '@housekeeping/ui';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { View, type HostInstance } from 'react-native';
 
 import { DateChips } from './date-chips';
@@ -92,13 +92,18 @@ function Field(props: { label: string; children: ReactNode }) {
  * „Wähle mindestens einen Tag.“: read out as it appears and moved into the window's view, since
  * „Anlegen“ may stand far below it (spec 0213, REQ-010, A14-04); like a field's own error.
  */
-function WeekdayError(props: { text: string; testID: string }) {
-  const node = useRef<HostInstance>(null);
+function WeekdayError(props: {
+  text: string;
+  days: RefObject<HostInstance | null>;
+  testID: string;
+}) {
+  const { days } = props;
   useEffect(() => {
-    requestAnimationFrame(() => revealInScrollParent(node.current, { align: 'nearest' }));
-  }, []);
+    // The days with it, so the chips to tap stand in view too.
+    requestAnimationFrame(() => revealInScrollParent(days.current, { align: 'nearest' }));
+  }, [days]);
   return (
-    <View ref={node} accessibilityRole="alert">
+    <View accessibilityRole="alert">
       <Text variant="small" color="warn" testID={props.testID}>
         {props.text}
       </Text>
@@ -123,6 +128,7 @@ export function RhythmField(props: {
   const { draft, update } = props;
   const id = (name: string) => `${props.prefix ?? ''}${name}`;
   const set = (patch: Partial<ChoreDraft>) => update(patch, 'rhythm');
+  const weekdayRow = useRef<HostInstance>(null);
   const toggleWeekday = (day: number) =>
     set({
       weekdays: draft.weekdays.includes(day)
@@ -154,19 +160,21 @@ export function RhythmField(props: {
       ) : null}
       {draft.rhythm === 'weekly' ? (
         <Stack gap={10}>
-          <Row wrap gap={6}>
-            {WEEKDAYS.map((day) => (
-              <Chip
-                key={day}
-                label={weekdayShortName(day)}
-                selected={draft.weekdays.includes(day)}
-                onPress={() => toggleWeekday(day)}
-                testID={id(`wd-${day}`)}
-              />
-            ))}
-          </Row>
+          <View ref={weekdayRow}>
+            <Row wrap gap={6}>
+              {WEEKDAYS.map((day) => (
+                <Chip
+                  key={day}
+                  label={weekdayShortName(day)}
+                  selected={draft.weekdays.includes(day)}
+                  onPress={() => toggleWeekday(day)}
+                  testID={id(`wd-${day}`)}
+                />
+              ))}
+            </Row>
+          </View>
           {props.weekdayError ? (
-            <WeekdayError text={props.weekdayError} testID={id('wd-error')} />
+            <WeekdayError text={props.weekdayError} days={weekdayRow} testID={id('wd-error')} />
           ) : null}
           <Stepper
             label="Wochen"
