@@ -126,7 +126,7 @@ function moveShared(
 }
 
 /** Whether nothing and nobody but `going` is at the entry. */
-function terminOfOnly(entryId: Id, going: readonly Workout[]): boolean {
+export function terminOfOnly(entryId: Id, going: readonly Workout[]): boolean {
   const data = getData();
   const entry = data.planEntries.find((candidate) => candidate.id === entryId);
   if (!entry) return false;

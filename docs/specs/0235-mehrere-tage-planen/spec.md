@@ -127,7 +127,9 @@ die Offline-Regel.
    achtmal nachträglich einen wählen.
 9. **Danach bleibt man, wo man ist**, statt einer Trainingsseite: Es gibt nicht die eine, und Vorlage B liegt nebenan.
 10. **Eine neu angelegte Aktivität bleibt beim „Rückgängig“**, wie ein neuer Artikel.
-11. **Beim Kopieren mehrerer Tage** entfällt „Gemeinsam trainieren“; das geht nur am Tag des Originals.
+11. **Ein gemeinsames Training am genutzten Termin zählt als „steht schon“** (0230, REQ-001): kein zweites Paar. Vor
+    dem Anlegen holt „Gemeinsam“ den neuesten Stand, falls Nadja im selben Augenblick plant.
+12. **Beim Kopieren mehrerer Tage** entfällt „Gemeinsam trainieren“; das geht nur am Tag des Originals.
 
 ## Daten
 

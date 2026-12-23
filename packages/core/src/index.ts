@@ -201,6 +201,7 @@ export * from './sport/merge-workout';
 export * from './sport/together';
 export * from './sport/start';
 export * from './sport/training-termin';
+export * from './sport/plan-days';
 export * from './sport/phase';
 export * from './paged-list';
 export * from './back-layers';
