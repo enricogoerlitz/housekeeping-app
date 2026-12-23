@@ -80,7 +80,9 @@ something is missing, extend `packages/ui` first (`40-ui.md`). The general skill
    riding in or onto the keyboard, its content) is handed to `startsWithKeyboard(animation, hold)`:
    reported earlier than predicted, or drawn a frame late, it is moved on by `currentTime` to where
    the keyboard is; setting `startTime` on a running animation does nothing visible in WebKit (spec
-   0217, REQ-001). A field that rode up with a foreseen keyboard gets its caret back two frames after
+   0217, REQ-001). `hold` is the engine's start minus now, negative for a ride made while the
+   keyboard already rises. Where such a ride stands is read from the animation (`currentTime` or the
+   computed transform), never counted from the predicted start: it may have been moved on (spec 0226). A field that rode up with a foreseen keyboard gets its caret back two frames after
    the arrival (spec 0217, REQ-002). A menu opened while the keyboard is up opens only once it has
    gone and the window stands (`useAnchoredPanel` through `afterKeyboardGone`, its trigger
    `keepsField`; spec 0217, REQ-003). When the app itself sends the keyboard away and then changes the screen ("Senden",
