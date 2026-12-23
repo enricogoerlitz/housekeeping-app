@@ -5,6 +5,7 @@ import {
   canDeleteComment,
   checkComment,
   commentChanged,
+  commentLostMessage,
   commentTimeLabel,
   ITEM_COMMENT_MAX,
   itemCommentLines,
@@ -237,5 +238,18 @@ describe('spec 0208 REQ-005 (L13-05): recipes say "Gekocht am"', () => {
       timeZone,
     });
     expect(shown.map((line) => line.when)).toEqual(['Besuch am Sa 5.12.']);
+  });
+});
+
+describe('commentLostMessage (spec 0220, Z15-02)', () => {
+  it('spec 0220, AC-012 (Z15-02): names the deleted page and the comment that was typed, word for word', () => {
+    expect(commentLostMessage('Salat', '  Etwas mehr Essig  ')).toBe(
+      '„Salat“ wurde gelöscht. Nicht gespeichert: „Etwas mehr Essig“',
+    );
+  });
+
+  it('spec 0220, AC-012: nothing typed (or only spaces): no message, the page alone says it is gone', () => {
+    expect(commentLostMessage('Salat', undefined)).toBeUndefined();
+    expect(commentLostMessage('Salat', '   ')).toBeUndefined();
   });
 });

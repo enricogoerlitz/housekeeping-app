@@ -1899,3 +1899,39 @@ describe('spec 0194, REQ-006 (Y11-06): a field and its error', () => {
     expect(document.getElementById(id)?.textContent).toBe('Erscheint in Klammern');
   });
 });
+
+describe('spec 0220, REQ-005 (D15-02): Home and End at the edge of a one-line field', () => {
+  function press(input: HTMLInputElement, key: string, at: number, extra: object = {}) {
+    input.setSelectionRange(at, at);
+    const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...extra });
+    input.dispatchEvent(event);
+    return event.defaultPrevented;
+  }
+
+  it('AC-008: End with the cursor already at the end, Home at the start: the window does not scroll', () => {
+    render(<TextField label="Name" value="F0220 Pfeffer" onChangeText={() => undefined} />);
+    const input = screen.getByRole('textbox', { name: 'Name' }) as HTMLInputElement;
+    expect(press(input, 'End', 13)).toBe(true);
+    expect(press(input, 'Home', 0)).toBe(true);
+    expect(press(input, 'End', 13, { shiftKey: true })).toBe(true);
+  });
+
+  it('AC-008: elsewhere in the text the keys move the cursor as always; with ⌘, Ctrl or a text area too', () => {
+    render(
+      <>
+        <TextField label="Name" value="F0220 Pfeffer" onChangeText={() => undefined} />
+        <TextField label="Notiz" multiline value="Zeile" onChangeText={() => undefined} />
+      </>,
+    );
+    const input = screen.getByRole('textbox', { name: 'Name' }) as HTMLInputElement;
+    expect(press(input, 'End', 3)).toBe(false);
+    expect(press(input, 'Home', 3)).toBe(false);
+    expect(press(input, 'End', 13, { ctrlKey: true })).toBe(false);
+    expect(press(input, 'End', 13, { metaKey: true })).toBe(false);
+    const notes = screen.getByRole('textbox', { name: 'Notiz' }) as HTMLTextAreaElement;
+    notes.setSelectionRange(5, 5);
+    const event = new KeyboardEvent('keydown', { key: 'End', bubbles: true, cancelable: true });
+    notes.dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(false);
+  });
+});

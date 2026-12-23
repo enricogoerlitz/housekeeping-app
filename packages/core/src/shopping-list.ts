@@ -478,7 +478,7 @@ export function activeShopper(
  * The store "Einkaufen" starts with (D26): the one last chosen on this device, else the
  * household's default store. `deviceChoice` is undefined when nothing was chosen on this device
  * and null for "Ohne Markt – nach Bereichen". A store that no longer exists counts as not chosen.
- * Undefined means without store.
+ * With neither, a household's only store (spec 0220, REQ-001). Undefined means without store.
  */
 export function resolveShoppingStore(
   stores: readonly Store[],
@@ -487,7 +487,9 @@ export function resolveShoppingStore(
 ): Store | undefined {
   if (deviceChoice === null) return undefined;
   const chosen = stores.find((store) => store.id === deviceChoice);
-  return chosen ?? stores.find((store) => store.id === defaultStoreId);
+  // Spec 0220, REQ-001 (L15-10): the only store of the household needs no choosing.
+  const only = stores.length === 1 ? stores[0] : undefined;
+  return chosen ?? stores.find((store) => store.id === defaultStoreId) ?? only;
 }
 
 /**
@@ -513,4 +515,20 @@ export function rejoinedNotice(names: readonly string[]): string | undefined {
   if (names.length === 1) return `„${names[0]}“ stand schon ${tail}`;
   if (names.length === 2) return `„${names[0]}“ und „${names[1]}“ standen schon ${tail}`;
   return `${names.length} Posten standen schon ${tail}`;
+}
+
+/**
+ * Spec 0220, REQ-011 (C15-06): „Rückgängig“ after „Liste leeren“ in its order. The newcomers are
+ * taken before `restore` joins them with the items it brings back (spec 0215, REQ-022); the
+ * notice comes only when the restore was not refused. `now` reads the list at that moment.
+ */
+export function undoClearedList(
+  cleared: readonly Pick<ShoppingItem, 'id' | 'articleId'>[],
+  now: () => readonly Pick<ShoppingItem, 'id' | 'articleId'>[],
+  restore: () => boolean,
+  nameOf: (articleId: Id) => string,
+): string | undefined {
+  const joined = rejoinedOnRestore(cleared, now());
+  if (!restore()) return undefined;
+  return rejoinedNotice(joined.map(nameOf));
 }

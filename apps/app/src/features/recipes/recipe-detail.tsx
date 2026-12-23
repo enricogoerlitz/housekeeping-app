@@ -38,7 +38,11 @@ import { FavoriteButton } from '@/features/shell/favorite-button';
 import { MemberRatings } from '@/features/shell/member-ratings';
 import { useOnlineOnly } from '@/features/shell/offline';
 import { useVisitsJump, VisitList, type SectionRef } from '@/features/shell/visits';
-import { ItemComments, RatingWithComments } from '@/features/comments/item-comments';
+import {
+  ItemComments,
+  RatingWithComments,
+  useCommentLostWhenGone,
+} from '@/features/comments/item-comments';
 import { PantryCheckSheet } from '@/features/shopping/pantry-check-sheet';
 import { SelectionToggle } from '@/features/shell/selection-toggle';
 import { shareTarget } from '@/lib/share';
@@ -100,6 +104,8 @@ export function RecipeDetail(props: RecipeDetailProps) {
   const draft = stored ? undefined : unsavedRecipe(props.recipeId);
   const gone = !stored && !draft && !leaving && editingChanges && shown !== undefined;
   const recipe = stored ?? draft ?? (leaving || gone ? shown : undefined);
+  // Spec 0220 (Z15-02): a comment typed under it is named as it goes.
+  useCommentLostWhenGone('recipe', stored?.id, stored?.title, leaving || gone);
   if (!recipe) {
     if (leaving) return <Screen testID="recipe-screen" tone="essen" />;
     return <RecipeGone onBack={props.onBack} backLabel={props.backLabel} quick={props.quick} />;

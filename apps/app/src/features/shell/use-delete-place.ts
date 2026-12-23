@@ -8,6 +8,7 @@ import {
 import { deletedNotice, recipeDeletionQuestion, type Id } from '@housekeeping/core';
 import { toast } from '@housekeeping/ui';
 
+import { forgetNewComment } from '@/features/comments/item-comments';
 import { confirmFirst } from '@/features/shell/confirm-dialog';
 import { useOnlineOnly } from '@/features/shell/offline';
 
@@ -33,6 +34,8 @@ export function useDeletePlace(
     }
     if (!deletion) return;
     const done = deletion;
+    // Spec 0220 (Z15-02): deleted here, the text typed under it is no news to anyone.
+    forgetNewComment(kind, place.id);
     onDeleted();
     toast.show({ message: deletedNotice(place.name, { entries: done.entries }) });
     void discardPlacePhoto(done);

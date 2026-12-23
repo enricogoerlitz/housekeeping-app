@@ -39,6 +39,7 @@ import {
   FieldClearButton,
   openKeyboardNow,
   ScrollRow,
+  useListDetailGuard,
 } from '@housekeeping/ui';
 import { type ComponentRef, useMemo, useRef, useState } from 'react';
 import { View, type TextInput } from 'react-native';
@@ -112,10 +113,9 @@ export function ArticlesScreen() {
   };
   // Spec 0215, REQ-005 (Y14-02): the article beside the list, left by another row through its own
   // question when something typed was not saved.
-  const leaveDetail = useRef<((then: () => void) => void) | undefined>(undefined);
+  const guard = useListDetailGuard();
   const chooseArticle = (id: Id) => {
-    const leave = split && id !== selectedId ? leaveDetail.current : undefined;
-    if (leave) leave(() => setSelectedId(id));
+    if (split && id !== selectedId) guard.leave(() => setSelectedId(id));
     else setSelectedId(id);
   };
   /** From one window to the next (new → its article, merged → the target): one entry. */
@@ -385,16 +385,12 @@ export function ArticlesScreen() {
     >
       <ListDetail
         detailKey={selected?.id}
+        guard={guard}
         onClose={closeEditor}
         list={list}
         detail={
           selected ? (
-            <ArticlePanel
-              key={selected.id}
-              articleId={selected.id}
-              leaveRef={leaveDetail}
-              {...editorProps}
-            />
+            <ArticlePanel key={selected.id} articleId={selected.id} {...editorProps} />
           ) : undefined
         }
         placeholder={{

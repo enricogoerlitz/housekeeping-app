@@ -72,13 +72,7 @@ test('spec 0215, AC-011 (A14-03): the title of a card under „Heute geplant“ 
   );
 });
 
-test('spec 0215, AC-005 (Y14-02): another row beside an article with an unsaved name leaves through its question', () => {
-  const screen = source('features/articles/articles-screen.tsx');
-  assert.match(screen, /onPress=\{\(\) => chooseArticle\(article\.id\)\}/);
-  assert.match(screen, /leaveRef=\{leaveDetail\}/);
-  const panel = source('features/articles/article-sheet.tsx');
-  assert.match(panel, /leaveRef\.current = \(then\) => discardFirst\(typed, then\)/);
-});
+// AC-005 (Y14-02) is tested as behaviour in packages/ui (list-detail.test.tsx, spec 0220, REQ-007).
 
 test('spec 0215, AC-006 (D14-04, Y14-02): the failed save is scrolled into sight, announced and holds a lost focus', () => {
   const panel = source('features/articles/article-sheet.tsx');

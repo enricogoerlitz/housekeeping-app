@@ -308,3 +308,67 @@ export function notHereOvertaken(
     ? `„${name}“ hat ${by.name} schon abgehakt – liegt im Wagen`
     : `„${name}“ liegt schon im Wagen`;
 }
+
+/**
+ * Spec 0220, REQ-002 (Z15-01, C15-06): the ⊘ toast standing now. `away` once this device's list
+ * showed the item under „Woanders kaufen“; before that, an open item is just the own write not
+ * applied yet.
+ */
+export interface NotHereToast {
+  id: number;
+  itemId: Id;
+  name: string;
+  away: boolean;
+}
+
+export type NotHereEvent =
+  /** ⊘ tapped: toast `id` says „X“ unter „Woanders kaufen“ · Rückgängig. */
+  | { kind: 'notHere'; id: number; itemId: Id; name: string }
+  /** Toast `id` ended: its „Rückgängig“, its time, or a toast that replaced it. */
+  | { kind: 'ended'; id: number }
+  /** Her own „doch da“ on a row. */
+  | { kind: 'backHere'; itemId: Id }
+  /** The list changed (here or from elsewhere). */
+  | {
+      kind: 'items';
+      items: readonly ShoppingItem[];
+      me: Id;
+      members: readonly { id: Id; name: string }[];
+    };
+
+export interface NotHereStep {
+  toast: NotHereToast | undefined;
+  /** Shown in place of the ⊘ toast, without „Rückgängig“. */
+  replace?: string;
+  /** The ⊘ toast goes without a word. */
+  hide?: boolean;
+}
+
+/**
+ * Spec 0220, REQ-002: what the ⊘ toast does next. Someone else ticking the item (spec 0215,
+ * REQ-021) or bringing it back („doch da“) makes it say so; her own „doch da“ takes it away. Once
+ * it ended, nothing replaces it any more.
+ */
+export function notHereToastStep(
+  toast: NotHereToast | undefined,
+  event: NotHereEvent,
+): NotHereStep {
+  if (event.kind === 'notHere') {
+    return { toast: { id: event.id, itemId: event.itemId, name: event.name, away: false } };
+  }
+  if (!toast) return { toast };
+  if (event.kind === 'ended') return { toast: event.id === toast.id ? undefined : toast };
+  if (event.kind === 'backHere') {
+    return event.itemId === toast.itemId ? { toast: undefined, hide: true } : { toast };
+  }
+  const item = event.items.find((candidate) => candidate.id === toast.itemId);
+  const ticked = notHereOvertaken(item, toast.name, event.me, event.members);
+  if (ticked) return { toast: undefined, replace: ticked };
+  if (!item) return { toast };
+  if (item.notAvailable) return { toast: toast.away ? toast : { ...toast, away: true } };
+  if (!toast.away) return { toast };
+  return {
+    toast: undefined,
+    replace: `„${toast.name}“ wurde zurückgeholt – wieder offen`,
+  };
+}

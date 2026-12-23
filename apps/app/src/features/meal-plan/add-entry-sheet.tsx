@@ -424,6 +424,18 @@ export function AddEntrySheet(props: {
       planHint={online.offline ? PLAN_ONLINE_HINT : online.hint}
     />
   );
+  const stopCreating = () =>
+    focusAfterChange(
+      () => dispatch({ type: 'stopCreating' }),
+      () => searchField.current,
+    );
+  // Spec 0220 (A15-04): Android's back key in a step does what its "‹ Zurück" does.
+  const presetDetails = props.activityId !== undefined || props.duplicateOf !== undefined;
+  const stepBack = creating
+    ? stopCreating
+    : choice && !presetDetails
+      ? () => dispatch({ type: 'backToSearch' })
+      : undefined;
   // Beside a swipe the neighbouring tab's hits, as the tab would show them.
   const tabsSwipe = tabSwipe(tabOptions, state.tab, chooseTab, (tab) => search({ ...state, tab }));
   return (
@@ -439,6 +451,7 @@ export function AddEntrySheet(props: {
       testID="add-entry-sheet"
       // Spec 0180, REQ-008 (E8-10): a new step starts at the top, not mid-form.
       contentKey={addEntryStepKey(state)}
+      stepBack={stepBack}
       size="l"
       // Search and tabs stay at the top; switching tabs keeps the window's size (AC-022).
       header={
@@ -475,12 +488,7 @@ export function AddEntrySheet(props: {
           dispatch={dispatch}
           create={create}
           onChoose={choose}
-          onBack={() =>
-            focusAfterChange(
-              () => dispatch({ type: 'stopCreating' }),
-              () => searchField.current,
-            )
-          }
+          onBack={stopCreating}
         />
       ) : choice ? (
         <AddEntryDetails
@@ -490,7 +498,7 @@ export function AddEntrySheet(props: {
           slots={slots}
           today={today}
           // A duplicate chooses its day like "Einplanen" on an activity (spec 0096, AC-012).
-          preset={props.activityId !== undefined || props.duplicateOf !== undefined}
+          preset={presetDetails}
           // Spec 0193, REQ-009: an agent's draft shows its day and lets it be changed.
           pickDay={props.seed !== undefined}
           reminder={reminder}

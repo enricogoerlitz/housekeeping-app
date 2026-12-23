@@ -22,13 +22,5 @@ test('spec 0215, AC-040 (L14-14): a tap on a row under „Erledigt“ reopens it
   assert.match(row, /reopenOnList\(item\.id, /);
 });
 
-test('spec 0215, AC-042 (Z14-02): „Einkaufen“ replaces the ⊘ toast once someone else ticked the item', () => {
-  const screen = source('features/shopping/shopping-mode-screen.tsx');
-  assert.match(screen, /notHereOvertaken\(/);
-});
-
-test('spec 0215, AC-044 (Z14-04): „Rückgängig“ after „Liste leeren“ names items that were added again meanwhile', () => {
-  const clear = body(source('features/shopping/list-screen.tsx'), '  const clearList = () => {');
-  assert.match(clear, /rejoinedOnRestore\(/);
-  assert.match(clear, /rejoinedNotice\(/);
-});
+// AC-042 and AC-044 are tested as behaviour in packages/core (shopping-0220.test.ts, spec 0220,
+// REQ-002 and REQ-011): `notHereToastStep` and `undoClearedList`.

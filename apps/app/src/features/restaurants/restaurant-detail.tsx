@@ -49,7 +49,11 @@ import { SelectionToggle, useSelectionMenuOption } from '@/features/shell/select
 import { DETAIL_COLUMN, DetailPhotoBlock } from '@/features/shell/own-photo';
 import { useDeletePlace } from '@/features/shell/use-delete-place';
 import { VisitList, VisitsLine, useVisitsJump, type SectionRef } from '@/features/shell/visits';
-import { ItemComments, RatingWithComments } from '@/features/comments/item-comments';
+import {
+  ItemComments,
+  RatingWithComments,
+  useCommentLostWhenGone,
+} from '@/features/comments/item-comments';
 import { openLink } from '@/lib/open-link';
 import { shareTarget, shareText } from '@/lib/share';
 import { DetailColumns } from '@/features/shell/detail-columns';
@@ -87,6 +91,8 @@ export interface RestaurantDetailProps {
 export function RestaurantDetail(props: RestaurantDetailProps) {
   const restaurant = useRestaurant(props.restaurantId);
   const router = useRouter();
+  // Spec 0220 (Z15-02): a comment typed under it is named as it goes.
+  useCommentLostWhenGone('restaurant', restaurant?.id, restaurant?.name);
   if (!restaurant) {
     return (
       <DetailPage

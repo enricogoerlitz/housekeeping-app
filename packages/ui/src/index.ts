@@ -117,7 +117,7 @@ export { SwipeArea } from './swipe-area';
 export { Unfold } from './unfold';
 export { crossfadeScreen } from './crossfade';
 export { useToastAvoid } from './avoided-bands';
-export { forgetKeptDrafts, useKeptDraft } from './kept-draft';
+export { forgetKeptDrafts, takeKeptDraft, useKeptDraft } from './kept-draft';
 export { CHECK_WINDOW_MS } from './check-window';
 export {
   ARRIVE,
@@ -139,7 +139,12 @@ export { openBackLayers, subscribeBackLayers, useBackLayer, type BackLayer } fro
 export { PhotoViewer, ViewerPhoto } from './photo-viewer';
 export { MediaGallery } from './media-gallery';
 export { InfiniteList } from './infinite-list';
-export { ListDetail, useListDetailClose } from './list-detail';
+export {
+  ListDetail,
+  useListDetailClose,
+  useListDetailGuard,
+  type LeaveDetail,
+} from './list-detail';
 export {
   Screen,
   ScreenHeader,

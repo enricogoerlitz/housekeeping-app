@@ -192,6 +192,76 @@ describe('Text', () => {
     expect(oneLine(line)).toBe(true);
     vi.useRealTimers();
   });
+
+  it('spec 0220, AC-013 (A15-02): the hyphen past the line is drawn, not cut with "…" (three cards: "Kichererbs…" / "Eintopf")', () => {
+    vi.useFakeTimers();
+    render(
+      <Text numberOfLines={2} wholeWords hangingHyphens testID="hang">
+        Kichererbsen-Eintopf
+      </Text>,
+    );
+    const line = screen.getByTestId('hang');
+    // "Kichererbsen-" a pixel wider than the line: Chrome put "…" into line 1 for it.
+    expect(line.style.getPropertyValue('text-overflow')).toBe('clip');
+    // A word too wide for the hang cuts the title to one line, with "…" as before.
+    Object.defineProperty(line, 'scrollWidth', { configurable: true, value: 140 });
+    Object.defineProperty(line, 'clientWidth', { configurable: true, value: 100 });
+    layout(line, 100, 44);
+    expect(oneLine(line)).toBe(true);
+    expect(line.style.getPropertyValue('text-overflow')).not.toBe('clip');
+    vi.useRealTimers();
+  });
+
+  it('spec 0220, AC-013 (A15-02): a word without a hyphen gets no hang: running into that room it is cut, not clipped', () => {
+    // A canvas stand-in: 7 px per character.
+    vi.stubGlobal(
+      'OffscreenCanvas',
+      class {
+        getContext() {
+          return { font: '', measureText: (piece: string) => ({ width: piece.length * 7 }) };
+        }
+      },
+    );
+    const proto = HTMLElement.prototype;
+    const box = (element: HTMLElement) => element.dataset.testid?.startsWith('w-') === true;
+    const hang = 7; // body text: 16 px
+    Object.defineProperty(proto, 'clientWidth', {
+      configurable: true,
+      get(this: HTMLElement) {
+        return box(this) ? 100 : 0;
+      },
+    });
+    Object.defineProperty(proto, 'scrollWidth', {
+      configurable: true,
+      get(this: HTMLElement) {
+        return box(this) ? 100 + hang - 1 : 0;
+      },
+    });
+    try {
+      // The line is 100 - 7 = 93 px: "Hühnersuppchen" (98) is too wide, "Kichererbsen-" (91) fits.
+      render(
+        <>
+          <Text numberOfLines={2} wholeWords hangingHyphens testID="w-soup">
+            Kalte Hühnersuppchen
+          </Text>
+          <Text numberOfLines={2} wholeWords hangingHyphens testID="w-stew">
+            Kichererbsen-Eintopf
+          </Text>
+        </>,
+      );
+      // Cut: the whole words that fit on line 1, the rest on a last line with "…" (spec 0205).
+      const soup = screen.getByTestId('w-soup');
+      expect(soup.textContent).toBe('Kalte\nHühnersuppchen');
+      expect(soup.style.getPropertyValue('text-overflow')).not.toBe('clip');
+      const stew = screen.getByTestId('w-stew');
+      expect(stew.textContent).toBe('Kichererbsen-Eintopf');
+      expect(stew.style.getPropertyValue('text-overflow')).toBe('clip');
+    } finally {
+      Reflect.deleteProperty(proto, 'scrollWidth');
+      Reflect.deleteProperty(proto, 'clientWidth');
+      vi.unstubAllGlobals();
+    }
+  });
 });
 
 // onLayout in react-native-web comes from a ResizeObserver, which jsdom lacks: this one reports

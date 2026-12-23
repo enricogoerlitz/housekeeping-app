@@ -44,12 +44,49 @@ export interface ListDetailProps {
    * Without it the detail just stands there (a store is always shown).
    */
   onClose?: () => void;
+  /**
+   * Spec 0220, REQ-007 (C15-05): from `useListDetailGuard`; the page opens another row through
+   * its `leave`, so a detail with something typed asks first.
+   */
+  guard?: ListDetailGuard;
+}
+
+/** Leaves the detail: asks first where it holds something typed, then runs `then`. */
+export type LeaveDetail = (then: () => void) => void;
+
+export interface ListDetailGuard {
+  /** Runs `then` (open another row) once the detail beside the list let go. */
+  leave: LeaveDetail;
+  /** `ListDetail` hands over the detail's own way; the returned function takes it back. */
+  attach: (leave: LeaveDetail) => () => void;
+}
+
+/**
+ * Spec 0220, REQ-007 (C15-05): for a page whose list opens rows beside it. Another row goes
+ * through `guard.leave`, which asks the shown detail (`useListDetailClose(…, leave)`) first.
+ */
+export function useListDetailGuard(): ListDetailGuard {
+  const [guard] = useState<ListDetailGuard>(() => {
+    let attached: LeaveDetail | undefined;
+    return {
+      leave: (then) => (attached ? attached(then) : then()),
+      attach: (leave) => {
+        attached = leave;
+        return () => {
+          if (attached === leave) attached = undefined;
+        };
+      },
+    };
+  });
+  return guard;
 }
 
 interface CloseSlot {
   ref: RefObject<HostInstance | null>;
   /** Sets the ✕'s own way, when it asks first ("Änderungen verwerfen?"). */
   setPress: (press: (() => void) | undefined) => void;
+  /** Sets how the detail is left for another row or closed; undefined: at once. */
+  setLeave: (leave: LeaveDetail | undefined) => void;
 }
 
 /** The ✕ of the detail registers here: the focus goes to it, Back and Escape go its way. */
@@ -58,14 +95,23 @@ const CloseContext = createContext<CloseSlot | undefined>(undefined);
 /**
  * The `ref` for the ✕ of a detail in `ListDetail` (undefined elsewhere). `press`: what the ✕ does
  * when that is more than the list's `onClose` (asking first where something was typed); Back and
- * Escape then do the same.
+ * Escape then do the same. `leave` (spec 0220, REQ-007): how the detail is left, asking first
+ * where something was typed; another row of the list goes this way, and so do ✕ (through the
+ * list's `onClose`), Back and Escape when there is no `press`.
  */
-export function useListDetailClose(press?: () => void): RefObject<HostInstance | null> | undefined {
+export function useListDetailClose(
+  press?: () => void,
+  leave?: LeaveDetail,
+): RefObject<HostInstance | null> | undefined {
   const slot = useContext(CloseContext);
   useLayoutEffect(() => {
     if (!slot) return undefined;
     slot.setPress(press);
-    return () => slot.setPress(undefined);
+    slot.setLeave(leave);
+    return () => {
+      slot.setPress(undefined);
+      slot.setLeave(undefined);
+    };
   });
   return slot?.ref;
 }
@@ -170,15 +216,29 @@ export function ListDetail(props: ListDetailProps) {
   const detail = useRef<HostInstance | null>(null);
   const closeRef = useRef<HostInstance | null>(null);
   const closePress = useRef<(() => void) | undefined>(undefined);
+  const leaveDetail = useRef<LeaveDetail | undefined>(undefined);
   const [slot] = useState<CloseSlot>(() => ({
     ref: closeRef,
     setPress: (press) => {
       closePress.current = press;
     },
+    setLeave: (leave) => {
+      leaveDetail.current = leave;
+    },
   }));
+  // Another row of the list leaves through the detail's own way, whatever it is at that moment.
+  const { guard } = props;
+  useLayoutEffect(
+    () => guard?.attach((then) => (leaveDetail.current ? leaveDetail.current(then) : then())),
+    [guard],
+  );
   const { onClose } = props;
   const layer = split && props.detail !== undefined && onClose !== undefined;
-  const close = () => (closePress.current ?? onClose)?.();
+  const close = () => {
+    if (closePress.current) closePress.current();
+    else if (onClose && leaveDetail.current) leaveDetail.current(onClose);
+    else onClose?.();
+  };
   const isTop = useBackLayer(layer, close);
   useEscapeCloses(layer, isTop, root, close);
   useDetailFocus(layer ? (props.detailKey ?? '') : undefined, detail, closeRef);

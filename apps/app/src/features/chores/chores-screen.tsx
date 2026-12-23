@@ -30,6 +30,7 @@ import {
   toast,
   focusPageHeading,
   useBreakpoint,
+  useListDetailGuard,
   openKeyboardNow,
 } from '@housekeeping/ui';
 import { useCallback, useMemo, useRef, useState, type ReactElement } from 'react';
@@ -132,6 +133,8 @@ export function ChoresScreen() {
   );
   const handed = params.haushalt !== undefined;
   const split = wide && tab !== 'upcoming';
+  // Spec 0220, REQ-007 (C15-05): another chore beside an edited one asks first.
+  const guard = useListDetailGuard();
   // Spec 0213, REQ-002 (Z14-01): deleted on another device while open, the window closes like ✕
   // (its own history entry goes with it, so the first Back leaves the page) and says so, naming
   // what the form had not saved. Deleted from its own window, its own toast says it.
@@ -266,11 +269,12 @@ export function ChoresScreen() {
         detailKey={openChore?.id}
         // Spec 0208, REQ-008 (D13-04): Back and Escape close it like ✕; Haushalt stays.
         onClose={() => setChoreId(undefined)}
+        guard={guard}
         list={
           <AllChores
             chores={chores}
             selectedId={openChore?.id}
-            onOpen={setChoreId}
+            onOpen={(id) => (id === openChore?.id ? undefined : guard.leave(() => setChoreId(id)))}
             header={listHeader}
             empty={empty}
           />

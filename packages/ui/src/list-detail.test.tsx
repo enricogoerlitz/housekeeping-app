@@ -4,7 +4,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { openBackLayers, useBackLayer } from './back-layer';
 import { IconButton } from './controls';
-import { ListDetail, useListDetailClose } from './list-detail';
+import {
+  ListDetail,
+  useListDetailClose,
+  useListDetailGuard,
+  type ListDetailGuard,
+} from './list-detail';
 import { Sheet } from './overlay';
 import { Text } from './primitives';
 
@@ -301,5 +306,76 @@ describe('ListDetail as a layer (spec 0203, D12-01, D12-02)', () => {
     );
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(document.activeElement).toBe(screen.getByLabelText('Suche'));
+  });
+
+  describe('spec 0220, REQ-007 (C15-05): what is typed beside the list is asked for', () => {
+    function Panel(props: { leave?: (then: () => void) => void }) {
+      useListDetailClose(undefined, props.leave);
+      return <Text>Aufgabe bearbeiten</Text>;
+    }
+    function Page(props: {
+      onGuard: (guard: ListDetailGuard) => void;
+      leave?: (then: () => void) => void;
+      shown?: boolean;
+      onClose?: () => void;
+    }) {
+      const guard = useListDetailGuard();
+      props.onGuard(guard);
+      return (
+        <ListDetail
+          guard={guard}
+          list={<Text>Liste</Text>}
+          detail={props.shown === false ? undefined : <Panel leave={props.leave} />}
+          detailKey="muell"
+          onClose={props.onClose ?? (() => undefined)}
+          placeholder={placeholder}
+        />
+      );
+    }
+
+    it('AC-010: another row asks the detail first; only its answer opens the other row', () => {
+      setWindowWidth(1280);
+      let guard: ListDetailGuard | undefined;
+      const asked: (() => void)[] = [];
+      render(<Page onGuard={(next) => (guard = next)} leave={(then) => asked.push(then)} />);
+      const other = vi.fn();
+      act(() => guard?.leave(other));
+      expect(asked).toHaveLength(1);
+      expect(other).not.toHaveBeenCalled();
+      // „Verwerfen“.
+      act(() => asked[0]?.());
+      expect(other).toHaveBeenCalledTimes(1);
+    });
+
+    it('AC-010: nothing to ask (no detail, or one that does not ask): the other row opens at once', () => {
+      setWindowWidth(1280);
+      let guard: ListDetailGuard | undefined;
+      const other = vi.fn();
+      const view = render(<Page onGuard={(next) => (guard = next)} />);
+      act(() => guard?.leave(other));
+      expect(other).toHaveBeenCalledTimes(1);
+      const asked = vi.fn();
+      view.rerender(<Page onGuard={(next) => (guard = next)} leave={asked} shown={false} />);
+      act(() => guard?.leave(other));
+      expect(asked).not.toHaveBeenCalled();
+      expect(other).toHaveBeenCalledTimes(2);
+    });
+
+    it('AC-011: ✕ through the list, Back and Escape ask the detail that asks, then close', () => {
+      setWindowWidth(1280);
+      const onClose = vi.fn();
+      const asked: (() => void)[] = [];
+      render(
+        <Page onGuard={() => undefined} leave={(then) => asked.push(then)} onClose={onClose} />,
+      );
+      act(() => (document.activeElement as HTMLElement | null)?.blur());
+      fireEvent.keyDown(window, { key: 'Escape' });
+      fireEvent.keyUp(window, { key: 'Escape' });
+      act(() => openBackLayers().at(-1)?.back());
+      expect(asked).toHaveLength(2);
+      expect(onClose).not.toHaveBeenCalled();
+      act(() => asked[0]?.());
+      expect(onClose).toHaveBeenCalledTimes(1);
+    });
   });
 });

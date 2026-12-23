@@ -49,7 +49,11 @@ import { SelectionToggle, useSelectionMenuOption } from '@/features/shell/select
 import { DetailPhotoBlock } from '@/features/shell/own-photo';
 import { useDeletePlace } from '@/features/shell/use-delete-place';
 import { VisitList, VisitsLine, useVisitsJump, type SectionRef } from '@/features/shell/visits';
-import { ItemComments, RatingWithComments } from '@/features/comments/item-comments';
+import {
+  ItemComments,
+  RatingWithComments,
+  useCommentLostWhenGone,
+} from '@/features/comments/item-comments';
 import { HomeActivityTrainings } from '@/features/sport/activity-trainings';
 import { openLink } from '@/lib/open-link';
 import { shareTarget, shareText } from '@/lib/share';
@@ -89,6 +93,8 @@ export interface ActivityDetailProps {
 export function ActivityDetail(props: ActivityDetailProps) {
   const activity = useActivity(props.activityId);
   const router = useRouter();
+  // Spec 0220 (Z15-02): a comment typed under it is named as it goes.
+  useCommentLostWhenGone('activity', activity?.id, activity?.name);
   if (!activity) {
     return (
       <DetailPage

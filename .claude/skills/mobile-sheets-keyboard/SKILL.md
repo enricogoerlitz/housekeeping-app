@@ -116,7 +116,10 @@ something is missing, extend `packages/ui` first (`40-ui.md`). The general skill
 
 9. **Browser Back closes the top layer first** (spec 0190). Every layer that ✕ or Escape closes
    registers with `useBackLayer(active, back)` (`@housekeeping/ui`): `Sheet`, `Menu`, `Popover`
-   (desktop) and `PhotoViewer` do it themselves; a page edit mode calls
+   (desktop) and `PhotoViewer` do it themselves. In a step of a window Back (Android's back key)
+   goes one step back like its "‹ Zurück": `Sheet` does it for a head `actions.cancel` with
+   `icon: 'chevron-left'`; a step whose "‹ Zurück" stands in the content passes `stepBack`
+   (spec 0220, A15-04). ✕ and Escape still close; a page edit mode calls
    `useBackLayer(editing, cancel)` with the same handler as its "Abbrechen", so typed content asks
    "Änderungen verwerfen?" before it goes. A screen that would lose something only sometimes is
    a layer only then: the cooking mode while a timer runs, with the same handler as its "Fertig"

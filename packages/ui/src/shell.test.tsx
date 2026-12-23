@@ -193,6 +193,32 @@ describe('Screen (spec 0005, REQ-002)', () => {
     }
   });
 
+  it.each([
+    ['phone', PHONE],
+    ['desktop', DESKTOP],
+  ] as const)(
+    'spec 0220, AC-006 (Y15-02): a focused row scrolls clear of the floating footer (%s)',
+    (_name, [width, height]) => {
+      setWindow(width, height);
+      render(
+        <Screen header={header} footerFloats footer={<Text>Was fehlt?</Text>}>
+          <Text>Rotkohl</Text>
+        </Screen>,
+      );
+      layout(screen.getByText('Was fehlt?'), 80);
+      expect(scrollArea(screen.getByText('Rotkohl')).style.scrollPaddingBottom).toBe('92px');
+    },
+  );
+
+  it('spec 0220, AC-006: without a floating footer the page keeps no such room', () => {
+    render(
+      <Screen header={header} footer={<Text>Fuß</Text>}>
+        <Text>Inhalt</Text>
+      </Screen>,
+    );
+    expect(scrollArea(screen.getByText('Inhalt')).style.scrollPaddingBottom).toBe('');
+  });
+
   it('shows header, tabs, toolbar, content and footer', () => {
     render(
       <Screen
@@ -1904,5 +1930,30 @@ describe('page structure (spec 0194, REQ-013)', () => {
     const title = screen.getByRole('heading', { name: 'Rezepte' });
     const content = screen.getByText('Inhalt');
     expect(title.compareDocumentPosition(content) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('spec 0220, AC-007 (Y15-02): on a phone search and filters come before the content when tabbed through, and lie over it', () => {
+    setWindow(390, 844);
+    for (const toolbarSwipes of [false, true]) {
+      const view = render(
+        <Screen
+          header={header}
+          toolbar={<Text>Suche</Text>}
+          toolbarSwipes={toolbarSwipes}
+          tabSwipe={{ index: 0, count: 2, onStep: () => undefined }}
+        >
+          <Text>Inhalt</Text>
+        </Screen>,
+      );
+      const bar = screen.getByTestId('screen-toolbar');
+      const content = screen.getByText('Inhalt');
+      expect(bar.compareDocumentPosition(content) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      // First in the document, it still paints over the content and under the page's head.
+      expect(Number(bar.style.zIndex)).toBeGreaterThan(0);
+      expect(Number(screen.getByTestId('screen-chrome').style.zIndex)).toBeGreaterThan(
+        Number(bar.style.zIndex),
+      );
+      view.unmount();
+    }
   });
 });

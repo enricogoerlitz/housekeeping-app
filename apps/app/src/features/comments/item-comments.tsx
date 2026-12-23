@@ -14,6 +14,7 @@ import {
   canChangeComment,
   canDeleteComment,
   checkComment,
+  commentLostMessage,
   formatStars,
   ITEM_COMMENT_MAX,
   itemCommentLines,
@@ -33,10 +34,12 @@ import {
   TextField,
   Unfold,
   afterSheetLeaves,
+  takeKeptDraft,
+  toast,
   useKeptDraft,
   useTheme,
 } from '@housekeeping/ui';
-import { useState, type ComponentRef, type Ref } from 'react';
+import { useEffect, useState, type ComponentRef, type Ref } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { confirmFirst } from '@/features/shell/confirm-dialog';
@@ -45,6 +48,38 @@ import { errorMessage } from '@/features/shell/error-message';
 import { useOnlineOnly } from '@/features/shell/offline';
 
 import { CommentField, useOpenComment } from './comment-field';
+
+/** The key of "Kommentar schreiben" under one recipe, restaurant or activity (spec 0178). */
+const newCommentKey = (kind: RatableKind, itemId: Id) => `${kind}:${itemId}`;
+
+/**
+ * Spec 0220 (Z15-02): deleted elsewhere while a comment was typed under it, the page says it is
+ * gone and a hint names the typed text, so it can be typed again (like items, spec 0207, REQ-014,
+ * and chores, spec 0213, REQ-002). `id` and `title` of the page's object while it exists; `skip`
+ * while the page deletes it itself.
+ */
+export function useCommentLostWhenGone(
+  kind: RatableKind,
+  id: Id | undefined,
+  title: string | undefined,
+  skip = false,
+): void {
+  const [last, setLast] = useState<{ id: Id; title: string }>();
+  if (id !== undefined && title !== undefined && (last?.id !== id || last.title !== title))
+    setLast({ id, title });
+  const gone = id === undefined && last !== undefined && !skip;
+  useEffect(() => {
+    if (!gone || !last) return;
+    const message = commentLostMessage(last.title, takeKeptDraft(newCommentKey(kind, last.id)));
+    if (message) toast.show({ message });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when the object goes
+  }, [gone]);
+}
+
+/** Forgets what was typed under an object this device deletes itself (spec 0220, Z15-02). */
+export function forgetNewComment(kind: RatableKind, itemId: Id): void {
+  takeKeptDraft(newCommentKey(kind, itemId));
+}
 
 /** The comments of one recipe, restaurant or activity, newest first (spec 0098, REQ-004). */
 function useItemCommentLines(kind: RatableKind, itemId: Id): CommentLine[] {
@@ -213,7 +248,7 @@ export function ItemComments({
 function NewComment(props: { kind: RatableKind; itemId: Id; testID: string }) {
   const online = useOnlineOnly();
   // Spec 0178, REQ-003 (S7-05): typed and not sent, it is there again when the page reopens.
-  const [text, setText] = useKeptDraft(`${props.kind}:${props.itemId}`);
+  const [text, setText] = useKeptDraft(newCommentKey(props.kind, props.itemId));
   const [error, setError] = useState<string>();
   const check = checkComment(text, ITEM_COMMENT_MAX);
   const empty = check.ok && check.value === undefined;
