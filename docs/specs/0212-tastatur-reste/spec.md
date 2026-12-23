@@ -124,7 +124,7 @@ gewöhnliches Abmelden wartet weiter, bis gelöscht ist. Offline: offline vollst
    Von mir entschieden.
 6. REQ-008: „Neu laden“ ist `location.reload()` und lädt wirklich neu (geprüft). Hängt WebKits
    IndexedDB, trifft der neue Start dieselbe Sperre; nur das Schließen von Safari oder der App hilft,
-   darum nennt der Text es. Im Simulator nicht nachstellbar (braucht eine gesperrte IndexedDB).
+   darum nennt der Text es (im Simulator so nachgestellt, siehe Nachweis).
 7. T14-04 (Schließen mit offener Tastatur: Fenster springt) bleibt: WebKit zeichnet nach dem Tipp
    ≈ 50 ms kein Bild; im ersten Bild danach sind Fenster und Tastatur schon unterwegs (Stand vorher
    3/3, nachher 3/3, Sprung 110–256 pt, gemeinsam sinkend). Das Bild „Fenster steht, dann 590 pt
@@ -181,5 +181,14 @@ vorhandene Löschen wartet.
   - B3 „+“ und Vorschlag: Tastatur bleibt, Posten auf der Liste. B4 Ziehen schließt die Tastatur.
   - B5–B8 Android: 21/21 hell, 21/21 dunkel (`android/30-was-fehlt.cjs`).
   - B9–B10 Desktop 1280×800 und 640×400: 5/5 hell, 5/5 dunkel (`desktop/06-was-fehlt-desktop.cjs`).
-- AC-005: „Zusatz“ 4/4 hell, 2/2 dunkel ohne leeres Bild (`kz.sh`, `blank.py`).
-- AC-006: „Haushalt umbenennen“ nach dem Laden 3/3 ohne Cursor über dem Kopf, Cursor danach im Feld.
+- AC-004: „Rezept anlegen“ aus dem Kalender: „+“ zweimal, „−“ einmal (2 → 4 → 3), Tastatur und
+  Cursor bleiben im Titel.
+- AC-005: „Zusatz“ 7/7 hell (Last < 25), 2/2 dunkel ohne leeres Bild (`kz.sh`, `blank.py`); ein Lauf
+  unter Last 53 hatte 23 leere Bilder und zählt nicht.
+- AC-006: „Haushalt umbenennen“ nach dem Laden 3/3 ohne Cursor über dem Kopf, Cursor danach im Feld
+  (ohne Neuzeichnen 3/3 kein Cursor, Entscheidung 3).
+- AC-007: „Aufgabe anlegen“ und „Rezept anlegen“ hinter „Änderungen verwerfen?“: Fenster ganz, hell
+  und dunkel (vorher auf Tastaturhöhe beschnitten).
+- AC-008: Im Simulator nachgestellt (Safari, nachdem die installierte App und andere Tabs dieselbe
+  Seite offen hatten): „Lädt noch …“ nach 10 s, „Lädt immer noch …“ mit Ausweg nach 30 s; „Neu laden“
+  lädt neu und hängt wieder (2/2); Safari ganz geschlossen und neu geöffnet: die App lädt (1/1).
