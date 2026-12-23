@@ -233,6 +233,8 @@ export async function readCaptureAsync(
         text: lines.join('\n'),
         photos,
         exercises,
+        // Spec 0232, REQ-004: this app reads Routen, Abschnitte and the duration.
+        routesAndLaps: true,
       }),
     );
   } catch (error) {

@@ -29,6 +29,7 @@ export * from './commands-packing';
 export * from './commands-training';
 export * from './commands-training-termin';
 export * from './commands-together';
+export * from './commands-track';
 export * from './commands-workouts';
 export * from './commands-notices';
 export * from './commands-view';

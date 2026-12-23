@@ -117,7 +117,7 @@ export function trackTimeError(text: string): string | undefined {
 }
 
 /** The time of a Teilstrecke: „5:52“ or „45“ seconds would be ambiguous, so m:ss or h:mm:ss. */
-function parseSplitTime(text: string): number | undefined {
+export function parseSplitTime(text: string): number | undefined {
   const match = TIME.exec(clockText(text));
   if (!match) return undefined;
   const seconds = readTime(text);

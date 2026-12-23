@@ -73,6 +73,7 @@ import { GroupExercises } from './group-training';
 import { NextTimeButton, nextTimeAtEnd, useNextTime } from './next-time';
 import { DurationSheet, useNoteSheet } from './note-sheet';
 import { firstName, sportIcon, useMemberNames } from './sport-labels';
+import { SyncNote } from './sync-note';
 import { TemplateNameSheet } from './template-name-sheet';
 import { templateHref } from './template-screen';
 import { HostedTimerBar } from './timer-bar';
@@ -648,10 +649,6 @@ function TrainingBook(props: { workout: WorkoutListItem; group: TrainingGroup; s
           }
           testID="workout-page-rejected"
         />
-      ) : workout.sync === 'pending' ? (
-        <Text variant="small" color="muted" testID="workout-page-sync">
-          Wird gesendet
-        </Text>
       ) : null}
       {readOnly ? (
         <Text color="muted" testID="workout-page-read-only">
@@ -659,48 +656,59 @@ function TrainingBook(props: { workout: WorkoutListItem; group: TrainingGroup; s
         </Text>
       ) : (
         // REQ-004: name, day and Sportart open „Training bearbeiten“; Dauer and Notiz their sheet.
-        <Row wrap gap={8}>
-          <Chip
-            label={workout.name ?? 'Name'}
-            icon="pencil"
-            accessibilityLabel={workout.name ? `Name: ${workout.name}, ändern` : 'Name geben'}
-            onPress={openSheet}
-            testID="workout-page-name"
-          />
-          <Chip
-            label={workoutDayLabel(workout, today)}
-            icon="calendar-days"
-            accessibilityLabel={`Tag: ${workoutDayLabel(workout, today)}, ändern`}
-            onPress={() => setMovingDay(true)}
-            testID="workout-page-day"
-          />
-          <Chip
-            label={sport.name}
-            icon={sportIcon(sport.icon)}
-            accessibilityLabel={`Sportart: ${sport.name}, ändern`}
-            onPress={openSheet}
-            testID="workout-page-sport"
-          />
-          {/* Spec 0161, Entscheidung 5: a Strecke has its Zeit in its cells. */}
-          {usesTrack(workout, sportTypes) ? null : (
+        <View>
+          <Row wrap gap={8}>
             <Chip
-              label={minutes === undefined ? 'Dauer –' : `Dauer ${minutes} min`}
-              icon="clock"
-              // Spec 0154, AC-001; spec 0170, AC-001: the number pad comes with the tap.
-              onPress={() => duration.open(undefined, 'numeric')}
-              testID="workout-page-duration"
+              label={workout.name ?? 'Name'}
+              icon="pencil"
+              accessibilityLabel={workout.name ? `Name: ${workout.name}, ändern` : 'Name geben'}
+              onPress={openSheet}
+              testID="workout-page-name"
             />
-          )}
-          {workout.note ? null : (
             <Chip
-              label="Notiz"
-              icon="sticky-note"
-              accessibilityLabel="Notiz zum Training schreiben"
-              onPress={editNote}
-              testID="workout-page-add-note"
+              label={workoutDayLabel(workout, today)}
+              icon="calendar-days"
+              accessibilityLabel={`Tag: ${workoutDayLabel(workout, today)}, ändern`}
+              onPress={() => setMovingDay(true)}
+              testID="workout-page-day"
             />
-          )}
-        </Row>
+            <Chip
+              label={sport.name}
+              icon={sportIcon(sport.icon)}
+              accessibilityLabel={`Sportart: ${sport.name}, ändern`}
+              onPress={openSheet}
+              testID="workout-page-sport"
+            />
+            {/* Spec 0161, Entscheidung 5: a Strecke has its Zeit in its cells. */}
+            {usesTrack(workout, sportTypes) ? null : (
+              <Chip
+                label={minutes === undefined ? 'Dauer –' : `Dauer ${minutes} min`}
+                icon="clock"
+                // Spec 0154, AC-001; spec 0170, AC-001: the number pad comes with the tap.
+                onPress={() => duration.open(undefined, 'numeric')}
+                testID="workout-page-duration"
+              />
+            )}
+            {workout.note ? null : (
+              <Chip
+                label="Notiz"
+                icon="sticky-note"
+                accessibilityLabel="Notiz zum Training schreiben"
+                onPress={editNote}
+                testID="workout-page-add-note"
+              />
+            )}
+          </Row>
+          {/* Spec 0232, REQ-001: in the gap below the chips, so nothing moves when it comes or goes. */}
+          <View pointerEvents="none" style={{ position: 'absolute', top: '100%', right: 0 }}>
+            {workout.sync === 'pending' ? (
+              // There while it waits, its text once that takes long.
+              <View testID="workout-page-sync">
+                <SyncNote sync="pending" />
+              </View>
+            ) : null}
+          </View>
+        </View>
       )}
       {workout.note ? (
         <NoteLine
@@ -714,7 +722,12 @@ function TrainingBook(props: { workout: WorkoutListItem; group: TrainingGroup; s
       {/* Spec 0161, REQ-005: a Strecken-Sportart shows and changes its values right here. */}
       {usesTrack(workout, sportTypes) ? (
         <Section title="Strecke">
-          <TrackView workout={workout} readOnly={readOnly} onChange={change} />
+          <TrackView
+            workout={workout}
+            readOnly={readOnly}
+            partners={group.people.filter((person) => person.workout.id !== workout.id)}
+            onChange={change}
+          />
         </Section>
       ) : null}
       {usesExercises(workout, sportTypes) ? (

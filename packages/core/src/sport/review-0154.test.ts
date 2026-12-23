@@ -279,10 +279,10 @@ describe('REQ-016 (R-11): Mitschrift', () => {
     expect(part.fallback).toBe(local.reading);
   });
 
-  it('AC-022: nur, was die App nicht liest, bei Strecke und ohne Rest', () => {
+  it('AC-022: der ganze Text auch bei Strecke (0232, Entscheidung 11), nichts ohne Rest', () => {
     const lines = ['5,2 km 28:30', 'schön war es'];
     const local = readCaptureLocally(lines, [], [], { form: 'track', sportKey: 'running' });
-    expect(captureAiPart(lines, local, 'track').lines).toEqual(['schön war es']);
+    expect(captureAiPart(lines, local, 'track').lines).toEqual(lines);
     const read = readCaptureLocally(['Dips 3x10'], [], [], {
       form: 'exercises',
       sportKey: 'strength',

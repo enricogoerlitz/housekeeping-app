@@ -45,6 +45,7 @@ import { usePageParams } from '@/lib/url-state';
 import { AddTrainingButton } from './entry-training-add';
 import { sportIcon, useMemberNames } from './sport-labels';
 import { entryParams, sportCalendarUrl, sportUrl, workoutHref } from './sport-links';
+import { SyncNote } from './sync-note';
 import { TogetherActions } from './together';
 import { useStartPlanned, useTrainingStart, type StartAtEntry } from './training-start';
 
@@ -165,13 +166,7 @@ function EntryTrainingList(props: {
                 <Icon name={sportIcon(sport.icon)} size={18} color="muted" />
               )
             }
-            trailing={
-              sync === 'saved' ? undefined : (
-                <Text variant="small" color={sync === 'rejected' ? 'warn' : 'muted'}>
-                  {sync === 'rejected' ? 'Nicht gespeichert' : 'Wird gesendet'}
-                </Text>
-              )
-            }
+            trailing={sync === 'saved' ? undefined : <SyncNote sync={sync} />}
             onPress={() => props.onOpen(workout)}
             testID={`entry-training-${workout.id}`}
           />

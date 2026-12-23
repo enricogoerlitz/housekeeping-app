@@ -90,6 +90,43 @@ describe('Prüffälle Mitschrift (spec 0135, REQ-011)', () => {
     ).toContain('Lauf-Werte');
   });
 
+  it('spec 0232: Routen in order, none besides them; the place in the note', () => {
+    const reply: WorkoutCaptureReply = {
+      exercises: [],
+      durationS: 5400,
+      routes: [
+        { color: 'blue', grade: '6A', attempts: 1, result: 'flash' },
+        { color: 'red', grade: '6b+', attempts: 4, result: 'top' },
+        { color: 'black', grade: '6C', attempts: 5, result: 'project', note: 'an der Höhle' },
+        { color: 'yellow', result: 'flash' },
+        { color: 'green', result: 'flash' },
+      ],
+    };
+    expect(scoreCapture(caseOf('B1'), reply)).toEqual([]);
+    expect(scoreCapture(caseOf('B1'), { ...reply, routes: reply.routes?.slice(1) })).toEqual([
+      'Routen',
+    ]);
+    expect(scoreCapture(caseOf('B1'), { ...reply, durationS: undefined })).toEqual(['Dauer']);
+    expect(describeCapture(reply)).toContain('Route black 6C 5 project an der Höhle');
+  });
+
+  it('spec 0232: Abschnitte written out; an invented total or kilometre times fail', () => {
+    const pause = { restDistanceM: 200, restDurationS: 80 };
+    const lap = { kind: 'lap' as const, distanceM: 400, durationS: 105, ...pause };
+    const laps = [
+      { kind: 'warmup' as const, times: 1, distanceM: 2000, durationS: 750 },
+      ...Array.from({ length: 6 }, () => ({ ...lap, times: 1 })),
+      { kind: 'cooldown' as const, times: 1, distanceM: 1000 },
+    ];
+    expect(scoreCapture(caseOf('I1'), { exercises: [], run: { laps } })).toEqual([]);
+    expect(
+      scoreCapture(caseOf('I1'), {
+        exercises: [],
+        run: { laps: laps.slice(1), distanceM: 6600, splits: [{ distanceM: 400, durationS: 1 }] },
+      }),
+    ).toEqual(['Abschnitte', 'Gesamtwerte', 'Kilometerzeiten']);
+  });
+
   it('describes and tabulates a run', () => {
     const reply: WorkoutCaptureReply = {
       exercises: [{ name: 'Plank', sets: [{ durationS: 45 }] }],

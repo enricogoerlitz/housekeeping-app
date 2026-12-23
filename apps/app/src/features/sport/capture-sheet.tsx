@@ -5,6 +5,7 @@ import {
   readCaptureAsync,
   removeCaptureImage,
   storeCaptureImages,
+  trackTakers,
   useCaptureImages,
   useExercises,
   useMembers,
@@ -65,6 +66,7 @@ import { pasteKeys } from '@/features/shell/photo-window';
 import { usePromptDictation } from '@/lib/use-prompt-dictation';
 
 import { useCheckUnsure, useLightSets } from './capture-glow';
+import { useShareTrack } from './share-track';
 import { firstName, useMemberNames } from './sport-labels';
 import { useTrainingChange } from './training-change';
 
@@ -165,6 +167,7 @@ function CaptureSheet(props: {
   const { isPhone } = useBreakpoint();
   const finePointer = useFinePointer();
   const images = useCaptureImages(workout.id);
+  const sharing = useShareTrack();
   const form = captureForm(workout, sportTypes);
   const [text, setText] = useState(workout.capture ?? '');
   const [reading, setReading] = useState(false);
@@ -276,6 +279,7 @@ function CaptureSheet(props: {
             training: training?.exercises ?? [],
             form,
             recent: recentOf(part.memberId),
+            sportKey: workout.sportKey,
           });
           rest = [];
           if (own) readImages = photos;
@@ -320,6 +324,8 @@ function CaptureSheet(props: {
     light(setIds);
     const undo = result.undo;
     const unsure = result.entered.reduce((sum, part) => sum + part.entered.unsure, 0);
+    // Spec 0232, AC-026: a shared Strecke is offered for who has none yet.
+    const takers = form === 'track' ? trackTakers(workout.id) : [];
     // Spec 0154, REQ-015 (R-10): ten seconds at a fixed place; „1 Wert prüfen“ leads to the
     // yellow value.
     toast.show({
@@ -335,7 +341,14 @@ function CaptureSheet(props: {
               onPress: () => checkUnsure(setIds),
             },
           }
-        : {}),
+        : takers.length > 0
+          ? {
+              secondary: {
+                label: sharing.label(takers),
+                onPress: () => sharing.share(workout.id, takers, undo),
+              },
+            }
+          : {}),
     });
     if (readImages.length > 0) {
       storeCaptureImages(workout.id, readImages).catch((error: unknown) =>

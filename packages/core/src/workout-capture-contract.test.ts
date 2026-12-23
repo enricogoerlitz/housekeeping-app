@@ -7,7 +7,10 @@ import {
   TRACK_DISTANCE_MAX_M,
   TRACK_SPLITS_MAX,
 } from './sport/track-schema';
+import { ROUTE_COLORS, ROUTE_RESULTS, ROUTES_MAX } from './sport/route-schema';
 import {
+  CAPTURE_ROUTE_COLORS,
+  CAPTURE_ROUTE_RESULTS,
   CAPTURE_UNSURE_FIELDS,
   CaptureExerciseSchema,
   CaptureRunSchema,
@@ -78,6 +81,15 @@ describe('the contract of ai-workout-capture (spec 0135)', () => {
       CaptureRunSchema.safeParse({ splits: Array.from({ length: 101 }, () => split) }).success,
     ).toBe(false);
     expect(CaptureRunSchema.safeParse({ splits: [{ ...split, pace: 300 }] }).success).toBe(false);
+  });
+
+  it('spec 0232, REQ-003, REQ-004: the keys of the Routen and the sign of a new app', () => {
+    expect(CAPTURE_ROUTE_COLORS).toEqual(ROUTE_COLORS.map((color) => color.key));
+    expect(CAPTURE_ROUTE_RESULTS).toEqual(ROUTE_RESULTS.map((result) => result.key));
+    expect(WORKOUT_CAPTURE_LIMITS.routes).toBe(ROUTES_MAX);
+    expect(request({ routesAndLaps: true })).toBe(true);
+    expect(request({ routesAndLaps: false })).toBe(false);
+    expect(request({ routesAndLaps: 'true' })).toBe(false);
   });
 
   it('AC-034: text or a picture, at most 4 JPEG data URLs and 4 000 characters', () => {

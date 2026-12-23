@@ -27,7 +27,15 @@ import {
   type WorkoutSet,
 } from '../workouts';
 import { bestFits, EXERCISE_FIT } from './exercise-match';
-import { GRADE_PATTERN, ROUTES_MAX, type WorkoutRoute } from './route-schema';
+import { LAPS_MAX, lapsText, lapTotals, type Lap } from './laps';
+import {
+  GRADE_PATTERN,
+  NOT_IN_LINE,
+  ROUTE_NAME_MAX,
+  ROUTE_NOTE_MAX,
+  ROUTES_MAX,
+  type WorkoutRoute,
+} from './route-schema';
 import { normalizeGrade, usesRoutes, type RouteValues } from './routes';
 import { normalizeTrack, parseKm, usesTrack } from './track';
 import {
@@ -797,8 +805,8 @@ export interface CaptureReading {
   note?: string;
   /** Spec 0139: the values of a Strecke; entered over the stored ones. */
   track?: WorkoutTrack;
-  /** Spec 0144: Routen, in a training of a Routen-Sportart. */
-  routes?: RouteValues[];
+  /** Spec 0144: Routen, in a training of a Routen-Sportart; spec 0232: with their Notiz. */
+  routes?: (RouteValues & { note?: string })[];
 }
 
 function readExercise(
@@ -955,7 +963,10 @@ function localTrack(
   const distanceM = splits.reduce((sum, split) => sum + split.distanceM, 0);
   const durationS = splits.reduce((sum, split) => sum + split.durationS, 0);
   return {
-    track: { ...(distanceM <= TRACK_DISTANCE_MAX_M ? { distanceM } : {}), splits },
+    track: {
+      ...(distanceM <= TRACK_DISTANCE_MAX_M ? { distanceM } : {}),
+      ...(areKilometres(splits) ? { splits } : { laps: lapsText(splits.map(lapOfSplit)) }),
+    },
     durationS,
     lines,
   };
@@ -991,16 +1002,94 @@ function trackOfRun(run: WorkoutCaptureRun): WorkoutTrack | null {
       STRIDE_MAX_CM,
     ),
   );
-  const splits: TrackSplit[] = [];
-  for (const split of run.splits ?? []) {
-    const distanceM = inRange(split.distanceM, 1, SPLIT_DISTANCE_MAX_M);
-    const durationS = inRange(split.durationS, 1, SPLIT_DURATION_MAX_S);
-    if (distanceM !== undefined && durationS !== undefined && splits.length < TRACK_SPLITS_MAX) {
-      splits.push({ distanceM, durationS });
-    }
-  }
-  if (splits.length > 0) track.splits = splits;
+  const splits = splitsOfRun(run);
+  const laps = lapsOfRun(run);
+  if (laps.length > 0) {
+    // Spec 0232, REQ-005: its Strecke is the sum, when all laps have one and none was named.
+    track.laps = lapsText(laps);
+    track.distanceM ??= inRange(lapTotals(laps).distance.whole, 1, TRACK_DISTANCE_MAX_M);
+    if (track.distanceM === undefined) delete track.distanceM;
+  } else if (splits.length > 0) track.splits = splits;
   return normalizeTrack(track);
+}
+
+/** The usable Teilstrecken of the AI (spec 0139, AC-030). */
+function splitsOfRun(run: WorkoutCaptureRun): TrackSplit[] {
+  return (run.splits ?? [])
+    .flatMap((split) => {
+      const distanceM = inRange(split.distanceM, 1, SPLIT_DISTANCE_MAX_M);
+      const durationS = inRange(split.durationS, 1, SPLIT_DURATION_MAX_S);
+      return distanceM === undefined || durationS === undefined ? [] : [{ distanceM, durationS }];
+    })
+    .slice(0, TRACK_SPLITS_MAX);
+}
+
+/** Spec 0232, AC-014: whole kilometres, the last one may be a rest. */
+const areKilometres = (splits: readonly TrackSplit[]) =>
+  splits.every((split, index) =>
+    index === splits.length - 1 ? split.distanceM <= 1000 : split.distanceM === 1000,
+  );
+
+const lapOfSplit = (split: TrackSplit): Lap => ({ kind: 'lap', ...split });
+
+/**
+ * Spec 0232, REQ-005 (Entscheidungen 4, 6): the AI's Abschnitte written out, a Pause between two of
+ * them; Teilstrecken that are no kilometres are Abschnitte too.
+ */
+function lapsOfRun(run: WorkoutCaptureRun): Lap[] {
+  const lap = (kind: Lap['kind'], distance?: number, duration?: number): Lap[] => {
+    const distanceM = inRange(distance, 1, SPLIT_DISTANCE_MAX_M);
+    const durationS = inRange(duration, 1, SPLIT_DURATION_MAX_S);
+    if (distanceM === undefined && durationS === undefined) return [];
+    return [
+      {
+        kind,
+        ...(distanceM === undefined ? {} : { distanceM }),
+        ...(durationS === undefined ? {} : { durationS }),
+      },
+    ];
+  };
+  const laps = (run.laps ?? [])
+    .flatMap((entry) =>
+      Array.from({ length: entry.times }, () => [
+        ...lap(entry.kind, entry.distanceM, entry.durationS),
+        ...lap('rest', entry.restDistanceM, entry.restDurationS),
+      ]).flat(),
+    )
+    .slice(0, LAPS_MAX);
+  if (laps.at(-1)?.kind === 'rest') laps.pop();
+  if (laps.length > 0) return laps;
+  const splits = splitsOfRun(run);
+  return areKilometres(splits) ? [] : splits.map(lapOfSplit);
+}
+
+type AiRoute = NonNullable<WorkoutCaptureReply['routes']>[number];
+
+/** One line of at most `max` characters, or undefined when nothing is left. */
+function oneLine(text: string, max: number): string | undefined {
+  const line = [...text.replace(new RegExp(NOT_IN_LINE, 'g'), ' ').replace(/\s+/g, ' ').trim()]
+    .slice(0, max)
+    .join('')
+    .trim();
+  return line === '' ? undefined : line;
+}
+
+/** Spec 0232, AC-005, AC-008: a route of the AI; a grade this app does not know goes to its Notiz. */
+function aiRoute(route: AiRoute, sportKey: string): RouteValues & { note?: string } {
+  const typed = route.grade?.trim() ?? '';
+  const grade = normalizeGrade(typed, sportKey);
+  const name = oneLine(route.name ?? '', ROUTE_NAME_MAX);
+  const remarks = [grade === undefined ? typed : '', route.note ?? ''].filter(Boolean);
+  // It stands in the route's line („Schwarz · an der Höhle“), not as a sentence.
+  const note = oneLine(remarks.join(' · ').replace(/\.\s*$/, ''), ROUTE_NOTE_MAX);
+  return {
+    ...(grade === undefined ? {} : { grade }),
+    ...(route.color === undefined ? {} : { color: route.color }),
+    ...(name === undefined ? {} : { name }),
+    ...(note === undefined ? {} : { note }),
+    ...(route.result === undefined ? {} : { result: route.result }),
+    attempts: route.result === 'flash' ? 1 : (route.attempts ?? 0),
+  };
 }
 
 const SET_VALUE_KEYS = ['reps', 'weightKg', 'durationS', 'distanceM'] as const;
@@ -1042,21 +1131,22 @@ function joinNote(
 }
 
 /**
- * Spec 0154, AC-022 (Entscheidung 4): what goes to the AI of one person's lines. In a Sportart with
- * exercises a line the app cannot read goes with the whole text, so a remark („letzter Satz war
- * schwer“) finds its exercise; the AI's reading then takes the place of the app's (`base` is
- * empty), which stays the `fallback` offline or when the AI fails. Otherwise only the unread lines
- * go and join the app's reading. Spec 0231, AC-007: a line the app read goes with the full name of
- * the exercise it found („latz“ → „Latzug breit“), so the AI does not choose another one.
+ * Spec 0154, AC-022 (Entscheidung 4): what goes to the AI of one person's lines. A line the app
+ * cannot read goes with the whole text, so a remark („letzter Satz war schwer“) finds its exercise
+ * and Routen and Abschnitte keep their order (spec 0232, Entscheidung 11); the AI's reading then
+ * takes the place of the app's (`base` is empty), which stays the `fallback` offline or when the AI
+ * fails. Spec 0231, AC-007: a line the app read goes with the full name of the exercise it found
+ * („latz“ → „Latzug breit“), so the AI does not choose another one.
  */
 export function captureAiPart(
   lines: readonly string[],
   local: { reading: CaptureReading; unread: readonly string[] },
   form: CaptureForm,
 ): { lines: string[]; base: CaptureReading; fallback: CaptureReading } {
-  const whole = form === 'exercises' && local.unread.length > 0 && local.reading.lines.length > 0;
+  const whole = form !== 'note' && local.unread.length > 0 && local.reading.lines.length > 0;
   // In a Sportart with exercises every line read is one exercise, in the same order.
   const named = (line: string) => {
+    if (form !== 'exercises') return line;
     const exercise = local.reading.exercises[local.reading.lines.indexOf(line)];
     return exercise && exercise.kind !== 'new' && line.startsWith(exercise.typed)
       ? `${exercise.choice.name}${line.slice(exercise.typed.length)}`
@@ -1083,6 +1173,8 @@ export function mergeAiReading(
     training: readonly WorkoutExercise[];
     form: CaptureForm;
     recent?: readonly ExerciseChoice[];
+    /** How the Sportart writes grades (spec 0232). */
+    sportKey?: string;
   },
 ): CaptureReading {
   const exercises = reply.exercises
@@ -1116,7 +1208,16 @@ export function mergeAiReading(
   } else if (reply.run) {
     note = [runNote(reply.run), note].filter(Boolean).join(' · ');
   }
-  const durationS = usableDuration(reply.run?.durationS);
+  if (context.form === 'routes' && reply.routes?.length) {
+    // Spec 0232, REQ-003: only in a training with Routen (AC-009).
+    const routes = reply.routes.map((route) => aiRoute(route, context.sportKey ?? ''));
+    merged.routes = [...(reading.routes ?? []), ...routes];
+  }
+  const laps = context.form === 'track' && reply.run ? lapsOfRun(reply.run) : [];
+  const durationS =
+    usableDuration(reply.run?.durationS) ??
+    usableDuration(reply.durationS) ??
+    usableDuration(lapTotals(laps).duration.whole);
   if (durationS !== undefined) merged.durationS = durationS;
   const joined = [reading.note, note].filter(Boolean).join('\n');
   if (joined) merged.note = joined;
@@ -1319,7 +1420,14 @@ export function applyCaptureReading(
   }
   if (reading.track) {
     // Spec 0139, Entscheidung 12: the values read over the stored ones; the others (Belastung) stay.
-    next.track = normalizeTrack({ ...workout.track, ...reading.track });
+    const track: WorkoutTrack = { ...workout.track, ...reading.track };
+    // Spec 0232: Kilometerzeiten or Abschnitte, whichever was read last; two Abschnitte make it an
+    // interval run unless a Belastung was chosen (Entscheidung 7).
+    if (reading.track.laps !== undefined) {
+      delete track.splits;
+      if ((reading.track.laps.match(/l/g)?.length ?? 0) >= 2) track.intensity ??= 'intervals';
+    } else if (reading.track.splits !== undefined) delete track.laps;
+    next.track = normalizeTrack(track);
     entered.track = true;
   }
   if (reading.durationS !== undefined) {

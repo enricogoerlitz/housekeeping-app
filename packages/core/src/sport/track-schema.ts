@@ -45,6 +45,7 @@ const TRACK_KEYS = [
   'watts',
   'strideCm',
   'goal',
+  'laps',
   'splits',
 ];
 
@@ -94,6 +95,14 @@ export const WorkoutTrackSchema = z
       )
       .optional(),
     splits: z.array(TrackSplitSchema).max(TRACK_SPLITS_MAX).optional(),
+    /**
+     * Spec 0232, REQ-007: the Abschnitte as one text (sport/laps.ts). Read tolerantly like `unsure`
+     * of a set: the database takes any scalar there, and one the device cannot read is no lap.
+     */
+    laps: z.preprocess(
+      (value) => (typeof value === 'string' ? value : undefined),
+      z.string().optional(),
+    ),
   })
   .refine(scalarExtras(TRACK_KEYS));
 

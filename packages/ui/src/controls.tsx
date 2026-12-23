@@ -35,6 +35,7 @@ import Animated, {
 import { caretAtPoint } from './caret-at-point';
 import { installedApp, isTextField, TAP_SLOP } from './dom-input';
 import { disguiseContactWords, fieldAutofill, isAppleTouchBrowser } from './field-autofill';
+import { afterPress, useFieldClosing, type FieldClosing } from './field-leave';
 import { ariaRef, mergeRefs, useHint } from './hint';
 import { HitArea } from './hit-area';
 import { lastInputWasKeyboard } from './input-modality';
@@ -1804,13 +1805,16 @@ export function TextField(props: TextFieldProps) {
  * A compact field inside a row or a grid (spec 0161: a route's Notiz, the values of a run): plain
  * text or a number left-aligned, saved when the field is left (or with Enter), never while typing;
  * Escape (`onCancel`) drops what was typed. The text follows `value` whenever the field is not being
- * edited, so a refused entry shows the stored value again.
+ * edited, so a refused entry shows the stored value again. Spec 0232: left by a press, it saves
+ * with the click, so nothing moves under the finger; when the page goes with the field still open, it
+ * hands over what is typed as `closing`: to be saved when it is a whole value, without a word if not.
+ * So does a tap on a button that leaves the keyboard open.
  */
 export function InlineField(props: {
   /** The stored value as text; empty for none. */
   value: string;
   /** The typed text on leaving the field; only called when it differs from `value`. */
-  onCommit: (text: string) => void;
+  onCommit: (text: string, how?: FieldClosing) => void;
   /** Escape: nothing is saved; e.g. the row shows its text again. */
   onCancel?: () => void;
   /** Called after the field was left, saved or not. */
@@ -1841,13 +1845,30 @@ export function InlineField(props: {
   // Escape blurs the field as well; the blur after it must not save.
   const cancelled = useRef(false);
   const keyboard = props.keyboard ?? 'text';
+  // What was handed over as `closing`, and the value before it, for Escape after coming back.
+  const closed = useRef<{ text: string; before: string } | undefined>(undefined);
+  const callOff = useRef<() => void>(undefined);
+  // Nothing typed since the last commit; `editing` only knows after the next render.
+  const settled = useRef(true);
   const commit = () => {
+    callOff.current = undefined;
+    settled.current = true;
     if (!cancelled.current && editing !== undefined && editing.trim() !== props.value.trim()) {
       props.onCommit(editing);
     }
     cancelled.current = false;
+    closed.current = undefined;
     setEditing(undefined);
   };
+  useFieldClosing(own, (unloading) => {
+    if (settled.current) return;
+    callOff.current?.();
+    const text = editing?.trim() ?? '';
+    // An emptied field was about to be typed anew; what is stored stays.
+    if (text === '' || text === props.value.trim() || text === closed.current?.text) return;
+    closed.current = { text, before: closed.current?.before ?? props.value };
+    props.onCommit(text, unloading ? { closing: true, unloading } : { closing: true });
+  });
   const editable = props.editable !== false;
   return (
     <TextInput
@@ -1871,18 +1892,29 @@ export function InlineField(props: {
       }
       inputMode={keyboard === 'decimal' ? 'decimal' : keyboard === 'number' ? 'numeric' : 'text'}
       returnKeyType="done"
-      onChangeText={setEditing}
+      onChangeText={(text) => {
+        settled.current = false;
+        setEditing(text);
+      }}
       onKeyPress={(event) => {
         if (event.nativeEvent.key !== 'Escape') return;
         cancelled.current = true;
+        settled.current = true;
         setEditing(undefined);
+        const before = closed.current?.before;
+        closed.current = undefined;
+        if (before !== undefined && before !== props.value) {
+          props.onCommit(before, { closing: true });
+        }
         props.onCancel?.();
       }}
       onFocus={() => setFocused(true)}
       onBlur={() => {
         setFocused(false);
-        commit();
-        props.onDone?.();
+        callOff.current = afterPress(() => {
+          commit();
+          props.onDone?.();
+        });
       }}
       onSubmitEditing={() => own.current?.blur()}
       style={[

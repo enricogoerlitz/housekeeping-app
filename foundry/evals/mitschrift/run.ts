@@ -60,6 +60,7 @@ async function main(): Promise<void> {
             text: evalCase.text,
             photos,
             exercises: [],
+            routesAndLaps: true,
           }),
         });
         if (!res.ok) result.error = `HTTP ${res.status}`;

@@ -1,10 +1,11 @@
 -- Spec 0161 "Sport: Bouldern als Verlauf, Laufen auf einen Blick": the new values of a Strecke
 -- (watts, strideCm, goal) and a route's note, checked by private.workout_track_valid and
 -- private.workout_routes_valid with the limits of track-schema.ts and route-schema.ts (AC-031,
--- AC-032); a stranger or a signed-out caller still saves nothing (AC-033).
+-- AC-032); a stranger or a signed-out caller still saves nothing (AC-033). Spec 0232, AC-020: the
+-- Abschnitte of a run (track.laps) are one text the checks take without a change; a list is refused.
 begin;
 \ir _helpers.psql
-select plan(21);
+select plan(25);
 
 create temp table fx (key text primary key, id uuid not null default gen_random_uuid()) on commit drop;
 grant select on fx to anon, authenticated;
@@ -18,7 +19,7 @@ insert into fx (key, id) values
 insert into fx (key, id) values
   ('home', tests.create_household('Sport0161 Zuhause', array[tests.fx('enrico')])),
   ('away', tests.create_household('Sport0161 Fremd', array[tests.fx('stranger')]));
-insert into fx (key) values ('run'), ('boulder'), ('doc'), ('r1');
+insert into fx (key) values ('run'), ('boulder'), ('doc'), ('r1'), ('laps');
 
 -- A finished training of Enrico; p_set overrides keys.
 create function tests.doc(p_key text, p_sport text, p_set jsonb default '{}')
@@ -58,6 +59,15 @@ select is(public.save_workout(tests.fx('home'), tests.doc('doc', 'running', json
     jsonb_build_object('watts', 0, 'strideCm', 300, 'goal', repeat('x', 80)))), false),
   'saved', 'AC-031: the limits themselves are fine');
 
+-- ===================== Abschnitte (spec 0232, AC-020) =====================
+select is(public.save_workout(tests.fx('home'), tests.doc('laps', 'running', jsonb_build_object('track',
+    jsonb_build_object('distanceM', 3000, 'laps', 'w2000/750 l400/105 r200/80 l400/'))), false),
+  'saved', '0232 AC-020: a run with Abschnitte is saved');
+select is((select track ->> 'laps' from public.workouts where id = tests.fx('laps')),
+  'w2000/750 l400/105 r200/80 l400/', '0232 AC-020: … and stored as sent');
+select throws_ok(tests.track_sql('{"laps": [{"distanceM": 400}]}'), '22023', 'invalid_workout',
+  '0232 AC-020: a list of Abschnitte is refused');
+
 -- ===================== Limits (AC-032) =====================
 select throws_ok(tests.track_sql('{"watts": 2001}'), '22023', 'invalid_workout', 'AC-032: 2 001 W are refused');
 select throws_ok(tests.track_sql('{"watts": 240.5}'), '22023', 'invalid_workout', 'AC-032: half watts are refused');
@@ -84,6 +94,9 @@ select throws_ok(format('select public.save_workout(%L, %L::jsonb, false)', test
   'AC-033: a stranger cannot save a run into the household');
 select is(tests.affected(format('update public.workouts set track = %L::jsonb where id = %L',
     '{"watts": 1}', tests.fx('run'))), 0, 'AC-033: … nor change the Strecke directly');
+select throws_ok(format('select public.save_workout(%L, %L::jsonb, false)', tests.fx('home'),
+    tests.doc('doc', 'running', '{"track": {"laps": "l400/105"}}')), '42501', 'not_member',
+  '0232 AC-020: a stranger cannot save Abschnitte into the household');
 select tests.clear_authentication();
 select throws_ok(format('select public.save_workout(%L, %L::jsonb, false)', tests.fx('home'),
     tests.doc('doc', 'running', '{"track": {"watts": 240}}')), '42501', null,
