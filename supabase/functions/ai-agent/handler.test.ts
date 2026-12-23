@@ -1236,6 +1236,16 @@ describe('ai-agent: household tools (spec 0067)', () => {
     expect(content[0]!.text).toContain('Heute im Haushalt: Samstag, 2026-11-28 (Europe/Berlin)');
   });
 
+  it('spec 0214, AC-011 (Z14-06): the context names who writes, from the signed-in member', async () => {
+    const { deps, state } = setup();
+    await events(await handler(send({ chatId: CHAT_ID }), deps));
+    const content = (calls(state, 'POST', '/responses')[0]!.body as Sent).input[0]!.content as {
+      text: string;
+    }[];
+    expect(content[0]!.text).toContain('Es schreibt: Enrico (');
+    expect(content[0]!.text).not.toContain('Nadja');
+  });
+
   it('spec 0069, AC-009: the note of a search without the agent goes into the context block', async () => {
     const { deps, state } = setup();
     const searches = [
@@ -2546,6 +2556,39 @@ describe('ai-agent: own entries as cards (preview 28.11., show_entities)', () =>
     const all = await events(await handler(send({ chatId: CHAT_ID }), deps));
     expect(extrasOf(all)).toEqual([]);
   });
+
+  it('spec 0214, AC-012 (C14-01): the variant reaches only an app that announces `variants`', async () => {
+    const card = async (over: Record<string, unknown>) => {
+      const { deps } = setup({
+        tables: {
+          recipes: [{ household_id: HOUSEHOLD_ID, id: OWN, kind: 'recipe', title: 'Mango-Curry' }],
+        },
+        state: {
+          stream: toolTurn([
+            {
+              name: 'show_entities',
+              callId: 'call_e',
+              args: {
+                title: null,
+                items: [{ kind: 'recipe', id: OWN, variant: 'mit Hähnchen' }],
+              },
+            },
+          ]),
+        },
+      });
+      return extrasOf(await events(await handler(send({ chatId: CHAT_ID, ...over }), deps)));
+    };
+    expect(await card({})).toEqual([
+      { kind: 'entities', id: 'call_e', items: [{ kind: 'recipe', id: OWN }] },
+    ]);
+    expect(await card({ variants: true })).toEqual([
+      {
+        kind: 'entities',
+        id: 'call_e',
+        items: [{ kind: 'recipe', id: OWN, variant: 'mit Hähnchen' }],
+      },
+    ]);
+  });
 });
 
 describe('ai-agent: a draft of something the household has (preview 28.11., duplicates)', () => {
@@ -2995,6 +3038,80 @@ describe('ai-agent: the deletion log (spec 0067, decision 13)', () => {
     const response = await handler(post({ action: 'purge', householdId: HOUSEHOLD_ID }), deps);
     expect(response.status).toBe(503);
     expect(rpcNames(client)).not.toContain('forget_ai_chat_deletions');
+  });
+  describe('spec 0214 (C14-02): one entry Foundry refuses blocks no other', () => {
+    const LOG_PROBE = 'dddddddd-0000-4000-8000-000000000004';
+    const conversationUrl = (id: string) => `${PROJECT}/openai/v1/conversations/${id}`;
+    const answer = (status: number, error: Record<string, unknown>) => () =>
+      new Response(JSON.stringify({ error }), {
+        status,
+        headers: { 'content-type': 'application/json' },
+      });
+    const malformed = answer(400, {
+      code: 'invalid_parameters',
+      type: 'invalid_request_error',
+      message: 'Malformed identifier.',
+      param: 'conversationId{conv_f0190_probe}',
+    });
+    const withProbe = (probe: () => Response) => {
+      const setupResult = withLog({ routes: { [conversationUrl('conv_f0190_probe')]: probe } });
+      const rpc = setupResult.client.rpc;
+      setupResult.client.rpc = (fn, args) =>
+        fn === 'pending_ai_chat_deletions'
+          ? Promise.resolve({
+              data: [
+                { id: LOG_PROBE, conversation_id: 'conv_f0190_probe', response_ids: [] },
+                ...pending,
+              ],
+              error: null,
+            })
+          : rpc(fn, args);
+      return setupResult;
+    };
+    const forgotten = (client: ReturnType<typeof withLog>['client']) =>
+      client.rpcCalls.find((call) => call.fn === 'forget_ai_chat_deletions')?.args;
+
+    it('AC-013: an id Foundry calls malformed is forgotten with the others; purge goes through', async () => {
+      const { deps, state, client } = withProbe(malformed);
+      const response = await handler(post({ action: 'purge', householdId: HOUSEHOLD_ID }), deps);
+      expect(response.status).toBe(200);
+      expect(state.conversations.conv_direct).toBeUndefined();
+      expect(forgotten(client)).toEqual({
+        household_id: HOUSEHOLD_ID,
+        ids: [LOG_PROBE, LOG_OWN, LOG_DIRECT, LOG_FOREIGN],
+      });
+      // A conversation of another household stays as before.
+      expect(state.conversations.conv_foreign).toBeDefined();
+    });
+
+    it('AC-014: Foundry down for one entry keeps only that one; purge still fails', async () => {
+      const { deps, state, client } = withProbe(answer(503, { code: 'server_error' }));
+      const response = await handler(post({ action: 'purge', householdId: HOUSEHOLD_ID }), deps);
+      expect(response.status).toBe(503);
+      expect(state.conversations.conv_direct).toBeUndefined();
+      expect(forgotten(client)).toEqual({
+        household_id: HOUSEHOLD_ID,
+        ids: [LOG_OWN, LOG_DIRECT, LOG_FOREIGN],
+      });
+    });
+
+    it('AC-014: deleting one chat goes on and forgets the rest', async () => {
+      const { deps, client } = withProbe(answer(503, { code: 'server_error' }));
+      expect((await handler(del(), deps)).status).toBe(200);
+      expect(forgotten(client)?.ids).toEqual([LOG_OWN, LOG_DIRECT, LOG_FOREIGN]);
+    });
+
+    it('AC-015: another refusal (400 of a different kind, 403) is no proof of nothing to delete', async () => {
+      for (const probe of [
+        answer(400, { code: 'invalid_request', message: 'Bad request' }),
+        answer(403, { code: 'forbidden' }),
+      ]) {
+        const { deps, client } = withProbe(probe);
+        const response = await handler(post({ action: 'purge', householdId: HOUSEHOLD_ID }), deps);
+        expect(response.status).toBe(503);
+        expect(forgotten(client)?.ids).not.toContain(LOG_PROBE);
+      }
+    });
   });
 });
 

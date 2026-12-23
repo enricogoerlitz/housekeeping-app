@@ -653,6 +653,7 @@ export function createSupabaseTransport(
           drafts: true,
           forms: true,
           collections: true,
+          variants: true,
           surveys: true,
         },
         AGENT_LOAD_TIMEOUT_MS,

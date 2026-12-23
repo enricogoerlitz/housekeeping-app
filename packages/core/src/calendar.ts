@@ -6,6 +6,7 @@ import {
   formatLongDate,
   formatShortDate,
   isoWeekNumber,
+  monthName,
   parseISODate,
   startOfWeek,
   toISODate,
@@ -16,24 +17,13 @@ import { collectionEntryLabel, contentsInBook, type RecipeBook } from './collect
 import { orderSlotEntries } from './meal-plan';
 import type { Id, ISODate, MealPlanEntry, MealSlot, Recipe } from './types';
 
+// Moved to dates (spec 0214): the chore preview the agent reads may not pull in the calendar.
+export { monthName } from './dates';
+
 // The calendar (spec 0010): week, month and year, their labels and how they lead into each other.
 
 export type CalendarView = 'week' | 'month' | 'year';
 
-const MONTHS = [
-  'Januar',
-  'Februar',
-  'März',
-  'April',
-  'Mai',
-  'Juni',
-  'Juli',
-  'August',
-  'September',
-  'Oktober',
-  'November',
-  'Dezember',
-];
 const MONTHS_SHORT = [
   'Jan',
   'Feb',
@@ -52,10 +42,6 @@ const MONTHS_SHORT = [
 const day = (iso: ISODate) => parseISODate(iso).getDate();
 const monthIndex = (iso: ISODate) => parseISODate(iso).getMonth();
 
-/** "Januar" … "Dezember" for a month index 0…11; "" otherwise. */
-export function monthName(index: number): string {
-  return MONTHS[index] ?? '';
-}
 /** "Jan" … "Dez" for a month index 0…11; "" otherwise. */
 export function monthShortName(index: number): string {
   return MONTHS_SHORT[index] ?? '';

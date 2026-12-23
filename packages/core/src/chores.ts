@@ -1,5 +1,4 @@
-import { monthName } from './calendar';
-import { addDays, addMonths, dayInMonth, isoWeekday, weekdayShortName } from './dates';
+import { addDays, addMonths, dayInMonth, isoWeekday, monthName, weekdayShortName } from './dates';
 import { compareTimestamps } from './sync-delta';
 import type {
   Assignment,

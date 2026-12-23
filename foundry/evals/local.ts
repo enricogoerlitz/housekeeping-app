@@ -121,6 +121,8 @@ export async function sendTurn(
         drafts: true,
         forms: true,
         collections: true,
+        // Spec 0214: like the app, which shows recipe cards in a variant.
+        variants: true,
         surveys: true,
       }),
     });

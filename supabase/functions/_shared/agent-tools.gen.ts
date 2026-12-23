@@ -1,6 +1,12 @@
 // Generated from packages/core/src/agent-tools.ts by `pnpm gen:edge` — do not edit.
 import { z } from 'zod';
 
+import {
+  agentChoreDays,
+  agentChoreStates,
+  agentDueChores,
+  type AgentChoreInput,
+} from './agent-chores.gen.ts';
 import { rhythmText } from './agent-rhythm.gen.ts';
 import { listAmount } from './list-amount.gen.ts';
 
@@ -64,6 +70,8 @@ export const TOOL_TABLES = [
   'shopping_contributions',
   'recurring_items',
   'chores',
+  // Spec 0214: the history, for Durchgänge and what was done (core householdRow).
+  'chore_events',
   'articles',
   'areas',
 ] as const;
@@ -1449,6 +1457,51 @@ function tripsIn(data: ToolData, from: string, to: string) {
     }));
 }
 
+const CHORE_COLUMNS =
+  'id,title,room,next_due_on,next_assignee_id,last_done_on,recurrence,assignment,effort,due_time,remind_at_due_time,notice_days_before,active_months,postponed_from,postponed_by,postponed_at';
+
+/** Spec 0214: chores with their history and the trips, as core householdRow needs them. */
+const choreReads = (): ToolRead[] => [
+  read('chores', CHORE_COLUMNS),
+  read('chore_events', 'id,chore_id,title,kind,done_on,done_by,created_at'),
+  read('trips', 'id,from_on,to_on,note,draft,kind'),
+  read('trip_members', 'id,trip_id,member_id'),
+];
+
+const choreInput = (data: ToolData): AgentChoreInput => ({
+  chores: data.rows.chores ?? [],
+  events: data.rows.chore_events ?? [],
+  trips: data.rows.trips ?? [],
+  tripMembers: data.rows.trip_members ?? [],
+  members: data.members,
+  today: data.today,
+});
+
+/** At most this many chore days come along with the calendar. */
+const CALENDAR_CHORES_MAX = 150;
+
+/**
+ * Spec 0214, REQ-001 (K14-01): the calendar's household row day by day, from the same core
+ * function, and what „Zu tun“ shows today when the range reaches today or later.
+ */
+function calendarChores(data: ToolData, from: string, to: string): Record<string, unknown> {
+  const input = choreInput(data);
+  const days = agentChoreDays(input, from, to);
+  const due = to >= data.today ? agentDueChores(input) : [];
+  return {
+    chores: days.slice(0, CALENDAR_CHORES_MAX).map((day) => ({
+      ...day,
+      weekday: weekdayName(day.date),
+    })),
+    ...(days.length > CALENDAR_CHORES_MAX
+      ? { chores_more: days.length - CALENDAR_CHORES_MAX }
+      : {}),
+    ...(due.length > 0 ? { chores_to_do: due } : {}),
+    chores_note:
+      'Aufgaben wie im Haushalt-Streifen des Kalenders: erledigt, offen (heute fällig) oder geplant (aus Rhythmus, Durchgängen und Reisen berechnet; während einer Reise aller steht keine). chores_to_do ist „Zu tun“ von heute (überfällig zuerst, mit „fällig seit …“): nenn es immer mit, wenn die Person fragt, was ansteht, auch für eine spätere Woche. Wer dran ist und wann, nimmst du nur von hier, rechne nie selbst weiter.',
+  };
+}
+
 const calendar: ListTool = {
   label: 'Schaut in den Kalender',
   countNoun: 'Einträge',
@@ -1499,9 +1552,7 @@ const calendar: ListTool = {
       'id,activity_id,recipe_id,restaurant_id,rule,starts_on,ends_on,slot_id,starts_at,eater_ids,guests,note',
     ),
     read('activity_series_exceptions', 'id,series_id,on_date,moved_to,slot_id,starts_at'),
-    read('trips', 'id,from_on,to_on,note,draft,kind'),
-    read('trip_members', 'id,trip_id,member_id'),
-    read('chores', 'id,title,room,next_due_on,next_assignee_id'),
+    ...choreReads(),
   ],
   items: (data, args) => {
     const from = String(args.from);
@@ -1646,20 +1697,8 @@ const calendar: ListTool = {
     const to = String(args.to);
     return {
       ...otherKinds(data, args),
-      chores_due: (data.rows.chores ?? [])
-        .filter((row) => {
-          const due = str(row.next_due_on);
-          return due !== undefined && due >= from && due <= to;
-        })
-        .sort((a, b) => String(a.next_due_on).localeCompare(String(b.next_due_on)))
-        .map((row) => ({
-          title: String(row.title ?? ''),
-          room: str(row.room) ?? null,
-          due_on: String(row.next_due_on),
-          assignee: namesOf([String(row.next_assignee_id ?? '')], data)[0] ?? null,
-        })),
+      ...calendarChores(data, from, to),
       trips: tripsIn(data, from, to),
-      note: 'Aufgaben: je Aufgabe nur ihr nächster fälliger Tag.',
     };
   },
 };
@@ -1866,6 +1905,10 @@ const CHORE_FIELDS = {
   notice_days: 'Vorwarnung in Tagen',
   remind: 'Erinnern',
   overdue: 'überfällig',
+  // Spec 0214: what list and window say, from the same core functions.
+  status: 'Stand wie im Fenster (nächstes Mal, fällig seit, pausiert bis)',
+  turn: 'wer dran ist, mit Durchgang („1 von 2“) und Vertretung',
+  upcoming: 'die nächsten Male mit wer, wie im Kalender (nach Reisen und Durchgängen)',
 };
 const CHORE_SORTS: Record<string, Sort> = {
   next_due: {
@@ -1879,16 +1922,6 @@ const CHORE_SORTS: Record<string, Sort> = {
   last_done: lastSort('last_done_on', 'zuletzt erledigt'),
 };
 
-/** "Enrico", "abwechselnd Enrico, Nadja", "zusammen", "egal wer". */
-function assignmentText(value: unknown, data: ToolData): string {
-  const assignment = record(value);
-  if (assignment.type === 'fixed')
-    return namesOf([String(assignment.memberId)], data)[0] ?? 'egal wer';
-  if (assignment.type === 'rotating')
-    return `abwechselnd ${namesOf(strings(assignment.memberIds), data).join(', ')}`;
-  return assignment.type === 'together' ? 'zusammen' : 'egal wer';
-}
-
 const listChores: ListTool = {
   label: 'Liest die Aufgaben',
   params: {
@@ -1899,19 +1932,16 @@ const listChores: ListTool = {
     overdue: { type: 'boolean', description: 'überfällig (fällig vor heute)' },
   },
   fields: CHORE_FIELDS,
-  defaultFields: ['id', 'title', 'room', 'next_due_on', 'assignee'],
+  defaultFields: ['id', 'title', 'room', 'next_due_on', 'status', 'assignee', 'turn'],
   sorts: CHORE_SORTS,
   defaultSort: 'next_due',
   defaultLimit: 20,
-  reads: () => [
-    read(
-      'chores',
-      'id,title,room,next_due_on,next_assignee_id,last_done_on,recurrence,assignment,effort,due_time,remind_at_due_time,notice_days_before,active_months',
-    ),
-  ],
-  items: (data) =>
-    (data.rows.chores ?? []).map((row) => {
+  reads: choreReads,
+  items: (data) => {
+    const states = agentChoreStates(choreInput(data));
+    return (data.rows.chores ?? []).map((row) => {
       const due = str(row.next_due_on);
+      const state = states.get(String(row.id));
       return {
         id: String(row.id),
         title: String(row.title ?? ''),
@@ -1922,13 +1952,20 @@ const listChores: ListTool = {
         last_done_on: str(row.last_done_on) ?? null,
         effort: num(row.effort) ?? null,
         due_time: str(row.due_time)?.slice(0, 5) ?? null,
-        assignment: assignmentText(row.assignment, data),
+        assignment: state?.assignment ?? 'egal wer',
         active_months: list(row.active_months),
         notice_days: num(row.notice_days_before) ?? null,
         remind: row.remind_at_due_time !== false,
         overdue: due !== undefined && due < data.today,
+        status: state?.status ?? null,
+        turn: state?.turn ?? null,
+        upcoming: (state?.upcoming ?? []).map((day) => ({
+          ...day,
+          weekday: weekdayName(day.date),
+        })),
       };
-    }),
+    });
+  },
   all: (data) => (data.rows.chores ?? []).length,
   matches: (item, args) =>
     (typeof args.room !== 'string' || contains([str(item.room)], args.room)) &&

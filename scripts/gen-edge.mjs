@@ -135,9 +135,103 @@ const copies = [
     target: 'supabase/functions/_shared/agent-tools.gen.ts',
     allowedImports: ['zod'],
     siblings: {
+      './agent-chores': './agent-chores.gen.ts',
       './agent-rhythm': './agent-rhythm.gen.ts',
       './list-amount': './list-amount.gen.ts',
     },
+  },
+  // Spec 0214: the agent reads chores through the app's own functions (household row, turn,
+  // season), never a second implementation in the function.
+  {
+    source: 'packages/core/src/agent-chores.ts',
+    target: 'supabase/functions/_shared/agent-chores.gen.ts',
+    allowedImports: [],
+    siblings: {
+      './chore-schedule': './chore-schedule.gen.ts',
+      './chores': './chores.gen.ts',
+      './dates': './dates.gen.ts',
+      './household-row': './household-row.gen.ts',
+      './types': './types.gen.ts',
+    },
+  },
+  {
+    source: 'packages/core/src/household-row.ts',
+    target: 'supabase/functions/_shared/household-row.gen.ts',
+    allowedImports: [],
+    siblings: {
+      './chore-reasons': './chore-reasons.gen.ts',
+      './chore-schedule': './chore-schedule.gen.ts',
+      './chores': './chores.gen.ts',
+      './dates': './dates.gen.ts',
+      './notifications': './notifications.gen.ts',
+      './types': './types.gen.ts',
+    },
+  },
+  {
+    source: 'packages/core/src/chore-reasons.ts',
+    target: 'supabase/functions/_shared/chore-reasons.gen.ts',
+    allowedImports: [],
+    siblings: {
+      './chore-schedule': './chore-schedule.gen.ts',
+      './dates': './dates.gen.ts',
+      './trips': './trips.gen.ts',
+      './types': './types.gen.ts',
+    },
+  },
+  {
+    source: 'packages/core/src/chore-schedule.ts',
+    target: 'supabase/functions/_shared/chore-schedule.gen.ts',
+    allowedImports: [],
+    siblings: {
+      './chores': './chores.gen.ts',
+      './dates': './dates.gen.ts',
+      './trips': './trips.gen.ts',
+      './types': './types.gen.ts',
+    },
+  },
+  {
+    source: 'packages/core/src/chores.ts',
+    target: 'supabase/functions/_shared/chores.gen.ts',
+    allowedImports: [],
+    siblings: {
+      './dates': './dates.gen.ts',
+      './sync-delta': './sync-delta.gen.ts',
+      './types': './types.gen.ts',
+    },
+  },
+  {
+    source: 'packages/core/src/trips.ts',
+    target: 'supabase/functions/_shared/trips.gen.ts',
+    allowedImports: [],
+    siblings: { './dates': './dates.gen.ts', './types': './types.gen.ts' },
+  },
+  {
+    source: 'packages/core/src/dates.ts',
+    target: 'supabase/functions/_shared/dates.gen.ts',
+    allowedImports: [],
+    siblings: { './types': './types.gen.ts' },
+  },
+  {
+    source: 'packages/core/src/notifications.ts',
+    target: 'supabase/functions/_shared/notifications.gen.ts',
+    allowedImports: [],
+    siblings: { './types': './types.gen.ts' },
+  },
+  {
+    source: 'packages/core/src/sync-delta.ts',
+    target: 'supabase/functions/_shared/sync-delta.gen.ts',
+    allowedImports: [],
+  },
+  {
+    // The shared types; the two fields typed from modules the function does not need (an
+    // activity's icon, a calendar reminder) are plain there.
+    source: 'packages/core/src/types.ts',
+    target: 'supabase/functions/_shared/types.gen.ts',
+    allowedImports: ['zod'],
+    replace: [
+      ["import type { ActivityIcon } from './activity-kinds';", 'type ActivityIcon = string;'],
+      ["import type { EntryReminder } from './reminder';", 'type EntryReminder = unknown;'],
+    ],
   },
   {
     // Spec 0193: the list's summed amounts, as the agent reads them.
@@ -171,8 +265,15 @@ const copies = [
 const check = process.argv.includes('--check');
 let failed = false;
 
-for (const { source, target, allowedImports, siblings = {} } of copies) {
+for (const { source, target, allowedImports, siblings = {}, replace = [] } of copies) {
   let content = await readFile(resolve(root, source), 'utf8');
+  for (const [from, to] of replace) {
+    if (!content.includes(from)) {
+      console.error(`${source}: "${from}" not found; update the replace list in gen-edge.mjs.`);
+      failed = true;
+    }
+    content = content.replace(from, to);
+  }
   const imports = [...content.matchAll(/^\s*import[^;]*?from\s+['"]([^'"]+)['"]/gm)].map(
     (m) => m[1],
   );

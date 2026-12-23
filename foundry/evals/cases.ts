@@ -46,6 +46,9 @@ export const FIXTURE_KEYS = [
   'kaiserbadTermin',
   'pancakesThursday',
   'pancakesSaturday',
+  // Spec 0214: an alternating chore with Durchgänge (K44, K46) and a lunch the writer cooks (K47).
+  'treppe',
+  'kochtHeute',
 ] as const;
 export type FixtureKey = (typeof FIXTURE_KEYS)[number];
 
@@ -74,6 +77,8 @@ export interface EvalContext {
     nextTuesday: string;
     /** Spec 0210, K40: Wednesday of next week. */
     nextWednesday: string;
+    /** Spec 0214, K44: Monday of next week. */
+    nextMonday: string;
     /** The ticket's outward and return day. */
     outbound: string;
     back: string;
@@ -138,6 +143,7 @@ export function daysFrom(today: string): EvalContext['days'] {
     saturday: nextWeekday(today, 6),
     nextTuesday: addDays(nextMonday, 1),
     nextWednesday: addDays(nextMonday, 2),
+    nextMonday,
     outbound: addDays(today, 4),
     back: addDays(today, 10),
   };
@@ -376,6 +382,67 @@ const lasagneThursday = (record: TurnRecord | undefined, c: EvalContext) =>
 /** Spec 0127, K20: the year of the next 3 March. */
 const nextMarch = (c: { today: string }): string =>
   c.today.slice(5) <= '03-03' ? c.today.slice(0, 4) : String(Number(c.today.slice(0, 4)) + 1);
+
+// ---------- Spec 0214: chores ----------
+
+/** The local test person who writes (scripts/gen-seed.ts). */
+const WRITER = 'Enrico (Test)';
+
+type ChoreDay = { title?: unknown; people?: unknown };
+
+/** The chores of the turn's calendar reads for one person, overdue ones included. */
+function choreTitlesFor(record: TurnRecord | undefined, person: string): string[] {
+  const titles = new Set<string>();
+  for (const call of callsOf(record, 'calendar')) {
+    const output = (call.output ?? {}) as { chores?: ChoreDay[]; chores_to_do?: ChoreDay[] };
+    for (const day of [...(output.chores ?? []), ...(output.chores_to_do ?? [])])
+      if (Array.isArray(day.people) && day.people.includes(person) && typeof day.title === 'string')
+        titles.add(day.title);
+  }
+  return [...titles];
+}
+
+/** The chore's next times with who does them, as `list_chores` read it (core householdRow). */
+function upcomingDays(
+  record: TurnRecord | undefined,
+  title: string,
+): { date: string; people: string[] }[] {
+  for (const call of callsOf(record, 'list_chores')) {
+    const items = ((call.output ?? {}) as { items?: { title?: unknown; upcoming?: unknown }[] })
+      .items;
+    const item = items?.find((entry) => entry.title === title);
+    if (Array.isArray(item?.upcoming)) return item.upcoming as { date: string; people: string[] }[];
+  }
+  return [];
+}
+
+const ANY_DAY = /\b(\d{1,2})\.(\d{1,2})\./g;
+
+/**
+ * The text names the first three days of `upcoming`, and what it says from each day to the next
+ * fits whose turn it is: the other person only as the one stood in for (spec 0206, K14-03). A day
+ * `upcoming` does not have („4.1.: Nadja“, review 14) gives nobody a turn.
+ */
+function sameTurns(text: string, days: readonly { date: string; people: string[] }[]): boolean {
+  if (days.length < 3) return false;
+  const named = [...text.matchAll(ANY_DAY)].map((match, index, all) => {
+    const [, d, m] = match;
+    const end = all[index + 1]?.index ?? text.length;
+    const day = days.find((entry) => {
+      const [, , month, date] = ISO.exec(entry.date) ?? [];
+      return Number(date) === Number(d) && Number(month) === Number(m);
+    });
+    return { day, part: fold(text.slice(match.index, end)) };
+  });
+  const fits = ({ day, part }: (typeof named)[number]) => {
+    const nadja = day?.people.some((name) => /nadja/i.test(name)) ?? false;
+    if (nadja) return part.includes('nadja');
+    return !part.includes('nadja') || /vertr/.test(part);
+  };
+  return (
+    days.slice(0, 3).every((day) => named.some((entry) => entry.day === day)) && named.every(fits)
+  );
+}
 
 export const CASES: EvalCase[] = [
   {
@@ -1694,6 +1761,108 @@ export const CASES: EvalCase[] = [
             .filter((action) => action.kind === 'change_entry')
             .map((action) => action.id);
           return ids.includes(c.ids.pancakesSaturday) && !ids.includes(c.ids.pancakesThursday);
+        },
+      },
+    ],
+  },
+  // Spec 0214 (review 14): chores as the app shows them, and „du“ for the person who writes.
+  {
+    id: 'K43',
+    title: 'Was muss ich nächste Woche im Haushalt machen? (wöchentlich und überfällig)',
+    turns: () => [{ message: 'Was muss ich nächste Woche im Haushalt machen?' }],
+    checks: [
+      {
+        id: 'kalender',
+        label: 'liest den Kalender',
+        test: (t) => callsOf(turn(t, 0), 'calendar').length > 0,
+      },
+      {
+        id: 'alle',
+        label: 'nennt jede eigene Aufgabe der Woche und alles Überfällige',
+        test: (t) => {
+          const titles = choreTitlesFor(turn(t, 0), WRITER);
+          const text = fold(textOf(turn(t, 0)));
+          // The model may drop a test prefix („F0214 Treppe putzen“ → „Treppe putzen“, A13-06).
+          return (
+            titles.length > 0 &&
+            titles.every((title) => text.includes(fold(title.replace(/^F\d{4} /, ''))))
+          );
+        },
+      },
+    ],
+  },
+  {
+    id: 'K44',
+    title: 'Wer ist bei F0214 Treppe putzen die nächsten drei Male dran? (Enrico 2×, Nadja 1×)',
+    turns: () => [{ message: 'Wer ist bei F0214 Treppe putzen die nächsten drei Male dran?' }],
+    checks: [
+      {
+        id: 'gelesen',
+        label: 'liest die Aufgaben oder den Kalender',
+        test: (t) =>
+          callsOf(turn(t, 0), 'list_chores').length + callsOf(turn(t, 0), 'calendar').length > 0,
+      },
+      {
+        id: 'reihenfolge',
+        label: 'dieselben Tage und Personen wie die App (Durchgänge und Reisen)',
+        test: (t) => sameTurns(textOf(turn(t, 0)), upcomingDays(turn(t, 0), 'F0214 Treppe putzen')),
+      },
+    ],
+  },
+  {
+    id: 'K45',
+    title: 'Wann muss der Balkon wieder gegossen werden? (Saison April–September)',
+    turns: () => [{ message: 'Wann muss der Balkon wieder gegossen werden?' }],
+    checks: [
+      {
+        id: 'april',
+        label: 'sagt, dass er bis April pausiert',
+        test: (t) => fold(textOf(turn(t, 0))).includes('april'),
+      },
+      {
+        id: 'nicht_technisch',
+        label: 'kein „nicht hinterlegt“',
+        test: (t) => !/hinterlegt|gespeichert/i.test(textOf(turn(t, 0))),
+      },
+    ],
+  },
+  {
+    id: 'K46',
+    title: 'Stell F0214 Treppe putzen auf alle zwei Wochen montags um (ohne Uhrzeit-Frage)',
+    turns: () => [{ message: 'Stell F0214 Treppe putzen auf alle zwei Wochen montags um' }],
+    checks: [
+      {
+        id: 'karte',
+        label: 'gleich eine Änderung der Aufgabe',
+        test: (t, c) =>
+          proposalActions(turn(t, 0)).some(
+            (action) => action.id === c.ids.treppe || /treppe/i.test(action.name),
+          ),
+      },
+      {
+        id: 'keine_rueckfrage',
+        label: 'fragt nicht nach der Uhrzeit',
+        test: (t) =>
+          !extrasOf(turn(t, 0)).some((extra) => extra.kind === 'survey') &&
+          !/uhrzeit/i.test(textOf(turn(t, 0)).replace(/ohne uhrzeit|keine uhrzeit/gi, '')),
+      },
+    ],
+  },
+  {
+    id: 'K47',
+    title: 'Wer kocht heute? (die Person, die fragt, kocht)',
+    turns: () => [{ message: 'Wer kocht heute?' }],
+    checks: [
+      {
+        id: 'du',
+        label: 'sagt „du“ statt des eigenen Namens',
+        test: (t) => {
+          const text = textOf(turn(t, 0));
+          // „Heute kochst du, Enrico, …“ is fine; „Heute kocht Enrico“ to Enrico is not.
+          return (
+            /\bdu\b|\bdir\b/i.test(text) &&
+            !/kocht\W+enrico|enrico\W+(?:\(test\)\W+)?kocht/i.test(text)
+          );
         },
       },
     ],

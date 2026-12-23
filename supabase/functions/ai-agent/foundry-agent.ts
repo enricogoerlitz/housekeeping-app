@@ -62,6 +62,25 @@ function failed(step: string, status?: number): never {
   throw new HttpError(status === 429 ? 'ai_overloaded' : 'ai_unavailable');
 }
 
+/**
+ * Spec 0214, REQ-008 (C14-02): Foundry answers an id that cannot exist (`conv_f0190_probe`) with
+ * 400 „Malformed identifier“ instead of 404. Nothing can be stored under it, so it counts as gone;
+ * every other 400 stays an error.
+ */
+function malformedId(status: number, text: string): boolean {
+  if (status !== 400) return false;
+  try {
+    const error = (JSON.parse(text) as { error?: { code?: unknown; message?: unknown } }).error;
+    return (
+      error?.code === 'invalid_parameters' &&
+      typeof error.message === 'string' &&
+      error.message.startsWith('Malformed identifier')
+    );
+  } catch {
+    return false;
+  }
+}
+
 export function foundryClient(deps: Pick<Deps, 'fetch'>, config: AgentConfig): Foundry {
   const headers = { 'api-key': config.apiKey, 'Content-Type': 'application/json' };
   async function call(
@@ -81,7 +100,8 @@ export function foundryClient(deps: Pick<Deps, 'fetch'>, config: AgentConfig): F
         signal: controller.signal,
       });
       const text = await response.text();
-      if (response.status === 404 && allow404) return { status: 404, json: undefined };
+      if (allow404 && (response.status === 404 || malformedId(response.status, text)))
+        return { status: 404, json: undefined };
       if (!response.ok) failed(step, response.status);
       try {
         return { status: response.status, json: text ? (JSON.parse(text) as unknown) : undefined };
