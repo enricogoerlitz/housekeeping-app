@@ -14,8 +14,8 @@ import {
   type WorkoutListItem,
 } from '@housekeeping/api';
 import {
-  addDays,
   genitive,
+  sportQuickDays,
   togetherCandidates,
   workoutTitle,
   type ISODate,
@@ -87,13 +87,12 @@ export function TogetherProvider(props: { children: ReactNode }) {
   const workouts = useWorkouts();
   const me = useCurrentMemberId();
   const memberIds = useHousehold().memberIds;
-  const today = useToday();
   const names = useMemberNames();
   const [shown, setShown] = useState<Shown>();
   const [visible, setVisible] = useState(false);
 
   const candidates = (workout: Workout) => {
-    const open = togetherCandidates(workout, workouts, memberIds, today);
+    const open = togetherCandidates(workout, workouts, memberIds);
     // At another person's training only I can join from my device.
     return workout.memberId === me ? open : open.filter((id) => id === me);
   };
@@ -213,7 +212,7 @@ function copySummary(source: Workout, weights = 'Gewichte aus deinem Verlauf'): 
 
 /**
  * „Für mich kopieren“ (REQ-003) and „Für Nadja kopieren“ (spec 0148, REQ-004): what comes, the day
- * (from today, preselected the training's day unless it is over), „Gemeinsam trainieren“ at a
+ * (preselected the training's day unless it is over), „Gemeinsam trainieren“ at a
  * training on its day when the copy is mine. The copy's sets are open; its page opens.
  */
 function CopySheet(props: {
@@ -235,6 +234,8 @@ function CopySheet(props: {
   const owner = firstName(names[source.memberId ?? ''] ?? '');
   const forOther = props.memberId !== undefined;
   const target = forOther ? firstName(names[props.memberId ?? ''] ?? '') : '';
+  // Spec 0230, AC-022: also a day gone by, the training's own first.
+  const quickDays = sportQuickDays(today, { past: true, suggested: source.date });
   // Together only with a training that happens on the chosen day, and only for me.
   const canJoin = !forOther && date === source.date;
   // Spec 0158, REQ-008: the copy hangs at a Termin of its day; on the same day the original's.
@@ -307,11 +308,8 @@ function CopySheet(props: {
           <DayChoice
             today={today}
             value={date}
-            quick={[
-              { date: today, label: 'Heute' },
-              { date: addDays(today, 1), label: 'Morgen' },
-            ]}
-            past={false}
+            quick={quickDays}
+            past
             onChange={setDate}
             testIDPrefix="copy-date"
           />
@@ -385,10 +383,12 @@ export function TogetherActions(props: {
 }) {
   const { workout } = props;
   const me = useCurrentMemberId();
+  const today = useToday();
   const together = useTogether();
   if (workout.memberId === null) return null;
   const others = workout.memberId !== me && !props.withoutCopy;
-  const join = together.candidates(workout).length > 0;
+  // Spec 0230, Entscheidung 11: at a day gone by in the ⋯ of the training's page only.
+  const join = workout.date >= today && together.candidates(workout).length > 0;
   if (!others && !join) return null;
   return (
     <Row wrap gap={8}>

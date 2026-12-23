@@ -136,6 +136,12 @@ export interface EngineContext {
   /** pack_seq of Packstücke as the server answered, newer than the cache until the next pull. */
   readonly knownPackSeq: Map<string, number>;
 
+  /**
+   * Spec 0230: the trainings a pull of this start reported as deleted, and the member who did it;
+   * undefined when the server does not know. In memory only.
+   */
+  readonly goneWorkouts: Map<string, string | undefined>;
+
   commits: OutboxCommit[];
   history: OutboxCommit[];
   seq: number;

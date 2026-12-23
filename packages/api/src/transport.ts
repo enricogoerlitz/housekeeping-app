@@ -458,7 +458,15 @@ export const RawPullResultSchema = z.object({
         z.string(),
         z.array(z.looseObject({ id: z.string().optional(), updated_at: z.string() })),
       ),
-      tombstones: z.array(z.object({ table: z.string(), id: z.string(), deletedAt: z.string() })),
+      tombstones: z.array(
+        z.object({
+          table: z.string(),
+          id: z.string(),
+          deletedAt: z.string(),
+          // Spec 0230: at trainings; a database before it does not send it.
+          deletedBy: z.string().optional(),
+        }),
+      ),
     }),
   ),
 });

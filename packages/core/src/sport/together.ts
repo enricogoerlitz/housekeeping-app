@@ -5,7 +5,12 @@
 // queue (ADR-0024).
 import type { Id, ISODate } from '../types';
 import type { SportType } from '../sport-catalog';
-import { atEntryState, trainingAtEntryLabel, type WorkoutLinkFields } from './calendar-link';
+import {
+  atEntryState,
+  hasLink,
+  trainingAtEntryLabel,
+  type WorkoutLinkFields,
+} from './calendar-link';
 import type { Workout, WorkoutExercise, WorkoutSet } from '../workouts';
 import { WORKOUT_EXERCISES_MAX } from '../workouts';
 import {
@@ -151,16 +156,15 @@ export function joinGroup(mine: Workout, theirs: Workout): Workout {
 
 /**
  * REQ-006; spec 0151, AC-004 (Entscheidung 3): who „dazunehmen“ offers: the members without a
- * training in its group yet, from today on at any status (a training with a tick goes on all
- * day). None on a day gone by or at a former member's.
+ * training in its group yet, at any status (a training with a tick goes on all day). Spec 0230,
+ * AC-021: also on a day gone by, when only one of us wrote it down. None at a former member's.
  */
 export function togetherCandidates(
   workout: Workout,
   workouts: readonly Workout[],
   memberIds: readonly Id[],
-  today: ISODate,
 ): Id[] {
-  if (workout.date < today || workout.memberId === null) return [];
+  if (workout.memberId === null) return [];
   const there = new Set([
     workout.memberId,
     ...groupPartners(workout, workouts).map((w) => w.memberId),
@@ -440,4 +444,74 @@ export function togetherAtEntryLabel(
     return trainingAtEntryLabel(row.lead, namesById, sportTypes, today, together);
   }
   return `${togetherPeopleLabel(row, namesById)} · ${atEntryState(row.lead, sportTypes, today)}`;
+}
+
+// --- One shared training, not two (spec 0230) ---------------------------------------------------
+
+/**
+ * Spec 0230, REQ-001: the training of `memberId` in the shared one that is there already on this day, of this
+ * Sportart, at this Termin. Without a `link` (a new Termin is wanted) only one the person had no way
+ * to see: it is not in `known`, the trainings there when the sheet opened (AC-002).
+ */
+export function sharedTrainingAt<T extends Workout>(
+  workouts: readonly T[],
+  input: {
+    memberId: Id;
+    date: ISODate;
+    sportKey: string;
+    link?: WorkoutLinkFields;
+    known?: ReadonlySet<Id>;
+  },
+): T | undefined {
+  const { link, known } = input;
+  return workouts
+    .filter(
+      (workout) =>
+        workout.memberId === input.memberId &&
+        workout.date === input.date &&
+        workout.sportKey === input.sportKey &&
+        (link
+          ? workout.planEntryId === link.planEntryId &&
+            workout.seriesId === link.seriesId &&
+            workout.occurrenceDate === link.occurrenceDate
+          : !known?.has(workout.id)) &&
+        groupPartners(workout, workouts).length > 0,
+    )
+    .sort((a, b) => (workoutGroupKey(a) < workoutGroupKey(b) ? -1 : 1))[0];
+}
+
+/**
+ * Spec 0230, REQ-002: the other shared trainings on the same day, of the same Sportart, at the same
+ * Termin that `workout`'s person is in too: hers in each, by the id of the group. Both started
+ * „Gemeinsam“ without knowing of each other. Nothing is joined; the people decide. Empty for a
+ * training alone. Without a Termin (started offline, spec 0229) the day and the Sportart count.
+ */
+export function otherSharedTrainings<T extends Workout>(
+  workout: Workout,
+  workouts: readonly T[],
+): T[] {
+  const { memberId, date, sportKey } = workout;
+  if (memberId === null || groupPartners(workout, workouts).length === 0) {
+    return [];
+  }
+  const own = workoutGroupKey(workout);
+  return workouts
+    .filter(
+      (other) =>
+        other.memberId === memberId &&
+        other.date === date &&
+        other.sportKey === sportKey &&
+        other.planEntryId === workout.planEntryId &&
+        other.seriesId === workout.seriesId &&
+        other.occurrenceDate === workout.occurrenceDate &&
+        workoutGroupKey(other) !== own &&
+        groupPartners(other, workouts).length > 0,
+    )
+    .sort((a, b) => (workoutGroupKey(a) < workoutGroupKey(b) ? -1 : 1));
+}
+
+/** Spec 0230, REQ-002: `others` beside `workout`. */
+export function sharedTwiceText(others: number, workout: WorkoutLinkFields): string {
+  const where = hasLink(workout) ? 'an diesem Termin' : 'an diesem Tag';
+  return `Es gibt ${others === 1 ? 'zwei' : others + 1} gemeinsame Trainings ${where}`;
 }

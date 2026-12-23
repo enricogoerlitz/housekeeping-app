@@ -11,6 +11,9 @@ import {
   joinExercise,
   joinGroup,
   otherMembers,
+  otherSharedTrainings,
+  sharedTrainingAt,
+  sharedTwiceText,
   togetherCandidates,
   togetherWorkoutFor,
   sameStructure,
@@ -248,21 +251,22 @@ describe('groups (REQ-006)', () => {
 
   it('0151 AC-004: „dazunehmen“ offers who is not yet there, from today at any status', () => {
     const members = [ENRICO, NADJA, uuid(60)];
-    const today = '2026-12-18';
     const mine = training(53, ENRICO, { status: 'planned', groupId: uuid(73) });
     const hers = training(54, NADJA, { status: 'planned', groupId: uuid(73) });
-    expect(togetherCandidates(mine, [mine, hers], members, today)).toEqual([uuid(60)]);
-    expect(togetherCandidates(mine, [mine], members, today)).toEqual([NADJA, uuid(60)]);
+    expect(togetherCandidates(mine, [mine, hers], members)).toEqual([uuid(60)]);
+    expect(togetherCandidates(mine, [mine], members)).toEqual([NADJA, uuid(60)]);
     // A training with ticked sets is „done“ but goes on all day (spec 0148).
-    expect(togetherCandidates({ ...mine, status: 'done' }, [mine], members, today)).toEqual([
+    expect(togetherCandidates({ ...mine, status: 'done' }, [mine], members)).toEqual([
       NADJA,
       uuid(60),
     ]);
-    // A day gone by: nobody joins any more; a day ahead: yes.
-    expect(togetherCandidates(mine, [mine], members, '2026-12-19')).toEqual([]);
-    expect(togetherCandidates(mine, [mine], members, '2026-12-17')).toEqual([NADJA, uuid(60)]);
-    expect(togetherCandidates({ ...mine, memberId: null }, [mine], members, today)).toEqual([]);
-    expect(togetherCandidates(mine, [mine], [ENRICO], today)).toEqual([]);
+    // Spec 0230, AC-021: also at a training of a day gone by.
+    expect(togetherCandidates({ ...mine, date: '2026-11-01' }, [mine], members)).toEqual([
+      NADJA,
+      uuid(60),
+    ]);
+    expect(togetherCandidates({ ...mine, memberId: null }, [mine], members)).toEqual([]);
+    expect(togetherCandidates(mine, [mine], [ENRICO])).toEqual([]);
   });
 
   it('REQ-006: the partners are the other trainings of the group', () => {
@@ -534,5 +538,68 @@ describe('togetherWorkoutFor (0151 REQ-001)', () => {
       newId,
     });
     expect(grouped.groupId).toBe(uuid(74));
+  });
+});
+
+describe('Spec 0230: one shared training, not two', () => {
+  const link = { planEntryId: uuid(900), seriesId: null, occurrenceDate: null };
+  const day = { date: '2026-12-23', ...link };
+  const mine = training(801, ENRICO, day);
+  const hers = training(802, NADJA, { ...day, groupId: mine.id });
+  // Started by Nadja, who did not know of the first.
+  const hers2 = training(804, NADJA, day);
+  const mine2 = training(803, ENRICO, { ...day, groupId: hers2.id });
+  const both = [mine, hers, hers2, mine2];
+  const at = { memberId: ENRICO, date: day.date, sportKey: mine.sportKey };
+
+  it('AC-001: „Gemeinsam“ opens my part of it, whoever started', () => {
+    expect(sharedTrainingAt([mine, hers], { ...at, link })?.id).toBe(mine.id);
+    expect(sharedTrainingAt([mine, hers], { ...at, memberId: NADJA, link })?.id).toBe(hers.id);
+  });
+
+  it('AC-002: for a new Termin only one that came since the sheet opened', () => {
+    expect(sharedTrainingAt([mine, hers], { ...at, known: new Set() })?.id).toBe(mine.id);
+    const known = new Set([mine.id, hers.id]);
+    expect(sharedTrainingAt([mine, hers], { ...at, known })).toBeUndefined();
+  });
+
+  it.each([
+    ['another Sportart', { ...at, sportKey: 'running', link }],
+    ['another day', { ...at, date: '2026-12-24', link }],
+    ['another Termin', { ...at, link: { ...link, planEntryId: uuid(901) } }],
+    ['someone who is not in it', { ...at, memberId: uuid(60), link }],
+  ])('AC-003: not for %s, nor a training alone', (_why, input) => {
+    expect(sharedTrainingAt([mine, hers], input)).toBeUndefined();
+    expect(sharedTrainingAt([mine], { ...at, link })).toBeUndefined();
+  });
+
+  it('AC-004: from each pair to the other, for the same person', () => {
+    expect(otherSharedTrainings(mine, both)).toEqual([mine2]);
+    expect(otherSharedTrainings(mine2, both)).toEqual([mine]);
+    expect(otherSharedTrainings(hers, both)).toEqual([hers2]);
+    expect(sharedTwiceText(1, mine)).toBe('Es gibt zwei gemeinsame Trainings an diesem Termin');
+    expect(sharedTwiceText(2, mine)).toBe('Es gibt 3 gemeinsame Trainings an diesem Termin');
+  });
+
+  it('AC-001, AC-004: started offline without a Termin (spec 0229): the day and the Sportart count', () => {
+    const none = both.map((workout) => ({ ...workout, planEntryId: null }));
+    const noLink = { ...link, planEntryId: null };
+    expect(sharedTrainingAt(none.slice(0, 2), { ...at, link: noLink })?.id).toBe(mine.id);
+    expect(otherSharedTrainings(none[0]!, none).map((workout) => workout.id)).toEqual([mine2.id]);
+    expect(sharedTwiceText(1, none[0]!)).toBe('Es gibt zwei gemeinsame Trainings an diesem Tag');
+  });
+
+  it('AC-005: silent for one pair, a training alone beside it, another Termin or Sportart', () => {
+    expect(otherSharedTrainings(mine, [mine, hers])).toEqual([]);
+    expect(otherSharedTrainings(mine, [mine, hers, training(805, ENRICO, day)])).toEqual([]);
+    const elsewhere = (more: Partial<Workout>) => [
+      mine,
+      hers,
+      { ...hers2, ...more },
+      { ...mine2, ...more },
+    ];
+    expect(otherSharedTrainings(mine, elsewhere({ planEntryId: uuid(901) }))).toEqual([]);
+    expect(otherSharedTrainings(mine, elsewhere({ sportKey: 'running' }))).toEqual([]);
+    expect(otherSharedTrainings({ ...mine, memberId: null }, both)).toEqual([]);
   });
 });

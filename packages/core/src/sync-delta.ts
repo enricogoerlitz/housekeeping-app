@@ -23,6 +23,8 @@ export interface Tombstone {
   table: string;
   id: string;
   deletedAt: string;
+  /** Spec 0230, only at trainings: the member who deleted it, while she is in the household. */
+  deletedBy?: string;
 }
 
 /**

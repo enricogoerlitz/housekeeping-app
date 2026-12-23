@@ -215,6 +215,20 @@ export function captureNotUnderstood(
   return `„${shown}“ nicht verstanden – schreib ${capturePlaceholder(form)}`;
 }
 
+/**
+ * Spec 0230, REQ-004: the AI did not answer (no network, time-out, refusal, server error): that is
+ * no fault of the text, and nothing of it is gone.
+ */
+export function captureAiUnavailable(lines: boolean, photos: boolean): string {
+  const kept =
+    lines && photos
+      ? 'dein Text und deine Bilder bleiben'
+      : photos
+        ? 'deine Bilder bleiben'
+        : 'dein Text bleibt';
+  return `Die KI ist gerade nicht erreichbar – ${kept} hier.`;
+}
+
 /** REQ-005 (spec 0135): while the AI reads. */
 export function captureReadingText(lines: number, photos: number): string {
   return `KI liest ${sourceText(lines, photos, ' und ')} …`;

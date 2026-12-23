@@ -221,12 +221,14 @@ export function ToastFree(props: { children: ReactNode }) {
 
 /** Opens the Notiz of an exercise (REQ-006). */
 function editExerciseNote(props: {
+  workout: Workout;
   exercise: WorkoutExercise;
   onChange: TrainingChange;
   onNote: (request: NoteRequest) => void;
 }) {
   const { exercise } = props;
   props.onNote({
+    workoutId: props.workout.id,
     title: `Notiz zu ${exercise.name}`,
     initial: exercise.note ?? '',
     save: (text) => props.onChange((current) => setExerciseNote(current, exercise.id, text)),

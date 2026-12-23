@@ -370,6 +370,7 @@ export function SetCells(props: {
           key={`set-sheet-${sheet.opening}`}
           visible={sheetVisible}
           request={sheet.request}
+          workoutId={workout.id}
           live={live}
           onClose={() => setSheetVisible(false)}
           onDelete={() => {

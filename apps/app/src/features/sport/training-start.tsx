@@ -3,6 +3,7 @@ import {
   planTraining,
   checkTrainingPlan,
   startPlanWithPartners,
+  sharedTrainingToOpen,
   useCurrentMemberId,
   useMembers,
   useSportColors,
@@ -49,7 +50,7 @@ import { useSheetOpening } from './sheet-opening';
 import { DayChoice } from './day-choice';
 import { useTellMovedAlong } from './moved-along';
 import { EntryChoice, useEntryChoice } from './plan-choice';
-import { firstName, sportIcon, useMemberNames } from './sport-labels';
+import { firstName, sharedStartedText, sportIcon, useMemberNames } from './sport-labels';
 import { workoutHref } from './sport-links';
 import { useSportPeople } from './sport-person-filter';
 import { StartSourceList, useHeldDefault, useStartSources } from './template-choice';
@@ -219,6 +220,9 @@ function StartSheet(props: {
   });
   const tellMoved = useTellMovedAlong();
   const [busy, setBusy] = useState(false);
+  // Spec 0230, AC-002: what was there when the sheet opened; a shared training that came since is
+  // the one the other person started meanwhile.
+  const [known] = useState(() => new Set(workouts.map((workout) => workout.id)));
   // Entscheidung 4: the name follows the choice until it is typed by hand.
   const [typedName, setTypedName] = useState<string>();
   const name = typedName ?? resolved.name ?? '';
@@ -266,10 +270,21 @@ function StartSheet(props: {
       // Checked before a new Termin is written, so no entry stays behind without its training.
       checkTrainingPlan(input);
       setBusy(true);
+      // Spec 0230, REQ-001: started by the other one already: that training opens, no second pair.
+      const openShared = async (link?: WorkoutLinkFields) => {
+        const shared = await sharedTrainingToOpen({ date, sportKey, link, known });
+        if (!shared) return false;
+        toast.show({ message: sharedStartedText(shared, me, names) });
+        props.onOpen(shared.id);
+        return true;
+      };
+      const together = forWhom.kind === 'together';
+      if (together && termin.creating && (await openShared())) return;
       const link = await termin.resolve();
+      if (together && !termin.creating && (await openShared(link))) return;
       const created = planTraining({ ...input, link });
       // Spec 0155, REQ-005 (R-33): the others join with their own last values, as „dazunehmen“.
-      if (forWhom.kind === 'together') addEveryoneToTraining(created.id);
+      if (together) addEveryoneToTraining(created.id);
       props.onOpen(created.id);
     } catch (caught) {
       setError(errorText(caught, 'Das Training ließ sich nicht anlegen.'));

@@ -918,6 +918,7 @@ export type Database = {
       deleted_records: {
         Row: {
           deleted_at: string;
+          deleted_by: string | null;
           household_id: string;
           id: string;
           record_id: string;
@@ -927,6 +928,7 @@ export type Database = {
         ComputedFields: never;
         Insert: {
           deleted_at?: string;
+          deleted_by?: string | null;
           household_id: string;
           id?: string;
           record_id: string;
@@ -935,6 +937,7 @@ export type Database = {
         };
         Update: {
           deleted_at?: string;
+          deleted_by?: string | null;
           household_id?: string;
           id?: string;
           record_id?: string;

@@ -37,6 +37,8 @@ export interface TrainingGroup {
   workouts?: WorkoutListItem[];
   /** One per training of the group, in that order. */
   people: GroupPerson[];
+  /** Spec 0230, REQ-007: partners of the group whose training is on another day: not entered here. */
+  elsewhere: GroupPerson[];
   filter: GroupFilter;
   setFilter: (filter: GroupFilter) => void;
   /** The person the filter shows alone. */
@@ -72,7 +74,8 @@ export function useTrainingGroup(workout: WorkoutListItem | undefined): Training
   );
   const group = useMemo(() => {
     if (!workout) return undefined;
-    const partners = groupPartners(workout, workouts);
+    // Spec 0230, REQ-007: a plan that moved along with its Termin is not part of this day.
+    const partners = groupPartners(workout, workouts).filter((item) => item.date === workout.date);
     if (partners.length === 0) return undefined;
     // Mine first, then in the order of the group (the page's training before its partners). A
     // group from before 0151 can hold two trainings of one person: the first one counts.
@@ -85,17 +88,26 @@ export function useTrainingGroup(workout: WorkoutListItem | undefined): Training
       ...all.filter((item) => item.memberId !== me),
     ];
   }, [workout, workouts, me]);
-  const people = useMemo(
+  const personOf = useCallback(
+    (item: WorkoutListItem): GroupPerson[] => {
+      const id = item.memberId;
+      if (id === null) return [];
+      const fullName = names[id] ?? '';
+      return [
+        { memberId: id, name: firstName(fullName), fullName, color: colors[id], workout: item },
+      ];
+    },
+    [names, colors],
+  );
+  const people = useMemo(() => (group ?? []).flatMap(personOf), [group, personOf]);
+  const elsewhere = useMemo(
     () =>
-      (group ?? []).flatMap((item): GroupPerson[] => {
-        const id = item.memberId;
-        if (id === null) return [];
-        const fullName = names[id] ?? '';
-        return [
-          { memberId: id, name: firstName(fullName), fullName, color: colors[id], workout: item },
-        ];
-      }),
-    [group, names, colors],
+      workout
+        ? groupPartners(workout, workouts)
+            .filter((item) => item.date !== workout.date && item.memberId !== workout.memberId)
+            .flatMap(personOf)
+        : [],
+    [workout, workouts, personOf],
   );
   if (!workout) return undefined;
   const shown = stored === 'all' ? undefined : people.find((person) => person.memberId === stored);
@@ -104,6 +116,7 @@ export function useTrainingGroup(workout: WorkoutListItem | undefined): Training
   return {
     workouts: group,
     people,
+    elsewhere,
     // A person who left the group (deleted training) falls back to „Alle“.
     filter: shown ? stored : 'all',
     setFilter,

@@ -36,6 +36,7 @@ import { createContext, useContext, useMemo, useState, type ReactNode } from 're
 import { discardFirst } from '@/features/shell/confirm-dialog';
 
 import { sportIcon } from './sport-labels';
+import { useTypedValues } from './typed-values';
 
 /**
  * What opens the sheet: a training to change. Spec 0150: every new training comes from „Training
@@ -180,6 +181,25 @@ function EditSheet(props: {
     minutes !== (opened.durationS ? String(Math.round(opened.durationS / 60)) : '') ||
     memberId !== opened.memberId ||
     note !== (opened.note ?? '');
+  useTypedValues(
+    props.visible && !readOnly
+      ? {
+          workoutId: existing.id,
+          text:
+            dirty && canSave
+              ? [
+                  name.trim() !== (opened.name ?? '') && `Name „${name.trim()}“`,
+                  sportKey !== opened.sportKey && sportTypeOf(sportKey, sportTypes).name,
+                  note !== (opened.note ?? '') && `Notiz „${note.trim()}“`,
+                ]
+                  .filter(Boolean)
+                  .join(', ') || 'deine Änderungen am Training'
+              : undefined,
+          save,
+          close: props.onClose,
+        }
+      : undefined,
+  );
 
   return (
     <Sheet

@@ -45,6 +45,10 @@ import {
 const queueWorkout = (workout: Workout) =>
   queueStoreAction({ kind: 'saveWorkout', householdId: workout.householdId, workout });
 
+/** Whether this device shows the training (it may be deleted on another one). */
+export const hasTraining = (id: string): boolean =>
+  getData().workouts.some((workout) => workout.id === id);
+
 /**
  * Applies `change` to the training as shown and saves the result with a fresh editedAt; undefined
  * when the training is unknown or nothing changed. Throws for a former member's training (REQ-009 of

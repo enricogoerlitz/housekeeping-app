@@ -74,6 +74,7 @@ export { useAppVersionState } from './app-version';
 export {
   deviceSession,
   onWriteRejected,
+  workoutDeletedElsewhere,
   syncNow,
   unsentStoreChangeCount,
   useSyncState,
