@@ -7,6 +7,7 @@ import {
   confirmSetValue,
   exerciseLogType,
   lastTimeCell,
+  lastTimeSet,
   setLabel,
   setPlan,
   setSetNote,
@@ -15,6 +16,7 @@ import {
   toggleSet,
   unsureFields,
   updateSet,
+  type LastTime,
   type SetValues,
 } from './training';
 
@@ -46,6 +48,11 @@ export interface SetCellView {
 }
 
 const hasValues = (values: SetValues) => Object.keys(values).length > 0;
+
+const sameValues = (a: SetValues, b: SetValues) =>
+  [...new Set([...Object.keys(a), ...Object.keys(b)] as (keyof SetValues)[])].every(
+    (key) => a[key] === b[key],
+  );
 
 /** „8 × 82,5 kg“, „8 Wdh.“, „1:00“, „2.000 m · 8:10“: values with their unit, for a sentence. */
 export function setValuesText(values: SetValues, logType: string): string {
@@ -116,8 +123,7 @@ function lastDiffering(values: SetValues, before: WorkoutSet | undefined): SetVa
   if (!before) return undefined;
   const last = sureValuesOf(before);
   if (!hasValues(last)) return undefined;
-  const keys = new Set([...Object.keys(values), ...Object.keys(last)] as (keyof SetValues)[]);
-  return [...keys].every((key) => values[key] === last[key]) ? undefined : last;
+  return sameValues(values, last) ? undefined : last;
 }
 
 export interface SetSheetReference {
@@ -167,6 +173,77 @@ export function setSheetLastReference(
   if (!first || first.label === 'Zuletzt') return undefined;
   const last = lastDiffering(first.values, before);
   return last ? { label: 'Zuletzt', values: last, text: setValuesText(last, logType) } : undefined;
+}
+
+/** The set done last; of several done at the same moment (the Mitschrift) the later in the row. */
+function lastDoneIndex(sets: readonly WorkoutSet[]): number {
+  let at = -1;
+  let latest = Number.NEGATIVE_INFINITY;
+  sets.forEach((set, index) => {
+    const time = set.doneAt === undefined ? Number.NaN : Date.parse(set.doneAt);
+    if (time >= latest) {
+      at = index;
+      latest = time;
+    }
+  });
+  return at;
+}
+
+/** What a tap on the open set enters (or entered on a done one): its plan, else „Zuletzt“. */
+const tappedValues = (set: WorkoutSet, before: WorkoutSet | undefined): SetValues =>
+  setPlan(set) ?? (before ? sureValuesOf(before) : {});
+
+/**
+ * Spec 0231, REQ-003: „Wie Satz 1: 8 × 62,5 kg“: the set of this exercise done last, for an open or
+ * a new one (`set` undefined). Undefined for a done set, without a done one, when it was read
+ * unsure, and when it says the same as the plan (or „Zuletzt“) a tap on the open set enters.
+ */
+export function setSheetRepeat(
+  exercise: Pick<WorkoutExercise, 'sets'>,
+  set: WorkoutSet | undefined,
+  logType: string,
+  before?: WorkoutSet,
+): SetSheetReference | undefined {
+  if (set?.doneAt !== undefined) return undefined;
+  const at = lastDoneIndex(exercise.sets);
+  const last = exercise.sets[at];
+  if (!last || unsureFields(last).length > 0) return undefined;
+  const values = setValuesOf(last);
+  if (!hasValues(values) || (set && sameValues(values, tappedValues(set, before))))
+    return undefined;
+  return { label: `Wie Satz ${at + 1}`, values, text: setValuesText(values, logType) };
+}
+
+/**
+ * Spec 0231, AC-016: the same for the first open set as the button below the cells; none where a
+ * tap starts a countdown, because holding the time is the set, and none while the set done last
+ * went as planned (AC-014), so a plan that gets heavier shows no button at every set.
+ */
+export function repeatForNextSet(
+  exercise: Pick<WorkoutExercise, 'sets' | 'logType'>,
+  lastTime: LastTime | undefined,
+): { set: WorkoutSet; values: SetValues; label: string } | undefined {
+  const logType = exerciseLogType(exercise);
+  const index = exercise.sets.findIndex((item) => item.doneAt === undefined);
+  const set = exercise.sets[index];
+  if (!set) return undefined;
+  const before = lastTimeSet(lastTime, index);
+  const { tap } = setCellView(set, logType, { mode: 'training', before });
+  if (tap === 'timer') return undefined;
+  const at = lastDoneIndex(exercise.sets);
+  const last = exercise.sets[at];
+  if (tap === 'take' && last) {
+    const planned = tappedValues(last, lastTimeSet(lastTime, at));
+    if (sameValues(setValuesOf(last), planned)) return undefined;
+  }
+  const repeat = setSheetRepeat(exercise, set, logType, before);
+  return repeat
+    ? {
+        set,
+        values: repeat.values,
+        label: `Satz ${index + 1} ${repeat.label.replace('Wie', 'wie')}: ${repeat.text}`,
+      }
+    : undefined;
 }
 
 /**

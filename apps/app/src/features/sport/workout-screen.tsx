@@ -2,6 +2,7 @@ import {
   deleteTrainingWithTermin,
   discardWorkout,
   removeTrainingPartner,
+  replaceTemplateWithWorkout,
   restoreTrainingPartner,
   restoreTrainingWithTermin,
   saveWorkoutAsTemplate,
@@ -10,6 +11,8 @@ import {
   useSportTypes,
   useToday,
   useWorkout,
+  useWorkouts,
+  useWorkoutTemplates,
   type WorkoutListItem,
 } from '@housekeeping/api';
 import {
@@ -19,6 +22,8 @@ import {
   setDuration,
   setWorkoutNote,
   sportTypeOf,
+  templateNamed,
+  templateSubtitle,
   ticksOnEntry,
   usesExercises,
   usesRoutes,
@@ -58,7 +63,7 @@ import { ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { confirmFirst } from '@/features/shell/confirm-dialog';
-import { useOnlineOnly } from '@/features/shell/offline';
+import { undoAction, useOnlineOnly } from '@/features/shell/offline';
 import { forgetCurrentPlace, useOpenerBack, usePageParams } from '@/lib/url-state';
 
 import { CaptureButton, CapturePhotos } from './capture-sheet';
@@ -347,6 +352,9 @@ function TrainingActions(props: {
   const readOnly = workout.memberId === null;
   // Spec 0142, REQ-001: „Als Vorlage speichern“ asks for the name in a sheet.
   const naming = useSheetOpening();
+  const templates = useWorkoutTemplates();
+  const workouts = useWorkouts();
+  const today = useToday();
   const circuit = useSheetOpening();
   const termin = useTerminLeftAlone(workout, !online.offline);
   const nextTime = useNextTime(workout);
@@ -541,22 +549,39 @@ function TrainingActions(props: {
           visible={naming.shown.visible}
           title="Als Vorlage speichern"
           initialName={workout.name ?? sportTypeOf(workout.sportKey, sportTypes).name}
+          existing={(name) => {
+            const known = templateNamed(templates, name, workout.sportKey);
+            return known && templateSubtitle(known, workouts, today);
+          }}
           onSave={(name) => {
-            const id = saveWorkoutAsTemplate(workout.id, name);
+            const known = templateNamed(templates, name, workout.sportKey);
+            const undo = known && replaceTemplateWithWorkout(known.id, workout.id, name);
+            const id = known?.id ?? saveWorkoutAsTemplate(workout.id, name);
             naming.close();
+            const open = () => {
+              opensTemplate.current = false;
+              router.push(templateHref(id));
+            };
             toast.show({
-              message: `Vorlage „${name}“ gespeichert`,
               place: 'bottom',
-              actionLabel: 'Öffnen',
-              onAction: () => {
-                opensTemplate.current = false;
-                router.push(templateHref(id));
-              },
+              ...(undo
+                ? {
+                    message: `Vorlage „${name}“ ersetzt`,
+                    actionLabel: 'Rückgängig',
+                    onAction: undoAction(undo),
+                    secondary: { label: 'Öffnen', onPress: open },
+                  }
+                : {
+                    message: `Vorlage „${name}“ gespeichert`,
+                    actionLabel: 'Öffnen',
+                    onAction: open,
+                  }),
               onExpire: () => {
                 opensTemplate.current = false;
               },
             });
-            opensTemplate.current = true;
+            // Spec 0231, AC-011: the „Rückgängig“ of a replaced one survives leaving the page.
+            opensTemplate.current = !undo;
           }}
           onClose={naming.close}
           testID="workout-template-name"

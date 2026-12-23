@@ -186,6 +186,7 @@ export * from './sport/track';
 export * from './sport/route-schema';
 export * from './sport/routes';
 export * from './sport/capture';
+export * from './sport/last-notes';
 export * from './workout-capture-contract';
 export * from './sport/calendar-link';
 export * from './sport/merge-workout';

@@ -22,10 +22,12 @@ import {
   captureNotUnderstood,
   capturePartsRest,
   capturePlaceholder,
+  captureQuestion,
   captureReadingText,
   mergeAiReading,
   groupPartners,
   readCaptureLocally,
+  recentExerciseChoices,
   setCapture,
   splitCaptureByPerson,
   WORKOUT_CAPTURE_LIMITS,
@@ -66,6 +68,8 @@ import { useCheckUnsure, useLightSets } from './capture-glow';
 import { firstName, useMemberNames } from './sport-labels';
 import { useTrainingChange } from './training-change';
 
+/** Spec 0231, Entscheidung 3: how many exercises done lately a short form may mean. */
+const RECENT_EXERCISES = 40;
 /** The draft is saved this long after the last keystroke (spec 0132, Entscheidung 18). */
 const CAPTURE_SAVE_DELAY_MS = 1000;
 /** Spec 0154, AC-019 (R-10): ten sets take longer than five seconds to look over. */
@@ -212,6 +216,10 @@ function CaptureSheet(props: {
         : groupPartners(workout, workouts).find((other) => other.memberId === memberId),
     [me, workout, workouts],
   );
+  const recentOf = useCallback(
+    (memberId: string) => recentExerciseChoices(workouts, memberId, RECENT_EXERCISES),
+    [workouts],
+  );
   const parts = useMemo(() => {
     const split = splitCaptureByPerson(text, people, me);
     // The pictures are read with the training's own lines.
@@ -223,9 +231,10 @@ function CaptureSheet(props: {
       local: readCaptureLocally(part.lines, catalog, trainingOf(part.memberId)?.exercises ?? [], {
         form,
         sportKey: workout.sportKey,
+        recent: recentOf(part.memberId),
       }),
     }));
-  }, [text, people, me, images.length, catalog, trainingOf, form, workout.sportKey]);
+  }, [text, people, me, images.length, catalog, trainingOf, recentOf, form, workout.sportKey]);
   const unread = parts.reduce((sum, part) => sum + part.local.unread.length, 0);
   const canFill = captureCanFill({
     readable: parts.some((part) => part.local.reading.lines.length > 0),
@@ -237,6 +246,13 @@ function CaptureSheet(props: {
   const fill = async () => {
     if (!canFill) return;
     flush();
+    // Spec 0231, AC-004: a line that fits two exercises of the training is asked before anything is
+    // entered, so the text stays whole and a remark keeps its line.
+    const question = captureQuestion(parts.flatMap((part) => part.local.ambiguous));
+    if (question) {
+      setProblem(question);
+      return;
+    }
     const imageIds = images.map((image) => image.id);
     const entries: { memberId: string; reading: CaptureReading; rest: string[] }[] = [];
     let readImages: string[] = [];
@@ -259,6 +275,7 @@ function CaptureSheet(props: {
             catalog,
             training: training?.exercises ?? [],
             form,
+            recent: recentOf(part.memberId),
           });
           rest = [];
           if (own) readImages = photos;

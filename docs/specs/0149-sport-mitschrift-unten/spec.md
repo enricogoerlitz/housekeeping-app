@@ -157,6 +157,7 @@ offline vollständig.
 3. **„Meintest du“ wählt die beste Vermutung selbst**, und die App lernt keine Aliase mehr aus der
    Mitschrift: ohne Blatt hat niemand die Vermutung bestätigt. Eine falsche Zuordnung macht
    „Rückgängig“ ungeschehen. Neue Übungen kommen online wie bisher in den Katalog.
+   _Ergänzt durch 0231 (REQ-001): Das Training geht vor dem Katalog; bei mehreren Treffern dort fragt das Blatt._
 4. **„NxM“ allein bleibt Sätze × Wdh.** (0135, Entscheidung 6); nur in einer Zeile mit mehreren
    Gruppen ist eine Gruppe aus nur „NxM“ ein Satz Wdh. × kg, so wie Enrico es schreibt.
 5. **Rückgängig stellt die Felder wieder her**, die das Eintragen ändert (Übungen, Routen, Strecke,

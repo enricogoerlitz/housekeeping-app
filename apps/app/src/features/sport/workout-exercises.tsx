@@ -5,6 +5,7 @@ import {
   bodyPartLabel,
   exerciseLogType,
   lastTimeDay,
+  lastTimeNotes,
   lastTimeOf,
   moveExercise,
   offersExtraWeight,
@@ -38,6 +39,7 @@ import { confirmFirst } from '@/features/shell/confirm-dialog';
 
 import { exerciseHref } from './exercise-links';
 import { ExercisePicker } from './exercise-picker';
+import { LastNotes } from './last-notes';
 import { useNoteSheet, type NoteRequest } from './note-sheet';
 import { setPlanEditing } from './plan-editing';
 import { openSetEntry, SetCells, type TrainingChange } from './set-cells';
@@ -383,9 +385,16 @@ export function ExerciseBody(props: {
       />
       {/* Spec 0154, AC-010: only the day; the values stand in „Zuletzt“. */}
       {lastTime ? (
-        <Text variant="small" color="muted" testID={`exercise-last-${exercise.id}`}>
-          {lastTimeDay(lastTime, today)}
-        </Text>
+        <View>
+          <Text variant="small" color="muted" testID={`exercise-last-${exercise.id}`}>
+            {lastTimeDay(lastTime, today)}
+          </Text>
+          <LastNotes
+            notes={lastTimeNotes(lastTime)}
+            exercise={exercise.name}
+            testID={`exercise-last-notes-${exercise.id}`}
+          />
+        </View>
       ) : null}
     </>
   );
