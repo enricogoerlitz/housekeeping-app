@@ -57,8 +57,8 @@ export type LeaveDetail = (then: () => void) => void;
 export interface ListDetailGuard {
   /** Runs `then` (open another row) once the detail beside the list let go. */
   leave: LeaveDetail;
-  /** The detail's own way, set by `ListDetail`. */
-  current: LeaveDetail | undefined;
+  /** `ListDetail` hands over the detail's own way; the returned function takes it back. */
+  attach: (leave: LeaveDetail) => () => void;
 }
 
 /**
@@ -67,11 +67,16 @@ export interface ListDetailGuard {
  */
 export function useListDetailGuard(): ListDetailGuard {
   const [guard] = useState<ListDetailGuard>(() => {
-    const created: ListDetailGuard = {
-      current: undefined,
-      leave: (then) => (created.current ? created.current(then) : then()),
+    let attached: LeaveDetail | undefined;
+    return {
+      leave: (then) => (attached ? attached(then) : then()),
+      attach: (leave) => {
+        attached = leave;
+        return () => {
+          if (attached === leave) attached = undefined;
+        };
+      },
     };
-    return created;
   });
   return guard;
 }
@@ -212,8 +217,6 @@ export function ListDetail(props: ListDetailProps) {
   const closeRef = useRef<HostInstance | null>(null);
   const closePress = useRef<(() => void) | undefined>(undefined);
   const leaveDetail = useRef<LeaveDetail | undefined>(undefined);
-  const guard = useRef(props.guard);
-  guard.current = props.guard;
   const [slot] = useState<CloseSlot>(() => ({
     ref: closeRef,
     setPress: (press) => {
@@ -221,9 +224,14 @@ export function ListDetail(props: ListDetailProps) {
     },
     setLeave: (leave) => {
       leaveDetail.current = leave;
-      if (guard.current) guard.current.current = leave;
     },
   }));
+  // Another row of the list leaves through the detail's own way, whatever it is at that moment.
+  const { guard } = props;
+  useLayoutEffect(
+    () => guard?.attach((then) => (leaveDetail.current ? leaveDetail.current(then) : then())),
+    [guard],
+  );
   const { onClose } = props;
   const layer = split && props.detail !== undefined && onClose !== undefined;
   const close = () => {

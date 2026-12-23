@@ -390,11 +390,7 @@ export function ArticlesScreen() {
         list={list}
         detail={
           selected ? (
-            <ArticlePanel
-              key={selected.id}
-              articleId={selected.id}
-              {...editorProps}
-            />
+            <ArticlePanel key={selected.id} articleId={selected.id} {...editorProps} />
           ) : undefined
         }
         placeholder={{

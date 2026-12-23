@@ -62,7 +62,7 @@ describe('forgetKeptDrafts (spec 0187, REQ-001, C10-02)', () => {
 });
 
 describe('takeKeptDraft (spec 0220, Z15-02)', () => {
-  it('hands over the text typed under a page that went and forgets it', () => {
+  it('spec 0220, AC-012: hands over the text typed under a page that went and forgets it', () => {
     const field = renderHook(() => useKeptDraft('recipe:r1'));
     act(() => field.result.current[1]('Mehr Essig'));
     field.unmount();

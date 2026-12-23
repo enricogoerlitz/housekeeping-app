@@ -144,7 +144,6 @@ export {
   useListDetailClose,
   useListDetailGuard,
   type LeaveDetail,
-  type ListDetailGuard,
 } from './list-detail';
 export {
   Screen,

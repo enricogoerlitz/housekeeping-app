@@ -1932,7 +1932,7 @@ describe('page structure (spec 0194, REQ-013)', () => {
     expect(title.compareDocumentPosition(content) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
-  it('spec 0220 (Y15-02): on a phone search and filters come before the content when tabbed through, and lie over it', () => {
+  it('spec 0220, AC-007 (Y15-02): on a phone search and filters come before the content when tabbed through, and lie over it', () => {
     setWindow(390, 844);
     for (const toolbarSwipes of [false, true]) {
       const view = render(

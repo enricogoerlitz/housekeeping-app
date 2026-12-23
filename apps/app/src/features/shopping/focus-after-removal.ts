@@ -3,7 +3,7 @@
  * it, of the row that gets the keyboard focus - the next row (it slides into the place), else the
  * one before. `undefined`: no row is left.
  */
-export function rowToFocusAfterRemoval(index: number, lengthBefore: number): number | undefined {
+function rowToFocusAfterRemoval(index: number, lengthBefore: number): number | undefined {
   if (index < lengthBefore - 1) return index;
   return index > 0 ? index - 1 : undefined;
 }

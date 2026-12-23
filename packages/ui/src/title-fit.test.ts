@@ -134,7 +134,7 @@ describe('cutStillNeeded (spec 0070, AC-051)', () => {
     expect(cutStillNeeded('Kichererbsen-Eintopf', 120, measure)).toBe(true);
   });
 
-  it('spec 0220 (A15-02): with room for a hanging hyphen only a piece ending in "-" may stand past the line', () => {
+  it('spec 0220, AC-013 (A15-02): with room for a hanging hyphen only a piece ending in "-" may stand past the line', () => {
     // "Kichererbsen-" 130 px, "Hühnersuppchen" 140 px, a line of 125 px with 8 px for a hyphen.
     expect(cutStillNeeded('Kichererbsen-Eintopf', 125, measure, 1, 8)).toBe(false);
     expect(cutStillNeeded('Kalte Hühnersuppchen', 135, measure, 1, 8)).toBe(true);

@@ -55,12 +55,13 @@ test('AC-014: the grid does not leave the year and ignores other keys', async ()
   assert.equal(yearGridTarget('a', '2026-05-05', 2026), undefined);
 });
 
-test('AC-002: after "nicht da" the focus goes to the next row, else the previous one', async () => {
-  const { rowToFocusAfterRemoval } = await load('features/shopping/focus-after-removal.ts');
-  assert.equal(rowToFocusAfterRemoval(0, 3), 0);
-  assert.equal(rowToFocusAfterRemoval(1, 3), 1);
-  assert.equal(rowToFocusAfterRemoval(2, 3), 1);
-  assert.equal(rowToFocusAfterRemoval(0, 1), undefined);
+test('AC-002: after "nicht da" the focus goes to the next row, else the previous one (the last row: spec 0220, AC-004, it follows to „Woanders kaufen“)', async () => {
+  const { rowToFocusAfterMove } = await load('features/shopping/focus-after-removal.ts');
+  const rows = ['milch', 'eier', 'brot'];
+  assert.equal(rowToFocusAfterMove(rows, 'milch'), 'eier');
+  assert.equal(rowToFocusAfterMove(rows, 'eier'), 'brot');
+  assert.equal(rowToFocusAfterMove(rows, 'brot'), 'eier');
+  assert.equal(rowToFocusAfterMove(['milch'], 'milch'), 'milch');
 });
 
 test('AC-023: every page has its own title', async () => {

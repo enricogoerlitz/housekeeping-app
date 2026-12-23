@@ -187,7 +187,9 @@ function DoneRow(props: {
     const underDone = target !== item.id;
     focusWhenThere(() =>
       Array.from(
-        document.querySelectorAll<HTMLElement>(`[data-testid="item-${target}${onBox ? '-check' : ''}"]`),
+        document.querySelectorAll<HTMLElement>(
+          `[data-testid="item-${target}${onBox ? '-check' : ''}"]`,
+        ),
       ).find((node) => !!node.closest('[data-testid="done-section"]') === underDone),
     );
   };

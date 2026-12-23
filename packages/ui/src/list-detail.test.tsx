@@ -4,7 +4,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { openBackLayers, useBackLayer } from './back-layer';
 import { IconButton } from './controls';
-import { ListDetail, useListDetailClose, useListDetailGuard, type ListDetailGuard } from './list-detail';
+import {
+  ListDetail,
+  useListDetailClose,
+  useListDetailGuard,
+  type ListDetailGuard,
+} from './list-detail';
 import { Sheet } from './overlay';
 import { Text } from './primitives';
 

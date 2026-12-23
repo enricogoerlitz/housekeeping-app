@@ -193,7 +193,7 @@ describe('Text', () => {
     vi.useRealTimers();
   });
 
-  it('spec 0220 (A15-02): the hyphen past the line is drawn, not cut with "…" (three cards: "Kichererbs…" / "Eintopf")', () => {
+  it('spec 0220, AC-013 (A15-02): the hyphen past the line is drawn, not cut with "…" (three cards: "Kichererbs…" / "Eintopf")', () => {
     vi.useFakeTimers();
     render(
       <Text numberOfLines={2} wholeWords hangingHyphens testID="hang">
@@ -212,7 +212,7 @@ describe('Text', () => {
     vi.useRealTimers();
   });
 
-  it('spec 0220 (A15-02): a word without a hyphen gets no hang: running into that room it is cut, not clipped', () => {
+  it('spec 0220, AC-013 (A15-02): a word without a hyphen gets no hang: running into that room it is cut, not clipped', () => {
     // A canvas stand-in: 7 px per character.
     vi.stubGlobal(
       'OffscreenCanvas',
