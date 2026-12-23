@@ -53,6 +53,7 @@ import { scrollableNode, useTopScroller } from './scroll-top';
 import { linkEnter } from './space-key';
 import { BarDock, BarEnd, BelowDock, useBarRoom } from './tab-bar-room';
 import type { TabBarProps } from './tab-bar';
+import type { GlidePart } from './swipe-glide';
 import { tabSwipeTouchAction, type TabSwipe } from './tab-swipe';
 import { TabPreviewContext } from './tab-preview';
 import { TabSwipeArea, arrivingChrome } from './tab-swipe-area';
@@ -408,6 +409,7 @@ export function Screen(props: ScreenProps) {
     offset: swipeOffset,
     width: swipeWidth,
     index: swipeIndex,
+    parts: new Set<GlidePart>(),
   }));
 
   // Spec 0089, REQ-006: a page that mounts anew after a swipe starts where its list starts, so its

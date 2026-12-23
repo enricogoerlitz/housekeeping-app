@@ -5,6 +5,7 @@ import type { SharedValue } from 'react-native-reanimated';
 
 import { makeShared, sharedLog } from '../test/mocks/reanimated';
 import { ChoiceChips, Menu, ViewTabs, type MenuOption } from './choice';
+import type { GlidePart } from './swipe-glide';
 import { TabSwipeMotionContext } from './tab-arrival';
 import { arriveFromSide } from './tab-swipe-area';
 import { ThemeProvider } from './theme-context';
@@ -242,7 +243,13 @@ describe('ViewTabs (spec 0005, D1)', () => {
       vi.useFakeTimers();
       // The stand-in's shared values are plain objects with the same get/set.
       const shared = (value: number) => makeShared(value) as unknown as SharedValue<number>;
-      const motion = { offset: shared(-195), width: shared(390), index: shared(0), count: 3 };
+      const motion = {
+        offset: shared(-195),
+        width: shared(390),
+        index: shared(0),
+        parts: new Set<GlidePart>(),
+        count: 3,
+      };
       render(
         <TabSwipeMotionContext.Provider value={motion}>{tabs('a')}</TabSwipeMotionContext.Provider>,
       );
@@ -253,9 +260,48 @@ describe('ViewTabs (spec 0005, D1)', () => {
       expect(line.style.width).toBe(`${60 + 110 * 0.75 - 25}px`);
     });
 
+    it('spec 0236, AC-003: after the release it glides with the content, stretched, not laid out', () => {
+      vi.useFakeTimers();
+      const shared = (value: number) => makeShared(value) as unknown as SharedValue<number>;
+      const parts = new Set<GlidePart>();
+      const motion = {
+        offset: shared(-195),
+        width: shared(390),
+        index: shared(0),
+        parts,
+        count: 3,
+      };
+      const view = () => (
+        <TabSwipeMotionContext.Provider value={motion}>{tabs('a')}</TabSwipeMotionContext.Provider>
+      );
+      const { rerender, unmount } = render(view());
+      measureTabs();
+      const line = screen.getByTestId('v-line');
+      const [part] = [...parts];
+      expect(part?.node()).toBe(line);
+      // Half way the line is 117.5 wide; it keeps that while the browser draws its way.
+      part?.hold?.(true);
+      expect(part?.style(-195)).toEqual({ transform: 'translateX(25px) scaleX(1)' });
+      expect(part?.style(-390)).toEqual({ transform: `translateX(100px) scaleX(${70 / 117.5})` });
+      motion.offset.set(-390);
+      rerender(view());
+      expect(line.style.width).toBe('117.5px');
+      part?.hold?.(false);
+      rerender(view());
+      expect(line.style.width).toBe('70px');
+      unmount();
+      expect(parts.size).toBe(0);
+    });
+
     describe('spec 0186, REQ-006 (N10-07): a window whose tabs follow its swiped content', () => {
       const shared = (value: number) => makeShared(value) as unknown as SharedValue<number>;
-      const motion = () => ({ offset: shared(0), width: shared(390), index: shared(0), count: 3 });
+      const motion = () => ({
+        offset: shared(0),
+        width: shared(390),
+        index: shared(0),
+        parts: new Set<GlidePart>(),
+        count: 3,
+      });
       const view = (moving: ReturnType<typeof motion>, value: TabValue) => (
         <TabSwipeMotionContext.Provider value={moving}>
           {tabs(value)}

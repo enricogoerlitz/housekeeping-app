@@ -48,6 +48,7 @@ import { ToneContext, bubbleCorners, useAreaColors, useTheme } from './theme-con
 import { chipRowStyle } from './chip-layout';
 import { ariaRef, mergeRefs, useSoftDisabled } from './hint';
 import { TabArrivalContext, TabSwipeMotionContext } from './tab-arrival';
+import { webElement, type GlidePart } from './swipe-glide';
 import { arrivingBySwipe } from './tab-swipe-area';
 import { useRadioKeys } from './radio-keys';
 import { useTooltip } from './tooltip';
@@ -202,7 +203,13 @@ function recallSpots(key: string, count: number): readonly TabSpot[] {
   return spots?.length === count ? spots : [];
 }
 /** The line under the shown tab. */
-const LINE: ViewStyle = { position: 'absolute', bottom: 0, height: 3, borderRadius: 2 };
+const LINE: ViewStyle = {
+  position: 'absolute',
+  bottom: 0,
+  height: 3,
+  borderRadius: 2,
+  transformOrigin: 'left center',
+};
 /** Spec 0089: a tapped tab's line glides there (on-screen movement, quick). */
 const LINE_GLIDE = { duration: 250, easing: Easing.bezier(0.32, 0.72, 0, 1) };
 /** The name of the shown tab changes colour softly, also when a swipe marks it. */
@@ -324,13 +331,41 @@ export function ViewTabs<T extends string>(props: ViewTabsProps<T>) {
     tapGlide.set(withTiming(0, LINE_GLIDE));
   });
   const lineSpots = measured ? (spots as readonly TabSpot[]) : [];
+  // Spec 0236: after a swipe the browser draws the line's way together with the content's. It
+  // stretches the line instead of laying it out anew, so its width stays as it was at the release.
+  const lineNode = useRef<HostInstance>(null);
+  const heldWidth = useSharedValue<number | undefined>(undefined);
+  const lineAt = useEffectEvent((place: number) => {
+    const width = motion?.width.get() ?? 0;
+    return tabLine((motion?.index.get() ?? 0) - (width > 0 ? place / width : 0), lineSpots);
+  });
+  const parts = follows ? motion.parts : undefined;
+  const swipeOffset = motion?.offset;
+  useEffect(() => {
+    if (!parts) return undefined;
+    const part: GlidePart = {
+      node: () => webElement(lineNode.current),
+      style: (place) => {
+        const line = lineAt(place);
+        return {
+          transform: `translateX(${line.x}px) scaleX(${line.width / (heldWidth.get() || 1)})`,
+        };
+      },
+      hold: (held) =>
+        heldWidth.set(held ? lineAt(swipeOffset?.get() ?? 0).width || undefined : undefined),
+    };
+    parts.add(part);
+    return () => {
+      parts.delete(part);
+    };
+  }, [parts, heldWidth, swipeOffset]);
   const lineStyle = useAnimatedStyle(() => {
     const swipe = follows ? motion : undefined;
     const width = swipe ? swipe.width.get() : 0;
     const moved = swipe && width > 0 ? swipe.offset.get() / width : 0;
     const index = swipe ? swipe.index.get() : placed.get();
     const line = tabLine(index - moved + tapGlide.get(), lineSpots);
-    return { width: line.width, transform: [{ translateX: line.x }] };
+    return { width: heldWidth.get() ?? line.width, transform: [{ translateX: line.x }] };
   });
   const lineColor = area?.line ?? theme.colors.accent;
   const onKeyDown = (event: KeyEvent) => {
@@ -453,6 +488,7 @@ export function ViewTabs<T extends string>(props: ViewTabsProps<T>) {
           <Animated.View
             testID={props.testID ? `${props.testID}-line` : undefined}
             pointerEvents="none"
+            ref={lineNode}
             style={[LINE, { left: 0, backgroundColor: lineColor }, lineStyle]}
           />
         ) : null}

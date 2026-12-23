@@ -38,6 +38,7 @@ export default defineConfig({
             // Frame-driven glides jump to their end like Reanimated's stand-in (glide.test.ts
             // tests the real one in Node).
             { find: /^\.\/glide$/, replacement: mock('glide.ts') },
+            { find: /^\.\/swipe-glide$/, replacement: mock('swipe-glide.ts') },
             { find: /^react-native-safe-area-context$/, replacement: mock('safe-area.tsx') },
             { find: /^expo-image$/, replacement: mock('expo-image.tsx') },
             { find: /^expo-haptics$/, replacement: mock('expo-haptics.ts') },

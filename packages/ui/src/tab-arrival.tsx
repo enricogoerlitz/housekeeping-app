@@ -8,6 +8,8 @@ import {
 } from 'react';
 import type { SharedValue } from 'react-native-reanimated';
 
+import type { GlidePart } from './swipe-glide';
+
 /**
  * Set by a Screen around its header, tabs and toolbar: how many tabs on from the shown one a
  * decided swipe goes (spec 0089, REQ-004), 0 at rest. Its view tabs mark the target at once.
@@ -22,6 +24,8 @@ export interface TabSwipeMotion {
   offset: SharedValue<number>;
   width: SharedValue<number>;
   index: SharedValue<number>;
+  /** What glides on with the content once the finger let go (spec 0236). */
+  parts: Set<GlidePart>;
   count: number;
 }
 export const TabSwipeMotionContext = createContext<TabSwipeMotion | undefined>(undefined);

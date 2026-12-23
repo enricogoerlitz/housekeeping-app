@@ -9,7 +9,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { PanResponder, Platform, View, type ViewStyle } from 'react-native';
+import { PanResponder, Platform, View, type HostInstance, type ViewStyle } from 'react-native';
 import Animated, {
   Easing,
   ReduceMotion,
@@ -18,7 +18,6 @@ import Animated, {
   useAnimatedStyle,
   useReducedMotion,
   useSharedValue,
-  withSpring,
   withTiming,
 } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
@@ -28,6 +27,14 @@ import { DragContext } from './drag-context';
 import { ARRIVE_CURVE, glide as glideFrames } from './glide';
 import { useFinePointer } from './pointer';
 import { keepsSidewaysMove } from './sideways-scroller';
+import {
+  createSwipeGlide,
+  easedPath,
+  springPath,
+  webElement,
+  type GlidePart,
+  type GlidePath,
+} from './swipe-glide';
 import {
   claimsTabSwipe,
   scrollKeepsTabSwipe,
@@ -65,11 +72,7 @@ const dissolve = (dim: boolean) =>
       }
     : { opacity: dim ? DISSOLVE_DIP : 1 }) as ViewStyle;
 const EASE_OUT = Easing.bezier(0.23, 1, 0.32, 1);
-const SETTLE = { duration: 300, dampingRatio: 1, reduceMotion: ReduceMotion.Never };
 const TIMING = { easing: EASE_OUT, reduceMotion: ReduceMotion.Never };
-// Spec 0034, REQ-007: with the neighbour beside it the content goes on from where the finger let
-// go, with its speed, and stops at the edge without overshoot.
-const CARRY = { ...SETTLE, overshootClamping: true };
 const NO_FRAME: TabPreviewFrame = { top: 0, inset: 0 };
 // Spec 0089, REQ-012: `hidden` makes the area a scroll container of its own, and the sticky heads
 // inside (the calendar's weekdays and day heads) jumped to stick to it while a neighbour showed.
@@ -172,7 +175,7 @@ export function TabSwipeArea(props: {
    */
   onNeighbourStart?: (step: number, y: number) => void;
   /** Spec 0089: the page's values for the content's place, so its view tabs can follow it. */
-  motion?: Pick<TabSwipeMotion, 'offset' | 'width' | 'index'>;
+  motion?: Pick<TabSwipeMotion, 'offset' | 'width' | 'index' | 'parts'>;
   /**
    * Lies over the content and moves with it (spec 0087: the page's search and filter row); the
    * neighbours draw their own in its place.
@@ -347,6 +350,30 @@ export function TabSwipeArea(props: {
       },
     };
   });
+  // Spec 0236: the way after the finger let go, drawn by the browser itself for the content and
+  // whatever follows it (the line of the view tabs). `offset` keeps to the same clock.
+  const content = useRef<HostInstance>(null);
+  const followers = props.motion?.parts;
+  const [carrier] = useState(() => {
+    const own: GlidePart = {
+      node: () => webElement(content.current),
+      style: (place) => ({ transform: `translateX(${place}px)` }),
+    };
+    const run = createSwipeGlide((place) => offset.set(place));
+    const start = (path: GlidePath, onDone: () => void, onBegun?: () => void) =>
+      run.run(path, [own, ...(followers ?? [])], onDone, onBegun);
+    return {
+      begin: run.begin,
+      stop: run.stop,
+      /** On to `to` with the finger's speed (pt/s), without overshoot (spec 0034, REQ-007). */
+      spring: (to: number, velocity: number, onDone: () => void, onBegun?: () => void) =>
+        start(springPath(offset.get(), to, velocity), onDone, onBegun),
+      /** Out of sight, where no neighbour stands beside the content. */
+      leave: (to: number, onDone: () => void, onBegun?: () => void) =>
+        start(easedPath(offset.get(), to, LEAVE_MS, ARRIVE_CURVE), onDone, onBegun),
+    };
+  });
+  useEffect(() => carrier.stop, [carrier]);
   // Spec 0169, REQ-007 (WN-07): the field that keeps the cursor while the content moves; iOS left
   // its cursor standing where the field was.
   const [cursor] = useState(() => {
@@ -396,16 +423,16 @@ export function TabSwipeArea(props: {
   // From a swipe's release until its tab shows, the content takes no touch: a finger landing on
   // it would keep the content's node as the touch's target, and once the new tab replaces that
   // node the browser sends the rest of the touch outside the document, so its release is lost.
-  // The area under it stays and takes the finger instead.
-  const [passing, setPassing] = useState(false);
+  // The area under it stays and takes the finger instead. Written straight to the element, so
+  // nothing renders while the glide begins (spec 0236).
+  const [setPassing] = useState(() => (passing: boolean) => {
+    const node = webElement(content.current);
+    if (node) node.style.pointerEvents = passing ? 'none' : '';
+  });
   // Reduced motion: the content dims from the release until the new tab brightens (U-36).
   const [dimmed, setDimmed] = useState(false);
   useEffect(() => () => clearTimeout(glide.dimming), [glide]);
-  const [passingShown, setPassingShown] = useState(shown);
-  if (passingShown !== shown) {
-    setPassingShown(shown);
-    setPassing(false);
-  }
+  useLayoutEffect(() => setPassing(false), [shown, setPassing]);
   const springBack = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(springBack.current), []);
   // A swipe reported a new tab that has not shown yet.
@@ -443,11 +470,7 @@ export function TabSwipeArea(props: {
       swiped.current = false;
       commit(0);
       Object.assign(glide, { carrying: undefined, held: undefined, waiting: undefined, ahead: 0 });
-      offset.set(
-        withSpring(0, SETTLE, (finished) => {
-          if (finished) scheduleOnRN(panesApi.clear);
-        }),
-      );
+      carrier.spring(0, 0, panesApi.clear);
       opacity.set(withTiming(1, { ...TIMING, duration: FADE_MS }));
     }, ARRIVE_WITHIN_MS);
   });
@@ -467,12 +490,7 @@ export function TabSwipeArea(props: {
       } else report(ahead);
     };
     // Back to the tab; the neighbour beside it goes once the content stands still.
-    const settle = (velocity = 0) =>
-      offset.set(
-        withSpring(-at(), { ...SETTLE, velocity }, (finished) => {
-          if (finished) scheduleOnRN(landed);
-        }),
-      );
+    const settle = (velocity = 0) => carrier.spring(-at(), velocity, landed);
     // The finger takes the content where it stands, also mid-glide; the glide's tab counts now.
     const take = (dx: number) => {
       arrivalSlide.stop();
@@ -480,7 +498,7 @@ export function TabSwipeArea(props: {
       glide.carrying = undefined;
       clearTimeout(glide.dimming);
       carryTo.set(null);
-      cancelAnimation(offset);
+      carrier.stop();
       cancelAnimation(opacity);
       if (carrying !== undefined) report(carrying);
       mode.set('swiping');
@@ -492,6 +510,7 @@ export function TabSwipeArea(props: {
       carryTo.set(null);
       if (glide.carrying !== direction) return;
       glide.carrying = undefined;
+      carrier.begin();
       report(direction);
     };
     // Spec 0089: a carried glide counts once it is a pixel from its place; the spring's last
@@ -509,8 +528,8 @@ export function TabSwipeArea(props: {
         settle(velocity);
         return;
       }
-      setPassing(true);
       if (still.get()) {
+        setPassing(true);
         // Reduced motion: nothing slides; the old content fades out, then the new tab is drawn
         // and fades in (spec 0089, REQ-009). A finger meanwhile counts the tab at once (`take`).
         commit(direction);
@@ -522,32 +541,27 @@ export function TabSwipeArea(props: {
       }
       let target: number;
       let done: () => void;
-      if (replaces.get()) {
+      const replacing = replaces.get();
+      if (replacing) {
         glide.ahead += direction;
         target = glide.ahead;
         done = landed;
-        // The next one that way is drawn while this one glides in.
-        panesApi.reveal(target + direction);
       } else {
         glide.carrying = direction;
         target = direction;
         done = () => glided(direction);
       }
-      commit(target);
       if (glide.carrying !== undefined) carryTo.set(-target * areaWidth);
-      if (panesApi.drawn(target)) {
-        offset.set(
-          withSpring(-target * areaWidth, { ...CARRY, velocity }, (finished) => {
-            if (finished) scheduleOnRN(done);
-          }),
-        );
-        return;
-      }
-      offset.set(
-        withTiming(-target * areaWidth, { ...TIMING, duration: LEAVE_MS }, (finished) => {
-          if (finished) scheduleOnRN(done);
-        }),
-      );
+      // Spec 0236, REQ-003: drawing the page's parts for the target held the glide's first frame
+      // up; they follow once it moves.
+      setPassing(true);
+      const begun = () => {
+        commit(target);
+        // The next one that way is drawn while this one glides in.
+        if (replacing) panesApi.reveal(target + direction);
+      };
+      if (panesApi.drawn(target)) carrier.spring(-target * areaWidth, velocity, done, begun);
+      else carrier.leave(-target * areaWidth, done, begun);
     };
     const pan = PanResponder.create({
       onStartShouldSetPanResponderCapture: (event) => {
@@ -671,6 +685,8 @@ export function TabSwipeArea(props: {
       props.onArrive?.();
     }
     if (responder.arrived()) return;
+    // The new tab stands in the content's place: nothing glides on under it.
+    carrier.stop();
     if (!pending || Date.now() - pending.at > ARRIVE_WITHIN_MS || pending.previewed) {
       offset.set(0);
       opacity.set(1);
@@ -758,7 +774,7 @@ export function TabSwipeArea(props: {
       ]}
     >
       <Animated.View
-        pointerEvents={passing ? 'none' : undefined}
+        ref={content}
         onLayout={(event) => {
           const measured = Math.round(event.nativeEvent.layout.width) || screenWidth;
           width.set(measured);
@@ -786,7 +802,7 @@ export function useTabSwipeMotion(count: number): TabSwipeMotion {
   const offset = useSharedValue(0);
   const width = useSharedValue(screenWidth);
   const index = useSharedValue(0);
-  const [motion] = useState(() => ({ offset, width, index }));
+  const [motion] = useState(() => ({ offset, width, index, parts: new Set<GlidePart>() }));
   return useMemo(() => ({ ...motion, count }), [motion, count]);
 }
 
