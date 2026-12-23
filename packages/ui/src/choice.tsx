@@ -35,6 +35,7 @@ import {
   keyboardFocusRing,
 } from './controls';
 import { useBackLayer } from './back-layer';
+import { afterKeyboardGone } from './keyboard';
 import { expandableA11y } from './expandable';
 import { HitArea } from './hit-area';
 import { type IconName } from './icons';
@@ -98,8 +99,12 @@ export function useAnchoredPanel(trigger: { current: HostInstance | null }) {
   });
   const open = () => {
     const keyboard = Platform.OS === 'web' && keyboardFocused(true);
-    trigger.current?.measureInWindow((x, y, width, height) =>
-      setPanel({ open: true, keyboard, anchor: { x, y, width, height } }),
+    // Spec 0217, REQ-003 (T15-03): with the iPhone keyboard up, measured once it has gone and the
+    // window sank with it, where the button stays.
+    afterKeyboardGone(() =>
+      trigger.current?.measureInWindow((x, y, width, height) =>
+        setPanel({ open: true, keyboard, anchor: { x, y, width, height } }),
+      ),
     );
   };
   const hide = useCallback(() => setPanel((current) => ({ ...current, open: false })), []);
@@ -681,6 +686,8 @@ export function Menu<T extends string>(props: MenuProps<T>) {
         accessibilityHint={props.disabled ? props.hint : undefined}
         accessibilityState={{ disabled: !!props.disabled }}
         disabled={props.disabled}
+        // Spec 0217, REQ-003: a finger leaves the cursor, so the keyboard goes first, foreseen.
+        {...KEEPS_FIELD}
         onPress={open}
         hitSlop={4}
         style={(state) => {

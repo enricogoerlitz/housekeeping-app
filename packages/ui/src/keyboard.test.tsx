@@ -5,12 +5,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { glides } from '../test/mocks/glide';
 import {
+  afterKeyboardGone,
   keyboardAwayFirst,
   expectKeyboard,
   fieldBox,
   keyboardMotion,
   measureWithKeyboard,
   onKeyboardRetimed,
+  startsWithKeyboard,
   useKeyboard,
 } from './keyboard';
 
@@ -1379,6 +1381,122 @@ describe('spec 0179: moving with the keyboard instead of waiting for WebKit', ()
     expect(keyboardMotion()).toMatchObject({ rising: true, start: 5000 + 110 + 20 });
     expect(retimed).not.toHaveBeenCalled();
     stop();
+  });
+
+  /** A slow keyboard learnt (a loaded phone): the next one is predicted `delay` ms after the tap. */
+  function learn(field: HTMLInputElement, delay: number) {
+    tapAndReport(field, 184);
+    closeKeyboard(field);
+    tapAndReport(field, delay);
+    closeKeyboard(field);
+  }
+
+  it('spec 0217, AC-001 (T15-01): reported before its prediction, a held ride of a window moves on to start with the keyboard', () => {
+    asIPhone();
+    render(<Listener />);
+    const field = document.createElement('input');
+    document.body.append(field);
+    learn(field, 300);
+    clock = 5000;
+    act(() => field.focus());
+    // Made in the tap, held 320 ms until the predicted keyboard.
+    const ride = { currentTime: 0, playState: 'running' } as unknown as Animation;
+    const stop = startsWithKeyboard(ride, 320);
+    clock = 5110;
+    keyboardTo(464);
+    // Predicted at 5000 + 300 + 20, the keyboard starts by 5110 + 20; the window's held part ends
+    // with the report already. "Bereich anlegen" stood behind the rising keyboard for 130–170 ms
+    // (simulator, 6/6 with a late delay).
+    expect(ride.currentTime).toBe(5130 - (5130 - 320));
+    stop();
+  });
+
+  it('spec 0217, AC-001: started by WebKit only with its next frame, a ride is moved on to where the prediction has it', () => {
+    asIPhone();
+    render(<Listener />);
+    const field = document.createElement('input');
+    document.body.append(field);
+    learn(field, 110);
+    clock = 5000;
+    act(() => field.focus());
+    const ride = { currentTime: 0, playState: 'running' } as unknown as Animation;
+    const stop = startsWithKeyboard(ride, 130);
+    // WebKit drew nothing for 100 ms after the tap ("Haushalt umbenennen", 3 frames behind).
+    clock = 5100;
+    act(() => vi.advanceTimersByTime(16));
+    expect(ride.currentTime).toBe(100);
+    stop();
+  });
+
+  it('spec 0217, AC-001: reported after its prediction, a ride on time stays as it was', () => {
+    asIPhone();
+    render(<Listener />);
+    const field = document.createElement('input');
+    document.body.append(field);
+    learn(field, 110);
+    clock = 5000;
+    act(() => field.focus());
+    const ride = { currentTime: 0, playState: 'running' } as unknown as Animation;
+    const stop = startsWithKeyboard(ride, 130);
+    act(() => vi.advanceTimersByTime(16));
+    expect(ride.currentTime).toBe(0);
+    clock = 5150;
+    keyboardTo(464);
+    expect(ride.currentTime).toBe(0);
+    stop();
+  });
+
+  it('spec 0217, AC-003 (T15-02): a window field holding a predicted keyboard shows its cursor two frames after the keyboard arrived', () => {
+    asIPhone();
+    render(<Listener />);
+    const panel = document.createElement('div');
+    panel.dataset.sheetPart = 'panel';
+    panel.dataset.keyboardTopGap = '12';
+    panel.getBoundingClientRect = () => ({ top: 400, bottom: 844 }) as DOMRect;
+    document.body.append(panel);
+    const { field } = scrollArea(400, 500, panel);
+    const page = document.createElement('input');
+    document.body.append(page);
+    learn(page, 110);
+    clock = 5000;
+    // The tap asked for the keyboard; the window's field takes it over while the window rides up.
+    act(() => expectKeyboard(1500));
+    act(() => field.focus());
+    expect(field.style.caretColor).toBe('transparent');
+    clock = 5110;
+    keyboardTo(464);
+    // Arrived at 5000 + 110 + 20 + 350: the window rode up with it and stands.
+    clock = 5480;
+    act(() => vi.advanceTimersByTime(370));
+    act(() => vi.advanceTimersByTime(40));
+    // It came 0.3–0.6 s after the window stood (simulator 7/7).
+    expect(field.style.caretColor).toBe('');
+  });
+
+  it('spec 0217, AC-005 (T15-03): with the keyboard up, what waits for it runs once it has gone', () => {
+    asIPhone();
+    render(<Listener />);
+    const field = document.createElement('input');
+    document.body.append(field);
+    tapAndReport(field, 184);
+    act(() => vi.advanceTimersByTime(1000));
+    const then = vi.fn();
+    act(() => afterKeyboardGone(then));
+    expect(then).not.toHaveBeenCalled();
+    expect(document.activeElement).not.toBe(field);
+    // The keyboard goes from the next frame on, 36 ms later, for 120 ms.
+    act(() => vi.advanceTimersByTime(100));
+    expect(then).not.toHaveBeenCalled();
+    act(() => vi.advanceTimersByTime(200));
+    expect(then).toHaveBeenCalledTimes(1);
+  });
+
+  it('spec 0217, AC-006: without a keyboard it runs at once', () => {
+    asIPhone();
+    render(<Listener />);
+    const then = vi.fn();
+    act(() => afterKeyboardGone(then));
+    expect(then).toHaveBeenCalledTimes(1);
   });
 
   it('AC-005: the cursor leaving before the keyboard arrived takes the reported keyboard at once', () => {

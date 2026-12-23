@@ -31,6 +31,16 @@ export function onKeyboardRetimed(_listener: () => void): () => void {
   return () => undefined;
 }
 
+/** A held ride starts with an earlier reported keyboard (web only, spec 0217); natively none. */
+export function startsWithKeyboard(_animation: Animation, _hold: number): () => void {
+  return () => undefined;
+}
+
+/** Runs once the keyboard has gone (web only, spec 0217); natively at once. */
+export function afterKeyboardGone(then: () => void): void {
+  then();
+}
+
 /** Where a field stands (web only: see `keyboard.web.ts`). */
 export function fieldBox(field: HTMLElement): DOMRect {
   return field.getBoundingClientRect();

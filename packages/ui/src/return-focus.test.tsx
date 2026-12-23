@@ -75,6 +75,25 @@ describe('the focus back after a window (review 03.12., findings 2/3)', () => {
     expect(page.querySelector('h1')?.getAttribute('tabindex')).toBe('-1');
   });
 
+  it('spec 0217, AC-007 (T15-04): after a tap the page heading takes the focus without a ring', () => {
+    const page = add('<h1>Haushalt</h1>');
+    document.dispatchEvent(new Event('pointerdown'));
+    focusPageHeading();
+    const heading = page.querySelector('h1');
+    expect(document.activeElement).toBe(heading);
+    // Safari counted the script's focus after typing as :focus-visible: a blue ring on "Haushalt".
+    expect(heading?.style.outlineStyle).toBe('none');
+    heading?.blur();
+    expect(heading?.style.outlineStyle).toBe('');
+  });
+
+  it('spec 0217, AC-008: after the Tab key the page heading keeps its ring', () => {
+    const page = add('<h1>Haushalt</h1>');
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab' }));
+    focusPageHeading();
+    expect(page.querySelector('h1')?.style.outlineStyle).toBe('');
+  });
+
   it('a page heading inside a window is not the page', () => {
     add('<div aria-modal="true"><h1>Fenster</h1></div><h1 id="page">Übersicht</h1>');
     focusPageHeading();

@@ -395,6 +395,17 @@ describe('Menu (spec 0010, spec 0019 REQ-004)', () => {
     expect(screen.queryByRole('menu')).toBeNull();
   });
 
+  it('spec 0217, AC-005 (T15-03): a finger on the trigger leaves the cursor in the field, so the keyboard goes first', () => {
+    const { trigger } = renderSort();
+    expect(trigger.getAttribute('data-keeps-field')).toBe('true');
+  });
+
+  it('spec 0217, AC-006: without a keyboard it opens at once', async () => {
+    const { trigger } = renderSort();
+    const menu = await openMenu(trigger);
+    expect(menu).toBeTruthy();
+  });
+
   it('the trigger is a button that says it opens a closed menu', () => {
     const { trigger } = renderSort();
     expect(trigger.getAttribute('role')).toBe('button');

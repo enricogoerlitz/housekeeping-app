@@ -17,10 +17,18 @@ import { Text } from './primitives';
 import { KEYBOARD_RISE, KEYBOARD_SINK, type KeyboardMotion } from './keyboard-motion';
 
 // Spec 0179: the keyboard's motion as the app foresees it; none unless a test sets one.
-const engine = vi.hoisted(() => ({ motion: undefined as KeyboardMotion | undefined }));
+const engine = vi.hoisted(() => ({
+  motion: undefined as KeyboardMotion | undefined,
+  // Spec 0217, REQ-001: the rides handed over to start with an earlier reported keyboard.
+  followed: [] as Animation[],
+}));
 vi.mock('./keyboard', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./keyboard')>()),
   keyboardMotion: () => engine.motion,
+  startsWithKeyboard: (animation: Animation, _hold: number) => {
+    engine.followed.push(animation);
+    return () => undefined;
+  },
 }));
 
 const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 26_1 like Mac OS X) AppleWebKit/605.1.15';
@@ -55,6 +63,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   engine.motion = undefined;
+  engine.followed.length = 0;
   report(undefined);
   act(() => vi.runOnlyPendingTimers());
   act(() => vi.advanceTimersByTime(HANDOVER_MS + 50));
@@ -606,6 +615,8 @@ describe('the window moving with the keyboard it foresees (spec 0179)', () => {
     report(464);
     expect(moves(made)).toEqual([['translateY(380px)', 'translateY(380px)', 'translateY(0px)']]);
     expect(glides).toEqual([]);
+    // Spec 0217, AC-001: it starts with a keyboard reported earlier than foreseen.
+    expect(engine.followed).toHaveLength(1);
   });
 
   it('AC-010: with the keyboard going it sinks with it, from its place on the keyboard', () => {
@@ -657,6 +668,9 @@ describe('the window moving with the keyboard it foresees (spec 0179)', () => {
     expect(made[0]?.keyframes).toHaveLength(3);
     expect(made[0]?.keyframes.at(-1)?.transform).toBe('translateY(0px)');
     expect(made[0]?.paused).toBe(false);
+    // Spec 0217, AC-001 (T15-01): reported before its prediction, the keyboard starts earlier and
+    // the window with it; held for the prediction, the field stood behind it for 130–170 ms.
+    expect(engine.followed).toHaveLength(1);
     Reflect.deleteProperty(HTMLElement.prototype, 'animate');
   });
 });
