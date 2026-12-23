@@ -2794,6 +2794,21 @@ describe('save_workout and delete_workout (spec 0111)', () => {
     expect(sport.row(HOME, 'workouts', W)).toMatchObject({ duration_s: 3600 });
   });
 
+  it('spec 0223: with a base only that state is replaced, whatever the time (as the pgTAP test)', async () => {
+    const on = (base: string | null, change: Partial<Workout> = {}) =>
+      sport.transport(ME).saveWorkout(HOME, workout(change), false, base);
+    const at = '2026-12-09T19:00:00.000Z';
+    expect(await on(null, { editedAt: at })).toBe('saved');
+    expect(await on(null, { editedAt: '2026-12-09T19:30:00.000Z' })).toBe('stale');
+    expect(await on('2026-12-09T18:00:00.000Z', { editedAt: '2026-12-09T19:30:00.000Z' })).toBe(
+      'stale',
+    );
+    expect(await on(at, { durationS: 60, editedAt: '2026-12-09T18:00:00.000Z' })).toBe('saved');
+    const stored = sport.row(HOME, 'workouts', W);
+    expect(stored).toMatchObject({ duration_s: 60 });
+    expect(Date.parse(String(stored?.edited_at))).toBeGreaterThan(Date.parse(at));
+  });
+
   it('AC-035: a time in the future is capped to now; a later real change wins afterwards', async () => {
     await save({ editedAt: '2026-12-09T21:00:00.000Z' });
     expect(String(sport.row(HOME, 'workouts', W)?.edited_at)).toMatch(/^2026-12-09T20:00:00/);

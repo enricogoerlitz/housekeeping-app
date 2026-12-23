@@ -229,6 +229,7 @@ Ablauf und Regeln: siehe `AGENTS.md`, Abschnitt „Workflow per feature“.
 | [0220](0220-einkauf-desktop-review-15/spec.md)              | Einkauf und Desktop (Review 15)                                             | umgesetzt   |
 | [0221](0221-undo-fremde-arbeit/spec.md)                     | „Rückgängig“ schützt fremde Arbeit                                          | umgesetzt   |
 | [0222](0222-konto-loeschen/spec.md)                         | Konto löschen                                                               | umgesetzt   |
+| [0223](0223-sport-saetze-zusammenfuehren/spec.md)           | Gemeinsames Training: Sätze gehen nicht verloren                            | umgesetzt   |
 | [0224](0224-getipptes-bleibt/spec.md)                       | Getipptes bleibt (Fehler aus den E2E-Tests)                                 | umgesetzt   |
 
 ## Welle 2 (0019–0028): Bau-Reihenfolge und Regeln

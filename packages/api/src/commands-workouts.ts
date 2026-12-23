@@ -48,6 +48,11 @@ export interface WorkoutInput {
    * cannot read).
    */
   track?: WorkoutTrack | null;
+  /**
+   * Spec 0223, REQ-004: the training as the form showed it when it opened. What the form left as it
+   * was takes the current value, so a change that came meanwhile stays.
+   */
+  opened?: Workout;
 }
 
 export type WorkoutSyncState = 'saved' | 'pending' | 'rejected';
@@ -69,11 +74,12 @@ export function useWorkouts(): WorkoutListItem[] {
  * sportKey unchanged, sets editedAt = now, enqueues saveWorkout. Works offline. Returns the saved
  * doc.
  */
-export function saveWorkout(input: WorkoutInput): Workout {
+export function saveWorkout(form: WorkoutInput): Workout {
   const householdId = getState().activeHouseholdId;
   const data = getData();
   const existing =
-    input.id === undefined ? undefined : data.workouts.find((workout) => workout.id === input.id);
+    form.id === undefined ? undefined : data.workouts.find((workout) => workout.id === form.id);
+  const input = withUntouched(form, existing);
   assertWritableTraining(input, existing);
   const workout = WorkoutSchema.parse(
     settleStatus({
@@ -112,6 +118,27 @@ export function saveWorkout(input: WorkoutInput): Workout {
   );
   queueStoreAction({ kind: 'saveWorkout', householdId, workout });
   return workout;
+}
+
+/** Spec 0223, REQ-004: the form's fields nobody typed into, as the training has them now. */
+function withUntouched(form: WorkoutInput, existing: Workout | undefined): WorkoutInput {
+  const { opened } = form;
+  if (!opened || !existing) return form;
+  const minutes = (seconds: number | null) => (seconds === null ? null : Math.round(seconds / 60));
+  return {
+    ...form,
+    ...(form.name === opened.name ? { name: existing.name } : {}),
+    ...(form.note === opened.note ? { note: existing.note } : {}),
+    ...(form.date === opened.date ? { date: existing.date } : {}),
+    ...(form.sportKey === opened.sportKey ? { sportKey: existing.sportKey } : {}),
+    ...(form.memberId === opened.memberId && existing.memberId !== null
+      ? { memberId: existing.memberId }
+      : {}),
+    // The form knows whole minutes only.
+    ...(minutes(form.durationS) === minutes(opened.durationS)
+      ? { durationS: existing.durationS }
+      : {}),
+  };
 }
 
 /** Spec 0139: the given Strecke, else the training's; a new one without any has none. */

@@ -1843,8 +1843,9 @@ Person, wählbar über Personen-Chips. Am Desktop in der Seitenleiste unter „A
 
 Ein Training einer Person an einem Tag: Sportart, optional Name („Oberkörper“), Datum, Dauer,
 [Notiz](#notiz), [Mitschrift](#mitschrift), Übungen und Sätze. Kurz „Training“. Ein Training ist
-**ein Dokument**: Übungen und Sätze liegen als JSON in der Zeile; je Training gewinnt der zuletzt
-geänderte Stand, Löschen gewinnt (ADR-0024). Geht ohne Netz anlegen, ändern und löschen (Spec 0111).
+**ein Dokument**: Übungen und Sätze liegen als JSON in der Zeile. Ändern zwei Geräte dasselbe
+Training, wird je Satz und Feld zusammengeführt; derselbe Satz: der spätere gilt, Löschen des Trainings
+gewinnt (ADR-0024, Spec 0223). Geht ohne Netz anlegen, ändern und löschen (Spec 0111).
 Es ist „geplant“ oder „gemacht“; der Zustand folgt dem Inhalt: gemacht, sobald ein Satz abgehakt
 ist, eine Route einen Versuch hat oder – ohne Übungen – Dauer oder Strecke eingetragen ist
 (Spec 0148). Nichts läuft, nichts muss beendet werden. Seine Seite ist die

@@ -41,6 +41,7 @@ Gegeben und nicht Teil dieser Entscheidung (Enrico, 10.12.2026):
   eine feste Liste im Code mit stabilen Schlüsseln; das Training speichert den Schlüssel. Spätere
   Kataloge (Übungen, Geräte) sind eigene Tabellen.
 - **Je Training gewinnt der letzte Stand.** Kein Zusammenführen einzelner Felder oder Sätze.
+  (Geändert am 23.12.2026, Nachtrag in Abschnitt 3.)
 - **Eine App, eine Datenbank, ein Code.** Sport läuft unter `/sport/**` als eigener Web-Build
   derselben App unter `sport.kuschel-nest.de` ([ADR-0025](0025-auslieferung-von-sport.md)).
 
@@ -123,6 +124,35 @@ Geräts, gekappt auf die Serverzeit `now()`.
   danach einen später geänderten Stand mit neuer Notiz, gilt Enricos Stand vollständig.
 - Die Antwort nennt das Ergebnis (`saved`, `stale`, `deleted`); der Eintrag ist in allen drei Fällen
   erledigt, der nächste Abgleich bringt den gültigen Stand in den Cache.
+
+#### Nachtrag 23.12.2026 — Zusammenführen statt Ersetzen (Spec 0223)
+
+**Entschieden** (Enrico, 23.12.2026). Der Anlass aus „Wann diese Entscheidung neu bewertet wird“ ist
+eingetreten: Im gemeinsamen Training trägt jeder auch für den anderen ein, und Sätze gingen verloren
+(SA11-01). Die Zeilen „ganzes Dokument ersetzt“ und „veraltet“ der Tabelle gelten nur noch für Einträge
+**ohne Basis** (ältere App-Versionen, schon wartende Einträge). Löschen und „Rückgängig“ bleiben.
+
+- **Basis:** Der Eintrag merkt sich den Stand, auf dem er aufbaut (`base`), und schickt dessen
+  `edited_at` im Dokument mit (`base_edited_at`; `null` = noch kein Training erwartet). `save_workout`
+  ersetzt nur genau diesen Stand, sonst antwortet es `stale` und schreibt nichts. Die Uhr des Geräts
+  spielt dabei keine Rolle; `edited_at` steigt trotzdem immer.
+- **Zusammenführen auf dem Gerät:** Nach `stale` holt das Gerät den Stand mit dem normalen Abgleich,
+  führt Basis, eigenen und fremden Stand je Übungs- und Satz-ID zusammen (`mergeWorkouts` in
+  `packages/core`) und speichert erneut, höchstens fünfmal. Danach, oder wenn das Ergebnis ungültig ist,
+  bleibt die eigene Fassung „Nicht gespeichert“ (Abschnitt 5).
+
+| Beide Geräte ändern …                                      | Ergebnis                                             |
+| ---------------------------------------------------------- | ---------------------------------------------------- |
+| verschiedene Sätze, Übungen, Routen oder Felder            | **beides bleibt**                                    |
+| denselben Satz (dieselbe Route, dasselbe Feld) anders      | **der spätere gilt ganz**; das andere Gerät sagt es  |
+| denselben Satz gleich                                      | bleibt, ohne Hinweis                                 |
+| einer löscht Satz, Route oder Übung, der andere ändert sie | **sie bleibt geändert**; das löschende Gerät sagt es |
+| die Reihenfolge und etwas anderes                          | neue Reihenfolge, Ergänztes an seinem Platz          |
+| einer löscht das ganze Training                            | **gelöscht**, das andere Gerät sagt es (Spec 0201)   |
+
+- **Verworfen:** Zusammenführen auf dem Server (dieselbe Logik in SQL und TypeScript, und der Server
+  kennt die Basis nicht), ein Zeitstempel je Satz im Dokument (Platz, alle Versionen müssten ihn pflegen)
+  und ein vierter RPC-Parameter (zwei Überladungen oder Löschen der laufenden Funktion).
 
 ### 4. Löschen
 
@@ -219,8 +249,9 @@ Warteschlange (B) verdoppelt den heikelsten Code.
 
 **Negativ:**
 
-- Zwei Personen am selben Training: Die ältere Änderung geht ganz verloren, ohne Hinweis. Bewusst in
-  Kauf genommen (Enrico, Entscheidung 3 vom 10.12.2026); „Gemeinsam trainieren“ (später) hat
+- _(Überholt durch den Nachtrag vom 23.12.2026.)_ Zwei Personen am selben Training: Die ältere
+  Änderung geht ganz verloren, ohne Hinweis. Bewusst in Kauf genommen (Enrico, Entscheidung 3 vom
+  10.12.2026); „Gemeinsam trainieren“ (später) hat
   deshalb **zwei** Trainings, je Person eines.
 - Auswertungen in SQL über Sätze sind umständlicher (JSON). Gerechnet wird ohnehin in
   `packages/core` aus dem Cache.
@@ -243,8 +274,8 @@ und das Glossar („Offline-Warteschlange“) nennen den dritten Offline-Fall.
 
 ## Wann diese Entscheidung neu bewertet wird
 
-- Zwei Personen erfassen regelmäßig am **selben** Training und verlieren dabei Änderungen – dann
-  Zusammenführen je Satz über die Satz-IDs.
+- ~~Zwei Personen erfassen regelmäßig am **selben** Training und verlieren dabei Änderungen – dann
+  Zusammenführen je Satz über die Satz-IDs.~~ Eingetreten: Nachtrag vom 23.12.2026 in Abschnitt 3.
 - Ein Training-Dokument kommt in die Nähe der 64-KB-Grenze oder das Senden ganzer Dokumente wird
   spürbar langsam.
 - Eine vierte Offline-Aktion soll dazukommen, die mehr als ein Dokument je Eintrag ändert – dann

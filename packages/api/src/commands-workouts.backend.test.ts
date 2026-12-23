@@ -153,7 +153,7 @@ describe('saving a training (REQ-001, REQ-005)', () => {
     });
   });
 
-  it('AC-018: an older offline change loses against a newer one from Nadja, on every device', async () => {
+  it('AC-018, replaced by spec 0223 AC-003: an older offline Notiz and Nadja’s newer Dauer both stay', async () => {
     await start();
     vi.setSystemTime(new Date('2026-11-20T17:00:00Z'));
     const saved = saveWorkout(input());
@@ -168,13 +168,13 @@ describe('saving a training (REQ-001, REQ-005)', () => {
     await online();
     expect(fx.server.row(SPORT, 'workouts', saved.id)).toMatchObject({
       duration_s: 3900,
-      note: 'Schulter ok',
+      note: 'Notiz von Enrico',
     });
-    expect(visible(saved.id)).toMatchObject({ durationS: 3900, note: 'Schulter ok' });
+    expect(visible(saved.id)).toMatchObject({ durationS: 3900, note: 'Notiz von Enrico' });
     expect(mark(saved.id)).toBeUndefined();
   });
 
-  it('AC-019: a newer offline change wins as a whole against an older one from Nadja', async () => {
+  it('AC-019, replaced by spec 0223 AC-003: a newer offline Notiz leaves Nadja’s older Dauer', async () => {
     await start();
     vi.setSystemTime(new Date('2026-11-20T17:00:00Z'));
     const saved = saveWorkout(input());
@@ -188,7 +188,7 @@ describe('saving a training (REQ-001, REQ-005)', () => {
     vi.setSystemTime(new Date('2026-11-20T20:00:00Z'));
     await online();
     expect(fx.server.row(SPORT, 'workouts', saved.id)).toMatchObject({
-      duration_s: 3480,
+      duration_s: 3900,
       note: 'Notiz von Enrico',
       edited_at: '2026-11-20T19:00:00.000Z',
     });

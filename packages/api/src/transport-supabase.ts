@@ -382,10 +382,14 @@ export function createSupabaseTransport(
         p_run_id: runId,
         p_later: later,
       }),
-    saveWorkout: (householdId, workout, restore) =>
+    saveWorkout: (householdId, workout, restore, baseEditedAt) =>
       parsed(WorkoutSaveResultSchema, 'save_workout', {
         p_household_id: householdId,
-        p_workout: workoutDocument(workout),
+        p_workout: {
+          ...workoutDocument(workout),
+          // Spec 0223, Entscheidung 1: a key of the document; a database before it ignores it.
+          ...(baseEditedAt === undefined ? {} : { base_edited_at: baseEditedAt }),
+        },
         p_restore: restore,
       }),
     deleteWorkout: (householdId, workoutId, editedAt) =>

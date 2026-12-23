@@ -22,6 +22,7 @@ import {
   acknowledgedAfter,
   addDays,
   compareTimestamps,
+  laterEditedAt,
   householdClock,
   householdOwnerId,
   isHalfStar,
@@ -2029,6 +2030,7 @@ export function createFakeServer(): FakeServer {
     householdId: string,
     workout: Workout,
     restore: boolean,
+    baseEditedAt?: string | null,
   ): WorkoutSaveResult {
     memberOf(userId, householdId);
     // Spec 0140: a plan up to the UTC day + 366, else at most tomorrow.
@@ -2091,7 +2093,14 @@ export function createFakeServer(): FakeServer {
         if (!isPerson(workout.memberId)) {
           throw new TransportError('permanent', 'invalid_member', 409);
         }
-        if (compareTimestamps(String(stored.edited_at), editedAt) >= 0) return [tables, 'stale'];
+        const storedAt = String(stored.edited_at);
+        if (baseEditedAt !== undefined) {
+          // Spec 0223: only the state the device built on is replaced, whatever the clocks say.
+          if (baseEditedAt === null || compareTimestamps(storedAt, baseEditedAt) !== 0) {
+            return [tables, 'stale'];
+          }
+          row.edited_at = laterEditedAt(editedAt, storedAt);
+        } else if (compareTimestamps(storedAt, editedAt) >= 0) return [tables, 'stale'];
         return [withRow(tables, 'workouts', { ...stored, ...row }), 'saved'];
       }
       const tombstone = deletedRecords.some(
@@ -3851,8 +3860,10 @@ export function createFakeServer(): FakeServer {
           setPackingItemsPacked(userId, householdId, changes),
         ),
 
-      saveWorkout: (householdId, workout, restore) =>
-        run(userId, 'save_workout', () => saveWorkout(userId, householdId, workout, restore)),
+      saveWorkout: (householdId, workout, restore, baseEditedAt) =>
+        run(userId, 'save_workout', () =>
+          saveWorkout(userId, householdId, workout, restore, baseEditedAt),
+        ),
 
       // Deleting wins whatever edited_at says; a training already gone changes nothing.
       deleteWorkout: (requestedHouseholdId, workoutId) =>

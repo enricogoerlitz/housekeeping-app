@@ -122,6 +122,9 @@ function EditSheet(props: {
   const sportTypes = useSportTypes();
   const colors = useSportColors();
   const readOnly = existing.memberId === null;
+  // Spec 0223, REQ-004: what the fields started with; a change that comes meanwhile stays unless
+  // the same field was typed into.
+  const [opened] = useState(existing);
   const [sportKey, setSportKey] = useState(existing.sportKey);
   const [name, setName] = useState(existing.name ?? '');
   const date = existing.date;
@@ -160,6 +163,7 @@ function EditSheet(props: {
         note: note.trim() === '' ? null : note.trim(),
         // AC-019 (0139): another Sportart without Strecke drops it.
         ...(!track && existing.track ? { track: null } : {}),
+        opened,
       });
       props.onClose();
     } catch (caught) {
@@ -171,11 +175,11 @@ function EditSheet(props: {
 
   // Spec 0200, REQ-003 (SC11-03): typed changes are not lost by a swipe or a tap beside it.
   const dirty =
-    sportKey !== existing.sportKey ||
-    name !== (existing.name ?? '') ||
-    minutes !== (existing.durationS ? String(Math.round(existing.durationS / 60)) : '') ||
-    memberId !== existing.memberId ||
-    note !== (existing.note ?? '');
+    sportKey !== opened.sportKey ||
+    name !== (opened.name ?? '') ||
+    minutes !== (opened.durationS ? String(Math.round(opened.durationS / 60)) : '') ||
+    memberId !== opened.memberId ||
+    note !== (opened.note ?? '');
 
   return (
     <Sheet

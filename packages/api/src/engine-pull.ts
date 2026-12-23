@@ -7,8 +7,10 @@ import {
   dropRejectedOutside,
   dropSettled,
   needsFullLoad,
+  overriddenLabels,
   pullRequestFor,
   settledRows,
+  workoutMergedMessage,
   type HouseholdCache,
   type SmallRow,
   type SyncCache,
@@ -16,6 +18,7 @@ import {
 } from '@housekeeping/core';
 
 import { isReflected } from './changes';
+import { readableWorkout } from './db/mapping';
 import {
   canReachServer,
   report,
@@ -153,6 +156,32 @@ function settle(ctx: EngineContext): void {
   if (lost) ctx.options.onWriteRejected?.(WRITE_REJECTED_MESSAGE);
 }
 
+/**
+ * Spec 0223, AC-007: another device merged a training, and its later version of a set replaced one
+ * of this person's: said when the pull brings it. Not on the device that merged: its own save,
+ * settling with this pull, has the same mark.
+ */
+function tellOverridden(ctx: EngineContext, before: SyncCache, after: SyncCache): void {
+  const own = new Map(
+    ctx.settling.flatMap(({ entry }) =>
+      entry.kind === 'saveWorkout' ? [[entry.workout.id, entry.workout] as const] : [],
+    ),
+  );
+  for (const [householdId, household] of Object.entries(after.households)) {
+    const old = before.households[householdId]?.tables.workouts;
+    const rows = household.tables.workouts;
+    if (!old || !rows || old === rows) continue;
+    for (const [id, row] of Object.entries(rows)) {
+      if (old[id] === row) continue;
+      const [was, is] = [readableWorkout(old[id]), readableWorkout(row)];
+      if (!was || !is) continue;
+      const mine = overriddenLabels(ctx.userId, own.get(id) ?? was, is);
+      const labels = overriddenLabels(ctx.userId, was, is).filter((label) => mine.includes(label));
+      if (labels.length > 0) ctx.options.onWriteRejected?.(workoutMergedMessage(is, labels));
+    }
+  }
+}
+
 async function pullOnce(ctx: EngineContext): Promise<void> {
   if (!canReachServer(ctx)) return;
   const { cacheVersion, transport, userId } = ctx;
@@ -188,6 +217,7 @@ async function pullOnce(ctx: EngineContext): Promise<void> {
   ctx.pullRetryAttempt = 0;
   ctx.networkFailed = false;
   ctx.lastPullFailed = false;
+  tellOverridden(ctx, base, next);
   settle(ctx);
   // Refused trainings of a household the user lost go with it (ADR-0024, 5).
   ctx.queue = dropRejectedOutside(ctx.queue, next.householdIds);

@@ -84,7 +84,7 @@ export interface Call {
 }
 
 /** Records every write and request a device sends, in order. */
-function recordCalls(inner: Transport): { transport: Transport; calls: Call[] } {
+export function recordCalls(inner: Transport): { transport: Transport; calls: Call[] } {
   const calls: Call[] = [];
   const transport = new Proxy(inner, {
     get(target, property, receiver) {
