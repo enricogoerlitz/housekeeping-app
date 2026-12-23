@@ -1,5 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { useContext } from 'react';
+import { View } from 'react-native';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { finishAnimations, heldAnimations, reducedMotion } from '../test/mocks/reanimated';
@@ -9,7 +10,7 @@ import { Button, TextField } from './controls';
 import { Text } from './primitives';
 import { Sheet, ToastHost, toast, useToastClearance } from './overlay';
 import { PageScrollContext, PageScrollControlContext, Screen } from './shell';
-import { ThemeProvider } from './theme-context';
+import { ThemeProvider, useBreakpoint } from './theme-context';
 import { themeFamilies } from './themes';
 
 /** The window size react-native-web reads (jsdom reports 0 × 0, a phone). */
@@ -20,6 +21,16 @@ function setWindow(width: number, height: number) {
   act(() => {
     window.dispatchEvent(new Event('resize'));
   });
+}
+
+/** The class react-native-web gives `pointerEvents="box-none"`. */
+function boxNoneClass() {
+  const { container, unmount } = render(<View pointerEvents="box-none" />);
+  const name = [...(container.firstElementChild as HTMLElement).classList].find((one) =>
+    one.startsWith('r-pointerEvents'),
+  );
+  unmount();
+  return name ?? 'missing';
 }
 
 afterEach(async () => {
@@ -105,6 +116,67 @@ describe('Sheet (AC-029)', () => {
       </Sheet>,
     );
     expect(document.activeElement).toBe(screen.getAllByTestId('confirm-cancel').at(-1));
+  });
+
+  it('spec 0215, AC-009 (Y14-04): a question that deletes nothing („Einkauf beenden?“) starts on „Abbrechen“ too', () => {
+    render(
+      <Sheet
+        visible
+        question
+        onClose={() => undefined}
+        title="Einkauf beenden?"
+        size="s"
+        testID="confirm"
+        actions={{
+          cancel: { label: 'Abbrechen', onPress: () => undefined, testID: 'confirm-cancel' },
+          primary: { label: 'Beenden', onPress: () => undefined, testID: 'confirm-confirm' },
+        }}
+      >
+        <Text>Der Einkauf endet für alle.</Text>
+      </Sheet>,
+    );
+    expect(document.activeElement).toBe(screen.getAllByTestId('confirm-cancel').at(-1));
+  });
+
+  it('spec 0215, AC-009 (Y14-04): Tab past the last button goes round to the first, not onto the frame', async () => {
+    render(
+      <Sheet
+        visible
+        question
+        onClose={() => undefined}
+        title="Änderungen verwerfen?"
+        size="s"
+        testID="confirm"
+        actions={{
+          cancel: {
+            label: 'Weiter bearbeiten',
+            onPress: () => undefined,
+            testID: 'confirm-cancel',
+          },
+          primary: {
+            label: 'Verwerfen',
+            destructive: true,
+            onPress: () => undefined,
+            testID: 'confirm-confirm',
+          },
+        }}
+      />,
+    );
+    const panel = screen.getAllByTestId('confirm').at(-1) as HTMLElement;
+    const buttons = [...panel.querySelectorAll<HTMLElement>('[role="button"]')].filter(
+      (button) => button.tabIndex >= 0,
+    );
+    const last = buttons.at(-1) as HTMLElement;
+    act(() => last.focus());
+    fireEvent.keyDown(last, { key: 'Tab' });
+    // Tab from the last button lands on react-native-web's bracket after the window; its trap
+    // then focuses the first focusable element in it.
+    const after = [
+      ...document.querySelectorAll<HTMLElement>('div[role="presentation"][tabindex="0"]'),
+    ].at(-1) as HTMLElement;
+    await act(async () => after.focus());
+    expect(document.activeElement).not.toBe(panel);
+    expect(document.activeElement).toBe(buttons[0]);
   });
 
   it('spec 0194, AC-007 (Y11-03): also over another window, whose focus trap pulls back', async () => {
@@ -1112,6 +1184,55 @@ describe('Toast with "Rückgängig" (spec 0005; spec 0019, AC-024)', () => {
     }
   });
 
+  it("spec 0215, AC-001 (A14-01): over the head's buttons the toast takes the tap itself, the button below gets none", () => {
+    setWindow(390, 844);
+    const box = (node: HTMLElement, top: number, bottom: number, left = 0, right = 390) => {
+      node.getBoundingClientRect = () =>
+        ({ top, bottom, left, right, width: right - left, height: bottom - top }) as DOMRect;
+    };
+    // "Einkaufen" mode: "Beenden" and "Zur Liste" in the head, a row of rows to the bottom.
+    const end = document.createElement('button');
+    end.textContent = 'Beenden';
+    box(end, 4, 52, 150, 240);
+    const back = document.createElement('button');
+    back.textContent = 'Zur Liste';
+    box(back, 4, 52, 280, 386);
+    const rows = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map((index) => {
+      const row = document.createElement('button');
+      row.textContent = `Posten ${index}`;
+      box(row, 60 + index * 66, 120 + index * 66);
+      return row;
+    });
+    document.body.append(end, back, ...rows);
+    try {
+      render(<ToastHost />);
+      act(() =>
+        toast.show({
+          message: '„R Bravo“ unter „Woanders kaufen“',
+          actionLabel: 'Rückgängig',
+          onAction: () => undefined,
+        }),
+      );
+      const card = screen.getByTestId('toast');
+      expect(card.parentElement!.style.top).not.toBe('');
+      expect(card.className).not.toContain(boxNoneClass());
+    } finally {
+      end.remove();
+      back.remove();
+      rows.forEach((row) => row.remove());
+    }
+  });
+
+  it('spec 0215, AC-002 (A14-01): at the bottom over nothing the message still lets a finger scroll the page (spec 0075, AC-004)', () => {
+    setWindow(390, 844);
+    render(<ToastHost />);
+    act(() =>
+      toast.show({ message: 'Gespeichert', actionLabel: 'Rückgängig', onAction: () => undefined }),
+    );
+    const card = screen.getByTestId('toast');
+    expect(card.className).toContain(boxNoneClass());
+  });
+
   it('spec 0178, AC-019: a control scrolled out of the window counts for nothing, the toast goes to the free top', () => {
     setWindow(390, 844);
     const box = (node: HTMLElement, top: number, bottom: number) => {
@@ -1161,6 +1282,39 @@ describe('Toast with "Rückgängig" (spec 0005; spec 0019, AC-024)', () => {
       </>,
     );
     expect(bottomOf()).toBe('74px');
+  });
+});
+
+describe('Sheet keeps the layout while open (spec 0215, REQ-002)', () => {
+  function Probe(props: { open: boolean }) {
+    const { isPhone, split, width } = useBreakpoint();
+    return (
+      <>
+        <Text testID="probe">{`${isPhone ? 'phone' : 'wide'} ${split ? 'split' : 'single'} ${width}`}</Text>
+        <Sheet visible={props.open} onClose={() => undefined} title="Aufgabe anlegen" size="m">
+          <Text>Inhalt</Text>
+        </Sheet>
+      </>
+    );
+  }
+
+  it('AC-003 (D14-02): resized narrower than a phone with a window open, the page keeps its layout until the window has gone', () => {
+    setWindow(1440, 900);
+    const { rerender } = render(<Probe open />);
+    expect(screen.getByTestId('probe').textContent).toBe('wide split 1440');
+    setWindow(600, 800);
+    // The width is true, the layout stays: else the page is drawn anew and the typed text is gone.
+    expect(screen.getByTestId('probe').textContent).toBe('wide split 600');
+    rerender(<Probe open={false} />);
+    act(() => finishAnimations());
+    expect(screen.getByTestId('probe').textContent).toBe('phone single 600');
+  });
+
+  it('AC-003: without a window the layout follows the width at once', () => {
+    setWindow(1440, 900);
+    render(<Probe open={false} />);
+    setWindow(600, 800);
+    expect(screen.getByTestId('probe').textContent).toBe('phone single 600');
   });
 });
 

@@ -68,12 +68,23 @@ export function withOriginDates(
   const contributions = item.contributions.map((contribution) => {
     const { source } = contribution;
     if (source.kind !== 'recipe' || source.entryId === undefined) return contribution;
-    const label = datedOriginLabel(source.label, dateOf(source.entryId), today);
+    const date = dateOf(source.entryId);
+    // Spec 0215, REQ-018 (L14-10): the dish was taken off the plan and its share kept ("Nur
+    // entfernen"): "Nudeln (Mo, entfernt)". A Termin of a series has no row of its own.
+    const label =
+      date === undefined && !source.entryId.includes(':')
+        ? goneOriginLabel(source.label)
+        : datedOriginLabel(source.label, date, today);
     if (label === source.label) return contribution;
     changed = true;
     return { ...contribution, source: { ...source, label } };
   });
   return changed ? { ...item, contributions } : item;
+}
+
+/** "Nudeln (Mo)" → "Nudeln (Mo, entfernt)"; without a day "Nudeln (entfernt)". */
+function goneOriginLabel(label: string): string {
+  return / \([^()]*\)$/.test(label) ? label.replace(/\)$/, ', entfernt)') : `${label} (entfernt)`;
 }
 
 /**
@@ -477,4 +488,29 @@ export function resolveShoppingStore(
   if (deviceChoice === null) return undefined;
   const chosen = stores.find((store) => store.id === deviceChoice);
   return chosen ?? stores.find((store) => store.id === defaultStoreId);
+}
+
+/**
+ * Spec 0215, REQ-022 (Z14-04): the articles of `cleared` that stand on the list again under a new
+ * item (`now`, added meanwhile, e.g. by the partner after „Liste leeren“). „Rückgängig“ joins them
+ * with the item it brings back (spec 0036, AC-037), so their amounts add up.
+ */
+export function rejoinedOnRestore(
+  cleared: readonly Pick<ShoppingItem, 'id' | 'articleId'>[],
+  now: readonly Pick<ShoppingItem, 'id' | 'articleId'>[],
+): Id[] {
+  const clearedIds = new Set(cleared.map((item) => item.id));
+  const added = new Set(
+    now.filter((item) => !clearedIds.has(item.id)).map((item) => item.articleId),
+  );
+  return [...new Set(cleared.map((item) => item.articleId))].filter((id) => added.has(id));
+}
+
+/** The toast after such a „Rückgängig“ (spec 0215, REQ-022); undefined when nothing joined. */
+export function rejoinedNotice(names: readonly string[]): string | undefined {
+  const tail = 'wieder auf der Liste – die Mengen sind zusammengezählt';
+  if (names.length === 0) return undefined;
+  if (names.length === 1) return `„${names[0]}“ stand schon ${tail}`;
+  if (names.length === 2) return `„${names[0]}“ und „${names[1]}“ standen schon ${tail}`;
+  return `${names.length} Posten standen schon ${tail}`;
 }

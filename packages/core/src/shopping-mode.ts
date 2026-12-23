@@ -290,3 +290,21 @@ export function noteOwnChange(state: RowShift, now: number): RowShift {
 export function tickMayMiss(state: RowShift, now: number): boolean {
   return state.shiftedAt !== undefined && now - state.shiftedAt <= MISTAP_MS;
 }
+
+/**
+ * Spec 0215, REQ-021 (Z14-02): ⊘ on an item someone else ticked at the same moment. Checking wins
+ * (ADR-0008 addendum): the item lies in the cart, not under „Woanders kaufen“, and the toast that
+ * said so must say what happened instead. Undefined while the item is not ticked (or gone).
+ */
+export function notHereOvertaken(
+  item: ShoppingItem | undefined,
+  name: string,
+  me: Id,
+  members: readonly { id: Id; name: string }[],
+): string | undefined {
+  if (!item?.checked) return undefined;
+  const by = item.checkedBy === me ? undefined : members.find((m) => m.id === item.checkedBy);
+  return by
+    ? `„${name}“ hat ${by.name} schon abgehakt – liegt im Wagen`
+    : `„${name}“ liegt schon im Wagen`;
+}

@@ -15,3 +15,17 @@ export function addressedOutcome(
   if (lookup === 'missing') return 'missing';
   return shownBefore === id ? 'left' : 'switching';
 }
+
+/**
+ * Spec 0215, REQ-010 (C14-03): the id a page remembers as shown. Kept while it stands in the
+ * address, forgotten once the page took it out (`left`): a later link to it (the bell, the agent,
+ * a reload) then switches to its household again instead of showing nothing.
+ */
+export function rememberShown(
+  shownBefore: string | undefined,
+  lookup: 'shown' | 'switch' | 'missing' | undefined,
+  id: string | undefined,
+): string | undefined {
+  if (id === undefined) return undefined;
+  return lookup === 'shown' ? id : shownBefore;
+}

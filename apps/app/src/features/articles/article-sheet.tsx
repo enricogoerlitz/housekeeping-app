@@ -31,6 +31,7 @@ import {
   List,
   ListRow,
   Notice,
+  revealInScrollParent,
   Row,
   SearchOrCreate,
   Sheet,
@@ -44,7 +45,16 @@ import {
   type SheetAction,
   type SheetActions,
 } from '@housekeeping/ui';
-import { Fragment, useRef, useState, type ComponentRef, type ReactNode, type Ref } from 'react';
+import {
+  Fragment,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ComponentRef,
+  type ReactNode,
+  type Ref,
+} from 'react';
 import { View, type TextInput } from 'react-native';
 
 import { useOpenRecipe } from '@/features/recipes/navigation';
@@ -202,6 +212,24 @@ export function useArticleEditor(props: ArticleEditorProps): {
   const [synonym, setSynonym] = useState('');
   const [synonymError, setSynonymError] = useState<string | undefined>();
   const [error, setError] = useState<string | undefined>();
+  // Spec 0215, REQ-006 (D14-04, Y14-02): what went wrong is seen where the window or the column
+  // was scrolled to, and holds the focus a disabled "Erneut versuchen" dropped.
+  const errorLine = useRef<ComponentRef<typeof View>>(null);
+  useEffect(() => {
+    if (!error || typeof requestAnimationFrame === 'undefined') return undefined;
+    const frame = requestAnimationFrame(() => {
+      const node = errorLine.current as unknown;
+      revealInScrollParent(node, { align: 'nearest' });
+      if (
+        typeof document !== 'undefined' &&
+        node instanceof HTMLElement &&
+        (document.activeElement === null || document.activeElement === document.body)
+      ) {
+        node.focus({ preventScroll: true });
+      }
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [error]);
   // Spec 0203, REQ-018 (O12-02): "Fertig" waits for the server; a lost connection keeps the window
   // open with the typed name, as in "Posten bearbeiten" (spec 0192, REQ-005).
   const held = useHeldSave();
@@ -260,7 +288,9 @@ export function useArticleEditor(props: ArticleEditorProps): {
       .then((result) => {
         nameSave.current = undefined;
         if (!result.ok) {
-          if (held.isOpen()) setError(result.message);
+          // Spec 0215, REQ-007 (O14-01): offline the offline hint says it, and it goes with the
+          // network; as an error it stayed after the network was back.
+          if (held.isOpen() && !online.disabled) setError(result.message);
           return false;
         }
         setShownName(newName);
@@ -499,9 +529,16 @@ export function useArticleEditor(props: ArticleEditorProps): {
       {/* Spec 0209, REQ-002 (O13-02): what went wrong stands at the top, where one looks, and
           replaces the offline hint: one sentence, not two. */}
       {error ? (
-        <Text variant="small" color="warn" testID="article-error">
-          {error}
-        </Text>
+        <View
+          ref={errorLine}
+          accessibilityRole="alert"
+          {...({ tabIndex: -1 } as object)}
+          style={{ outlineWidth: 0 }}
+        >
+          <Text variant="small" color="warn" testID="article-error">
+            {error}
+          </Text>
+        </View>
       ) : online.hint ? (
         <Text variant="small" color="warn" testID="article-offline-hint">
           {online.hint}
@@ -804,9 +841,26 @@ export function ArticleSheet(
 }
 
 /** "Artikel bearbeiten" in the right column of "Liste und Detail" (AC-025). */
-export function ArticlePanel(props: ArticleEditorProps) {
+export function ArticlePanel(
+  props: ArticleEditorProps & {
+    /**
+     * Spec 0215, REQ-005 (Y14-02): set while it shows; another row chosen in the list leaves
+     * through it, so a typed name asks "Änderungen verwerfen?" as ✕ does.
+     */
+    leaveRef?: { current: ((then: () => void) => void) | undefined };
+  },
+) {
   const editor = useArticleEditor(props);
   const close = () => discardFirst(editor.typed, props.onClose);
+  const { leaveRef } = props;
+  const typed = editor.typed;
+  useLayoutEffect(() => {
+    if (!leaveRef) return undefined;
+    leaveRef.current = (then) => discardFirst(typed, then);
+    return () => {
+      leaveRef.current = undefined;
+    };
+  }, [leaveRef, typed]);
   const closeRef = useListDetailClose(close);
   return (
     <Surface testID="article-panel" padding={20} style={{ gap: 18 }}>

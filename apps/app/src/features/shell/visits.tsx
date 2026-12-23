@@ -229,6 +229,7 @@ function VisitHistory({ ref, ...props }: VisitListProps) {
                       entry={entry}
                       today={today}
                       testID={testID}
+                      hideComments
                       style={{
                         paddingLeft: side + 32,
                         paddingRight: side,

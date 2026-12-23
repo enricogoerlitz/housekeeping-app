@@ -118,6 +118,39 @@ describe('meal plan (diff path)', () => {
     expect(entryById(leftovers.id)).toBeDefined();
   });
 
+  it('spec 0215, AC-023 (L14-05): removing a dish not cooked yet removes its leftovers too; undo brings both back', async () => {
+    await fx.startEnrico();
+    const date = addDays(TODAY, 4);
+    const recipeId = getData().recipes[0]?.id;
+    if (!recipeId) throw new Error('fixture');
+    const dish = addPlanEntry({
+      date,
+      slotId: SLOT_DINNER,
+      kind: 'recipe',
+      recipeId,
+      eaterIds: [ENRICO],
+    });
+    const leftovers = addPlanEntry({
+      date: addDays(date, 1),
+      slotId: SLOT_LUNCH,
+      kind: 'leftovers',
+      recipeId,
+      leftoversOfEntryId: dish,
+      eaterIds: [ENRICO],
+    });
+    await fx.settle();
+    const restore = snapshot();
+    removePlanEntry(dish);
+    expect(entryById(leftovers)).toBeUndefined();
+    await fx.settle();
+    expect(fx.server.row(H, 'meal_plan_entries', leftovers)).toBeUndefined();
+    restore();
+    await fx.settle();
+    expect(entryById(dish)).toBeDefined();
+    expect(entryById(leftovers)).toBeDefined();
+    expect(fx.server.row(H, 'meal_plan_entries', leftovers)).toBeDefined();
+  });
+
   it('removing a free-text dish removes its leftovers with it, in the same call', async () => {
     await fx.startEnrico();
     const date = addDays(TODAY, 4);

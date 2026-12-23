@@ -122,13 +122,17 @@ something is missing, extend `packages/ui` first (`40-ui.md`). The general skill
    a layer only then: the cooking mode while a timer runs, with the same handler as its "Fertig"
    (spec 0203); its Escape goes the same way, on `keyup` like react-native-web's windows, so the
    question it opens does not take the same key (spec 0209). `ListDetail` beside a list (desktop) is a layer when it has an entry and
-   `onClose`; Escape closes it when no field has the focus (spec 0203, D12-01). The history logic
+   `onClose`; Escape closes it when no field has the focus (spec 0203, D12-01), also on `keyup`
+   (spec 0215, Y14-02); another row chosen beside a detail that holds typed text leaves through the
+   detail's own `discardFirst` (articles: `ArticlePanel leave`). The history logic
    is pure and tested in `packages/core/src/history-layers.ts`; `url-state.ts` only wires it to
    the browser and routes Back (button, swipe, mouse) to `back`. Never an own `popstate`
    listener, `pushState` or `history.back()` in a feature; the in-app "‹" goes through
    `useOriginBack`. A question a layer asks starts on its safe answer ("Abbrechen", "Weiter
    bearbeiten"), even when a field below had the cursor; a destructive action is `destructive`,
-   never the accent primary (spec 0203, REQ-007).
+   never the accent primary (spec 0203, REQ-007). Every `ConfirmDialog` is a `Sheet question`, so
+   it starts there too when it deletes nothing ("Einkauf beenden?"); Tab past its last control
+   goes round to the first, never onto the window's frame (spec 0215, Y14-04).
 
 10. **Android's keyboard** (spec 0197, REQ-012). Chrome on Android makes the page itself lower
     (`interactive-widget=resizes-content`), so `useKeyboard()` stays closed there and windows move
@@ -138,7 +142,12 @@ something is missing, extend `packages/ui` first (`40-ui.md`). The general skill
     the cursor leaves for a button (spec 0207, REQ-005): the button's click would miss. Swiping in the cooking mode covers the step and the
     ingredients under it in one column (`SwipeArea` with the whole column as `neighbours`).
 
-11. **No layout switch by the height with a keyboard** (spec 0202, REQ-001). `useWindowDimensions`
+11. **No layout switch while a window is open** (spec 0215, REQ-002). Phone and wide pages are
+    different trees: switching remounts the page and everything typed in its window. An open
+    `Sheet` holds the width class of `useBreakpoint` (`holdLayout`) until it has gone; the real
+    `width` still follows. Never read `useWindowDimensions` for a phone/wide decision.
+
+12. **No layout switch by the height with a keyboard** (spec 0202, REQ-001). `useWindowDimensions`
     on the web is the visual viewport, which the iPhone keyboard makes lower, and Android's page
     shrinks with its keyboard. A layout that moves a focused field (out of a `footer`, into the
     list) remounts it and the keyboard goes at once. Decide "short window" with

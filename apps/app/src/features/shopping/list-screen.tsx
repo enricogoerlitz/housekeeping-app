@@ -3,7 +3,6 @@ import {
   clearCheckedItems,
   clearShoppingList,
   dictatedItems,
-  setItemChecked,
   snapshot,
   splitItems,
   useAreas,
@@ -24,6 +23,8 @@ import {
   itemGoneMessage,
   listHeadline,
   originLine,
+  rejoinedNotice,
+  rejoinedOnRestore,
   runBannerText,
   runProgress,
   summarizeItem,
@@ -75,7 +76,7 @@ import { useDictation } from '@/lib/use-dictation';
 
 import { useActiveShopper } from './active-shopper';
 import { CountStepper, removeAfterAsking } from './item-controls';
-import { checkOnList, ItemSheet } from './item-sheet';
+import { checkOnList, ItemSheet, reopenOnList } from './item-sheet';
 import { ClearListSheet, DishesSheet } from './list-sheets';
 import { OriginLine, useDatedOrigins, usePlanDates } from './origin-line';
 import { PantryCheckSheet } from './pantry-check-sheet';
@@ -169,7 +170,7 @@ function DoneRow(props: { item: ShoppingItem; article: Article | undefined }) {
   const { item } = props;
   const members = useMembers();
   const me = useCurrentMemberId();
-  const reopen = () => setItemChecked(item.id, false);
+  const reopen = () => reopenOnList(item.id, props.article?.name ?? 'Posten');
   const note = summarizeItem(item).notes.join(', ');
   return (
     <CheckRow
@@ -227,6 +228,11 @@ const FIELD_SIZE = 48;
 
 export function ListScreen() {
   const items = useShoppingItems();
+  // The list as it stands when "Rückgängig" is tapped, seconds after the toast came (Z14-04).
+  const itemsNow = useRef(items);
+  useEffect(() => {
+    itemsNow.current = items;
+  });
   const datedOrigins = useDatedOrigins();
   const planDates = usePlanDates();
   const articlesById = useArticlesById();
@@ -384,6 +390,7 @@ export function ListScreen() {
   const clearList = () => {
     setConfirmClear(false);
     const restore = snapshot();
+    const cleared = items;
     const count = clearShoppingList();
     if (count === 0) return;
     toast.show({
@@ -392,7 +399,17 @@ export function ListScreen() {
           ? 'Einkaufsliste geleert · 1 Posten'
           : `Einkaufsliste geleert · ${count} Posten`,
       actionLabel: 'Rückgängig',
-      onAction: undoAction(restore),
+      // Spec 0215, REQ-022 (Z14-04): an item added again meanwhile (the partner saw the empty
+      // list) joins the one brought back and its amount adds up (AC-037); said, not silent.
+      onAction: undoAction(() => {
+        const joined = rejoinedOnRestore(cleared, itemsNow.current);
+        // Refused (changed meanwhile), the engine says so itself.
+        if (!restore()) return;
+        const notice = rejoinedNotice(
+          joined.map((articleId) => articlesById[articleId]?.name ?? 'Posten'),
+        );
+        if (notice) toast.show({ message: notice });
+      }),
     });
   };
 

@@ -128,6 +128,7 @@ function useEscapeCloses(
   const close = useEffectEvent(onClose);
   useEffect(() => {
     if (!active || !isWeb) return undefined;
+    let pressed = false;
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || event.defaultPrevented) return;
       if (!isTop() || isTextField(document.activeElement)) return;
@@ -136,10 +137,22 @@ function useEscapeCloses(
       const node = root.current as unknown;
       if (node instanceof HTMLElement && node.checkVisibility?.() === false) return;
       event.preventDefault();
+      pressed = true;
+    };
+    // Spec 0215, REQ-005 (Y14-02): closed as the key goes up. Asked on its way down, "Änderungen
+    // verwerfen?" opened and was closed by the same key going up (a window closes on Escape's
+    // keyup), and the typed name stayed without a word.
+    const onKeyUp = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || !pressed) return;
+      pressed = false;
       close();
     };
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    window.addEventListener('keyup', onKeyUp);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('keyup', onKeyUp);
+    };
   }, [active, isTop, root]);
 }
 

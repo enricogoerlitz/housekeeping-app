@@ -7,7 +7,13 @@ import {
   type ProfileDraft,
 } from '@housekeeping/core';
 
-import { householdCall, isNetworkOffline, onlineCall, WRITE_REJECTED_MESSAGE } from './backend';
+import {
+  householdCall,
+  isNetworkOffline,
+  onlineCall,
+  pullQuietly,
+  WRITE_REJECTED_MESSAGE,
+} from './backend';
 import { isVideoPath } from './recipe-video';
 import { starterPayload } from './starter/payload';
 import {
@@ -41,6 +47,24 @@ export function switchHousehold(householdId: Id): boolean {
   const switched = getState().activeHouseholdId === householdId;
   if (switched) rememberActiveHousehold(householdId);
   return switched;
+}
+
+/** Spec 0215, REQ-003: the waits between the pulls that look for a new household (about 7 s). */
+const ENTER_TRIES_MS = [1000, 2000, 4000];
+
+/**
+ * Spec 0215, REQ-003 (L14-02): shows a household just created or joined. The pull after the call
+ * may have failed or missed it (a busy server): then pulled again a few times before giving up.
+ * True once it is the active one; only then may the app say "du bist jetzt dort".
+ */
+export async function enterHousehold(householdId: Id): Promise<boolean> {
+  if (switchHousehold(householdId)) return true;
+  for (const wait of ENTER_TRIES_MS) {
+    await new Promise((resolve) => setTimeout(resolve, wait));
+    await pullQuietly();
+    if (switchHousehold(householdId)) return true;
+  }
+  return false;
 }
 
 /** The household shown now, read at the moment a message names it (spec 0171, REQ-001). */

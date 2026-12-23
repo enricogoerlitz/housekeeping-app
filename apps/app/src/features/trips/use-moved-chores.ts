@@ -11,7 +11,14 @@ import {
   useToday,
   useTrips,
 } from '@housekeeping/api';
-import { choresMovedBy, seriesPlanEntries, tripSavedText, type Trip } from '@housekeeping/core';
+import {
+  choresMovedBy,
+  choresStandInBy,
+  seriesPlanEntries,
+  tripCooks,
+  tripSavedText,
+  type Trip,
+} from '@housekeeping/core';
 
 import { plannedTitle } from '@/features/today/planned-title';
 
@@ -39,12 +46,11 @@ export function useMovedChoresText(): (
   const activitiesById = useActivitiesById();
   return (before, after) => {
     const others = trips.filter((trip) => trip.id !== before?.id);
-    const moved = choresMovedBy(
-      chores,
-      today,
-      { members, trips: before ? [...others, before] : others },
-      { members, trips: [...others, after] },
-    );
+    const was = { members, trips: before ? [...others, before] : others };
+    const now = { members, trips: [...others, after] };
+    const moved = choresMovedBy(chores, today, was, now);
+    // Spec 0215, REQ-017 (L14-08): who takes over, and who still cooks by the plan while away.
+    const standIns = choresStandInBy(chores, today, was, now);
     const plan = [
       ...entries,
       ...seriesPlanEntries(series, exceptions, after.from, after.to, notes),
@@ -59,6 +65,19 @@ export function useMovedChoresText(): (
       { from: after.from, to: after.to, household, draft: after.draft === true },
       (entry) => plannedTitle(entry, recipesById, plan, restaurantsById, activitiesById),
     );
-    return tripSavedText({ moved: moved.map((chore) => chore.title), planned });
+    const cooks =
+      after.kind === 'holiday' || household
+        ? []
+        : tripCooks(
+            entries,
+            {
+              from: after.from,
+              to: after.to,
+              memberIds: after.members.map((person) => person.memberId),
+              draft: after.draft === true,
+            },
+            members,
+          );
+    return tripSavedText({ moved: moved.map((chore) => chore.title), planned, standIns, cooks });
   };
 }

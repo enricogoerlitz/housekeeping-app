@@ -43,7 +43,7 @@ import {
   TAB_BAR_HEIGHT,
   useBottomInset,
 } from './shell';
-import { ToneContext, useBreakpoint, useTheme } from './theme-context';
+import { holdLayout, ToneContext, useBreakpoint, useTheme } from './theme-context';
 import {
   fieldBox,
   keyboardLeaving,
@@ -107,6 +107,11 @@ export interface SheetProps {
   visible: boolean;
   onClose: () => void;
   title: string;
+  /**
+   * Spec 0215, REQ-008 (Y14-04): a question ("Einkauf beenden?"): it starts on its cancel answer,
+   * as one that deletes does.
+   */
+  question?: boolean;
   children?: ReactNode;
   /** Fixed area between the title and the scrolling middle, e.g. view tabs or a search field. */
   header?: ReactNode;
@@ -506,6 +511,11 @@ export function Sheet(given: SheetProps) {
   const [mounted, setMounted] = useState(props.visible);
   // Mounted at once on opening; unmounted only once the fade-out has finished.
   if (props.visible && !mounted) setMounted(true);
+  // Spec 0215, REQ-002 (D14-02): while it stands, a resize across the phone width keeps the page's
+  // layout, so the page and the typed text in the window are not drawn anew.
+  const widthNow = useRef(width);
+  widthNow.current = width;
+  useLayoutEffect(() => (mounted ? holdLayout(widthNow.current) : undefined), [mounted]);
   // Spec 0116, REQ-004 (R-09): opened in the tap that asks for the keyboard, the window slides in
   // at once and arrives with the keyboard. Waiting for it (spec 0044, AC-024) let the keyboard come
   // ~0.37 s first and the window after it; its slide goes by drawn frames instead (below).
@@ -1156,7 +1166,8 @@ export function Sheet(given: SheetProps) {
     const node = panel.current as unknown;
     if (typeof HTMLElement === 'undefined' || !(node instanceof HTMLElement)) return;
     const active = document.activeElement;
-    const asks = props.actions?.primary?.destructive ? props.actions.cancel : undefined;
+    const asks =
+      props.actions?.primary?.destructive || props.question ? props.actions?.cancel : undefined;
     const safe = asks ? safeAnswer(node, asks.label) : undefined;
     // A field with the cursor (the tap's keyboard, the page's field) keeps it: the window's own
     // field or the field's leaving decide. Spec 0203, REQ-007 (Y12-07): a question asked then
@@ -1190,6 +1201,41 @@ export function Sheet(given: SheetProps) {
     document.addEventListener('pointerdown', stop, true);
     return stop;
     // eslint-disable-next-line react-hooks/exhaustive-deps -- as it opens, with the actions then
+  }, [props.visible, mounted]);
+  // Spec 0215, REQ-008 (Y14-04): Tab past the last control goes round to the first, Shift+Tab
+  // before the first to the last. react-native-web's focus trap tries every element in order and
+  // took the window's own frame (focusable by script, REQ-016) as the first.
+  useEffect(() => {
+    if (!props.visible || !mounted) return undefined;
+    const node = panel.current as unknown;
+    if (typeof HTMLElement === 'undefined' || !(node instanceof HTMLElement)) return undefined;
+    let tab: { back: boolean } | undefined;
+    // Only while the Tab key is down: the trap moves the focus as its default action.
+    const onKey = (event: KeyboardEvent) => {
+      tab = event.key === 'Tab' ? { back: event.shiftKey } : undefined;
+    };
+    const onKeyUp = () => {
+      tab = undefined;
+    };
+    const round = () => {
+      if (!tab) return;
+      const { back } = tab;
+      tab = undefined;
+      // Once the trap is done with this focus.
+      queueMicrotask(() => {
+        if (document.activeElement !== node) return;
+        const controls = tabbable(node);
+        (back ? controls.at(-1) : controls[0])?.focus({ preventScroll: true });
+      });
+    };
+    document.addEventListener('keydown', onKey, true);
+    document.addEventListener('keyup', onKeyUp, true);
+    node.addEventListener('focus', round);
+    return () => {
+      document.removeEventListener('keydown', onKey, true);
+      document.removeEventListener('keyup', onKeyUp, true);
+      node.removeEventListener('focus', round);
+    };
   }, [props.visible, mounted]);
   function focusLate(input: unknown) {
     if (typeof document === 'undefined') {
@@ -2241,6 +2287,10 @@ export function ToastHost() {
   );
   // Spec 0184, REQ-004 (F10-04): beside the head's buttons at the top edge.
   const { align, ...edge } = 'align' in place ? place : { ...place, align: undefined };
+  // Spec 0215, REQ-001 (A14-01): standing over the head's buttons ("Beenden" in "Einkaufen") the
+  // toast takes a tap on its message itself; let through, it pressed the button no one saw.
+  const overButtons =
+    'top' in place && toastCovers({ ...toastBox, windowWidth: width }, place.top, place.align);
   if (
     place === placed &&
     (pinned?.id !== now.id ||
@@ -2270,7 +2320,8 @@ export function ToastHost() {
             accessibilityRole={state ? 'alert' : undefined}
             // Spec 0075, AC-004: only its button takes touches; a finger that starts scrolling on
             // the message moves the page below, which else stood still for as long as it showed.
-            pointerEvents={state ? 'box-none' : 'none'}
+            // Over buttons the whole toast takes them (spec 0215, REQ-001).
+            pointerEvents={state ? (overButtons ? 'auto' : 'box-none') : 'none'}
             onLayout={(event) => setToastWidth(event.nativeEvent.layout.width)}
             style={{
               flexDirection: 'row',
@@ -2469,5 +2520,20 @@ function ToastButton(props: {
         {props.label}
       </Text>
     </Pressable>
+  );
+}
+
+/** The controls Tab stops at inside `root`, in order. */
+function tabbable(root: HTMLElement): HTMLElement[] {
+  return [
+    ...root.querySelectorAll<HTMLElement>(
+      'a[href], button, input, select, textarea, [tabindex]:not([tabindex="-1"])',
+    ),
+  ].filter(
+    (element) =>
+      element.tabIndex >= 0 &&
+      !(element as HTMLButtonElement).disabled &&
+      element.getAttribute('aria-hidden') !== 'true' &&
+      element.closest('[aria-hidden="true"]') === null,
   );
 }

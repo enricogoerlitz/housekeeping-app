@@ -73,6 +73,7 @@ export * from './list-sorts';
 export * from './list-views';
 export * from './recipe-editor';
 export * from './recipe-deletion';
+export * from './plan-consequences';
 export * from './place-deletion';
 export * from './plan-recipe';
 export * from './packing';

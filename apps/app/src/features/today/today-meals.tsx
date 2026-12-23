@@ -385,8 +385,11 @@ function PlannedCard(props: {
         <Text
           variant="cardTitle"
           numberOfLines={2}
-          // Whole words only, too long ones cut with "…" (spec 0057, REQ-004).
+          // Whole words only, too long ones cut with "…" (spec 0057, REQ-004). Spec 0215, REQ-011
+          // (A14-03): "Kichererbsen-" a pixel wider than three cards' line breaks after its
+          // hyphen; Chrome cut line 1 to "Kichererbse…" and went on with "Eintopf".
           wholeWords
+          hangingHyphens
           style={{ minHeight: theme.type.cardTitle.lineHeight * 2 }}
         >
           {props.title}

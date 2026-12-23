@@ -3,8 +3,14 @@ import {
   discardRecipePhoto,
   OfflineError,
   recipeDeletionListShare,
+  recipeDeletionSummary,
 } from '@housekeeping/api';
-import { deletedNotice, deletionListQuestion, type Recipe } from '@housekeeping/core';
+import {
+  deletedNotice,
+  deletionListQuestion,
+  recipeDeletionQuestion,
+  type Recipe,
+} from '@housekeeping/core';
 import { Button, Sheet, Stack, Text, toast } from '@housekeeping/ui';
 import { useState, type ReactNode } from 'react';
 
@@ -31,6 +37,11 @@ export function useDeleteRecipe(
 ): { remove: () => void; dialog: ReactNode } {
   const online = useOnlineOnly();
   const [asking, setAsking] = useState<{ entries: number; ingredients: number }>();
+  // Spec 0215, REQ-013 (L14-03): the question names what goes besides and what stays as text.
+  const summary = () => {
+    const counts = recipeDeletionSummary(recipe.id);
+    return counts ? recipeDeletionQuestion(counts) : undefined;
+  };
 
   const run = (withList: boolean) => {
     setAsking(undefined);
@@ -69,6 +80,7 @@ export function useDeleteRecipe(
     else {
       confirmFirst({
         title: `„${recipe.title}“ löschen?`,
+        message: summary(),
         confirmLabel: 'Löschen',
         onConfirm: () => run(false),
         testID: 'confirm-delete-recipe',
@@ -112,7 +124,9 @@ export function useDeleteRecipe(
         </Stack>
       }
     >
-      <Text testID="recipe-delete-message">{deletionListQuestion(asking)}</Text>
+      <Text testID="recipe-delete-message">
+        {[deletionListQuestion(asking), summary()].filter(Boolean).join(' ')}
+      </Text>
     </Sheet>
   ) : null;
 

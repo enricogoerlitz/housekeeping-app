@@ -153,9 +153,13 @@ export function ExperienceTabs(props: ExperienceTabsProps) {
             // Spec 0069 (Enrico 01.12.): on phones the bar lies over the pages and each page keeps its
             // room free itself, so a page opened without the bar (the agent) slides in over a page
             // that keeps its layout; before, the bar went at the tap and the page behind grew.
-            screenLayout={
-              isPhone ? (args) => <BarRoom route={args.route}>{args.children}</BarRoom> : undefined
-            }
+            // Spec 0215, REQ-002 (D14-02): on every width, so the page keeps its tree (and what is
+            // typed in its window) when the window gets narrower than a phone or wider again.
+            screenLayout={(args) => (
+              <BarRoom route={args.route} phone={isPhone}>
+                {args.children}
+              </BarRoom>
+            )}
             // "Zurück" from a page under "Verwalten" or the settings returns to the tab it was opened
             // from (spec 0005, AC-054).
             backBehavior="history"
@@ -237,9 +241,9 @@ function PendingLine() {
 
 /**
  * The room of the tab bar under a page on phones; none under a page that covers the bar: the agent,
- * or cooking and store mode while their tab is the one shown.
+ * or cooking and store mode while their tab is the one shown. Wider, only the page's frame.
  */
-function BarRoom(props: { route: { name: string }; children: ReactNode }) {
+function BarRoom(props: { route: { name: string }; phone: boolean; children: ReactNode }) {
   const bottom = useBottomInset();
   const keyboard = useKeyboard();
   const focused = useIsFocused();
@@ -254,10 +258,10 @@ function BarRoom(props: { route: { name: string }; children: ReactNode }) {
       <View style={{ flex: 1 }}>{props.children}</View>
       {/* Spec 0091: a keyboard only expected leaves the bar its room until it comes. Spec 0168,
           AC-002: on the web the room goes and comes back with the page height, as the bar does. */}
-      {(Platform.OS === 'web' || !keyboard.open || keyboard.expected) && !covers ? (
+      {props.phone && (Platform.OS === 'web' || !keyboard.open || keyboard.expected) && !covers ? (
         <View style={{ height: TAB_BAR_HEIGHT + bottom }} {...TAB_BAR_ROOM} />
       ) : null}
-      {barLeaves ? <TabBarCopy /> : null}
+      {props.phone && barLeaves ? <TabBarCopy /> : null}
     </View>
   );
 }

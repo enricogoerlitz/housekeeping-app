@@ -11,6 +11,7 @@ import {
   formatPickerDate,
   isSelectableMoveDay,
   MAX_ENTRY_NOTES,
+  mealClashHint,
   monthPickerStart,
   moveBounds,
   slotForTime,
@@ -38,6 +39,7 @@ import { useState, type ComponentRef, type Dispatch, type Ref } from 'react';
 import { ScrollView, TextInput, View } from 'react-native';
 
 import { RepeatFields } from '@/features/activities/series-fields';
+import { useEntryTitle } from '@/features/calendar/move-entry';
 import { PlanDateCalendar } from '@/lib/plan-date-calendar';
 import { useRevealChip } from '@/lib/reveal-chip';
 
@@ -198,6 +200,7 @@ export function AddEntryDetails(props: {
   const entries = usePlanEntries();
   const members = useMembers();
   const membersById = useMembersById();
+  const titleOf = useEntryTitle();
   const { choice, day, later, slotId, portions } = state;
   if (!choice) return null;
 
@@ -211,6 +214,18 @@ export function AddEntryDetails(props: {
   const repeating =
     repeatable && !!day && !later && (props.repeat?.value.kind ?? 'none') !== 'none';
   const slotOrder = slots.map((slot) => slot.id);
+  // Spec 0215, REQ-015 (L14-06): a restaurant on a meal with a dish, or a dish on one at a
+  // restaurant, says so before it is saved.
+  const clash = later
+    ? undefined
+    : mealClashHint({
+        kind: choice.kind,
+        entries,
+        date: day,
+        slotId,
+        slotName: slots.find((slot) => slot.id === slotId)?.name ?? '',
+        titleOf,
+      });
 
   // REQ-012: leftovers lie after their dish; earlier Tageszeiten of its day are greyed out.
   const leftoverBounds =
@@ -290,6 +305,11 @@ export function AddEntryDetails(props: {
           testID="add-entry-slot"
         />
       )}
+      {clash ? (
+        <Text variant="small" color="muted" testID="add-entry-meal-clash">
+          {clash}
+        </Text>
+      ) : null}
       {choice.kind === 'text' ? (
         <TextField
           label="Was gibt es?"

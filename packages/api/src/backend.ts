@@ -383,7 +383,15 @@ export function createEngine(options: EngineOptions): Engine {
         void ctx.drain();
       },
       offline: () => rebuild(),
-      foreground: () => void ctx.requestPull(),
+      foreground: () => {
+        // Spec 0215, REQ-012 (L14-17): the household this tab shows is the one to start with
+        // next time, not the one a tab in the background stored last.
+        const shown = options.readActiveHouseholdId?.() ?? ctx.appState?.activeHouseholdId;
+        if (ctx.chosenHouseholdId !== undefined && shown) {
+          rememberActiveHousehold(ctx, shown, true);
+        }
+        void ctx.requestPull();
+      },
     });
     unsubscribeVersionGate = versionGate.subscribe(() => {
       rebuild();
