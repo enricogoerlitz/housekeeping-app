@@ -3,6 +3,7 @@
 // in the household may change every training (spec 0111, Entscheidung 8). Each command checks every
 // document before it queues one, so nothing stops halfway.
 import {
+  changedSince,
   copyWorkoutFor,
   workoutGroupKey,
   groupPartners,
@@ -14,6 +15,7 @@ import {
   planExercises,
   startPlannedWorkout,
   togetherWorkoutFor,
+  undoRefusedMessage,
   WorkoutSchema,
   type ISODate,
   type Workout,
@@ -219,9 +221,19 @@ export function addTrainingPartner(
   return addTrainingPartnerWithUndo(workoutId, memberId, options).workout;
 }
 
-/** „Rückgängig“ of a join: the training it made goes, a linked one gets its group back. */
+/**
+ * „Rückgängig“ of a join: the training it made goes, a linked one gets its group back. Spec 0221,
+ * REQ-001: a training someone worked in since is not deleted; throws the hint that says so.
+ */
 export function undoJoin(undo: JoinUndo): void {
-  if (undo.created) deleteWorkout(undo.created.id);
+  const { created } = undo;
+  if (created) {
+    const now = getData().workouts.find((workout) => workout.id === created.id);
+    const { currentMemberId, members } = getState();
+    const conflict = changedSince(created, now, currentMemberId);
+    if (conflict) throw new Error(undoRefusedMessage(conflict, currentMemberId, members));
+    deleteWorkout(created.id);
+  }
   const before = undo.linked;
   if (!before) return;
   changeTraining(before.id, (workout) => ({ ...workout, groupId: before.groupId ?? before.id }));

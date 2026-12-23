@@ -1,4 +1,4 @@
-import { NotSavedError } from '@housekeeping/api';
+import { deviceSession, NotSavedError } from '@housekeeping/api';
 import { toast } from '@housekeeping/ui';
 import { useEffect, useRef, useState } from 'react';
 
@@ -35,17 +35,22 @@ export function useHeldSave(): {
     [],
   );
   const run = async <T>(save: () => Promise<T>, name: string) => {
+    const session = deviceSession();
     setSaving(true);
     setNotSaved(false);
     try {
       const value = await save();
+      // Spec 0221, REQ-003: the session ended meanwhile; what a window says after a save names
+      // titles.
+      if (deviceSession() !== session) return { ok: false as const, message: FAILED_MESSAGE };
       // On success the caller closes the window; no state to reset in a window that is going.
       if (open.current) setSaving(false);
       return { ok: true as const, value };
     } catch (caught) {
       const message = errorMessage(caught, FAILED_MESSAGE);
       if (!open.current) {
-        toast.show({ message: `${name}: ${message}` });
+        // Spec 0221, REQ-003: not on the sign-in page, nor to whoever signs in next.
+        if (deviceSession() === session) toast.show({ message: `${name}: ${message}` });
       } else {
         setNotSaved(caught instanceof NotSavedError);
         setSaving(false);

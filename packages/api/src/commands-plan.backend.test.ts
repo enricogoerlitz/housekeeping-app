@@ -19,6 +19,7 @@ import {
   defaultEaterIds,
   movePlanEntry,
   RECIPE_GONE_MESSAGE,
+  plannedEntryUndo,
   removePlanEntry,
   saveEntry,
   setEntryReminder,
@@ -1489,5 +1490,111 @@ describe('Rückgängig after a change by someone else (spec 0191)', () => {
     await fx.settle(enrico);
     fx.environment.setOnline(false);
     expect(() => restore()).toThrow(OfflineError);
+  });
+});
+
+// Spec 0221, REQ-002: "Rückgängig" of the duplicate hint deletes only the own, unchanged entry.
+describe('Rückgängig of the duplicate hint (spec 0221)', () => {
+  const dish = {
+    date: addDays(TODAY, 2),
+    slotId: SLOT_DINNER,
+    kind: 'recipe' as const,
+    recipeId: 'rec-mango-curry',
+    eaterIds: [ENRICO],
+  };
+  const nadja = () => fx.server.transport(NADJA);
+
+  it('AC-005: Nadja changes it while the hint stands → it stays with her change', async () => {
+    const enrico = await fx.startEnrico();
+    const id = addPlanEntry(dish);
+    await fx.settle(enrico);
+    const undo = plannedEntryUndo(id);
+    await nadja().applyChanges(H, [
+      { kind: 'patch', table: 'meal_plan_entries', id, changes: { notes: 'Ohne Koriander' } },
+    ]);
+    await fx.settle(enrico);
+    fx.clearCalls();
+    expect(undo).toThrow('Inzwischen von Nadja geändert – nichts rückgängig gemacht');
+    await fx.settle(enrico);
+    expect(entryById(id)?.notes).toBe('Ohne Koriander');
+    expect(fx.calls).toEqual([]);
+  });
+
+  it('AC-006: unchanged → only this entry goes', async () => {
+    const enrico = await fx.startEnrico();
+    const other = addPlanEntry(dish);
+    const id = addPlanEntry(dish);
+    await fx.settle(enrico);
+    const undo = plannedEntryUndo(id);
+    await fx.settle(enrico);
+    undo();
+    await fx.settle(enrico);
+    expect(entryById(id)).toBeUndefined();
+    expect(entryById(other)).toBeDefined();
+    expect(fx.server.row(H, 'meal_plan_entries', id)).toBeUndefined();
+  });
+
+  it('AC-007: Nadja deleted it meanwhile → said, nothing sent', async () => {
+    const enrico = await fx.startEnrico();
+    const id = addPlanEntry(dish);
+    await fx.settle(enrico);
+    const undo = plannedEntryUndo(id);
+    await nadja().applyChanges(H, [{ kind: 'delete', table: 'meal_plan_entries', id }]);
+    await fx.settle(enrico);
+    fx.clearCalls();
+    expect(undo).toThrow('Inzwischen gelöscht – nichts rückgängig gemacht');
+    await fx.settle(enrico);
+    expect(fx.calls).toEqual([]);
+  });
+
+  it('AC-008: leftovers of it planned since would go with it → both stay', async () => {
+    const enrico = await fx.startEnrico();
+    const id = addPlanEntry(dish);
+    await fx.settle(enrico);
+    const undo = plannedEntryUndo(id);
+    const leftovers = crypto.randomUUID();
+    const { created_at, updated_at, updated_by, ...row } = fx.server.row(
+      H,
+      'meal_plan_entries',
+      id,
+    )!;
+    await nadja().applyChanges(H, [
+      {
+        kind: 'insert',
+        table: 'meal_plan_entries',
+        row: {
+          ...row,
+          id: leftovers,
+          kind: 'leftovers',
+          leftovers_of_entry_id: id,
+          date: addDays(TODAY, 3),
+        },
+      },
+    ]);
+    await fx.settle(enrico);
+    expect(entryById(leftovers)?.kind).toBe('leftovers');
+    expect(undo).toThrow('Inzwischen von Nadja geändert – nichts rückgängig gemacht');
+    await fx.settle(enrico);
+    expect(entryById(id)).toBeDefined();
+    expect(entryById(leftovers)).toBeDefined();
+  });
+
+  it('AC-006: leftovers planned along with it by myself go too', async () => {
+    const enrico = await fx.startEnrico();
+    const id = addPlanEntry(dish);
+    const leftovers = addPlanEntry({
+      date: addDays(TODAY, 3),
+      slotId: SLOT_DINNER,
+      kind: 'leftovers',
+      recipeId: 'rec-mango-curry',
+      leftoversOfEntryId: id,
+      eaterIds: [ENRICO],
+    });
+    const undo = plannedEntryUndo(id);
+    await fx.settle(enrico);
+    undo();
+    await fx.settle(enrico);
+    expect(entryById(id)).toBeUndefined();
+    expect(entryById(leftovers)).toBeUndefined();
   });
 });

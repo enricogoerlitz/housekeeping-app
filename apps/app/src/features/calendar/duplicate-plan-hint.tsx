@@ -1,5 +1,5 @@
 import {
-  removePlanEntry,
+  plannedEntryUndo,
   useCurrentMemberId,
   useHousehold,
   useMembers,
@@ -33,6 +33,10 @@ export function DuplicatePlanHint() {
   useEffect(() => {
     const known = seen.current;
     if (!known) return;
+    // Spec 0221, AC-009: someone else planned it; changed by me later it is still not my own.
+    for (const entry of entries) {
+      if (entry.updatedBy !== undefined && entry.updatedBy !== me) known.add(entry.id);
+    }
     const hints = duplicatePlanHints({
       entries,
       me,
@@ -45,7 +49,8 @@ export function DuplicatePlanHint() {
     for (const hint of hints) {
       known.add(hint.entryId);
       // Spec 0202, REQ-013 (Z12-09): "Rückgängig" takes the own, second entry away again (with
-      // what it put on the list); a write, so not offline.
+      // what it put on the list); a write, so not offline. Spec 0221: only while it is unchanged.
+      const undo = plannedEntryUndo(hint.entryId);
       toast.show({
         message: hint.message,
         ...(offline
@@ -54,7 +59,7 @@ export function DuplicatePlanHint() {
               actionLabel: 'Rückgängig',
               onAction: () => {
                 try {
-                  removePlanEntry(hint.entryId, { withList: true });
+                  undo();
                 } catch (caught) {
                   toast.show({ message: errorMessage(caught, 'Entfernen hat nicht geklappt.') });
                 }

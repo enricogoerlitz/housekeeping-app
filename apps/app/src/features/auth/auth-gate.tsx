@@ -32,6 +32,8 @@ function clearDeviceStores(): void {
   clearSearchIndex();
   // Spec 0187, REQ-001: what was typed and not sent ("Was fehlt?", comments).
   forgetKeptDrafts();
+  // Spec 0221, REQ-003: a hint names dishes and people; last, so nothing keeps the rest.
+  toast.hide();
 }
 
 /**

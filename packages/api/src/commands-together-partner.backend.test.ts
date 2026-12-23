@@ -1,6 +1,6 @@
 // Spec 0201, REQ-010 (SH11-16): a partner taken in can be taken out again, with „Rückgängig“; her
 // training made for it goes, her own training that was only linked stays and leaves the group.
-import { addExercise, addSet, groupPartners, toggleSet } from '@housekeeping/core';
+import { addExercise, addSet, groupPartners, toggleSet, type Workout } from '@housekeeping/core';
 import { describe, expect, it } from 'vitest';
 
 import { withBackend } from './backend-test-helpers';
@@ -176,5 +176,100 @@ describe('„Rückgängig“ of a join (spec 0201, REQ-010, Entscheidung 9)', ()
     expect(visible(herOwn.id)).toBeDefined();
     expect(partners(mine.id)).toEqual([]);
     expect(fx.server.row(SPORT, 'workouts', mine.id)).toMatchObject({ group_id: mine.id });
+  });
+});
+
+// Spec 0221 (security check of the release diff): the training a join made is deleted only while
+// nobody worked in it.
+describe('„Rückgängig“ of a join spares work done since (spec 0221, REQ-001)', () => {
+  /** Nadja's own device, passive: it writes through her transport. */
+  async function nadjaSaves(id: string, change: (workout: Workout) => Workout) {
+    const workout = visible(id)!;
+    await fx.server.transport(NADJA).saveWorkout(
+      SPORT,
+      {
+        ...change(workout),
+        editedAt: new Date(Date.parse(workout.editedAt) + 1).toISOString(),
+      },
+      false,
+    );
+  }
+  const tick = (workout: Workout) =>
+    toggleSet(
+      workout,
+      workout.exercises[0]!.id,
+      workout.exercises[0]!.sets[0]!.id,
+      new Date().toISOString(),
+    );
+
+  it('AC-001: Nadja enters sets while the notice stands → her training stays', async () => {
+    const enrico = await start();
+    const mine = myPush();
+    const { workout: hers, undo } = addTrainingPartnerWithUndo(mine.id, NADJA);
+    await fx.settle(enrico);
+    await nadjaSaves(hers.id, tick);
+    await fx.settle(enrico);
+    expect(visible(hers.id)!.exercises[0]!.sets[0]!.doneAt).toBeDefined();
+    fx.clearCalls();
+    expect(() => undoJoin(undo)).toThrow(
+      'Inzwischen von Nadja geändert – nichts rückgängig gemacht',
+    );
+    await fx.settle(enrico);
+    expect(visible(hers.id)!.exercises[0]!.sets[0]!.doneAt).toBeDefined();
+    expect(fx.server.row(SPORT, 'workouts', hers.id)).toBeDefined();
+    expect(fx.calls).toEqual([]);
+  });
+
+  it('AC-002: nobody changed it → it goes, before and after the server answered', async () => {
+    const enrico = await start();
+    const mine = myPush();
+    const first = addTrainingPartnerWithUndo(mine.id, NADJA);
+    undoJoin(first.undo);
+    expect(visible(first.workout.id)).toBeUndefined();
+    await fx.settle(enrico);
+    const second = addTrainingPartnerWithUndo(mine.id, NADJA);
+    await fx.settle(enrico);
+    expect(visible(second.workout.id)!.updatedBy).toBe(ENRICO);
+    undoJoin(second.undo);
+    await fx.settle(enrico);
+    expect(visible(second.workout.id)).toBeUndefined();
+    expect(fx.server.row(SPORT, 'workouts', second.workout.id)).toBeUndefined();
+  });
+
+  it('AC-003: Nadja deleted it meanwhile → said, nothing sent', async () => {
+    const enrico = await start();
+    const mine = myPush();
+    const { workout: hers, undo } = addTrainingPartnerWithUndo(mine.id, NADJA);
+    await fx.settle(enrico);
+    await fx.server.transport(NADJA).deleteWorkout(SPORT, hers.id, new Date().toISOString());
+    await fx.settle(enrico);
+    expect(visible(hers.id)).toBeUndefined();
+    fx.clearCalls();
+    expect(() => undoJoin(undo)).toThrow('Inzwischen gelöscht – nichts rückgängig gemacht');
+    await fx.settle(enrico);
+    expect(fx.calls).toEqual([]);
+  });
+
+  it('AC-004: my own sets in the training I joined with → it stays', async () => {
+    const enrico = await start();
+    const hers = planTraining({
+      sportKey: 'strength',
+      name: 'Beine',
+      date: today(),
+      memberId: NADJA,
+    });
+    changeTraining(hers.id, (workout) =>
+      addSet(
+        addExercise(workout, { name: 'Kniebeuge', logType: 'weight_reps' }, uuid(5003)),
+        uuid(5003),
+        uuid(5004),
+        { reps: 5, weightKg: 40 },
+      ),
+    );
+    const { workout: mine, undo } = trainTogetherWithUndo(hers.id);
+    await fx.settle(enrico);
+    changeTraining(mine.id, tick);
+    expect(() => undoJoin(undo)).toThrow('Inzwischen geändert – nichts rückgängig gemacht');
+    expect(visible(mine.id)).toBeDefined();
   });
 });

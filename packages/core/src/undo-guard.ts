@@ -71,9 +71,44 @@ export function undoConflict(
   return undefined;
 }
 
+const isNothing = (value: unknown) =>
+  value === undefined || value === null || (Array.isArray(value) && value.length === 0);
+
+/** What people see of an object: without its stamps, key order and empty values. */
+function contentOf(value: object): string {
+  return JSON.stringify(
+    { ...value, editedAt: undefined, updatedBy: undefined, createdAt: undefined },
+    (_, part: unknown) =>
+      part !== null && typeof part === 'object' && !Array.isArray(part)
+        ? Object.fromEntries(
+            Object.entries(part)
+              .filter(([, inner]) => !isNothing(inner))
+              .sort(([a], [b]) => (a < b ? -1 : 1)),
+          )
+        : part,
+  );
+}
+
+/**
+ * Spec 0221: for a "Rückgängig" that deletes what the own action made (a training of a join, a dish
+ * planned twice), outside `undoConflict`: `now` differs from `seen` or was changed last by someone
+ * else. Undefined when it may be deleted.
+ */
+export function changedSince(
+  seen: object | undefined,
+  now: { updatedBy?: Id | null } | undefined,
+  me: Id,
+): Pick<UndoConflict, 'kind' | 'updatedBy'> | undefined {
+  if (!now) return { kind: 'deleted' };
+  const by = now.updatedBy ?? undefined;
+  const byOther = by !== undefined && by !== me;
+  if (seen && !byOther && contentOf(seen) === contentOf(now)) return undefined;
+  return { kind: 'changed', ...(by === undefined ? {} : { updatedBy: by }) };
+}
+
 /** What "Rückgängig" says when it took nothing back (AC-007, AC-010, AC-012). */
 export function undoRefusedMessage(
-  conflict: UndoConflict,
+  conflict: Pick<UndoConflict, 'kind' | 'updatedBy'> & Partial<UndoConflict>,
   me: Id,
   members: readonly { id: Id; name: string }[],
 ): string {

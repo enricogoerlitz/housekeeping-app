@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { TableRows } from './sync-delta';
-import { settledRows, undoConflict, undoRefusedMessage } from './undo-guard';
+import { changedSince, settledRows, undoConflict, undoRefusedMessage } from './undo-guard';
 
 // Spec 0191, REQ-003 (Z11-02): "Rückgängig" only takes back what nobody changed since.
 
@@ -135,5 +135,58 @@ describe('undoRefusedMessage', () => {
     expect(undoRefusedMessage({ table: 't', id: 'x', kind: 'deleted' }, 'nadja', members)).toBe(
       'Inzwischen gelöscht – nichts rückgängig gemacht',
     );
+  });
+});
+
+// Spec 0221: a "Rückgängig" that deletes what the own action made compares its content.
+describe('changedSince (spec 0221)', () => {
+  const seen = {
+    id: 'w',
+    name: 'Push',
+    track: undefined as object | null | undefined,
+    editedAt: 't1',
+    updatedBy: null as string | null,
+    exercises: [{ id: 'x', sets: [{ id: 's', reps: 8, weightKg: 60 }] }],
+  };
+
+  it('AC-002: only confirmed by the server (stamps, key order, empty values) → unchanged', () => {
+    const now = {
+      ...seen,
+      track: null,
+      routes: [],
+      editedAt: 't2',
+      updatedBy: 'enrico',
+      exercises: [{ sets: [{ weightKg: 60, id: 's', reps: 8, doneAt: undefined }], id: 'x' }],
+    };
+    expect(changedSince(seen, now, 'enrico')).toBeUndefined();
+  });
+
+  it('AC-001: her set → changed, by her', () => {
+    const now = {
+      ...seen,
+      updatedBy: 'nadja',
+      exercises: [{ id: 'x', sets: [{ id: 's', reps: 8, weightKg: 60, doneAt: 't2' }] }],
+    };
+    expect(changedSince(seen, now, 'enrico')).toEqual({ kind: 'changed', updatedBy: 'nadja' });
+  });
+
+  it('AC-004: my own later set, a set taken away, a note → changed', () => {
+    for (const change of [
+      { exercises: [{ id: 'x', sets: [{ id: 's', reps: 9, weightKg: 60 }] }] },
+      { exercises: [{ id: 'x', sets: [] }] },
+      { note: 'Knie' },
+    ]) {
+      const now = { ...seen, ...change, updatedBy: 'enrico' };
+      expect(changedSince(seen, now, 'enrico')).toEqual({ kind: 'changed', updatedBy: 'enrico' });
+    }
+  });
+
+  it('AC-005: changed last by someone else, though it reads the same → changed', () => {
+    expect(changedSince(seen, { ...seen, updatedBy: 'nadja' }, 'enrico')?.kind).toBe('changed');
+  });
+
+  it('AC-003, AC-008: gone → deleted; not there before → changed', () => {
+    expect(changedSince(seen, undefined, 'enrico')).toEqual({ kind: 'deleted' });
+    expect(changedSince(undefined, seen, 'enrico')).toEqual({ kind: 'changed' });
   });
 });
