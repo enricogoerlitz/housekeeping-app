@@ -3,7 +3,6 @@ import { Platform, View, type LayoutChangeEvent } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { tabBarGap } from './bottom-inset';
-import { installedApp } from './dom-input';
 import { useKeyboard } from './keyboard';
 import { useTheme } from './theme-context';
 import { useGlass } from './use-glass';
@@ -36,7 +35,7 @@ const barRoomMark = (part: 'end' | 'dock' | 'below') =>
 /** The room below the floating bar, down to the bottom edge of the screen. */
 export function useTabBarGap(): number {
   const { bottom } = useSafeAreaInsets();
-  return tabBarGap(bottom, Platform.OS === 'ios' || installedApp());
+  return tabBarGap(bottom);
 }
 
 /** From the bottom edge of the screen to the top of the floating bar. */

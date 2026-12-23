@@ -14,16 +14,13 @@ export function bottomInset(safeAreaBottom: number, minimum = 0): number {
   return safeAreaBottom > 0 ? safeAreaBottom + HOME_BAR_GAP : minimum;
 }
 
-/** The home bar of an iPhone is drawn in the lowest 13 pt of the safe area. */
-const HOME_BAR = 13;
 /** Between the floating tab bar and the edge of a screen without a safe area. */
 const FLOAT_GAP = 12;
 
 /**
- * Spec 0227: the room below the floating tab bar. On an iPhone it stands right above the home bar,
- * inside the safe area: it is inset at the sides, clear of the rounded corners. Elsewhere (Android's
- * gesture line or its three buttons) it keeps the whole safe area.
+ * Spec 0227: the room below the floating tab bar, the whole safe area. Right above an iPhone's home
+ * bar, inside the safe area, it stood too low (Enrico, 23.12.2026).
  */
-export function tabBarGap(safeAreaBottom: number, homeBar: boolean): number {
-  return Math.max(FLOAT_GAP, homeBar ? safeAreaBottom - HOME_BAR : safeAreaBottom);
+export function tabBarGap(safeAreaBottom: number): number {
+  return Math.max(FLOAT_GAP, safeAreaBottom);
 }
