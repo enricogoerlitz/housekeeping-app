@@ -150,7 +150,8 @@ in einer Zeile.
    Farbe reichen nicht: In vielen Hallen ist die Farbe der Grad. Der Chip nimmt die Notiz nicht mit.
 8. „Kardio“ ist als Körperteil nicht dabei: Danach plant niemand seinen Split; die Sportart zeigt es. Eine Übung mit
    mehreren Körperteilen zählt bei jedem. Ändert man den Körperteil im Katalog, ändert sich auch die Vergangenheit.
-9. „Läufe“ filtert man über ein Menü statt über Chips, damit die Pace am Handy ohne Rollen zu sehen ist. Wandern und
+9. „Läufe“ filtert man über ein Menü statt über Chips, damit die Pace am Handy höher steht: bei einer
+   Person ohne Rollen zu sehen, bei „Alle“ auf einem kleinen iPhone in Safari knapp darunter. Wandern und
    Spaziergang zeigen keine Pace.
 10. „Routen“ (Summenzeile je Person, Spec 0144, AC-022) ersetzt die Tabelle je Grad.
 
