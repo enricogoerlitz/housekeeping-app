@@ -391,3 +391,49 @@ export function GoalBar(props: {
     </View>
   );
 }
+
+export interface SharePart {
+  key: string;
+  value: number;
+  /** Paler: the lesser part of the same thing („Top“ beside „Flash“). */
+  pale?: boolean;
+}
+
+/**
+ * Spec 0233, REQ-007: a quiet bar in a row of a table, its length the share of the table's largest
+ * value, its parts in one Personenfarbe. Decoration: the row says the numbers beside it.
+ */
+export function ShareBar(props: {
+  parts: readonly SharePart[];
+  /** The value of a full bar. */
+  max: number;
+  /** A Personenfarbe key; the accent without one. */
+  color?: string;
+  testID?: string;
+}) {
+  const colorOf = useSeriesColor();
+  const parts = props.parts.filter((part) => part.value > 0);
+  return (
+    <View
+      testID={props.testID}
+      aria-hidden
+      importantForAccessibility="no-hide-descendants"
+      style={{ flexDirection: 'row', gap: 2, height: 10 }}
+    >
+      {parts.map((part) => (
+        <View
+          key={part.key}
+          testID={props.testID ? `${props.testID}-${part.key}` : undefined}
+          style={{
+            width: `${Math.min(1, part.value / Math.max(1, props.max)) * 100}%`,
+            flexShrink: 1,
+            minWidth: 4,
+            borderRadius: 3,
+            backgroundColor: colorOf(props.color),
+            opacity: part.pale ? 0.4 : 1,
+          }}
+        />
+      ))}
+    </View>
+  );
+}

@@ -41,7 +41,7 @@ import { useOnlineOnly } from '@/features/shell/offline';
 import { useOriginBack, usePageParams } from '@/lib/url-state';
 
 import { ExerciseSheet } from './exercise-sheet';
-import { ExerciseChart } from './progress-screen';
+import { ExerciseChart } from './progress-exercises';
 import { firstName, useMemberNames } from './sport-labels';
 import { SportPersonFilterControl, useSportPeople } from './sport-person-filter';
 import { workoutHref } from './sport-links';

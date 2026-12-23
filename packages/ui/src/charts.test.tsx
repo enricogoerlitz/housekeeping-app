@@ -1,7 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
-import { GoalBar, LineChart, WeekBars } from './charts';
+import { GoalBar, LineChart, ShareBar, WeekBars } from './charts';
 
 // Spec 0137 (Entscheidung 12): the lines of „Fortschritt“ and the bars per week.
 
@@ -109,5 +109,31 @@ describe('GoalBar (spec 0138)', () => {
     expect(bar.getAttribute('aria-valuenow')).toBe('50');
     expect(screen.getByTestId('bar-enrico')).toBeTruthy();
     expect(screen.getByTestId('bar-nadja')).toBeTruthy();
+  });
+});
+
+describe('ShareBar (spec 0233, REQ-007)', () => {
+  it('AC-018: parts as shares of the largest row, empty ones left out, hidden from readers', () => {
+    render(
+      <ShareBar
+        parts={[
+          { key: 'flash', value: 0 },
+          { key: 'top', value: 3, pale: true },
+        ]}
+        max={12}
+        color="blue"
+        testID="bar"
+      />,
+    );
+    expect(screen.getByTestId('bar').getAttribute('aria-hidden')).toBe('true');
+    expect(screen.queryByTestId('bar-flash')).toBeNull();
+    expect(screen.getByTestId('bar-top').style.width).toBe('25%');
+  });
+
+  it('never runs over its row and draws nothing without a value', () => {
+    render(<ShareBar parts={[{ key: 'top', value: 5 }]} max={0} testID="full" />);
+    expect(screen.getByTestId('full-top').style.width).toBe('100%');
+    render(<ShareBar parts={[]} max={4} testID="none" />);
+    expect(screen.getByTestId('none').childElementCount).toBe(0);
   });
 });

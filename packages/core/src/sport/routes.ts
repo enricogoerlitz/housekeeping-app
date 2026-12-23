@@ -552,69 +552,12 @@ export function recentRouteBests(
 
 // --- Fortschritt (REQ-007) ------------------------------------------------------------------------
 
-export interface RouteProgressRow {
-  memberId: Id;
-  sportKey: string;
-  trainings: number;
-  tops: number;
-  flashes: number;
-  hardest?: string;
-}
-
 const inRange = (workout: Workout, memberIds: readonly Id[], from: ISODate) =>
   workout.status === 'done' &&
   workout.memberId !== null &&
   memberIds.includes(workout.memberId) &&
   workout.date >= from &&
   (workout.routes?.length ?? 0) > 0;
-
-/** AC-022, AC-023: per person (in the order given) and Sportart, the Routen in the range. */
-export function routeProgress(
-  workouts: readonly Workout[],
-  memberIds: readonly Id[],
-  from: ISODate,
-): RouteProgressRow[] {
-  const rows = new Map<string, RouteProgressRow & { routes: WorkoutRoute[] }>();
-  for (const workout of workouts) {
-    if (!inRange(workout, memberIds, from)) continue;
-    const key = `${workout.memberId}:${workout.sportKey}`;
-    const row = rows.get(key) ?? {
-      memberId: workout.memberId!,
-      sportKey: workout.sportKey,
-      trainings: 0,
-      tops: 0,
-      flashes: 0,
-      routes: [],
-    };
-    const summary = routeSummary(workout);
-    row.trainings += 1;
-    row.tops += summary.tops;
-    row.flashes += summary.flashes;
-    row.routes.push(...(workout.routes ?? []));
-    rows.set(key, row);
-  }
-  return [...rows.values()]
-    .sort(
-      (a, b) =>
-        memberIds.indexOf(a.memberId) - memberIds.indexOf(b.memberId) ||
-        a.sportKey.localeCompare(b.sportKey),
-    )
-    .map(({ routes, ...row }) => {
-      const hardest = hardestGrade(routes, row.sportKey);
-      return { ...row, ...(hardest !== undefined ? { hardest } : {}) };
-    });
-}
-
-/** „7 Tops · 3 Flash · schwerster 6B+“ for a row of „Fortschritt“. */
-export function routeProgressText(row: RouteProgressRow): string {
-  return [
-    topsText(row.tops),
-    `${row.flashes} Flash`,
-    row.hardest ? `schwerster ${row.hardest}` : undefined,
-  ]
-    .filter(Boolean)
-    .join(' · ');
-}
 
 export interface RouteSession {
   workout: Workout;

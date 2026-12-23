@@ -17,7 +17,7 @@ import { SportHeaderActions } from './sport-header-actions';
 export type ProgressTab = NonNullable<PageParams<'fortschritt'>['reiter']>;
 
 const TABS: { value: ProgressTab; label: string }[] = [
-  { value: 'uebungen', label: 'Übungen' },
+  { value: 'uebungen', label: 'Training' },
   { value: 'koerper', label: 'Körper' },
   { value: 'ziele', label: 'Ziele' },
 ];
@@ -28,7 +28,7 @@ const TABS: { value: ProgressTab; label: string }[] = [
  */
 export const ProgressPageContext = createContext<ComponentType | undefined>(undefined);
 
-/** Shows a tab of „Fortschritt“, e.g. „Körper“ from the card on „Übungen“. */
+/** Shows a tab of „Fortschritt“. */
 export function useProgressTab(): (tab: ProgressTab) => void {
   const address = usePageParams('fortschritt');
   return (tab) => address.replace({ reiter: tab === 'uebungen' ? undefined : tab });
