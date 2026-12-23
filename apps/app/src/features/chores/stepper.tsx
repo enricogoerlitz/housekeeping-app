@@ -28,6 +28,8 @@ export function Stepper(props: {
         disabled: props.value >= props.max,
         onPress: () => props.onChange(Math.min(props.max, props.value + step)),
       }}
+      // Spec 0213, REQ-007 (Y14-03): the new value is announced, the buttons keep their names.
+      valueText={props.format(props.value)}
       testID={props.testID}
     >
       <Text

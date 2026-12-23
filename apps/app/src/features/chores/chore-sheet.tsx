@@ -38,6 +38,7 @@ import {
   type PostponeOption,
 } from '@housekeeping/core';
 import {
+  announce,
   Avatar,
   Button,
   Icon,
@@ -54,7 +55,7 @@ import {
   Unfold,
 } from '@housekeeping/ui';
 import { useRouter } from 'expo-router';
-import { useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { View } from 'react-native';
 
 import { homePageUrl } from '@/features/sport/sport-links';
@@ -93,6 +94,16 @@ interface ChoreDetailProps {
    * as always and closes the window, ✕ and "Abbrechen" save nothing.
    */
   proposal?: ChangeProposal & { row: Chore };
+  /**
+   * Spec 0213, REQ-002 (Z14-01): what the form has not saved, or undefined; told on every change,
+   * so the page can name it when somebody else deletes the chore.
+   */
+  onUnsaved?: (unsaved: { title: string } | undefined) => void;
+}
+
+interface DetailOptions {
+  /** The right column of „Alle“: a booking keeps it open with the new state (spec 0213, REQ-006). */
+  stayOpen?: boolean;
 }
 
 /** The ids of a chore's entries, as a window knows them (spec 0211, REQ-001). */
@@ -139,7 +150,10 @@ function EntryLine(props: { event: ChoreEvent; today: ISODate; prefix?: string; 
  * „Bearbeiten“ switches the same window to the form, so its size stays (AC-050). Shared by the
  * sheet (phones, „Anstehend“) and the right column of „Alle“ on wide screens (AC-047).
  */
-function useChoreDetail(props: ChoreDetailProps): {
+function useChoreDetail(
+  props: ChoreDetailProps,
+  options: DetailOptions = {},
+): {
   title: string;
   body: ReactNode;
   footer?: ReactNode;
@@ -194,10 +208,19 @@ function useChoreDetail(props: ChoreDetailProps): {
     );
   };
 
-  const withUndo = (action: () => void, message: string) => {
+  // Spec 0213, REQ-003 (Y14-06): an entry somebody else booked meanwhile is read out as it comes.
+  const meanwhileText = meanwhile
+    ? bookedMeanwhileText(meanwhile, membersById[meanwhile.doneBy]?.name ?? 'Jemand')
+    : undefined;
+  useEffect(() => {
+    if (meanwhileText) announce(meanwhileText);
+  }, [meanwhileText]);
+
+  const withUndo = (action: () => Id | null | void, message: string) => {
     const restore = snapshot();
+    let booked: Id | null | void;
     try {
-      action();
+      booked = action();
     } catch (error) {
       if (!(error instanceof ChoreBookedMeanwhileError)) throw error;
       // The window stays with the new state; the next tap is meant for it (AC-002, AC-003).
@@ -205,8 +228,13 @@ function useChoreDetail(props: ChoreDetailProps): {
       setSeen({ choreId: chore.id, ids: entryIdsOf(events, chore.id) });
       return;
     }
-    props.onClose();
     toast.show({ message, actionLabel: 'Rückgängig', onAction: undoAction(restore) });
+    if (!options.stayOpen) {
+      props.onClose();
+      return;
+    }
+    // The own entry is no news to this view: it shows the new state, not „Gerade erledigt“.
+    setSeen({ choreId: chore.id, ids: [...seenEntryIds, ...(booked ? [booked] : [])] });
   };
 
   // Spec 0174, REQ-001 (F6-04): a changed form asks before „Abbrechen“, ✕ or a drag drop it.
@@ -221,6 +249,11 @@ function useChoreDetail(props: ChoreDetailProps): {
       time.value !== timeOpened.value ||
       time.remind !== timeOpened.remind ||
       time.notice !== timeOpened.notice);
+  const unsavedTitle = edited ? draft.title : undefined;
+  const { onUnsaved } = props;
+  useEffect(() => {
+    onUnsaved?.(unsavedTitle === undefined ? undefined : { title: unsavedTitle });
+  }, [onUnsaved, unsavedTitle]);
   const stopEditing = () =>
     discardFirst(edited, proposal ? props.onClose : () => setEditing(false));
   const close = () => discardFirst(edited, props.onClose);
@@ -394,10 +427,10 @@ function useChoreDetail(props: ChoreDetailProps): {
               />
             ))}
         </Stack>
-        {meanwhile ? (
+        {meanwhile && meanwhileText ? (
           <Notice
             icon={meanwhile.kind === 'skipped' ? 'arrow-right' : 'check'}
-            text={bookedMeanwhileText(meanwhile, membersById[meanwhile.doneBy]?.name ?? 'Jemand')}
+            text={meanwhileText}
             testID="chore-meanwhile"
           />
         ) : null}
@@ -548,7 +581,7 @@ export function ChoreSheet(
 
 /** The opened chore in the right column of „Alle“ on wide screens (AC-047). */
 export function ChorePanel(props: ChoreDetailProps) {
-  const detail = useChoreDetail(props);
+  const detail = useChoreDetail(props, { stayOpen: true });
   return (
     <Surface testID="chore-panel" padding={20} style={{ gap: 18 }}>
       <Row gap={12}>

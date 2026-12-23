@@ -11,6 +11,7 @@ import {
   choreMemberIds,
   choreReasons,
   choresOfDay,
+  choreTurnLabel,
   doneByLabel,
   dueLoadLabel,
   flexibleProgress,
@@ -142,6 +143,7 @@ function DoneLink() {
 
 function DueChores(props: { chores: Chore[]; done: HouseholdRowItem[]; today: ISODate }) {
   const away = useChoreAway();
+  const events = useChoreEvents();
   const members = away.members;
   const online = useOnlineOnly();
   const check = useChoreCheckWindow(props.chores);
@@ -167,6 +169,9 @@ function DueChores(props: { chores: Chore[]; done: HouseholdRowItem[]; today: IS
             const assignees = choreMemberIds(chore, props.today, away).flatMap((id) =>
               members.filter((member) => member.id === id),
             );
+            const rhythm = recurrenceLabel(chore.recurrence);
+            const dueText =
+              reasons.length > 0 && !overdue ? undefined : choreDueLabel(chore, props.today, away);
             return (
               <RowTransition key={chore.id}>
                 <CheckRow
@@ -178,11 +183,26 @@ function DueChores(props: { chores: Chore[]; done: HouseholdRowItem[]; today: IS
                   disabled={online.disabled}
                   onToggle={() => check.toggle(chore)}
                   onPress={() => setOpened(chore.id)}
+                  // Spec 0213, REQ-008 (Y14-01): read like the row in „Haushalt“, with whose turn
+                  // it is: „Bad, wöchentlich Mi, heute, dran: Enrico (1 von 2), Details“.
+                  accessibilityLabel={[
+                    withTime(chore.title, chore.dueTime),
+                    rhythm,
+                    flexible ? undefined : dueText,
+                    ...reasons,
+                    flexible ? flexibleBarLabel(progress) : undefined,
+                    assignees.length > 0
+                      ? choreTurnLabel(chore, props.today, away, events)
+                      : undefined,
+                    'Details',
+                  ]
+                    .filter(Boolean)
+                    .join(', ')}
                   subtitle={
                     flexible ? (
                       <View>
                         <Text variant="small" color="muted">
-                          {recurrenceLabel(chore.recurrence)}
+                          {rhythm}
                         </Text>
                         <DueBar value={progress} label={flexibleBarLabel(progress)} />
                         <Reasons texts={reasons} />
@@ -190,14 +210,7 @@ function DueChores(props: { chores: Chore[]; done: HouseholdRowItem[]; today: IS
                     ) : (
                       <View>
                         <Text variant="small" color="muted">
-                          {[
-                            recurrenceLabel(chore.recurrence),
-                            reasons.length > 0 && !overdue
-                              ? undefined
-                              : choreDueLabel(chore, props.today, away),
-                          ]
-                            .filter(Boolean)
-                            .join(' · ')}
+                          {[rhythm, dueText].filter(Boolean).join(' · ')}
                         </Text>
                         <Reasons texts={reasons} />
                       </View>

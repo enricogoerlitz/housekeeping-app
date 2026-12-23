@@ -1,17 +1,11 @@
 import {
+  ChoreBookedMeanwhileError,
   completeChore,
   OfflineError,
   useChoreEvents,
   useChores,
-  useMembersById,
 } from '@housekeeping/api';
-import {
-  fasterNotice,
-  latestBookedEvent,
-  OFFLINE_CHECK_NOTICE,
-  type Chore,
-  type Id,
-} from '@housekeeping/core';
+import { OFFLINE_CHECK_NOTICE, type Chore, type Id } from '@housekeeping/core';
 import { haptic, toast, useCheckWindow, type CheckWindowState } from '@housekeeping/ui';
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useRef } from 'react';
@@ -19,10 +13,6 @@ import { useCallback, useEffect, useRef } from 'react';
 import { checkAnnouncement } from './chore-labels';
 
 const BOOKING_FAILED = 'Hat nicht geklappt – bitte noch einmal versuchen';
-
-type Tapped = Pick<Chore, 'nextDueOn' | 'lastDoneOn' | 'nextAssigneeId'> & {
-  latestEventId?: Id;
-};
 
 /**
  * Checking chores off with the "Sammel-Fenster" (spec 0011, REQ-005): a tap strikes the row
@@ -37,37 +27,26 @@ type Tapped = Pick<Chore, 'nextDueOn' | 'lastDoneOn' | 'nextAssigneeId'> & {
 export function useChoreCheckWindow(chores: readonly Chore[]): CheckWindowState<Chore> {
   const all = useChores();
   const events = useChoreEvents();
-  const membersById = useMembersById();
-  // What each checked row showed when it was tapped. Another device may book the same chore
-  // while the window runs; once the sync brought that here, booking again would count it twice
-  // (or mark the next time as done). Such a row is not booked; the hint names who was faster
-  // (AC-031). The server makes the same comparison with the state sent at booking time.
-  const seen = useRef(new Map<Id, Tapped>());
-  const stateOf = (chore: Chore): Tapped => ({
-    nextDueOn: chore.nextDueOn,
-    lastDoneOn: chore.lastDoneOn,
-    nextAssigneeId: chore.nextAssigneeId,
-    latestEventId: latestBookedEvent(events, chore.id)?.id,
-  });
+  // The chore's entries each checked row knew when it was tapped. Another device may book the
+  // same chore while the window runs; once the sync brought that here, booking again would count
+  // it twice. Such a row is not booked; the hint names who was faster or skipped it (AC-031).
+  // Spec 0213, REQ-003 (C14-04): the same rule as the chore's window (spec 0211, REQ-001); the
+  // server makes its own comparison with the state sent at booking time.
+  const seen = useRef(new Map<Id, Id[]>());
+  const entryIdsOf = (choreId: Id) =>
+    events.filter((event) => event.choreId === choreId).map((event) => event.id);
 
-  const bookOrExplain = (id: Id, tapped: Tapped | undefined) => {
-    const chore = all.find((candidate) => candidate.id === id);
-    const now = chore && stateOf(chore);
-    const unchanged =
-      now !== undefined &&
-      (tapped === undefined ||
-        (Object.keys(now) as (keyof Tapped)[]).every((key) => now[key] === tapped[key]));
-    if (unchanged) {
-      completeChore(id);
+  const bookOrExplain = (id: Id, seenEntryIds: Id[] | undefined) => {
+    if (!all.some((candidate) => candidate.id === id)) {
+      toast.show({ message: BOOKING_FAILED });
       return;
     }
-    const latest = latestBookedEvent(events, id);
-    const doneMeanwhile =
-      latest !== undefined && latest.kind === 'done' && latest.id !== tapped?.latestEventId;
-    const name = latest ? membersById[latest.doneBy]?.name : undefined;
-    toast.show({
-      message: doneMeanwhile && name ? fasterNotice(name, latest.createdAt) : BOOKING_FAILED,
-    });
+    try {
+      completeChore(id, { seenEntryIds: seenEntryIds ?? entryIdsOf(id) });
+    } catch (error) {
+      if (!(error instanceof ChoreBookedMeanwhileError)) throw error;
+      toast.show({ message: error.message });
+    }
   };
 
   const check = useCheckWindow<Chore>({
@@ -77,7 +56,7 @@ export function useChoreCheckWindow(chores: readonly Chore[]): CheckWindowState<
     isChecked: () => false,
     onToggle: (chore, checked) => {
       if (checked) {
-        seen.current.set(chore.id, stateOf(chore));
+        seen.current.set(chore.id, entryIdsOf(chore.id));
         haptic('check');
       }
     },

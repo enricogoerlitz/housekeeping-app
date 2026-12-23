@@ -366,6 +366,22 @@ describe('ListRow', () => {
 });
 
 describe('CheckRow', () => {
+  it('spec 0213, AC-018 (Y14-01): a row that opens details reads its own name, like „Haushalt“', () => {
+    render(
+      <CheckRow
+        testID="bad"
+        title="Bad"
+        checked={false}
+        onToggle={() => undefined}
+        onPress={() => undefined}
+        accessibilityLabel="Bad, wöchentlich Mi, heute, dran: Enrico (1 von 2), Details"
+      />,
+    );
+    expect(screen.getByTestId('bad').getAttribute('aria-label')).toBe(
+      'Bad, wöchentlich Mi, heute, dran: Enrico (1 von 2), Details',
+    );
+  });
+
   it('a checkbox named by the title toggles; a checked row is struck through', () => {
     const toggle = vi.fn();
     render(<CheckRow testID="milk" title="Milch" note="1 l" checked onToggle={toggle} />);

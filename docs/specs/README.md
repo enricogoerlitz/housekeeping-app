@@ -218,6 +218,7 @@ Ablauf und Regeln: siehe `AGENTS.md`, Abschnitt „Workflow per feature“.
 | [0209](0209-fenster-kochen-offline/spec.md)                 | Fenster, Kochen, Offline-Reste (Review 13)                                  | umgesetzt   |
 | [0210](0210-ki-agent-review-13/spec.md)                     | KI-Agent: Befunde aus Review 13                                             | umgesetzt   |
 | [0211](0211-aufgaben-review-13/spec.md)                     | Aufgaben aus Review 13 (Buchung inzwischen, Reisen, Saison)                 | freigegeben |
+| [0213](0213-aufgaben-kalender/spec.md)                      | Aufgaben und Kalender aus Review 14                                         | freigegeben |
 
 ## Welle 2 (0019–0028): Bau-Reihenfolge und Regeln
 

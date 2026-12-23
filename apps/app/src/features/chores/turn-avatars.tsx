@@ -11,7 +11,7 @@ import { AvatarStack, Row, Text } from '@housekeeping/ui';
 import { View } from 'react-native';
 
 /**
- * Who is up, as avatars; with several Durchgänge „1 von 2“ beside them, read as one image
+ * Who is up, as avatars; with several Durchgänge „1 von 2×“ beside them, read as one image
  * "dran: Enrico (1 von 2)" (spec 0206, REQ-004).
  */
 export function TurnAvatars(props: {
@@ -35,8 +35,9 @@ export function TurnAvatars(props: {
     <Row gap={6}>
       {/* The avatars' label says it already. */}
       <View aria-hidden>
+        {/* Spec 0213, REQ-005 (L14-13): „1 von 2×“ reads as a Durchgang, not as „1 of 2 chores“. */}
         <Text variant="caption" color="muted" testID={props.testID}>
-          {place}
+          {`${place}×`}
         </Text>
       </View>
       {stack}

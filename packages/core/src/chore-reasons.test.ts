@@ -137,7 +137,8 @@ describe('choreReasons (REQ-003)', () => {
       {
         key: 'standIn',
         text: 'Nadja vertritt Enrico: auf Reise bis So 13.12.',
-        line: 'Nadja vertritt Enrico: auf Reise bis So 13.12.',
+        // Spec 0213, REQ-009 (L14-09): the row's line names the day first.
+        line: 'Fr 11.12. · Nadja vertritt Enrico (auf Reise bis So 13.12.)',
         tripId: 't-reise',
       },
     ]);
