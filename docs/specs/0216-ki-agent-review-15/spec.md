@@ -119,6 +119,10 @@ ausdrücklichen „setz … auf die Liste“ immer die Karte, auch wenn alles sc
    Mit v62 stellte der Agent die Rückfrage auch auf „Hast du etwas … für heute Abend?“ (K49, 1 von
    3); v63 grenzt das ab, K49 prüft es (`keine_planfrage`). K48 zählt die Pancakes auch, wenn sie in
    der Rückfrage (`show_survey`) stehen statt im Text.
+   **Ersetzt 23.12.2026:** Die Rückfrage (ersetzen, zusätzlich, andere Tageszeit) ist wieder weg.
+   Der ganze Eval-Katalog vor dem Release zeigte sie auch beim Restauranttisch, beim wöchentlichen
+   Bouldern und beim Spieleabend (K6 0/3, K7 1/3, K14 0/3). Der Agent schlägt jetzt gleich vor,
+   zusätzlich zu dem, was schon dasteht, und nennt es in einem Satz; K48 prüft beides.
 7. K15-04 war in den Evals nicht nachzustellen (vorher K49 2/2, K35 3/3 bestanden); die Regel ist
    trotzdem geschärft, weil der Prüfer es 2 von 2 Mal sah.
 
