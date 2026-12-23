@@ -1,5 +1,6 @@
 import {
   addEveryoneToTraining,
+  newTrainingPlan,
   planTraining,
   checkTrainingPlan,
   startPlanWithPartners,
@@ -48,6 +49,7 @@ import { discardFirst } from '@/features/shell/confirm-dialog';
 import { useSheetOpening } from './sheet-opening';
 
 import { DayChoice } from './day-choice';
+import { DaysCalendar, DaysTermine, planDaysLabel, useDaysPlan } from './plan-days';
 import { useTellMovedAlong } from './moved-along';
 import { EntryChoice, useEntryChoice } from './plan-choice';
 import { firstName, sharedStartedText, sportIcon, useMemberNames } from './sport-labels';
@@ -180,6 +182,9 @@ function StartSheet(props: {
   const [date, setDate] = useState<ISODate>(() =>
     asked !== undefined && isStartDay(asked, today) ? asked : today,
   );
+  // Spec 0235, AC-003: a day only offered („Einplanen“: a week on) is not among several.
+  const [dayByHand, setDayByHand] = useState(atEntry !== undefined);
+  const [several, setSeveral] = useState(false);
   const recent = useMemo(() => recentSportKeys(workouts, SPORT_TYPES.length), [workouts]);
   const sportKeys = startSportKeys(atEntry?.sportKeys ?? [], recent);
   // AC-004: the asked Sportart, at a Termin that of its activity, else that of the day's plan (so
@@ -200,23 +205,27 @@ function StartSheet(props: {
     date,
     sportKey,
     initial: options?.template ? { kind: 'template', id: options.template } : undefined,
+    several,
   });
   const { resolved } = sources;
   const withExercises = sportKey !== undefined && sportUsesExercises(sportKey, sportTypes);
   const plan = resolved.plan;
+  const memberIds =
+    forWhom.kind === 'together'
+      ? [me, ...others.map((member) => member.id)]
+      : memberId === undefined
+        ? []
+        : [memberId];
+  const preset = atEntry ? { date: atEntry.date, link: atEntry.link } : undefined;
+  const seriesId = atEntry?.link.seriesId ?? resolved.seriesId;
   // Spec 0158, REQ-005, REQ-006: always a Termin of the day, a new one written first.
   const termin = useEntryChoice({
     date,
-    seriesId: atEntry?.link.seriesId ?? resolved.seriesId,
+    seriesId,
     sportKey,
-    preset: atEntry ? { date: atEntry.date, link: atEntry.link } : undefined,
-    people:
-      forWhom.kind === 'together'
-        ? members.map((member) => member.id)
-        : memberId === undefined
-          ? []
-          : [memberId],
-    startsNow: date === today,
+    preset,
+    people: memberIds,
+    startsNow: date === today && !several,
   });
   const tellMoved = useTellMovedAlong();
   const [busy, setBusy] = useState(false);
@@ -227,6 +236,18 @@ function StartSheet(props: {
   const [typedName, setTypedName] = useState<string>();
   const name = typedName ?? resolved.name ?? '';
   const [error, setError] = useState<string>();
+  const planName = name.trim() === '' ? null : name.trim();
+  const days = useDaysPlan({
+    open: several,
+    setOpen: setSeveral,
+    chosenDay: dayByHand ? date : undefined,
+    termin,
+    seriesId,
+    sportKey,
+    name: planName,
+    memberIds,
+    preset,
+  });
 
   // Spec 0155, AC-019: six and „Mehr …“ on every screen, so „Womit“ stays in view on a desktop.
   const shownKeys = allSports ? sportKeys : compactSportKeys(sportKeys, sportKey);
@@ -248,6 +269,16 @@ function StartSheet(props: {
   const run = async () => {
     setError(undefined);
     try {
+      if (several) {
+        if (sportKey === undefined || busy) return;
+        setBusy(true);
+        const { exercises } = resolved;
+        const made = newTrainingPlan({ sportKey, name: planName, memberIds, exercises });
+        if (await days.run(made, planName ?? sportTypeOf(sportKey, sportTypes).name)) {
+          props.onClose();
+        }
+        return;
+      }
       if (plan) {
         // Entscheidung 3: my plan moves to today; another day's or another person's opens.
         const started =
@@ -262,7 +293,7 @@ function StartSheet(props: {
       if (sportKey === undefined || memberId === undefined) return;
       const input = {
         sportKey,
-        name: name.trim() === '' ? null : name.trim(),
+        name: planName,
         date,
         memberId,
         exercises: resolved.exercises,
@@ -293,7 +324,13 @@ function StartSheet(props: {
     }
   };
   // Spec 0158, REQ-005: without a Sportart or a usable Termin the button is off and says why.
-  const blocked = plan ? undefined : sportKey === undefined ? 'Wähl eine Sportart' : termin.problem;
+  const blocked = plan
+    ? undefined
+    : sportKey === undefined
+      ? 'Wähl eine Sportart'
+      : several
+        ? days.problem
+        : termin.problem;
 
   // Spec 0200, REQ-014 (SA11-17): „Gestern“ only where a training is entered, not where the sheet
   // opened to plan a later day (a Vorlage's „Einplanen“, a Termin ahead), which is a chip of its own.
@@ -308,15 +345,28 @@ function StartSheet(props: {
       visible={props.visible}
       // Spec 0200, REQ-003 (SC11-03): a typed name is not lost without asking.
       onClose={() =>
-        discardFirst((typedName ?? '') !== '', props.onClose, 'training-start-discard')
+        discardFirst(
+          (typedName ?? '') !== '',
+          () => {
+            days.leave();
+            props.onClose();
+          },
+          'training-start-discard',
+        )
       }
-      title={SHEET_TITLE[label]}
+      title={several ? SHEET_TITLE.Planen : SHEET_TITLE[label]}
       size="l"
       testID="training-start-sheet"
       actions={{
         primary: {
-          label,
-          icon: label === 'Starten' ? 'play' : label === 'Planen' ? 'calendar-plus' : undefined,
+          label: several ? planDaysLabel(days) : label,
+          icon: several
+            ? 'calendar-plus'
+            : label === 'Starten'
+              ? 'play'
+              : label === 'Planen'
+                ? 'calendar-plus'
+                : undefined,
           onPress: () => void run(),
           disabled: blocked !== undefined || busy,
           hint: blocked,
@@ -361,9 +411,16 @@ function StartSheet(props: {
           <DayChoice
             today={today}
             value={date}
-            onChange={setDate}
+            onChange={(next) => {
+              setDayByHand(true);
+              setDate(next);
+            }}
             quick={quickDays}
             past
+            several={{
+              ...days.several,
+              children: <DaysCalendar days={days} testIDPrefix="training-start" />,
+            }}
             testIDPrefix="training-start-day"
           />
         </Stack>
@@ -402,7 +459,17 @@ function StartSheet(props: {
         <StartSourceList sources={sources} date={date} testIDPrefix="training-start" />
         {plan ? null : (
           <>
-            <EntryChoice choice={termin} testIDPrefix="training-start" />
+            {several ? (
+              <DaysTermine
+                days={days}
+                termin={termin}
+                withValues={(resolved.exercises?.length ?? 0) > 0}
+                busy={busy}
+                testIDPrefix="training-start"
+              />
+            ) : (
+              <EntryChoice choice={termin} testIDPrefix="training-start" />
+            )}
             <TextField
               label="Name (optional)"
               // Spec 0170, REQ-011 (SP-15): an example that fits the Sportart.
@@ -427,7 +494,7 @@ function StartSheet(props: {
           </Text>
         ) : null}
         {/* Spec 0200, REQ-012 (SA11-05): last, so Termin and Name stand in view on a phone. */}
-        {onDay.length > 0 ? (
+        {onDay.length > 0 && !several ? (
           <Stack gap={8}>
             <GroupLabel>An diesem Tag</GroupLabel>
             <List testID="training-start-on-day">

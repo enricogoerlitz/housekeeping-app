@@ -3,7 +3,7 @@
 import { choreDayLabel } from '../chore-schedule';
 import { addDays, isoWeekday, startOfWeek } from '../dates';
 import { normalizeText } from '../text';
-import type { Activity, Id, ISODate, MealPlanEntry, TimeOfDay } from '../types';
+import type { Id, ISODate, MealPlanEntry, TimeOfDay } from '../types';
 import type { Workout } from '../workouts';
 import { entryChoiceDefault, NEW_ENTRY, NO_ENTRY, type WorkoutLinkFields } from './calendar-link';
 import { groupPartners, sharedTrainingAt } from './together';
@@ -49,9 +49,7 @@ export function togglePickedDay(pick: DayPick, date: ISODate): DayPick {
       added: without(pick.added, date),
     };
     // Still there as a repeat of another day: then only this one goes.
-    return pickedDays(next).includes(date)
-      ? { ...next, removed: [...next.removed, date] }
-      : next;
+    return pickedDays(next).includes(date) ? { ...next, removed: [...next.removed, date] } : next;
   }
   if (pick.removed.includes(date)) {
     const back = { ...pick, removed: without(pick.removed, date) };
@@ -174,15 +172,17 @@ export function usualStartTime(
 
 const dayCount = (n: number) => (n === 1 ? '1 Tag' : `${n} Tage`);
 
-/** The line under the month: „8 Tage · 5 neue Termine · 1 steht schon im Plan“. */
+/** The line under the month: „8 Tage bis Fr 29.1. · 5 neue Termine · 1 steht schon im Plan“. */
 export function planDaysSummary(counts: {
   days: number;
   fresh: number;
   planned: number;
+  /** The last day, which may lie in a month not shown. */
+  last?: string;
 }): string {
   if (counts.days === 0) return 'Tipp die Tage an, an denen du trainieren willst.';
   return [
-    dayCount(counts.days),
+    `${dayCount(counts.days)}${counts.days > 1 && counts.last ? ` bis ${counts.last}` : ''}`,
     counts.fresh === 0
       ? undefined
       : counts.fresh === 1

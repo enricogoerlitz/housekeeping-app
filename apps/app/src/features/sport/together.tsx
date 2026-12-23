@@ -1,5 +1,6 @@
 import {
   addTrainingPartnerWithUndo,
+  copyPlan,
   copyTraining,
   trainTogether,
   trainTogetherWithUndo,
@@ -43,6 +44,7 @@ import { firstName, useMemberNames } from './sport-labels';
 import { tellRefusal } from './training-change';
 import { workoutHref } from './sport-links';
 import { EntryChoice, useEntryChoice } from './plan-choice';
+import { DaysCalendar, DaysTermine, planDaysLabel, useDaysPlan } from './plan-days';
 
 // Spec 0143: „Für mich kopieren“ (REQ-003) and „Gemeinsam trainieren“ (REQ-006) from the page of a
 // training and the Termin; spec 0148, REQ-004: „Für Nadja kopieren“ from my training. Every action
@@ -237,22 +239,40 @@ function CopySheet(props: {
   // Spec 0230, AC-022: also a day gone by, the training's own first.
   const quickDays = sportQuickDays(today, { past: true, suggested: source.date });
   // Together only with a training that happens on the chosen day, and only for me.
-  const canJoin = !forOther && date === source.date;
+  const [several, setSeveral] = useState(false);
+  const canJoin = !several && !forOther && date === source.date;
   // Spec 0158, REQ-008: the copy hangs at a Termin of its day; on the same day the original's.
   const me = useCurrentMemberId();
-  const termin = useEntryChoice({
-    date,
-    seriesId: source.seriesId,
-    sportKey: source.sportKey,
-    preset: { date: source.date, link: source },
-    people: [props.memberId ?? me],
+  const memberId = props.memberId ?? me;
+  const { seriesId, sportKey } = source;
+  const preset = { date: source.date, link: source };
+  const termin = useEntryChoice({ date, seriesId, sportKey, preset, people: [memberId] });
+  // Spec 0235: the same copy on several days, never together (Entscheidung 12).
+  const [dayByHand, setDayByHand] = useState(false);
+  const days = useDaysPlan({
+    open: several,
+    setOpen: setSeveral,
+    chosenDay: dayByHand ? date : undefined,
+    termin,
+    seriesId,
+    sportKey,
+    name: source.name,
+    memberIds: [memberId],
+    preset,
   });
+  const problem = several ? days.problem : termin.problem;
   const [busy, setBusy] = useState(false);
 
   const run = async () => {
+    if (busy) return;
     setError(undefined);
     try {
       setBusy(true);
+      if (several) {
+        const title = workoutTitle(source, sportTypes);
+        if (await days.run(copyPlan(source, memberId), title)) props.onClose();
+        return;
+      }
       const link = await termin.resolve();
       const copy = copyTraining(source.id, {
         date,
@@ -277,17 +297,20 @@ function CopySheet(props: {
   return (
     <Sheet
       visible={props.visible}
-      onClose={props.onClose}
+      onClose={() => {
+        days.leave();
+        props.onClose();
+      }}
       title={forOther ? `Für ${target} kopieren` : 'Für mich kopieren'}
       size="m"
       testID="copy-sheet"
       actions={{
         primary: {
-          label: 'Kopieren',
-          icon: 'copy',
+          label: several ? planDaysLabel(days) : 'Kopieren',
+          icon: several ? 'calendar-plus' : 'copy',
           onPress: () => void run(),
-          disabled: termin.problem !== undefined || busy,
-          hint: termin.problem,
+          disabled: problem !== undefined || busy,
+          hint: problem,
           testID: 'copy-plan',
         },
       }}
@@ -310,11 +333,28 @@ function CopySheet(props: {
             value={date}
             quick={quickDays}
             past
-            onChange={setDate}
+            onChange={(next) => {
+              setDayByHand(true);
+              setDate(next);
+            }}
+            several={{
+              ...days.several,
+              children: <DaysCalendar days={days} testIDPrefix="copy" />,
+            }}
             testIDPrefix="copy-date"
           />
         </Stack>
-        <EntryChoice choice={termin} testIDPrefix="copy" />
+        {several ? (
+          <DaysTermine
+            days={days}
+            termin={termin}
+            withValues={source.exercises.length > 0}
+            busy={busy}
+            testIDPrefix="copy"
+          />
+        ) : (
+          <EntryChoice choice={termin} testIDPrefix="copy" />
+        )}
         {canJoin ? (
           <SwitchRow
             label="Gemeinsam trainieren"

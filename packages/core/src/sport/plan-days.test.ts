@@ -207,8 +207,8 @@ describe('the words', () => {
       'Tipp die Tage an, an denen du trainieren willst.',
     );
     expect(planDaysSummary({ days: 1, fresh: 1, planned: 0 })).toBe('1 Tag · 1 neuer Termin');
-    expect(planDaysSummary({ days: 8, fresh: 5, planned: 2 })).toBe(
-      '8 Tage · 5 neue Termine · 2 stehen schon im Plan',
+    expect(planDaysSummary({ days: 8, fresh: 5, planned: 2, last: 'Fr 29.1.' })).toBe(
+      '8 Tage bis Fr 29.1. · 5 neue Termine · 2 stehen schon im Plan',
     );
   });
 
