@@ -172,4 +172,19 @@ Funktion für Clients; `sync_pull` liest weiter unter RLS; Getipptes nur als Tex
 - [x] 5. Nachtragen (AC-021 bis AC-023)
 - [x] 6. Paar auf zwei Tagen (AC-025 bis AC-027)
 - [x] 7. Automatisches Zusammenlegen herausgenommen
-- [ ] Nachweis: `pnpm format:check && pnpm check`, pgTAP, zwei Browser und Desktop
+- [x] Nachweis: `pnpm format:check && pnpm check`, pgTAP, zwei Browser und Desktop
+
+## Nachweis
+
+- **Rot zuerst** (`tmp/sport-3/fix-0230/red/`): vergangener Tag, Paar auf zwei Tagen, Start ohne Termin, pgTAP
+  `training_deleted_by` 12 von 14; danach grün.
+- **Zwei Browser** (Enrico WebKit iPhone 15 oder Desktop, Nadja Chromium Pixel 7, hell und dunkel):
+  offenes Blatt, der andere startet: ein Paar 4/4. Gleicher Moment 3/3 und beide ohne Netz 2/2: **zwei Paare**, alle Sätze da,
+  die Zeile auf beiden Geräten und in „Heute“, der Link führt hin.
+  Tag-Blatt für Nadja offen, sie löscht: 2/2 geschlossen, Enricos Training unverändert. Paar auf zwei Tagen 2/2.
+  Dauer-Blatt 2/2, „Im Studio“ 2/2, Filter 1/1, KI-Ausfall 1/1, getippte Sätze zurückgeholt 1/1, nachtragen 1/1 (die letzten vier
+  vor dem Umbau schon 3/3).
+- pgTAP: neu `training_deleted_by` 14/14, dazu `workouts` grün. In der geteilten lokalen Datenbank ist die frühere Fassung der Migration
+  entfernt, die neue einzeln eingespielt; von null an beweist sie CI.
+- Nicht im Browser geprüft: „Training hinzufügen“ am Termin in Zuhause, „Neuer Termin“ (nur Test), Start ohne Termin auf beiden Seiten
+  (nur Test), drei Personen, iPhone-Simulator, die alte App nach dem Umbau.

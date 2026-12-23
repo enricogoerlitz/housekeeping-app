@@ -28,7 +28,7 @@ import {
 import { changeTraining, planTraining } from './commands-training';
 import { createMemoryStorage, type Storage } from './storage';
 import { getData, getState } from './store';
-import { TransportError, type Transport } from './transport';
+import { type Transport } from './transport';
 
 const fx = withBackend();
 
