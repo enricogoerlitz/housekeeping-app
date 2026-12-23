@@ -192,6 +192,12 @@ export function trackSummary(workout: Workout): string | undefined {
   return rate ? `${formatKm(distanceM)} · ${rate.value} ${rate.unit}` : formatKm(distanceM);
 }
 
+/**
+ * Spec 0232, AC-031: a run with Abschnitte. Its average over fast pieces and pauses is no pace of
+ * the person and no time over 5 km; its kilometres count as any other's.
+ */
+export const hasLaps = (workout: Workout) => !!workout.track?.laps;
+
 /** Earlier trainings of the person and Sportart with distance and duration, newest first. */
 function earlierTracks(workouts: readonly Workout[], current: Workout): Workout[] {
   return workouts
@@ -204,6 +210,7 @@ function earlierTracks(workouts: readonly Workout[], current: Workout): Workout[
         workout.status === 'done' &&
         !!workout.track?.distanceM &&
         !!workout.durationS &&
+        !hasLaps(workout) &&
         isEarlier(workout, current),
     )
     .sort((a, b) => (isEarlier(a, b) ? 1 : -1));
@@ -572,7 +579,7 @@ export const FASTEST_DISTANCES: {
 /** Entscheidung 9: seconds for `meters` at the training's pace, when it was at least that long. */
 export function timeFor(workout: Workout, meters: number): number | undefined {
   const distanceM = workout.track?.distanceM;
-  if (!distanceM || !workout.durationS || distanceM < meters) return undefined;
+  if (!distanceM || !workout.durationS || distanceM < meters || hasLaps(workout)) return undefined;
   return Math.round((workout.durationS * meters) / distanceM);
 }
 

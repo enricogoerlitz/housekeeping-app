@@ -86,6 +86,10 @@ online.
 - AC-015: Angenommen eine gewählte Belastung oder ein gespeicherter Lauf mit Kilometerzeiten · Wenn ich
   ausfülle oder nur ansehe · Dann bleibt die Belastung, und der alte Lauf sieht aus wie zuvor
 
+- AC-031: Angenommen ein Lauf mit Abschnitten, gleich welcher Belastung · Wenn ich „Fortschritt“ (Spec 0233)
+  ansehe · Dann zählen seine Kilometer und die längste Strecke Und er fehlt in Pace, „Ø letzte 4“ und den
+  Bestzeiten über 5 und 10 km
+
 **REQ-006 — Abschnitte von Hand.** Mit der Belastung „Intervalle“ gibt es „Abschnitt“ und „Pause“ mit
 Strecke (m) und Zeit statt der Kilometerzeiten. Offline: offline vollständig.
 

@@ -8,6 +8,7 @@ import {
   distanceRange,
   FASTEST_DISTANCES,
   formatKm,
+  hasLaps,
   rateText,
   rateValue,
   rateKind,
@@ -31,7 +32,7 @@ export interface PaceTrend {
   recent?: RateAverage;
   before?: RateAverage;
   recentDays: 14 | 28;
-  /** Trainings with „Intervalle“, left out (AC-013). */
+  /** Trainings with „Intervalle“ or Abschnitte (spec 0232, AC-031), left out (AC-013). */
   intervals: number;
 }
 
@@ -77,7 +78,7 @@ export function paceTrend(
     ) {
       continue;
     }
-    if (workout.track?.intensity === 'intervals') intervals += 1;
+    if (workout.track?.intensity === 'intervals' || hasLaps(workout)) intervals += 1;
     else measured.push(workout);
   }
   measured.sort((a, b) => a.date.localeCompare(b.date) || a.editedAt.localeCompare(b.editedAt));

@@ -14,6 +14,8 @@ import {
   type Lap,
 } from './laps';
 import { mergeWorkouts } from './merge-workout';
+import { paceTrend, trackRecords } from './pace';
+import { newTrackBests, recentAverageRate, trainingDistanceM } from './track';
 import { isWorkoutDone } from './training';
 
 const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
@@ -188,5 +190,34 @@ describe('Abschnitte von Hand (0232, REQ-006)', () => {
     expect(lapsSummary(LAPS)).toBe('Zusammen 4 km · noch nicht alle Zeiten');
     expect(lapsSummary(LAPS.slice(0, 4))).toBe('Zusammen 3 km · 17:20');
     expect(lapsSummary([{ kind: 'lap' }])).toBeUndefined();
+  });
+});
+
+describe('Abschnitte unter „Fortschritt“ (0232 mit 0233)', () => {
+  const done = (n: number, date: string, values: Partial<Workout>) =>
+    run({ id: uuid(n), date, status: 'done', ...values });
+  const steady = done(10, '2026-12-10', { track: { distanceM: 5000 }, durationS: 1800 });
+  // Without „Intervalle“ chosen: the laps alone say it.
+  const laps = done(11, '2026-12-12', {
+    track: { distanceM: 6000, intensity: 'race', laps: 'l3000/600 r/60 l3000/600' },
+    durationS: 1260,
+  });
+  const all = [steady, laps];
+  const me = steady.memberId!;
+
+  it('AC-031: counts its kilometres and is the longest, but gives no pace', () => {
+    expect(trainingDistanceM(laps)).toBe(6000);
+    const trend = paceTrend(all, me, 'running', { from: '2026-12-01', today: '2026-12-23' });
+    expect(trend.points).toHaveLength(1);
+    expect(trend.intervals).toBe(1);
+    const next = done(12, '2026-12-14', { track: { distanceM: 5000 }, durationS: 1700 });
+    expect(recentAverageRate([...all, next], next)).toBe('Ø letzte 1: 6:00');
+  });
+
+  it('AC-031: gives no best time over 5 km', () => {
+    expect(newTrackBests(all, laps).map((best) => best.kind)).toEqual(['longest']);
+    const records = trackRecords(all, me, 'running', '2026-12-01');
+    expect(records.find((record) => record.key === 'fastest5k')?.ever.workoutId).toBe(steady.id);
+    expect(records.find((record) => record.key === 'longest')?.ever.workoutId).toBe(laps.id);
   });
 });
