@@ -220,12 +220,13 @@ function NextTimeSheet(props: { visible: boolean; workout: WorkoutListItem; onCl
             termin={termin}
             withValues={parts.some((part) => part.workout.exercises.length > 0)}
             busy={busy}
+            error={error}
             testIDPrefix="next-time"
           />
         ) : (
           <EntryChoice choice={termin} testIDPrefix="next-time" />
         )}
-        {error ? (
+        {error && !several ? (
           <Text variant="small" color="warn" testID="next-time-error">
             {error}
           </Text>

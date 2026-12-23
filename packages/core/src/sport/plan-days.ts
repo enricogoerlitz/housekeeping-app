@@ -170,6 +170,9 @@ export function usualStartTime(
   return (sameWeekday ?? newest)?.time;
 }
 
+/** „Mo 4.1.“: always without the year; at most a year ahead a day and its weekday are enough. */
+export const planDayLabel = (date: ISODate): string => choreDayLabel(date, date);
+
 const dayCount = (n: number) => (n === 1 ? '1 Tag' : `${n} Tage`);
 
 /** The line under the month: „8 Tage bis Fr 29.1. · 5 neue Termine · 1 steht schon im Plan“. */
@@ -178,11 +181,11 @@ export function planDaysSummary(counts: {
   fresh: number;
   planned: number;
   /** The last day, which may lie in a month not shown. */
-  last?: string;
+  last?: ISODate;
 }): string {
   if (counts.days === 0) return 'Tipp die Tage an, an denen du trainieren willst.';
   return [
-    `${dayCount(counts.days)}${counts.days > 1 && counts.last ? ` bis ${counts.last}` : ''}`,
+    `${dayCount(counts.days)}${counts.days > 1 && counts.last ? ` bis ${planDayLabel(counts.last)}` : ''}`,
     counts.fresh === 0
       ? undefined
       : counts.fresh === 1
@@ -203,12 +206,8 @@ export function daysPlannedText(title: string, days: number, others: readonly st
 }
 
 /** AC-022: „6 Tage geplant. Es fehlen: Mo 18.1., Fr 22.1.“. */
-export function daysMissingText(
-  planned: number,
-  missing: readonly ISODate[],
-  today: ISODate,
-): string {
-  const days = missing.map((date) => choreDayLabel(date, today)).join(', ');
+export function daysMissingText(planned: number, missing: readonly ISODate[]): string {
+  const days = missing.map(planDayLabel).join(', ');
   const done = planned === 0 ? 'Nichts geplant.' : `${dayCount(planned)} geplant.`;
   return `${done} Es ${missing.length === 1 ? 'fehlt' : 'fehlen'}: ${days}`;
 }

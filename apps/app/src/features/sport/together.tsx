@@ -350,6 +350,7 @@ function CopySheet(props: {
             termin={termin}
             withValues={source.exercises.length > 0}
             busy={busy}
+            error={error}
             testIDPrefix="copy"
           />
         ) : (
@@ -364,7 +365,7 @@ function CopySheet(props: {
             testID="copy-together"
           />
         ) : null}
-        {error ? (
+        {error && !several ? (
           <Text variant="small" color="warn" testID="copy-error">
             {error}
           </Text>

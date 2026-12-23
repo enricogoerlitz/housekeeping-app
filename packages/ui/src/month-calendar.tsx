@@ -23,6 +23,8 @@ const MARK = 40;
 /** With dots the mark is smaller, so both fit into the cell. */
 const MARK_WITH_DOTS = 34;
 const DOT = 5;
+/** Dots close under their own number, room to the week below. */
+const CELL_WITH_DOTS = 48;
 /** More would run into the next day. */
 const DOTS_MAX = 4;
 const never = () => false;
@@ -210,7 +212,7 @@ export function MonthCalendar(props: MonthCalendarProps) {
                       {
                         flex: 1,
                         minWidth: CELL,
-                        minHeight: CELL,
+                        minHeight: props.dots ? CELL_WITH_DOTS : CELL,
                         alignItems: 'center',
                         justifyContent: 'center',
                         borderRadius: MARK / 2,
@@ -257,7 +259,7 @@ function DayDots(props: { dots: readonly MonthCalendarDot[]; testID?: string }) 
     <View
       testID={props.testID}
       aria-hidden
-      style={{ height: 10, flexDirection: 'row', alignItems: 'center', gap: 2 }}
+      style={{ height: 12, paddingTop: 1, flexDirection: 'row', alignItems: 'flex-start', gap: 2 }}
     >
       {props.dots.map((dot, index) =>
         dot.color === undefined ? (

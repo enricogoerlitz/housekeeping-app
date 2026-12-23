@@ -18,7 +18,6 @@ import {
 } from '@housekeeping/api';
 import {
   addDays,
-  choreDayLabel,
   dayInMonth,
   dayIsPlanned,
   daysKeptText,
@@ -37,6 +36,7 @@ import {
   PLAN_DAYS_LIMIT_TEXT,
   PLAN_DAYS_MAX,
   PLAN_WEEKS,
+  planDayLabel,
   planDaysSummary,
   seriesPlanEntries,
   TIME_FIELD_WORDS,
@@ -71,6 +71,7 @@ import {
   TimeField,
   toast,
   Unfold,
+  useRevealOnShow,
   type MonthCalendarDot,
 } from '@housekeeping/ui';
 import { useMemo, useRef, useState, type ReactNode } from 'react';
@@ -88,6 +89,8 @@ import { firstName, useMemberNames } from './sport-labels';
 
 /** How many days the list shows before „Alle 16 Tage zeigen“; one that needs a choice always. */
 const DAYS_SHOWN = 6;
+
+const UNDO_MS = 10_000;
 
 interface DayRow {
   date: ISODate;
@@ -267,6 +270,8 @@ export function useDaysPlan(input: {
         others.map((id) => firstName(names[id] ?? '')),
       ),
       actionLabel: 'Rückgängig',
+      // So much at once wants a second look at the month.
+      duration: UNDO_MS,
       onAction: () => {
         try {
           const kept = undoPlannedDays(planned);
@@ -314,7 +319,7 @@ export function useDaysPlan(input: {
         pickedDays(before).filter((date) => !missing.includes(date)),
       ),
     );
-    setError(daysMissingText(done.current.planned.length, missing, today));
+    setError(daysMissingText(done.current.planned.length, missing));
     return false;
   };
 
@@ -379,7 +384,6 @@ export function DaysCalendar(props: { days: DaysPlanState; testIDPrefix: string 
     }),
   ];
   const chosen = days.rows.map((row) => row.date);
-  const last = chosen.at(-1);
   return (
     <Stack gap={12}>
       <MonthCalendar
@@ -429,8 +433,9 @@ export function DaysCalendar(props: { days: DaysPlanState; testIDPrefix: string 
           onChange={(weeks) => days.setWeeks(Number(weeks))}
           options={PLAN_WEEKS.map((weeks) => ({
             value: String(weeks),
-            label: weeks === 1 ? 'Nur diese Tage' : `${weeks} Wochen`,
+            label: weeks === 1 ? 'Nein' : `${weeks} Wochen`,
           }))}
+          fill
           testID={`${testIDPrefix}-weeks`}
         />
       </Stack>
@@ -443,9 +448,14 @@ export function DaysCalendar(props: { days: DaysPlanState; testIDPrefix: string 
           days: chosen.length,
           fresh: days.rows.filter((row) => !row.planned && row.termin.kind === 'new').length,
           planned: days.rows.length - days.count,
-          last: last && choreDayLabel(last, today),
+          last: chosen.at(-1),
         })}
       </Text>
+      {chosen.length > 0 && days.problem ? (
+        <Text variant="small" color="warn" testID={`${testIDPrefix}-days-problem`}>
+          {days.problem}
+        </Text>
+      ) : null}
       {days.full ? (
         <Text variant="small" color="warn" testID={`${testIDPrefix}-days-full`}>
           {PLAN_DAYS_LIMIT_TEXT}
@@ -462,16 +472,20 @@ export function DaysTermine(props: {
   /** The plans bring exercises with values (AC-020). */
   withValues: boolean;
   busy: boolean;
+  /** Why nothing was planned (AC-021). */
+  error: string | undefined;
   testIDPrefix: string;
 }) {
   const { days, termin, testIDPrefix } = props;
-  const today = useToday();
   const offline = useOnlineOnly().disabled;
   const nameOf = useEntryName();
   const [editing, setEditing] = useState<ISODate>();
   const [all, setAll] = useState(false);
   const [editNew, setEditNew] = useState(false);
   const { rows } = days;
+  // The button is at the top of the window, what went wrong stands below the days.
+  const error = props.error ?? days.error;
+  const errorRef = useRevealOnShow(error);
   if (rows.length === 0) return null;
 
   const needs = (row: DayRow) =>
@@ -507,7 +521,7 @@ export function DaysTermine(props: {
             return (
               <View key={row.date}>
                 <ListRow
-                  title={choreDayLabel(row.date, today)}
+                  title={planDayLabel(row.date)}
                   subtitle={
                     <Stack gap={2}>
                       <Text variant="small" color={needs(row) ? 'warn' : 'muted'}>
@@ -520,7 +534,7 @@ export function DaysTermine(props: {
                       ) : null}
                     </Stack>
                   }
-                  accessibilityLabel={`${choreDayLabel(row.date, today)}, ${what(row)}`}
+                  accessibilityLabel={`${planDayLabel(row.date)}, ${what(row)}`}
                   hint={open ? 'Schließen' : 'Ändern oder weglassen'}
                   trailing={
                     <Icon name={open ? 'chevron-up' : 'chevron-down'} size={18} color="muted" />
@@ -530,9 +544,9 @@ export function DaysTermine(props: {
                 />
                 <Unfold open={open}>
                   <Stack gap={12} style={{ paddingHorizontal: 16, paddingBottom: 16 }}>
-                    {row.planned || (offline && row.candidates.length === 0) ? null : (
+                    {row.planned || row.candidates.length === 0 ? null : (
                       <ChoiceChips
-                        label={`Termin am ${choreDayLabel(row.date, today)}`}
+                        label={`Termin am ${planDayLabel(row.date)}`}
                         value={
                           row.termin.kind === 'use'
                             ? row.termin.entry.id
@@ -610,40 +624,40 @@ export function DaysTermine(props: {
         ) : null}
       </Stack>
       {fresh.length > 0 ? (
-        <Stack gap={8}>
-          <Row justify="space-between" align="center">
-            <GroupLabel>Neue Termine</GroupLabel>
-            {termin.newEntryProblem === undefined ? (
-              <Button
-                label={editNew ? 'Fertig' : 'Ändern'}
-                accessibilityLabel={editNew ? 'Neue Termine: fertig' : 'Neue Termine ändern'}
-                variant="link"
-                size="sm"
-                onPress={() => setEditNew((before) => !before)}
-                testID={`${testIDPrefix}-days-new`}
-              />
-            ) : null}
-          </Row>
-          <Text variant="small" color="muted" testID={`${testIDPrefix}-days-new-summary`}>
-            {`${withTime(termin.newEntryName, days.commonTime)}${
-              days.timesDiffer
-                ? ' · Uhrzeit je Tag wie zuletzt'
-                : days.commonTime === undefined
-                  ? ' · ohne Uhrzeit'
-                  : ''
-            }`}
-          </Text>
-          <Unfold open={editNew || termin.newEntryProblem !== undefined}>
-            <NewEntryFields
-              choice={termin}
-              time={days.commonTime}
-              timeHint={
-                days.timesDiffer ? 'Gerade je Tag verschieden. Hier gilt sie für alle.' : undefined
+        <List>
+          <View>
+            <ListRow
+              title={fresh.length === 1 ? 'Der neue Termin' : `Die ${fresh.length} neuen Termine`}
+              subtitle={`${withTime(termin.newEntryName, days.commonTime)}${
+                days.timesDiffer
+                  ? ' · Uhrzeit wie zuletzt'
+                  : days.commonTime === undefined
+                    ? ' · ohne Uhrzeit'
+                    : ''
+              }`}
+              hint={editNew ? 'Schließen' : 'Aktivität und Uhrzeit für alle ändern'}
+              trailing={
+                <Icon name={editNew ? 'chevron-up' : 'chevron-down'} size={18} color="muted" />
               }
-              testIDPrefix={testIDPrefix}
+              onPress={() => setEditNew((before) => !before)}
+              testID={`${testIDPrefix}-days-new`}
             />
-          </Unfold>
-        </Stack>
+            <Unfold open={editNew || termin.newEntryProblem !== undefined}>
+              <View style={{ paddingHorizontal: 16, paddingBottom: 16 }}>
+                <NewEntryFields
+                  choice={termin}
+                  time={days.commonTime}
+                  timeHint={
+                    days.timesDiffer
+                      ? 'Gerade je Tag verschieden. Hier gilt sie für alle.'
+                      : undefined
+                  }
+                  testIDPrefix={testIDPrefix}
+                />
+              </View>
+            </Unfold>
+          </View>
+        </List>
       ) : null}
       {props.withValues ? (
         <Text variant="small" color="muted" testID={`${testIDPrefix}-days-values`}>
@@ -656,10 +670,12 @@ export function DaysTermine(props: {
           Kein Netz – die Trainings werden angelegt, sobald es wieder da ist.
         </Text>
       ) : null}
-      {days.error ? (
-        <Text variant="small" color="warn" testID={`${testIDPrefix}-days-error`}>
-          {days.error}
-        </Text>
+      {error ? (
+        <View ref={errorRef}>
+          <Text variant="small" color="warn" testID={`${testIDPrefix}-days-error`}>
+            {error}
+          </Text>
+        </View>
       ) : null}
     </Stack>
   );

@@ -465,6 +465,7 @@ function StartSheet(props: {
                 termin={termin}
                 withValues={(resolved.exercises?.length ?? 0) > 0}
                 busy={busy}
+                error={error}
                 testIDPrefix="training-start"
               />
             ) : (
@@ -488,7 +489,7 @@ function StartSheet(props: {
               : `${others.map((member) => firstName(member.name)).join(', ')} ist mit dabei.`}
           </Text>
         ) : null}
-        {error ? (
+        {error && !several ? (
           <Text variant="small" color="warn" testID="training-start-error">
             {error}
           </Text>

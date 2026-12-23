@@ -207,7 +207,7 @@ describe('the words', () => {
       'Tipp die Tage an, an denen du trainieren willst.',
     );
     expect(planDaysSummary({ days: 1, fresh: 1, planned: 0 })).toBe('1 Tag · 1 neuer Termin');
-    expect(planDaysSummary({ days: 8, fresh: 5, planned: 2, last: 'Fr 29.1.' })).toBe(
+    expect(planDaysSummary({ days: 8, fresh: 5, planned: 2, last: '2027-01-29' })).toBe(
       '8 Tage bis Fr 29.1. · 5 neue Termine · 2 stehen schon im Plan',
     );
   });
@@ -215,12 +215,10 @@ describe('the words', () => {
   it('AC-015, AC-016, AC-018, AC-022: what was planned, what is missing, what stays', () => {
     expect(daysPlannedText('Push A', 8, [])).toBe('Push A: 8 Tage geplant');
     expect(daysPlannedText('Push A', 1, ['Nadja'])).toBe('Push A: 1 Tag geplant, auch für Nadja');
-    expect(daysMissingText(6, ['2027-01-18', '2027-01-22'], '2027-01-02')).toBe(
+    expect(daysMissingText(6, ['2027-01-18', '2027-01-22'])).toBe(
       '6 Tage geplant. Es fehlen: Mo 18.1., Fr 22.1.',
     );
-    expect(daysMissingText(0, ['2027-01-18'], '2027-01-02')).toBe(
-      'Nichts geplant. Es fehlt: Mo 18.1.',
-    );
+    expect(daysMissingText(0, ['2027-01-18'])).toBe('Nichts geplant. Es fehlt: Mo 18.1.');
     expect(daysKeptText(1)).toContain('1 Training bleibt');
     expect(daysKeptText(2)).toContain('2 Trainings bleiben');
   });
