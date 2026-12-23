@@ -2,7 +2,7 @@
 import { act, cleanup, renderHook } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { forgetKeptDrafts, useKeptDraft } from './kept-draft';
+import { forgetKeptDrafts, takeKeptDraft, useKeptDraft } from './kept-draft';
 
 afterEach(cleanup);
 
@@ -58,5 +58,16 @@ describe('forgetKeptDrafts (spec 0187, REQ-001, C10-02)', () => {
     typed.unmount();
     forgetKeptDrafts();
     expect(renderHook(() => useKeptDraft('smart-composer:liste:h1')).result.current[0]).toBe('');
+  });
+});
+
+describe('takeKeptDraft (spec 0220, Z15-02)', () => {
+  it('hands over the text typed under a page that went and forgets it', () => {
+    const field = renderHook(() => useKeptDraft('recipe:r1'));
+    act(() => field.result.current[1]('Mehr Essig'));
+    field.unmount();
+    expect(takeKeptDraft('recipe:r1')).toBe('Mehr Essig');
+    expect(takeKeptDraft('recipe:r1')).toBeUndefined();
+    expect(renderHook(() => useKeptDraft('recipe:r1')).result.current[0]).toBe('');
   });
 });

@@ -178,3 +178,58 @@ describe('the layers of packages/ui (spec 0190)', () => {
     expect(onClose).toHaveBeenCalled();
   });
 });
+
+describe('Back in a step of a window (spec 0220, A15-04)', () => {
+  it('Back in a step goes one step back like its „‹ Zurück“, the window stays open', () => {
+    const onClose = vi.fn();
+    const stepBack = vi.fn();
+    render(
+      <Sheet visible onClose={onClose} stepBack={stepBack} title="Rezept anlegen" size="l">
+        <Text>Name</Text>
+      </Sheet>,
+    );
+    back();
+    expect(stepBack).toHaveBeenCalledTimes(1);
+    expect(onClose).not.toHaveBeenCalled();
+    expect(openBackLayers()).toHaveLength(1);
+  });
+
+  it('Back in a step whose head says „‹ Zurück“ runs that button', () => {
+    const onClose = vi.fn();
+    const toMain = vi.fn();
+    render(
+      <Sheet
+        visible
+        onClose={onClose}
+        title="Bereich für Brot"
+        size="m"
+        step={1}
+        actions={{ cancel: { label: 'Zurück', icon: 'chevron-left', onPress: toMain } }}
+      >
+        <Text>Bereiche</Text>
+      </Sheet>,
+    );
+    back();
+    expect(toMain).toHaveBeenCalledTimes(1);
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('on the first step Back still closes the way Escape does, also with an „Abbrechen“', () => {
+    const onClose = vi.fn();
+    const cancel = vi.fn();
+    render(
+      <Sheet
+        visible
+        onClose={onClose}
+        title="Hinzufügen"
+        size="l"
+        actions={{ cancel: { label: 'Abbrechen', onPress: cancel } }}
+      >
+        <Text>Suche</Text>
+      </Sheet>,
+    );
+    back();
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(cancel).not.toHaveBeenCalled();
+  });
+});

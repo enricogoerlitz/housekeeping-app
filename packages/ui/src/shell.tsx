@@ -1020,6 +1020,8 @@ export function Screen(props: ScreenProps) {
             right: 0,
             paddingTop: 8,
             paddingBottom: 8,
+            // Spec 0220 (Y15-02): first in the document, over the content, under the head.
+            zIndex: 1,
           },
           pageFill(theme, height, chrome.now),
           toolbarSwipes ? touch : undefined,
@@ -1179,7 +1181,8 @@ export function Screen(props: ScreenProps) {
                   left: 0,
                   right: 0,
                   paddingTop: insets.top,
-                  zIndex: 1,
+                  // Over the toolbar sliding under it (spec 0220, Y15-02).
+                  zIndex: 2,
                 },
                 chrome.bar === undefined ? fill : null,
               ]}
@@ -1202,14 +1205,16 @@ export function Screen(props: ScreenProps) {
               {header}
               {tabs}
             </View>
-            {body}
+            {/* Spec 0220 (Y15-02): search and filters before the content, so Tab reaches them
+              first instead of after every card, hidden under the head by then. */}
             {toolbarSwipes ? null : toolbar}
+            {body}
             {/* Spec 0187, REQ-003 (B10-02): a panel pulled to full height covers the page head
               instead of sliding its own head, handle and ✕ under it. */}
             {aside ? (
               <View
                 pointerEvents="box-none"
-                style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, zIndex: 2 }}
+                style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, zIndex: 3 }}
               >
                 {aside}
               </View>

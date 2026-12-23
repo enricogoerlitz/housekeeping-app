@@ -138,7 +138,7 @@ export function Text({ ref, ...props }: TextProps) {
   const fit = useWholeWords(
     props.wholeWords === true,
     props.children,
-    hang + 1,
+    hang,
     props.numberOfLines ?? 1,
   );
   // Spec 0205, REQ-014 (A12-06): the whole words that fit on line 1, the rest cut on line 2.
@@ -153,7 +153,12 @@ export function Text({ ref, ...props }: TextProps) {
     [fitNode, ref],
   );
   // The line keeps its width; the padding is the hyphen's room, the overflow clip leaves it seen.
-  const hanging = fit && !fit.cut && hang > 0 ? { paddingRight: hang, marginRight: -hang } : null;
+  // Spec 0220 (A15-02): Chrome cuts a line running into that room with "…" ("Kichererbs…" over
+  // "Eintopf" on three cards), so the line ends clipped; the last line's "…" is the line clamp's.
+  const hanging =
+    fit && !fit.cut && hang > 0
+      ? ({ paddingRight: hang, marginRight: -hang, textOverflow: 'clip' } as TextStyle)
+      : null;
   return (
     <RNText
       ref={setRef}
@@ -228,7 +233,8 @@ function textMeasurer(node: unknown): ((piece: string) => number) | undefined {
 function useWholeWords(
   enabled: boolean,
   children: ReactNode,
-  slack: number,
+  /** The room a hyphen may stand past the line (`hangingHyphens`), 0 without. */
+  hang: number,
   lines: number,
 ):
   | {
@@ -251,6 +257,16 @@ function useWholeWords(
   });
   const active = enabled && Platform.OS === 'web';
   const cut = cutAt !== undefined && cutAt.text === text;
+  const slack = hang + 1;
+  // Spec 0220 (A15-02): only a hyphen may use the room past the line; a word running into it is
+  // too wide (its end was clipped). Without a canvas the room counts for every word, as before.
+  const overflows = (target: unknown): boolean => {
+    const box = target as { scrollWidth?: number; clientWidth?: number } | null;
+    if (!wordOverflows(box, 1)) return false;
+    if (hang === 0 || wordOverflows(box, slack)) return true;
+    const measure = textMeasurer(target);
+    return measure ? cutStillNeeded(text, (box?.clientWidth ?? 0) - hang, measure, 1, hang) : false;
+  };
   // Spec 0205, REQ-014 (A12-06): with two lines, the words that fit stay whole on the first;
   // spec 0208, REQ-003 (D13-01): on every line but the last. A cut title has no hanging hyphen,
   // so only the rounding pixel counts.
@@ -265,10 +281,9 @@ function useWholeWords(
   useLayoutEffect(() => {
     if (!active || cut) return;
     const target = element.current as { scrollWidth?: number; clientWidth?: number };
-    if (wordOverflows(target, slack))
-      setCutAt({ text, split: splitAt(target, target.clientWidth) });
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- `splitAt` reads only these
-  }, [active, cut, text, slack, lines]);
+    if (overflows(target)) setCutAt({ text, split: splitAt(target, target.clientWidth) });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `splitAt`, `overflows` read only these
+  }, [active, cut, text, hang, lines]);
   if (!active) return undefined;
   return {
     cut,
@@ -288,7 +303,7 @@ function useWholeWords(
           // dragged as long as a word is still too wide; only without the canvas it measures by
           // showing it whole again.
           const measure = textMeasurer(target);
-          if (measure && cutStillNeeded(text, width, measure, slack)) {
+          if (measure && cutStillNeeded(text, width, measure, 1, hang)) {
             const split = splitAt(target, width);
             setCutAt({ text, width, split });
             rememberCut(text, width, split);
@@ -300,8 +315,7 @@ function useWholeWords(
         return;
       }
       // On the web the layout event carries the text's element.
-      if (wordOverflows(target as { scrollWidth?: number; clientWidth?: number } | null, slack))
-        setCutAt({ text, split: splitAt(target, width) });
+      if (overflows(target)) setCutAt({ text, split: splitAt(target, width) });
     },
   };
 }

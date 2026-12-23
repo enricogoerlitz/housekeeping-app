@@ -1905,4 +1905,29 @@ describe('page structure (spec 0194, REQ-013)', () => {
     const content = screen.getByText('Inhalt');
     expect(title.compareDocumentPosition(content) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
+
+  it('spec 0220 (Y15-02): on a phone search and filters come before the content when tabbed through, and lie over it', () => {
+    setWindow(390, 844);
+    for (const toolbarSwipes of [false, true]) {
+      const view = render(
+        <Screen
+          header={header}
+          toolbar={<Text>Suche</Text>}
+          toolbarSwipes={toolbarSwipes}
+          tabSwipe={{ index: 0, count: 2, onStep: () => undefined }}
+        >
+          <Text>Inhalt</Text>
+        </Screen>,
+      );
+      const bar = screen.getByTestId('screen-toolbar');
+      const content = screen.getByText('Inhalt');
+      expect(bar.compareDocumentPosition(content) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      // First in the document, it still paints over the content and under the page's head.
+      expect(Number(bar.style.zIndex)).toBeGreaterThan(0);
+      expect(Number(screen.getByTestId('screen-chrome').style.zIndex)).toBeGreaterThan(
+        Number(bar.style.zIndex),
+      );
+      view.unmount();
+    }
+  });
 });

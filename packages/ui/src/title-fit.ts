@@ -125,10 +125,13 @@ export function cutStillNeeded(
   width: number,
   measure: (piece: string) => number,
   slack = 1,
+  /** Spec 0220 (A15-02): how far a piece ending in "-" may stand past the line (`hyphenHang`). */
+  hyphenRoom = 0,
 ): boolean {
   const pieces = text.split(/\s+/).flatMap((word) => word.split(/(?<=-)/));
-  const widest = Math.max(0, ...pieces.map(measure));
-  return widest > width + slack;
+  return pieces.some(
+    (piece) => measure(piece) > width + slack + (piece.endsWith('-') ? hyphenRoom : 0),
+  );
 }
 
 /**

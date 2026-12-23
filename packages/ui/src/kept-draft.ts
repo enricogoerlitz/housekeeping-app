@@ -34,3 +34,13 @@ export function useKeptDraft(
 export function forgetKeptDrafts(): void {
   drafts.clear();
 }
+
+/**
+ * Spec 0220 (Z15-02): the text kept under `key`, taken out: the page it belonged to is gone, so
+ * its hint names the text once and the field does not bring it back.
+ */
+export function takeKeptDraft(key: string): string | undefined {
+  const text = drafts.get(key);
+  drafts.delete(key);
+  return text;
+}

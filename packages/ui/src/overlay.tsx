@@ -141,6 +141,12 @@ export interface SheetProps {
    */
   step?: number;
   /**
+   * Spec 0220 (A15-04): a step deeper than the first whose "‹ Zurück" stands in the content: the
+   * browser's Back (Android's back key) goes there instead of closing. A "‹ Zurück" in the head
+   * (`actions.cancel` with `chevron-left`) is that way without it. ✕ and Escape still close.
+   */
+  stepBack?: () => void;
+  /**
    * Spec 0104, REQ-003: the window stays open while another page stands above the one it belongs
    * to; meanwhile it is hidden at once and back at once, without sliding.
    */
@@ -822,8 +828,11 @@ export function Sheet(given: SheetProps) {
     );
   };
   const closeNow = () => leaveNow(props.onClose);
-  // Spec 0190, REQ-001/002: the browser's Back closes the window the way Escape does.
-  useBackLayer(props.visible, closeNow);
+  // Spec 0190, REQ-001/002: the browser's Back closes the window the way Escape does; in a step
+  // it goes one step back as its "‹ Zurück" does (spec 0220, A15-04).
+  const headBack =
+    props.actions?.cancel?.icon === 'chevron-left' ? props.actions.cancel.onPress : undefined;
+  useBackLayer(props.visible, props.stepBack ?? headBack ?? closeNow);
   // While fading out the window takes no taps, and a tap on the scrim closes nothing twice.
   const close = props.visible ? closeNow : undefined;
   // Dragged away it does what "Abbrechen" does (AC-004).

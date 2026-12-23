@@ -142,3 +142,13 @@ export function itemCommentLines(input: {
 export function commentChanged(text: string, initial: string | undefined): boolean {
   return normalizePastedLines(text).trim() !== normalizePastedLines(initial ?? '').trim();
 }
+
+/**
+ * Spec 0220 (Z15-02): the hint when the page a comment was typed under is deleted elsewhere: the
+ * text went with it and is named word for word, so it can be typed again (like spec 0207, REQ-014
+ * for items and spec 0213, REQ-002 for chores). Nothing typed: no hint, the page says it is gone.
+ */
+export function commentLostMessage(title: string, typed: string | undefined): string | undefined {
+  const kept = typed?.trim();
+  return kept ? `„${title}“ wurde gelöscht. Nicht gespeichert: „${kept}“` : undefined;
+}
