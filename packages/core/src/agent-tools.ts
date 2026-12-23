@@ -1939,8 +1939,9 @@ const listChores: ListTool = {
   items: (data) => {
     const states = agentChoreStates(choreInput(data));
     return (data.rows.chores ?? []).map((row) => {
-      const due = str(row.next_due_on);
       const state = states.get(String(row.id));
+      // Spec 0214, AC-006: the day list and calendar show (choreDueOn), not the stored one.
+      const due = state?.dueOn ?? str(row.next_due_on);
       return {
         id: String(row.id),
         title: String(row.title ?? ''),

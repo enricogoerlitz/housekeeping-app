@@ -1,6 +1,7 @@
 // Generated from packages/core/src/agent-chores.ts by `pnpm gen:edge` — do not edit.
 import {
   choreDueLabel,
+  choreDueOn,
   choreMemberIds,
   choreNextLabel,
   choreTurnText,
@@ -205,6 +206,8 @@ export function agentDueChores(input: AgentChoreInput): AgentDueChore[] {
 
 /** What the list and the window say about one chore (AC-003 to AC-005). */
 export interface AgentChoreState {
+  /** The Zähltag list, window and calendar use: the stored date moved past trips (AC-006). */
+  dueOn: ISODate | null;
   /** „Pausiert – wieder ab April“, „Fällig seit gestern (Di 22.12.)“, „Nächstes Mal Mo 28.12.“. */
   status: string | null;
   /** „dran: Enrico (1 von 2)“, „dran: Nadja (für Enrico, unterwegs)“; only when alternating. */
@@ -238,6 +241,7 @@ export function agentChoreStates(input: AgentChoreInput): Map<string, AgentChore
     household.chores.map((chore) => [
       chore.id,
       {
+        dueOn: choreDueOn(chore, away) ?? null,
         status: choreNextLabel(chore, today, away) ?? null,
         turn: choreTurnText(chore, today, away, events) ?? null,
         assignment: assignmentText(household, chore.assignment),

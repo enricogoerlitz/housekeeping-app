@@ -203,6 +203,42 @@ describe('spec 0214: list_chores says what the window says', () => {
     expect(items.find((item) => item.title === 'Bad putzen')?.turn).toBeNull();
   });
 
+  it('AC-006: a date a trip moved is the day list and calendar show, also for the filters', () => {
+    const data = household();
+    const rows = data.rows.chores ?? [];
+    // Stored on Monday 4.1., in the trip of both: list, window and calendar say Monday 11.1.
+    data.rows.chores = rows.map((row) =>
+      row.id === STAIRS ? { ...row, next_due_on: '2027-01-04' } : row,
+    );
+    const items = run('list_chores', { fields: ['title', 'next_due_on'] }, data).items;
+    expect(items).toEqual(
+      expect.arrayContaining([{ title: 'Treppe putzen', next_due_on: '2027-01-11' }]),
+    );
+    const before = run('list_chores', { due_before: '2027-01-08', fields: ['title'] }, data)
+      .items as Record<string, unknown>[];
+    expect(before.map((item) => item.title)).not.toContain('Treppe putzen');
+  });
+
+  it('AC-006: a date in a trip that is over moves on and is not overdue', () => {
+    const data = household({
+      trips: [{ id: TRIP, from_on: '2026-12-21', to_on: '2026-12-22', draft: false, kind: 'trip' }],
+    });
+    const rows = data.rows.chores ?? [];
+    data.rows.chores = rows.map((row) =>
+      row.id === STAIRS ? { ...row, next_due_on: '2026-12-21' } : row,
+    );
+    const items = run('list_chores', { fields: ['title', 'next_due_on', 'overdue'] }, data)
+      .items as Record<string, unknown>[];
+    expect(items.find((item) => item.title === 'Treppe putzen')).toEqual({
+      title: 'Treppe putzen',
+      next_due_on: '2026-12-28',
+      overdue: false,
+    });
+    const overdue = run('list_chores', { overdue: true, fields: ['title'] }, data)
+      .items as Record<string, unknown>[];
+    expect(overdue.map((item) => item.title)).not.toContain('Treppe putzen');
+  });
+
   it('a broken stored rhythm does not break the list', () => {
     const data = household({
       chores: [{ id: 'x', title: 'Kaputt', recurrence: 'weekly', assignment: null }],
