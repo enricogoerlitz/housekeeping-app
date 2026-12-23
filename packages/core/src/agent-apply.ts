@@ -572,13 +572,16 @@ export function namedEntity(
   return undefined;
 }
 
+/** Spec 0216 (K15-01): the change of this entry is what the household has now. */
+export const standsSo = (entry: ResolvedEntry): boolean => entry.problem === 'Ist schon so';
+
 /**
  * Spec 0216 (K15-01): the line of a card from "Verlauf". It is read against today's data and the
  * card does not know whether it was applied: a change that stands so says that, anything else
  * says what was proposed – never „Keine Änderung“.
  */
 export function loadedEntryDetail(entry: ResolvedEntry): string {
-  if (entry.problem === 'Ist schon so') return 'Steht so in der App';
+  if (standsSo(entry)) return 'Steht so in der App';
   return proposedLine(entry.detail);
 }
 

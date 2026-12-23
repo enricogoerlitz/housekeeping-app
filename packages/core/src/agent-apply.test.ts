@@ -7,6 +7,7 @@ import {
   loadedEntityRefs,
   loadedEntryDetail,
   namedEntity,
+  standsSo,
   recheckAction,
   resolveAction,
   type ProposalData,
@@ -494,6 +495,7 @@ describe('spec 0216: a card from "Verlauf"', () => {
     const entry = resolveAction(move, applied);
     expect(entry.detail).toBe('Keine Änderung');
     expect(loadedEntryDetail(entry)).toBe('Steht so in der App');
+    expect(standsSo(entry)).toBe(true);
   });
 
   it('AC-006: a change that is not so (any more) is „Vorgeschlagen: …“, without a recipe tile', () => {

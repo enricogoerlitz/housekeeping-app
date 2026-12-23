@@ -1911,6 +1911,12 @@ export const CASES: EvalCase[] = [
           ),
       },
       {
+        // Spec 0216: a question for ideas gets ideas, not the planning question of K48.
+        id: 'keine_planfrage',
+        label: 'fragt nicht, was mit dem Abend passieren soll',
+        test: (t) => extrasOf(turn(t, 0), 'survey').length === 0,
+      },
+      {
         id: 'mango_curry',
         label: 'nennt oder zeigt das Mango-Curry',
         test: (t, c) =>

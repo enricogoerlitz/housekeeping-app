@@ -1,5 +1,5 @@
 ---
-status: freigegeben
+status: umgesetzt
 datum: 2026-12-23
 ---
 
@@ -106,12 +106,21 @@ ausdrücklichen „setz … auf die Liste“ immer die Karte, auch wenn alles sc
    Schreibweg für ein nice-to-have. Stattdessen sagt die Zeile, was sie weiß: „Steht so in der App“
    oder „Vorgeschlagen: …“ unter dem bestehenden Hinweis „Früherer Vorschlag – Übernommenes steht
    schon in der App …“ (Spec 0210, AC-011 bleibt). Die Logik steht in core (`loadedEntryDetail`,
-   `loadedEntityRef`).
+   `standsSo`, `loadedEntityRefs`, `proposedLine`). Eine Zeile, die so steht, trägt den Haken statt
+   des Warnzeichens. Die Entwurfskarte (Termine, Formulare) zeigt im Verlauf ebenfalls
+   „Vorgeschlagen: …“ und keine heutigen Probleme („Am Abend ist schon … geplant“ wäre nach dem
+   Übernehmen der eigene Eintrag).
 4. K15-02: Die Seite merkt sich „war unfertig beim Öffnen“ nur, wenn das Rezept schon gespeichert
    war (`!unsaved`). Spec 0061, AC-020 (Ausarbeiten eines gespeicherten Rezepts) bleibt.
 5. K15-03 bis K15-05 löst die Anweisung (`household-agent.md`), gemessen mit Evals gegen
    `household-agent-local`. K15-05 hat keinen eigenen Fall mit beidem auf der Liste (dafür bräuchte
    jeder Lauf einen Posten „Eier“, der andere Fälle verändert); K33 und K36 messen die Regel.
+6. K15-03: Die Kalender-Regel gilt nur, wenn die Person einplanen will („plane …“, „trag … ein“).
+   Mit v62 stellte der Agent die Rückfrage auch auf „Hast du etwas … für heute Abend?“ (K49, 1 von
+   3); v63 grenzt das ab, K49 prüft es (`keine_planfrage`). K48 zählt die Pancakes auch, wenn sie in
+   der Rückfrage (`show_survey`) stehen statt im Text.
+7. K15-04 war in den Evals nicht nachzustellen (vorher K49 2/2, K35 3/3 bestanden); die Regel ist
+   trotzdem geschärft, weil der Prüfer es 2 von 2 Mal sah.
 
 ## Daten
 
@@ -119,13 +128,36 @@ Kein Schemawechsel, keine neuen Lesungen oder Schreibwege.
 
 ## Umsetzung
 
-- [ ] 1. Schritt kürzen, Feldnamen (AC-001, AC-002)
-- [ ] 2. `rotationSummary` (AC-003, AC-004)
-- [ ] 3. Frühere Karte (AC-005 bis AC-007)
-- [ ] 4. Rezept aus dem Agent (AC-008, AC-009)
-- [ ] 5. Anweisung und Evals K48, K49 (AC-010 bis AC-012)
-- [ ] Nachweis (unten)
+- [x] 1. Schritt kürzen, Feldnamen (AC-001, AC-002)
+- [x] 2. `rotationSummary` (AC-003, AC-004)
+- [x] 3. Frühere Karte (AC-005 bis AC-007)
+- [x] 4. Rezept aus dem Agent (AC-008, AC-009)
+- [x] 5. Anweisung und Evals K48, K49 (AC-010 bis AC-012)
+- [x] Nachweis (unten)
 
 ## Nachweis
 
-- offen
+- Ursache D15-01 nachgestellt (`tmp/ux-review-15/fix-0216/red/d15-01-live-develop.txt`): Frage zu
+  „Bad putzen“ über die develop-Function → `load` 500; der gespeicherte Schritt hat „Felder: …“ mit
+  266 Zeichen (`too_big`, `details[2]`).
+- Rot zuerst (`tmp/ux-review-15/fix-0216/red/`): core D15-01 2 rot (auch `list_recipes` mit allen
+  Feldern zu lang), Edge `load` 500 statt 200, C15-04 2 rot, K15-01 core 5 rot, K15-02 App-Skript
+  rot.
+- Grün: core, Edge `ai-agent`, Foundry-Bewertung (36), App-Skripte; `pnpm format:check && pnpm
+check` grün.
+- Live mit der Function dieses Zweigs (zweite Edge Runtime): dieselbe Frage → `load` 200 mit Schritt
+  „Liest die Aufgaben · Suche „Bad putzen“ · 1 Treffer“; ein vorher über develop gestellter
+  Aufgaben-Chat (develop: `load` 500) öffnet sich (Desktop hell, Pixel 7 dunkel).
+- Playwright (Port 8119, `tmp/ux-review-15/fix-0216/shots/`): Desktop hell – Aufgaben-Chat nach
+  Neuladen mit Frage, Schritt und Antwort; „Verschieb die F0216 Linsensuppe vom Samstag auf
+  Sonntag“ → „Prüfen und ändern“ → „Speichern“ → Datenbank 27.12., nach Neuladen „Steht so in der
+  App“ mit Haken; Eintrag zurück auf Sa → „Vorgeschlagen: Tag: So 27.12. statt Sa 26.12.“, keine
+  Rezeptkachel; „Leg ein Rezept für F0216 Kürbissuppe an“ → „Prüfen und anlegen“ → „Speichern“ →
+  keine Karte „Ausgearbeitet“, kein „Weiter zum nächsten“. Pixel 7 dunkel: alle drei Chats öffnen,
+  Karte „Steht so in der App“.
+- Evals gegen `household-agent-local` (`tmp/ux-review-15/fix-0216/evals/`). Vorher (v61): K48 0/2,
+  K49 2/2, K33 2/2, K36 2/2. v62: K48 2/3 (alte Wertung; der dritte Lauf nannte die Pancakes in der
+  Rückfrage), K33, K35, K36, K40, K41, K49 je 3/3; mit der Function des Zweigs K48 3/3, K49 2/3
+  (Rückfrage zum Abend, → Entscheidung 6). v63 (Endstand, Function des Zweigs): K48 2/3, K49 3/3,
+  K35, K40, K41 je 3/3.
+- Testdaten F0216 (4 Chats, 2 Rezepte, 1 Kalendereintrag) gelöscht; e2e: keine Stelle betroffen.

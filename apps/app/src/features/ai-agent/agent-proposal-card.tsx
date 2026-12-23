@@ -13,6 +13,7 @@ import {
   isDeleteKind,
   loadedEntityRefs,
   loadedEntryDetail,
+  standsSo,
   preselected,
   recheckAction,
   resolveAction,
@@ -440,15 +441,19 @@ export function AgentProposalCard(props: {
               >
                 <Icon
                   name={
-                    state.phase === 'done'
-                      ? 'check'
-                      : state.phase === 'failed' || entry.problem
-                        ? 'circle-alert'
-                        : state.phase === 'undone'
-                          ? 'undo'
-                          : state.phase === 'running'
-                            ? 'clock'
-                            : 'list-checks'
+                    props.loaded
+                      ? standsSo(entry)
+                        ? 'check'
+                        : 'list-checks'
+                      : state.phase === 'done'
+                        ? 'check'
+                        : state.phase === 'failed' || entry.problem
+                          ? 'circle-alert'
+                          : state.phase === 'undone'
+                            ? 'undo'
+                            : state.phase === 'running'
+                              ? 'clock'
+                              : 'list-checks'
                   }
                   size={18}
                   color={state.phase === 'done' ? 'accent' : 'muted'}
