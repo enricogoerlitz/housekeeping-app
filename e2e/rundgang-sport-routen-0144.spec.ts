@@ -2,6 +2,7 @@ import type { Page } from '@playwright/test';
 
 import { E2E_SPORT_PORT } from './global-setup';
 import { chooseTermin, expect, isPhone, setNetwork, test, tid } from './helpers';
+import { seedIds } from './seed-ids';
 
 // Spec 0144, REQ-003 to REQ-009 on the Sport build: Routen on the training's page, the row in
 // „Trainings“, „Fortschritt“ and the Mitschrift. Since spec 0148 there is no Trainingsmodus and no
@@ -10,6 +11,7 @@ import { chooseTermin, expect, isPhone, setNetwork, test, tid } from './helpers'
 
 const SPORT = process.env.E2E_SPORT_URL ?? `http://127.0.0.1:${E2E_SPORT_PORT}`;
 const PREFIX = 'Sport0144';
+const NADJA = seedIds['m-nadja'];
 
 async function signIn(page: Page): Promise<void> {
   await page.goto(`${SPORT}/`);
@@ -128,11 +130,24 @@ test('AC-009, AC-010, AC-024, AC-017, AC-022: Bouldern live, row and Fortschritt
     '3 Tops · 1 Flash · schwerster 6B+',
   );
 
-  // AC-022: „Fortschritt“ has „Routen“.
+  // AC-022, replaced by spec 0233, REQ-007 (Entscheidung 10): „Fortschritt › Bouldern“ has the
+  // Tops per grade, a route without one per colour, and the training with its hardest.
   await page.goto(`${SPORT}/sport/fortschritt`);
-  await expect(tid(page, 'progress-routes')).toBeVisible({ timeout: 60_000 });
-  await expect(tid(page, 'progress-routes')).toContainText('Bouldern');
-  await expect(tid(page, 'progress-routes')).toContainText(`3 Tops · 1 Flash · schwerster 6B+`);
+  await tid(page, 'progress-sport-bouldering').click({ timeout: 60_000 });
+  await expect(tid(page, 'progress-grades')).toBeVisible();
+  const grade = (key: string) => tid(page, `progress-grade-${NADJA}-${key}`);
+  await expect(grade('g:6B+')).toContainText('1 Top · 1 Flash');
+  await expect(grade('g:6A')).toContainText('1 Top');
+  await expect(grade('g:6A')).not.toContainText('Flash');
+  await expect(grade('c:yellow')).toContainText('1 Top');
+  const hardest = await grade('g:6B+').boundingBox();
+  const easier = await grade('g:6A').boundingBox();
+  expect(hardest!.y).toBeLessThan(easier!.y);
+  await expect(tid(page, `progress-total-${NADJA}-tops`)).toHaveAttribute(
+    'aria-label',
+    'Tops: diese Woche 3, dieser Monat 3, dieses Jahr 3',
+  );
+  await expect(tid(page, 'progress-route-sessions')).toContainText('3 Tops · 6B+');
 });
 
 test('AC-013, AC-016, AC-029: Klettern with the Mitschrift, edit a route, delete and undo', async ({

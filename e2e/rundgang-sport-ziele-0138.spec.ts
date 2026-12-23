@@ -224,8 +224,10 @@ test('AC-006, AC-036: a Leistungsziel and its line under „Fortschritt“', asy
     `select id from public.sport_goals where household_id = '${HOUSEHOLD}' and kind = 'performance';`,
   ).split('\n');
 
+  // Spec 0233, REQ-011: the exercises stand under their Sportart.
   await page.goto(`${SPORT}/sport/fortschritt`);
   await expect(tid(page, 'sport-progress')).toBeVisible({ timeout: 30_000 });
+  await tid(page, 'progress-sport-strength').click();
   await tid(page, 'progress-exercise').getByRole('radio', { name: BENCH }).click();
   await expect(tid(page, `progress-goal-${goalId}`)).toHaveText(
     new RegExp(`^Ziel 90 kg bis ${until.replace('.', '\\.')} · Trend reicht`),
