@@ -56,7 +56,8 @@ const newCommentKey = (kind: RatableKind, itemId: Id) => `${kind}:${itemId}`;
  * Spec 0220 (Z15-02): deleted elsewhere while a comment was typed under it, the page says it is
  * gone and a hint names the typed text, so it can be typed again (like items, spec 0207, REQ-014,
  * and chores, spec 0213, REQ-002). `id` and `title` of the page's object while it exists; `skip`
- * while the page deletes it itself.
+ * while the page deletes it itself. Spec 0225, REQ-004: beside the list the page stays while the
+ * person changes the household; there the object is only out of sight, the typed text waits.
  */
 export function useCommentLostWhenGone(
   kind: RatableKind,
@@ -64,10 +65,11 @@ export function useCommentLostWhenGone(
   title: string | undefined,
   skip = false,
 ): void {
-  const [last, setLast] = useState<{ id: Id; title: string }>();
+  const householdId = useHousehold().id;
+  const [last, setLast] = useState<{ id: Id; title: string; householdId: Id }>();
   if (id !== undefined && title !== undefined && (last?.id !== id || last.title !== title))
-    setLast({ id, title });
-  const gone = id === undefined && last !== undefined && !skip;
+    setLast({ id, title, householdId });
+  const gone = id === undefined && last?.householdId === householdId && !skip;
   useEffect(() => {
     if (!gone || !last) return;
     const message = commentLostMessage(last.title, takeKeptDraft(newCommentKey(kind, last.id)));

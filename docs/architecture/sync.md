@@ -619,6 +619,9 @@ die Zeile: nur die Person selbst, offline aus dem Cache. `CACHE_VERSION` 27.
   gewordenen Eintrags in `private.deletions` ab (`kind = 'visit'`); kommt derselbe Eintrag mit demselben Ziel von
   derselben Person innerhalb einer Stunde zurück, kommen sie mit, auf jedem Weg (`apply_changes`, `restore_*`). Der Diff
   zeigt Verschwinden und Wiederkommen sofort und sendet dafür nichts (`RPC_ONLY`, `CASCADE_CHILDREN`).
+- **Nachtrag Spec 0225:** Mit den Sternen kommen auch die Kommentare zurück. Für die Bewertungen einer gelöschten Reise
+  gilt dasselbe (Trigger auf `trips`, `kind = 'trip'`), und die Schnappschüsse von `delete_recipe`, `delete_restaurant`
+  und `delete_activity` enthalten auch die Kommentare (`item_comments`) und die Notizen der Serientermine.
 
 ## Nachtrag Spec 0108 — Gemeinsamer Einkaufsgang
 

@@ -581,6 +581,16 @@ const constraintOf = (reference: { table: string; column: string }) =>
   `${reference.table}_${reference.column.replace(/_id$/, '')}_fkey`;
 
 /** private.deletions of a recipe (spec 0008, E4; spec 0024): what restore_recipe brings back. */
+/**
+ * What a recipe, restaurant or activity takes along besides its ratings, favourites and entries:
+ * its series with their exceptions (specs 0041, 0071), their Notizen and its comments (spec 0225).
+ */
+interface ItemExtras {
+  series: Row[];
+  exceptions: Row[];
+  seriesNotes: Row[];
+  comments: Row[];
+}
 interface RecipeDeletion {
   householdId: string;
   kind: 'recipe';
@@ -605,6 +615,7 @@ interface RecipeDeletion {
   collectionRecipes: Row[];
   /** Spec 0023, Decision 15: the contributions taken off the list, as restore_cleared_items takes. */
   list: ClearedItems;
+  extras: ItemExtras;
 }
 /** private.deletions of a chore (spec 0031, REQ-016): the row and the ids of its entries. */
 interface ChoreDeletion {
@@ -629,9 +640,7 @@ interface PlaceDeletion {
   /** The old values of the entries that became free text, and the text written. */
   converted: (Row & { new_text: string })[];
   removed: Row[];
-  /** Spec 0041: the series of an activity and their exceptions. */
-  series: Row[];
-  exceptions: Row[];
+  extras: ItemExtras;
 }
 type PlaceKind = 'restaurant' | 'activity';
 /** A row of private.deletions: primary key (household, kind, target), the snapshot by kind. */
@@ -2753,6 +2762,9 @@ export function createFakeServer(): FakeServer {
           if (op.table === 'meal_plan_entries') {
             tables = restoreVisitRatings(userId, householdId, tables, op.row.id);
           }
+          if (op.table === 'trips') {
+            tables = restoreTripRatings(userId, householdId, tables, op.row.id);
+          }
           if (op.table === 'packing_items' && inserted) {
             tables = withRow(tables, op.table, {
               ...inserted,
@@ -2830,6 +2842,7 @@ export function createFakeServer(): FakeServer {
           }
           if (op.table === 'meal_plan_entries')
             keepVisitRatings(userId, householdId, tables, op.id);
+          if (op.table === 'trips') keepTripRatings(userId, householdId, tables, op.id);
           // item_comments_delete (spec 0098, AC-011): RLS hides a foreign comment from the delete;
           // one of a member who left (author_id null) any member deletes (spec 0109, AC-001).
           const author = tables.item_comments?.[op.id]?.author_id;
@@ -2989,7 +3002,11 @@ export function createFakeServer(): FakeServer {
   ] as const;
   const visitTargetOf = (entry: Row | undefined) =>
     VISIT_TARGETS.find((target) => target.kind === entry?.kind);
-  const keptVisits = new Map<string, { by: string; target: string; visits: Row[]; taken: Row[] }>();
+  const keptVisits = new Map<
+    string,
+    { by: string; at: number; target: string; visits: Row[]; taken: Row[] }
+  >();
+  const keptTrips = new Map<string, { by: string; at: number; ratings: Row[] }>();
 
   /** meal_plan_entries_keep_visit_ratings: only for deleted entries (a converted one keeps them). */
   function keepVisitRatings(
@@ -3006,6 +3023,7 @@ export function createFakeServer(): FakeServer {
     if (!entry || !target || visits.length === 0) return;
     keptVisits.set(`${householdId}:${entryId}`, {
       by: userId,
+      at: Date.now(),
       target: String(entry[target.column]),
       visits,
       taken: Object.values(tables[target.ratings] ?? {}).filter(
@@ -3025,15 +3043,51 @@ export function createFakeServer(): FakeServer {
     const entry = before.meal_plan_entries?.[entryId];
     const target = visitTargetOf(entry);
     if (!kept || kept.by !== userId || !entry || !target) return before;
+    if (kept.at <= Date.now() - RESTORABLE_MS) return before;
     if (String(entry[target.column]) !== kept.target) return before;
     keptVisits.delete(`${householdId}:${entryId}`);
-    let tables = withRows(before, 'visit_ratings', kept.visits.map(withoutTimestamps));
+    let tables = withRows(before, 'visit_ratings', ofMembers(householdId, kept.visits));
     for (const taken of kept.taken) {
       const now = tables[target.ratings]?.[taken.id];
       if (!now || now.from_entry_id != null || now.stars !== taken.stars) continue;
       tables = withRow(tables, target.ratings, { ...now, from_entry_id: entryId });
     }
     return tables;
+  }
+
+  /** The kept ratings of persons who are still members, as the restoring triggers insert them. */
+  function ofMembers(householdId: string, ratings: readonly Row[]): Row[] {
+    const current = new Set(memberIdsOf(householdId));
+    return ratings.filter((row) => current.has(String(row.member_id))).map(withoutTimestamps);
+  }
+
+  /** trips_keep_ratings (spec 0225, REQ-002). */
+  function keepTripRatings(
+    userId: string,
+    householdId: string,
+    tables: TableRows,
+    tripId: string,
+  ): void {
+    const key = `${householdId}:${tripId}`;
+    const ratings = Object.values(tables.trip_ratings ?? {}).filter(
+      (row) => row.trip_id === tripId,
+    );
+    if (ratings.length > 0) keptTrips.set(key, { by: userId, at: Date.now(), ratings });
+    else keptTrips.delete(key);
+  }
+
+  /** trips_restore_ratings: only for the person who deleted it, within an hour. */
+  function restoreTripRatings(
+    userId: string,
+    householdId: string,
+    before: TableRows,
+    tripId: string,
+  ): TableRows {
+    const key = `${householdId}:${tripId}`;
+    const kept = keptTrips.get(key);
+    if (!kept || kept.by !== userId || kept.at <= Date.now() - RESTORABLE_MS) return before;
+    keptTrips.delete(key);
+    return withRows(before, 'trip_ratings', ofMembers(householdId, kept.ratings));
   }
 
   /** private.set_visit_rating: the caller's stars, and the first rating taken over (REQ-002). */
@@ -3329,6 +3383,7 @@ export function createFakeServer(): FakeServer {
         removed: later,
         collectionRecipes,
         list: [],
+        extras: itemExtrasOf(before, 'recipe_id', recipeId),
       };
       let tables = before;
       if (withList && found.length > 0) {
@@ -3422,6 +3477,7 @@ export function createFakeServer(): FakeServer {
         checkCollectionRecipeInsert(restored, tables);
         tables = withRow(tables, 'collection_recipes', restored);
       }
+      tables = restoreItemExtras(tables, current, deletion.extras);
       const removedIds = new Set(deletion.removed.map((entry) => entry.id));
       for (const entry of deletion.removed) {
         if (tables.meal_plan_entries?.[entry.id]) continue;
@@ -3456,6 +3512,54 @@ export function createFakeServer(): FakeServer {
     });
     deletions.delete(deletionKey(deletion));
     return true;
+  }
+
+  /** deletions_keep_item_extras and the series of the snapshots of delete_*. */
+  function itemExtrasOf(tables: TableRows, column: string, targetId: string): ItemExtras {
+    const rows = (table: string) => Object.values(tables[table] ?? {});
+    const series = rows('activity_series').filter((row) => row[column] === targetId);
+    const ofSeries = (row: Row) => series.some((one) => one.id === row.series_id);
+    return {
+      series,
+      exceptions: rows('activity_series_exceptions').filter(ofSeries),
+      seriesNotes: rows('activity_series_notes').filter(ofSeries),
+      comments: rows('item_comments').filter((row) => row[column] === targetId),
+    };
+  }
+
+  /** The series of restore_* and private.restore_item_extras: ids taken meanwhile are left alone. */
+  function restoreItemExtras(
+    before: TableRows,
+    current: ReadonlySet<string>,
+    extras: ItemExtras,
+  ): TableRows {
+    const free = (table: string, rows: readonly Row[]) =>
+      rows.filter((row) => !before[table]?.[row.id]);
+    let tables = withRows(
+      before,
+      'activity_series',
+      free('activity_series', extras.series).map((row) => ({
+        ...withoutTimestamps(row),
+        eater_ids: Array.isArray(row.eater_ids)
+          ? row.eater_ids.filter((id) => current.has(String(id)))
+          : [],
+      })),
+    );
+    for (const [table, rows] of [
+      ['activity_series_exceptions', extras.exceptions],
+      ['activity_series_notes', extras.seriesNotes],
+    ] as const) {
+      tables = withRows(tables, table, free(table, rows).map(withoutTimestamps));
+    }
+    return withRows(
+      tables,
+      'item_comments',
+      free('item_comments', extras.comments).map((row) => ({
+        ...withoutTimestamps(row),
+        created_at: row.created_at,
+        author_id: current.has(String(row.author_id)) ? row.author_id : null,
+      })),
+    );
   }
 
   // ---------- delete_chore / restore_chore (spec 0031, REQ-016) ----------
@@ -3561,13 +3665,7 @@ export function createFakeServer(): FakeServer {
         favorites: parentRows(place.favorites).map((favorite) => String(favorite.member_id)),
         converted,
         removed: later,
-        series: kind === 'activity' ? parentRows('activity_series') : [],
-        exceptions:
-          kind === 'activity'
-            ? Object.values(before.activity_series_exceptions ?? {}).filter((exception) =>
-                parentRows('activity_series').some((series) => series.id === exception.series_id),
-              )
-            : [],
+        extras: itemExtrasOf(before, place.column, targetId),
       };
       let tables = before;
       for (const entry of converted) {
@@ -3637,18 +3735,7 @@ export function createFakeServer(): FakeServer {
           cook_id: current.has(String(entry.cook_id)) ? entry.cook_id : null,
         });
       }
-      for (const series of deletion.series) {
-        if (tables.activity_series?.[series.id]) continue;
-        const eaters = Array.isArray(series.eater_ids) ? series.eater_ids.map(String) : [];
-        tables = withRow(tables, 'activity_series', {
-          ...withoutTimestamps(series),
-          eater_ids: eaters.filter((id) => current.has(id)),
-        });
-      }
-      for (const exception of deletion.exceptions) {
-        if (tables.activity_series_exceptions?.[exception.id]) continue;
-        tables = withRow(tables, 'activity_series_exceptions', withoutTimestamps(exception));
-      }
+      tables = restoreItemExtras(tables, current, deletion.extras);
       for (const entry of deletion.converted) {
         const now = tables.meal_plan_entries?.[entry.id];
         if (

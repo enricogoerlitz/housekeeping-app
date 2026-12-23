@@ -231,6 +231,7 @@ Ablauf und Regeln: siehe `AGENTS.md`, Abschnitt „Workflow per feature“.
 | [0222](0222-konto-loeschen/spec.md)                         | Konto löschen                                                               | umgesetzt   |
 | [0223](0223-sport-saetze-zusammenfuehren/spec.md)           | Gemeinsames Training: Sätze gehen nicht verloren                            | umgesetzt   |
 | [0224](0224-getipptes-bleibt/spec.md)                       | Getipptes bleibt (Fehler aus den E2E-Tests)                                 | umgesetzt   |
+| [0225](0225-rueckgaengig-vollstaendig/spec.md)              | „Rückgängig“ bringt alles zurück                                            | umgesetzt   |
 
 ## Welle 2 (0019–0028): Bau-Reihenfolge und Regeln
 
