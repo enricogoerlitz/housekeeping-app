@@ -126,7 +126,9 @@ SA11-12).** Offline: offline vollständig.
    Reihenfolge gibt es den Hinweis nur auf dem zusammenführenden Gerät.
 8. **Verlorene Antworten:** Der Eintrag merkt sich, welche Fassungen vielleicht schon angekommen sind
    (`maybeSent`, höchstens die letzten 10). Sie zählen wie die Basis, sonst käme ein selbst entfernter
-   Satz nach einer verlorenen Antwort als „fremde Ergänzung“ zurück.
+   Satz nach einer verlorenen Antwort als „fremde Ergänzung“ zurück. Grenze: Haben beide Übungen verschoben,
+   einer dazu eine gelöscht, und geht die Antwort verloren, kann die Reihenfolge des anderen gelten; Sätze
+   und Werte bleiben, alle Geräte zeigen dasselbe.
 9. **Fünf Versuche** direkt nacheinander, danach „Nicht gespeichert“ statt endlos zu warten: Der
    Eintrag steht vorn und würde Einkauf und Packen dahinter aufhalten. Jede neue Änderung sendet erneut.
 10. **Ein nicht lesbarer Stand** (Übungen einer neueren App-Version, doppelte IDs) wird nicht
@@ -185,7 +187,8 @@ als HTML, neue Felder der Warteschlange gehen mit dem Abmelden. Hinweis: Ein Mit
 ## Nachweis
 
 - Rot zuerst: core 1 Datei/6 Tests, Engine 20 von 25, pgTAP 14 von 30 rot; danach alle grün.
-- Zufallsfolgen: 1500 Paare, 400 Wiederholungen, 500 Folgen mit drei Geräten, ohne Verlust.
+- Zufallsfolgen: einmal von Hand 20 000 Paare, 5000 Wiederholungen, 5000 Folgen mit drei Geräten ohne
+  Verlust; im Repo laufen 300, 100 und 100 (sonst Zeitlimit auf ausgelasteten Rechnern).
 - Zwei Browser (Nadja ohne Netz, Enrico online), SA11-01: vorher 0/2 am Desktop und 0/2 am Telefon,
   nachher 2/2 und 2/2. Sieben Konfliktfälle: 7/7 am Desktop, 7/7 am Telefon; hell und dunkel angesehen.
   „Training bearbeiten“ (AC-016): Desktop 1/1, Telefon 1/1.
