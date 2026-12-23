@@ -308,8 +308,12 @@ export async function undoPlannedDays(planned: readonly PlannedDay[]): Promise<n
   if (now.activeHouseholdId !== activeHouseholdId || now.currentMemberId !== currentMemberId) {
     throw new Error('Der Haushalt wurde gewechselt.');
   }
-  return takeBack(planned);
+  // A refused change rejects, so the notice offers it again.
+  return commitWatched(() => takeBack(planned));
 }
+
+/** What the server lets one `apply_changes` delete. */
+const MAX_DELETES = 20;
 
 /** Removes what is still as it was made; returns how many trainings stay. */
 function takeBack(planned: readonly PlannedDay[]): number {
@@ -334,9 +338,12 @@ function takeBack(planned: readonly PlannedDay[]): number {
   }
   // Offline a Termin stays; planning the day again uses it.
   if (lonely.length > 0 && !isOffline()) {
-    commit({ path: 'diff', maxDeletes: { meal_plan_entries: lonely.length } }, () => {
-      for (const entryId of lonely) removePlanEntry(entryId);
-    });
+    for (let start = 0; start < lonely.length; start += MAX_DELETES) {
+      const part = lonely.slice(start, start + MAX_DELETES);
+      commit({ path: 'diff', maxDeletes: { meal_plan_entries: part.length } }, () => {
+        for (const entryId of part) removePlanEntry(entryId);
+      });
+    }
   }
   return kept;
 }

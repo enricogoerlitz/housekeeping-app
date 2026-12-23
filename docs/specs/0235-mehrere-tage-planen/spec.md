@@ -186,3 +186,6 @@ zurück; der Server behält dabei, was schon trainiert ist (0229, Entscheidung 1
 - **Tipps** für A (Mo, Fr) und B (Mi), vier Wochen, ab der jeweiligen Vorlage: 7 + 6 = 13, darin je einer zum
   Weiterblättern. Ein einzelner Tag: 2 wie bisher.
 - Nur mit Tests geprüft: AC-018, AC-022 bis AC-025, AC-028, AC-029; AC-030 nur gelesen.
+- Sicherheitsprüfung vor dem Release (23.12.): „Rückgängig“ ließ ab 21 neuen Terminen alle Termine stehen, weil der
+  Server je Aufruf höchstens 20 löscht. Jetzt in Blöcken, und eine Ablehnung führt zu „Nochmal“ (AC-017, mit 20, 21 und
+  40 Tagen geprüft).
