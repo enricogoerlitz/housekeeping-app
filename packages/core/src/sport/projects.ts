@@ -90,7 +90,8 @@ export interface OpenProject {
 }
 
 /**
- * AC-020 to AC-022: the routes tried and not topped since, last tried first, then the most tried. A top closes a
+ * AC-020 to AC-022: the routes tried and not topped since, last tried first, then the most tried.
+ * A top closes a
  * project; tried again later, it counts from there. `from`: only those tried since then, their
  * attempts still in full.
  */

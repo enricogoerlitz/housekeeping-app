@@ -29,7 +29,7 @@ const TABS: { value: ProgressTab; label: string }[] = [
 export const ProgressPageContext = createContext<ComponentType | undefined>(undefined);
 
 /** Shows a tab of „Fortschritt“. */
-export function useProgressTab(): (tab: ProgressTab) => void {
+function useProgressTab(): (tab: ProgressTab) => void {
   const address = usePageParams('fortschritt');
   return (tab) => address.replace({ reiter: tab === 'uebungen' ? undefined : tab });
 }
