@@ -9,6 +9,7 @@ import { forgetAllUnsavedRecipes } from '@/features/recipes/ai-draft';
 import { closeDeleteAccount, DeleteAccountHost } from '@/features/settings/delete-account';
 import { closeConfirm, confirmFirst } from '@/features/shell/confirm-dialog';
 import { closeKnownEntries } from '@/features/shell/known-entries';
+import { clearOpenField } from '@/features/sport/open-field';
 import { ownAppVersion } from '@/lib/app-version';
 import { authConfig } from '@/lib/auth-config';
 import { bootSplashShown, removeBootSplash } from '@/lib/boot-splash';
@@ -27,6 +28,7 @@ import { NoHouseholdScreen } from './no-household-screen';
 function clearDeviceStores(): void {
   clearPageDraftBackups();
   clearRecentPlaces();
+  clearOpenField();
   forgetAllUnsavedRecipes();
   closeConfirm();
   closeDeleteAccount();

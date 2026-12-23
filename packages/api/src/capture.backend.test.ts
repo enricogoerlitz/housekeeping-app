@@ -213,6 +213,7 @@ describe('the AI reads the rest (REQ-005)', () => {
     expect(sent).toEqual([
       {
         householdId: H,
+        routesAndLaps: true,
         sportKey: 'strength',
         sportName: 'Krafttraining',
         text: 'bank wie eben aber 80',

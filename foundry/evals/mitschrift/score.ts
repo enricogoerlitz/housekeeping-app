@@ -2,10 +2,11 @@
 // exercise comes back (a name with its word) with exactly the expected sets, no other exercise
 // comes back where the case says „only“, no name contains a forbidden word, the run values are
 // close (distance ± 50 m, duration ± 5 s, pulse exact) and a note is there when one is expected.
+// Spec 0232: Routen and Abschnitte in order and none besides them, no total the text does not name.
 // Spec 0139: Puls max and Höhenmeter exact, every Teilstrecke in order to ± 50 m and ± 2 s.
 import type { WorkoutCaptureReply } from '@housekeeping/core';
 
-import type { CaptureCase, ExpectedSet } from './cases';
+import type { CaptureCase, ExpectedLap, ExpectedRoute, ExpectedSet } from './cases';
 
 export interface CaptureRun {
   caseId: string;
@@ -27,6 +28,31 @@ function sameSet(expected: ExpectedSet, got: ReplySet | undefined): boolean {
   return (['reps', 'weightKg', 'durationS'] as const).every(
     (key) => expected[key] === undefined || got[key] === expected[key],
   );
+}
+
+type ReplyRoute = NonNullable<WorkoutCaptureReply['routes']>[number];
+
+function sameRoute(expected: ExpectedRoute, got: ReplyRoute | undefined): boolean {
+  if (!got) return false;
+  return (
+    got.color === expected.color &&
+    lower(got.grade ?? '') === (expected.grade ?? '') &&
+    got.result === expected.result &&
+    (expected.attempts === undefined || got.attempts === expected.attempts) &&
+    (expected.note === undefined || lower(got.note ?? '').includes(expected.note))
+  );
+}
+
+/** Written out, a Pause between two: „times 3“ and three times the same are equal. */
+function writtenOut(laps: readonly ExpectedLap[]): string[] {
+  const pieces = laps.flatMap((lap) =>
+    Array.from({ length: lap.times ?? 1 }, () => [
+      `${lap.kind} ${lap.distanceM ?? ''}/${lap.durationS ?? ''}`,
+      `rest ${lap.restDistanceM ?? ''}/${lap.restDurationS ?? ''}`,
+    ]).flat(),
+  );
+  const real = pieces.filter((piece) => piece !== 'rest /');
+  return real.at(-1)?.startsWith('rest') ? real.slice(0, -1) : real;
 }
 
 export function scoreCapture(evalCase: CaptureCase, reply: WorkoutCaptureReply): string[] {
@@ -83,8 +109,31 @@ export function scoreCapture(evalCase: CaptureCase, reply: WorkoutCaptureReply):
         });
       if (!same) problems.push('Teilstrecken');
     }
-  } else if (reply.run) {
+  } else if (reply.run && !evalCase.laps) {
     problems.push('Lauf ohne Lauf');
+  }
+  const { routes, laps } = evalCase;
+  if (routes) {
+    const got = reply.routes ?? [];
+    const same =
+      got.length === routes.length && routes.every((route, index) => sameRoute(route, got[index]));
+    if (!same) problems.push('Routen');
+  }
+  if (evalCase.durationS !== undefined && reply.durationS !== evalCase.durationS) {
+    problems.push('Dauer');
+  }
+  if (laps) {
+    if (writtenOut(laps).join() !== writtenOut(reply.run?.laps ?? []).join()) {
+      problems.push('Abschnitte');
+    }
+    if (
+      !run &&
+      (reply.run?.distanceM !== evalCase.total?.distanceM ||
+        reply.run?.durationS !== evalCase.total?.durationS)
+    ) {
+      problems.push('Gesamtwerte');
+    }
+    if (!run && reply.run?.splits?.length) problems.push('Kilometerzeiten');
   }
   if (evalCase.note && !reply.note) problems.push('Notiz fehlt');
   return problems;
@@ -121,6 +170,14 @@ export function describeCapture(reply: WorkoutCaptureReply): string {
         .join(', '),
     );
   }
+  if (reply.run?.laps?.length) parts.push(`Abschnitte ${writtenOut(reply.run.laps).join(', ')}`);
+  for (const route of reply.routes ?? []) {
+    const { color, grade, attempts, result, name, note } = route;
+    parts.push(
+      `Route ${[color, grade, attempts, result ?? 'offen', name, note].filter((value) => value !== undefined).join(' ')}`,
+    );
+  }
+  if (reply.durationS !== undefined) parts.push(`Dauer ${reply.durationS} s`);
   if (reply.note) parts.push(`Notiz: ${reply.note}`);
   return parts.join('; ') || 'nichts';
 }

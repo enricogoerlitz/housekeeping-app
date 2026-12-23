@@ -201,3 +201,4 @@ export { installMarginWheel } from './margin-wheel';
 export { clampPanel, SplitHandle } from './split-handle';
 export { useChatScroll } from './chat-scroll';
 export { useDropAndPaste } from './drop-paste';
+export type { FieldClosing } from './field-leave';

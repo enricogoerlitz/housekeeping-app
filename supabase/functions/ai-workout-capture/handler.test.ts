@@ -273,3 +273,71 @@ describe('ai-workout-capture (spec 0135, REQ-005, REQ-010)', () => {
     expect(bodies()).toEqual([]);
   });
 });
+
+describe('ai-workout-capture for Routen and Abschnitte (spec 0232, REQ-003 to REQ-005)', () => {
+  const CLIMB = { ...REQUEST, sportKey: 'bouldering', sportName: 'Bouldern', photos: [] };
+  const NEW = { ...CLIMB, routesAndLaps: true };
+  const LAPS = [
+    { kind: 'warmup', times: 1, distanceM: 2000, durationS: 750 },
+    {
+      kind: 'lap',
+      times: 6,
+      distanceM: 400,
+      durationS: 105,
+      restDistanceM: 200,
+      restDurationS: 80,
+    },
+  ];
+
+  it('AC-005, AC-006, AC-012: an app that reads them gets routes, laps and the duration', async () => {
+    const { deps, bodies } = setup(() =>
+      foundryReply({
+        exercises: [],
+        run: { distanceM: null, laps: LAPS },
+        routes: [{ color: 'blue', grade: '6A', name: null, attempts: 1, result: 'flash' }],
+        durationS: 5400,
+        note: null,
+      }),
+    );
+    const response = await handler(post(NEW), deps);
+    expect(response.status).toBe(200);
+    expect(await json(response)).toEqual({
+      exercises: [],
+      run: { laps: LAPS },
+      routes: [{ color: 'blue', grade: '6A', attempts: 1, result: 'flash' }],
+      durationS: 5400,
+    });
+    const [body] = bodies();
+    for (const field of ['routes', 'laps', 'durationS']) {
+      expect(body?.instructions).toContain(`"${field}"`);
+      expect(JSON.stringify(body?.text)).toContain(`"${field}"`);
+    }
+  });
+
+  it('AC-010: without the sign nothing about the new fields, neither in the prompt nor the schema', async () => {
+    const { deps, bodies } = setup();
+    expect((await handler(post(CLIMB), deps)).status).toBe(200);
+    const [body] = bodies();
+    // The same prompt without the sections about the fields that app does not know.
+    const next = setup();
+    await handler(post(NEW), next.deps);
+    const [head = '', more = ''] = (next.bodies()[0]?.instructions ?? '').split('# Klettern und');
+    const note = more.slice(more.indexOf('# Notiz ("note")'));
+    expect(body?.instructions).toBe(head + note);
+    for (const field of ['"routes"', '"laps"']) expect(body?.instructions).not.toContain(field);
+    const schema = JSON.stringify(body?.text);
+    expect(schema).not.toContain('"routes"');
+    expect(schema).not.toContain('"laps"');
+    // A model that answers in the new form all the same reaches the old app as „try again“.
+    const eager = setup(() => foundryReply({ ...ANSWER, routes: [], durationS: 60 }));
+    expect((await handler(post(CLIMB), eager.deps)).status).toBe(503);
+  });
+
+  it('AC-011: another value, signed out or a foreign household: refused, no model asked', async () => {
+    const { deps, bodies } = setup();
+    expect((await handler(post({ ...NEW, routesAndLaps: false }), deps)).status).toBe(400);
+    expect((await handler(post(NEW, { jwt: null }), deps)).status).toBe(401);
+    expect((await handler(post({ ...NEW, householdId: OTHER }), deps)).status).toBe(403);
+    expect(bodies()).toEqual([]);
+  });
+});

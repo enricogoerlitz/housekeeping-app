@@ -25,6 +25,7 @@ import { useMemo, type ReactNode } from 'react';
 
 import { sportIcon } from './sport-labels';
 import { workoutHref } from './sport-links';
+import { SyncNote } from './sync-note';
 
 /**
  * One training (spec 0111, REQ-004): symbol of the sport, name or sport, „Person · Tag · Dauer ·
@@ -116,13 +117,7 @@ export function WorkoutRow(props: {
       leading={<Icon name={sportIcon(sport.icon)} size={22} />}
       trailing={
         workout.sync === 'saved' ? undefined : (
-          <Text
-            variant="small"
-            color={workout.sync === 'rejected' ? 'warn' : 'muted'}
-            testID={`workout-sync-${workout.id}`}
-          >
-            {workout.sync === 'rejected' ? 'Nicht gespeichert' : 'Wird gesendet'}
-          </Text>
+          <SyncNote sync={workout.sync} testID={`workout-sync-${workout.id}`} />
         )
       }
       controls={props.controls}

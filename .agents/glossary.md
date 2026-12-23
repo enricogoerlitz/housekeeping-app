@@ -2301,11 +2301,24 @@ Ein Stück einer [Strecke](#strecke) mit eigener Distanz und Zeit, z. B. „1 ·
 einem Screenshot der Fitness-App, aus mehreren Mitschrift-Zeilen oder von Hand (Spec 0139).
 
 - **Im Code:** `TrackSplit`, `track.splits`, `kmSplitLabel`
-- **Nicht verwenden:** Split, Abschnitt (belegt die Tagesleiste), Runde
+- **Nicht verwenden:** Split, Runde; Abschnitt nur für Intervalle ([Abschnitt](#abschnitt-lauf))
 
 Auf der Trainingsseite heißen sie **Kilometerzeiten** („1. km 6:20“): je Kilometer eine Zeit, der
 letzte darf ein Rest sein („4. km · 0,55 km“). Daraus berechnet: die **Zwischenzeiten** bei 3, 5, 7,
 10, 15, 20 und 21,1 km (Spec 0161, `intermediateTimes`).
+
+### Abschnitt (Lauf)
+
+Ein Stück eines Intervall-Laufs mit eigener Strecke und Zeit, soweit bekannt: Einlaufen, ein
+gezähltes Intervall („1“, „2“), Pause oder Auslaufen. Steht statt der Kilometerzeiten, wenn die
+[Belastung](#belastung) „Intervalle“ ist oder ein Text Intervalle nennt; Strecke und Zeit des Laufs folgen
+der Summe, solange niemand etwas anderes einträgt (Spec 0232).
+
+- **Im Code:** `track.laps` (ein Text, z. B. `w2000/750 l400/105 r200/80`), `Lap`, `readLaps`,
+  `withLaps`, `TrackLaps`
+- **Nicht verwenden:** Runde, Lap, Split (in der Oberfläche)
+- **Abgrenzung:** Die [Teilstrecke](#teilstrecke) ist ein fortlaufender Kilometer; der _Abschnitt der
+  Tagesleiste_ ist ein Zeitraum.
 
 ### Distanzbereich
 

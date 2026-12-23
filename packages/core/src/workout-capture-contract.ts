@@ -24,6 +24,11 @@ export const WORKOUT_CAPTURE_LIMITS = {
   itemNote: 500,
   /** Teilstrecken of a run in one answer (TRACK_SPLITS_MAX, spec 0139). */
   splits: 100,
+  /** Spec 0232: Routen of a training (ROUTES_MAX) and Abschnitte of a run in one answer. */
+  routes: 100,
+  laps: 50,
+  /** Repetitions of one Abschnitt („6 × 400 m“). */
+  lapTimes: 50,
   /** One picture as a data URL (a 1 600 px JPEG is well below 1.5 MB). */
   photoChars: 2_000_000,
 } as const;
@@ -49,6 +54,11 @@ export const WorkoutCaptureRequestSchema = z
     exercises: z
       .array(z.string().min(1).max(WORKOUT_CAPTURE_LIMITS.name))
       .max(WORKOUT_CAPTURE_LIMITS.exercises),
+    /**
+     * Spec 0232, REQ-004: this app reads `routes`, `run.laps` and `durationS`. Without it (up to
+     * v2026.12.19) the answer keeps the form that app's strict schema takes.
+     */
+    routesAndLaps: z.literal(true).optional(),
   })
   .refine((request) => request.text.trim() !== '' || request.photos.length > 0, {
     message: 'empty',
@@ -79,8 +89,8 @@ export const CaptureExerciseSchema = z.strictObject({
   note: z.string().trim().max(WORKOUT_CAPTURE_LIMITS.itemNote).optional(),
 });
 
-/** REQ-007: a run, ride, swim or hike from a screenshot. */
-export const CaptureRunSchema = z.strictObject({
+/** REQ-007: a run, ride, swim or hike from a screenshot, as apps up to v2026.12.19 read it. */
+const OldCaptureRunSchema = z.strictObject({
   distanceM: z.number().min(0).max(1_000_000).optional(),
   durationS: z.int().min(0).max(86_400).optional(),
   avgHeartRate: z.int().min(20).max(250).optional(),
@@ -108,11 +118,61 @@ export const CaptureRunSchema = z.strictObject({
     .max(WORKOUT_CAPTURE_LIMITS.splits)
     .optional(),
 });
+
+/** Spec 0232, REQ-005: an Abschnitt of an interval run, repeated `times` („6x400 m in 1:45“). */
+export const CaptureLapSchema = z.strictObject({
+  kind: z.enum(['warmup', 'lap', 'cooldown']),
+  times: z.int().min(1).max(WORKOUT_CAPTURE_LIMITS.lapTimes),
+  distanceM: z.number().min(0).max(1_000_000).optional(),
+  durationS: z.int().min(0).max(86_400).optional(),
+  /** The Pause after each repetition; distance and time as far as named. */
+  restDistanceM: z.number().min(0).max(1_000_000).optional(),
+  restDurationS: z.int().min(0).max(86_400).optional(),
+});
+
+export const CaptureRunSchema = OldCaptureRunSchema.extend({
+  laps: z.array(CaptureLapSchema).max(WORKOUT_CAPTURE_LIMITS.laps).optional(),
+});
 export type WorkoutCaptureRun = z.infer<typeof CaptureRunSchema>;
 
-export const WorkoutCaptureReplySchema = z.strictObject({
+/** Spec 0232, REQ-003: the keys of ROUTE_COLORS and ROUTE_RESULTS. */
+export const CAPTURE_ROUTE_COLORS = [
+  'yellow',
+  'green',
+  'blue',
+  'red',
+  'black',
+  'white',
+  'purple',
+  'orange',
+  'pink',
+  'grey',
+] as const;
+export const CAPTURE_ROUTE_RESULTS = ['flash', 'top', 'project', 'fail'] as const;
+
+/** Spec 0232, REQ-003: a Boulder or Kletterroute; without a result it is open. */
+export const CaptureRouteSchema = z.strictObject({
+  color: z.enum(CAPTURE_ROUTE_COLORS).optional(),
+  /** As written („6b+“, „7-“); the app leaves out what is no grade it knows. */
+  grade: z.string().trim().max(20).optional(),
+  name: z.string().trim().max(WORKOUT_CAPTURE_LIMITS.itemNote).optional(),
+  attempts: z.int().min(0).max(999).optional(),
+  result: z.enum(CAPTURE_ROUTE_RESULTS).optional(),
+  /** Place and remark („an der Höhle“). */
+  note: z.string().trim().max(WORKOUT_CAPTURE_LIMITS.itemNote).optional(),
+});
+
+/** The answer without `routesAndLaps` in the request (REQ-004). */
+export const OldWorkoutCaptureReplySchema = z.strictObject({
   exercises: z.array(CaptureExerciseSchema).max(WORKOUT_CAPTURE_LIMITS.replyExercises),
-  run: CaptureRunSchema.optional(),
+  run: OldCaptureRunSchema.optional(),
   note: z.string().trim().max(WORKOUT_CAPTURE_LIMITS.note).optional(),
+});
+
+export const WorkoutCaptureReplySchema = OldWorkoutCaptureReplySchema.extend({
+  run: CaptureRunSchema.optional(),
+  routes: z.array(CaptureRouteSchema).max(WORKOUT_CAPTURE_LIMITS.routes).optional(),
+  /** Of the training as a whole („90 min bouldern“); a run has its own. */
+  durationS: z.int().min(0).max(86_400).optional(),
 });
 export type WorkoutCaptureReply = z.infer<typeof WorkoutCaptureReplySchema>;
