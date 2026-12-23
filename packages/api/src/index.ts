@@ -71,6 +71,7 @@ export { commitHeld, NotSavedError, OfflineError, snapshot } from './store';
 export { useAddressedObject, type AddressedKind } from './addressed';
 export { useAppVersionState } from './app-version';
 export {
+  deviceSession,
   onWriteRejected,
   syncNow,
   unsentStoreChangeCount,

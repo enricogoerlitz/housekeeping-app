@@ -1,4 +1,5 @@
 import {
+  changedSince,
   checkEntryNote,
   checkEntryNotes,
   checkEntryText,
@@ -30,6 +31,7 @@ import {
   relabelForDay,
   type ShoppingItem,
   type TimeOfDay,
+  undoRefusedMessage,
   type VariantSplit,
 } from '@housekeeping/core';
 
@@ -587,6 +589,31 @@ export function removePlanEntry(entryId: Id, options: { withList?: boolean } = {
     (current) => ({ items: removeEntryContributions(current.items, entryId), additions: [] }),
   );
   return share.articles;
+}
+
+/**
+ * Spec 0221, REQ-002: "Rückgängig" of the duplicate hint. Take it when the hint shows; it removes
+ * the entry (with what it put on the list) only while the entry and the leftovers that go with it
+ * are as they were then, and throws the hint that says so otherwise.
+ */
+export function plannedEntryUndo(entryId: Id): () => void {
+  const going = () => {
+    const { planEntries } = getData();
+    return [
+      ...planEntries.filter((entry) => entry.id === entryId),
+      ...leftoversGoingWith(planEntries, entryId, getState().today),
+    ];
+  };
+  const seen = indexById(going());
+  return () => {
+    const now = indexById(going());
+    const { currentMemberId, members } = getState();
+    for (const id of new Set([entryId, ...Object.keys(now)])) {
+      const conflict = changedSince(seen[id], now[id], currentMemberId);
+      if (conflict) throw new Error(undoRefusedMessage(conflict, currentMemberId, members));
+    }
+    removePlanEntry(entryId, { withList: true });
+  };
 }
 
 // ---------- Planvorschläge (spec 0063) ----------
