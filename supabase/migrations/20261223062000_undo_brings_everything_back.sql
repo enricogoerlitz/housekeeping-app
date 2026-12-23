@@ -12,7 +12,7 @@
 -- Snapshots from before have none of the new keys and restore as they did.
 
 -- ---------------------------------------------------------------------------------------------
--- Visits: the comment (otherwise unchanged from 20261203160000)
+-- Visits: the comment, read under a row lock (otherwise unchanged from 20261203160000)
 -- ---------------------------------------------------------------------------------------------
 
 create or replace function private.meal_plan_entries_keep_visit_ratings()
@@ -41,8 +41,11 @@ begin
                         where x.household_id = old.household_id and x.from_entry_id = old.id
                           and x.member_id = r.member_id)))
   into v_ratings
-  from public.visit_ratings r
-  where r.household_id = old.household_id and r.entry_id = old.id;
+  from (select v.* from public.visit_ratings v
+        where v.household_id = old.household_id and v.entry_id = old.id
+        -- Waits for a comment being changed or withdrawn right now, so its old text is not kept. The
+        -- entry is locked already; the cascade of the delete takes the same locks in the same order.
+        for update) r;
 
   -- Not while the household itself goes, and only for a person who can undo it.
   if v_ratings is not null and auth.uid() is not null
