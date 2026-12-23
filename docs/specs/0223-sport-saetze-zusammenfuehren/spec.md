@@ -149,7 +149,8 @@ SA11-12).** Offline: offline vollständig.
 Migration `20261223061000`: `save_workout` ersetzt (gleiche Signatur, `security invoker`, gleiche
 Rechte), keine Spalte, keine Policy. Der wartende Eintrag auf dem Gerät trägt zusätzlich `base`,
 `maybeSent` und `times`; `base_edited_at` wird nicht gespeichert. Neuer optionaler Schlüssel `overrode`
-(Mitglieds-ID und Zeitpunkt) an Satz, Route oder Übung. Cache-Form unverändert.
+(Mitglieds-ID und Zeitpunkt) an Satz, Route oder Übung. Cache-Form unverändert. Löscht jemand sein Konto
+(Spec 0222), bleibt in `overrode` am Training der anderen Person nur die ID ohne zugehöriges Profil stehen.
 
 ## Risiken
 
