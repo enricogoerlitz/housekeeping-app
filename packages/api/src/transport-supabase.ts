@@ -594,6 +594,7 @@ export function createSupabaseTransport(
     beginHouseholdDeletion: (householdId) =>
       parsed(z.array(z.string()), 'begin_household_deletion', { household_id: householdId }),
     deleteHousehold: (householdId) => nothing('delete_household', { household_id: householdId }),
+    deleteAccount: () => nothing('delete_account', {}),
     acknowledgeNotices: (householdId, keys) =>
       nothing('acknowledge_notices', { household_id: householdId, keys: [...keys] }),
     setAppView: (view) => nothing('set_app_view', { view }),

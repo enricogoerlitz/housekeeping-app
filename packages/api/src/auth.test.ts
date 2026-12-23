@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
+  ACCOUNT_DELETED_MESSAGE,
   ACCOUNT_GONE_MESSAGE,
   authErrorMessage,
   createAuthController,
@@ -486,6 +487,65 @@ describe('createAuthController', () => {
       expect(control.getState()).toEqual({ status: 'signedOut', error: ACCOUNT_GONE_MESSAGE }),
     );
     expect(resets).toBe(1);
+  });
+
+  it('spec 0222, AC-020: a deleted account clears this device and the login says it is deleted', async () => {
+    auth.session = session('enrico');
+    const control = controller();
+    await control.start();
+    await flush();
+    const steps: string[] = [];
+    await control.deleteAccount(async (userId) => {
+      steps.push(userId);
+      expect(resets).toBe(0);
+    });
+    expect(steps).toEqual(['enrico']);
+    expect(control.getState()).toEqual({ status: 'signedOut', notice: ACCOUNT_DELETED_MESSAGE });
+    expect(resets).toBe(1);
+    expect(auth.calls).toContain('signOut:local');
+  });
+
+  it('spec 0222, AC-014: a deletion that fails keeps the session and the data and says why', async () => {
+    auth.session = session('enrico');
+    const control = controller();
+    await control.start();
+    await flush();
+    await expect(
+      control.deleteAccount(() => Promise.reject(new Error('Dein Konto ist noch da.'))),
+    ).rejects.toThrow('Dein Konto ist noch da.');
+    expect(control.getState().status).toBe('signedIn');
+    expect(resets).toBe(0);
+    // Deleted somewhere else later: the usual message, not the one of a deletion from here.
+    control.accountMissing('enrico');
+    await vi.waitFor(() =>
+      expect(control.getState()).toEqual({ status: 'signedOut', error: ACCOUNT_GONE_MESSAGE }),
+    );
+  });
+
+  it('spec 0222, AC-016: the answer got lost, but the account is gone: the same result', async () => {
+    auth.session = session('enrico');
+    const control = controller();
+    await control.start();
+    await flush();
+    await control.deleteAccount(async () => {
+      control.accountMissing('enrico'); // the pull after the lost answer finds no profile
+      throw new Error('Dein Konto ist noch da.');
+    });
+    expect(control.getState()).toEqual({ status: 'signedOut', notice: ACCOUNT_DELETED_MESSAGE });
+    expect(resets).toBe(1);
+  });
+
+  it('spec 0222, AC-020: when the device cannot be cleared the login says both', async () => {
+    auth.session = session('enrico');
+    const control = controller({ resetData: () => Promise.reject(new Error('blocked')) });
+    await control.start();
+    await flush();
+    await control.deleteAccount(async () => undefined);
+    expect(control.getState()).toEqual({
+      status: 'signedOut',
+      error:
+        'Dein Konto ist gelöscht. Die Daten auf diesem Gerät ließen sich nicht ganz löschen – das passiert beim nächsten Start.',
+    });
   });
 
   it('a "code" in the address that gave no session shows the generic error; the URL is cleaned', async () => {

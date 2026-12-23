@@ -718,3 +718,16 @@ p_edited_at)` immer `deleted`. Beide `security invoker`, RLS prüft. Im Gerät
 - Die Annahme „keine Transaktion länger als 2 min“ trägt das Fenster jetzt allein. Sie gilt auch
   für Server-Schreiber (Cron, Edge Functions, `service_role`): lange Läufe in kurze Transaktionen
   teilen.
+
+## Nachtrag Spec 0222 — Konto löschen
+
+- Nur online, nie über die Warteschlange. Reihenfolge der App: erst abgleichen, dann die selbst
+  begonnenen KI-Chats in Haushalten mit anderen (`ai-agent` `delete`), dann die Haushalte ohne andere
+  Mitglieder wie bei „Haushalt löschen“, zuletzt `delete_account` (ohne Parameter, für `auth.uid()`).
+- `delete_account` lehnt mit `household_remaining` oder `ai_chats_remaining` ab, solange davon etwas
+  übrig ist. Sonst löscht es in einer Transaktion Trainings, Körperdaten, eigene Ziele, das eigene
+  „Rückgängig“ und Einladungen an die eigene Adresse, beendet die Mitgliedschaften (`remove_member`)
+  und löscht `auth.users`; das Profil geht per Kaskade. Andere Geräte des Haushalts erfahren es über
+  Löschprotokoll und `updated_at` wie bei einem Austritt.
+- Eine neue Tabelle mit Personenbezug gehört in die Tabelle „Daten“ der Spec 0222 und in
+  `supabase/tests/delete_account.test.sql`; der Test schlägt sonst fehl.

@@ -1,10 +1,12 @@
 // Sign-in (spec 0003, REQ-001/REQ-002, ADR-0003): Google via PKCE, local test accounts behind the
 // developer switch. The local cache belongs to the signed-in user: sign-out and a change of user
 // clear it before anything else happens (AC-003).
+import type { AccountDeletionPlan } from '@housekeeping/core';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { useSyncExternalStore } from 'react';
 import { z } from 'zod';
 
+import { deleteAccountOnServer } from './account-deletion';
 import {
   fetchPublishedVersion,
   readMinAppVersion,
@@ -19,6 +21,9 @@ export const NOT_INVITED_MESSAGE =
   'Diese Adresse ist nicht eingeladen. Bitte lass dich von jemandem aus deinem Haushalt einladen.';
 export const SIGN_IN_FAILED_MESSAGE = 'Anmelden hat nicht geklappt – bitte noch einmal versuchen.';
 export const ACCOUNT_GONE_MESSAGE = 'Dein Konto gibt es nicht mehr – bitte melde dich neu an.';
+/** Spec 0222: after "Konto löschen" on this device. */
+export const ACCOUNT_DELETED_MESSAGE = 'Dein Konto ist gelöscht.';
+const DELETED_INCOMPLETE_MESSAGE = `${ACCOUNT_DELETED_MESSAGE} Die Daten auf diesem Gerät ließen sich nicht ganz löschen – das passiert beim nächsten Start.`;
 export const SIGN_OUT_INCOMPLETE_MESSAGE =
   'Abgemeldet. Die Daten auf diesem Gerät ließen sich nicht ganz löschen – das passiert beim nächsten Start.';
 
@@ -215,6 +220,8 @@ export interface AuthState {
   user?: AuthUser;
   /** German message for the login screen. */
   error?: string;
+  /** Good news for the login screen: "Dein Konto ist gelöscht." (spec 0222). */
+  notice?: string;
   /**
    * Spec 0203, REQ-003 (L12-04): while loading, the cache of the signed-in user takes longer than
    * `loadPatienceMs` (`slow`, it goes on loading) or could not be loaded (`failed`). The session
@@ -257,6 +264,12 @@ export interface AuthController {
   signInWithGoogle(): Promise<void>;
   signInWithTestAccount(key: TestAccountKey): Promise<void>;
   signOut(): Promise<void>;
+  /**
+   * Spec 0222: runs `work`, which deletes the account on the server, then clears this device like a
+   * sign-out; the login says it is deleted. Rejects with the error of `work` while the account is
+   * still there; the session stays then.
+   */
+  deleteAccount(work: (userId: string) => Promise<void>): Promise<void>;
   /** Asks the server whether the signed-in account still exists (start, back online). */
   checkAccount(): Promise<void>;
   /** The sync found no profile of this user: the account was deleted. */
@@ -317,6 +330,8 @@ export function createAuthController(options: AuthControllerOptions): AuthContro
   let unsubscribe: (() => void) | undefined;
   /** supabase-js's signOut of our last sign-out, while it still runs (spec 0093, AC-009). */
   let signingOut: Promise<void> | undefined;
+  /** The user whose account is being deleted from here (spec 0222). */
+  let deleting: string | undefined;
   /** Counts the clearings of this device, so only the latest one may remove the marker. */
   let clearings = 0;
 
@@ -436,7 +451,7 @@ export function createAuthController(options: AuthControllerOptions): AuthContro
    * Clears this device and removes the session. The session goes in any case: a cache that cannot
    * be cleared must not keep the user signed in (the clearing is retried on the next start).
    */
-  async function signOutHere(message?: string): Promise<void> {
+  async function signOutHere(message?: string, deleted = false): Promise<void> {
     // Spec 0212, REQ-009: only the way out of a load that hangs or failed stops waiting for the
     // clearing.
     const stalled = state.stalled === 'stuck' || state.stalled === 'failed';
@@ -467,7 +482,12 @@ export function createAuthController(options: AuthControllerOptions): AuthContro
         if (signingOut === ending) signingOut = undefined;
       });
     }
-    const error = cleared ? message : SIGN_OUT_INCOMPLETE_MESSAGE;
+    if (deleted && cleared) {
+      set({ status: 'signedOut', notice: ACCOUNT_DELETED_MESSAGE });
+      return;
+    }
+    const incomplete = deleted ? DELETED_INCOMPLETE_MESSAGE : SIGN_OUT_INCOMPLETE_MESSAGE;
+    const error = cleared ? message : incomplete;
     set(error ? { status: 'signedOut', error } : { status: 'signedOut' });
   }
 
@@ -483,7 +503,7 @@ export function createAuthController(options: AuthControllerOptions): AuthContro
   function accountGone(userId: string): Promise<void> {
     return enqueue(async () => {
       if (active !== userId) return;
-      await signOutHere(ACCOUNT_GONE_MESSAGE);
+      await signOutHere(ACCOUNT_GONE_MESSAGE, deleting === userId);
     });
   }
 
@@ -605,6 +625,25 @@ export function createAuthController(options: AuthControllerOptions): AuthContro
 
     async signOut() {
       await enqueue(() => signOutHere());
+    },
+
+    async deleteAccount(work) {
+      const userId = active;
+      if (userId === undefined) throw new Error('Du bist nicht angemeldet.');
+      deleting = userId;
+      try {
+        try {
+          await work(userId);
+        } catch (error) {
+          // A pull after a lost answer may have found the account gone (AC-016).
+          await chain;
+          if (active === userId) throw error;
+          return;
+        }
+        await accountGone(userId);
+      } finally {
+        deleting = undefined;
+      }
     },
 
     checkAccount,
@@ -802,6 +841,9 @@ export const signInWithGoogle = () => requireController().signInWithGoogle();
 export const signInWithTestAccount = (key: TestAccountKey) =>
   requireController().signInWithTestAccount(key);
 export const signOut = () => requireController().signOut();
+/** "Konto löschen" (spec 0222): deletes what `confirmed` named, then signs out on this device. */
+export const deleteAccount = (confirmed: AccountDeletionPlan) =>
+  requireController().deleteAccount((userId) => deleteAccountOnServer(userId, confirmed));
 
 /** Sign-in state for the auth gate; "loading" until startAuth has read the session. */
 export function useAuth(): AuthState {

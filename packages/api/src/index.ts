@@ -79,7 +79,9 @@ export {
   WRITE_REJECTED_MESSAGE,
 } from './backend';
 export { TransportError } from './transport';
+export { currentAccountDeletionPlan } from './account-deletion';
 export {
+  deleteAccount,
   readAuthConfig,
   signInWithGoogle,
   signInWithTestAccount,

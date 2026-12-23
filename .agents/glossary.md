@@ -1090,6 +1090,15 @@ Einladungen ist die **Einladungsliste** (ADR-0003: „Allowlist“).
 - **Im Code:** `Invitation`, `household_invitations` (ohne `accepted_at`, Spec 0027)
 - **Nicht verwenden:** Whitelist, Freischaltung, angenommene Einladung
 
+### Konto
+
+Der Zugang einer Person mit ihrer Google-Adresse, samt Profil. „Konto löschen“ (Spec 0222) entfernt
+ihn mit allen persönlichen Daten; Haushalte ohne andere Mitglieder gehen mit.
+
+- **Im Code:** `auth.users`, `profiles`, `delete_account`, `AccountDeletionPlan`
+- **Nicht verwenden:** Account, Benutzerkonto
+- **Abgrenzung:** „Haushalt verlassen“ behält das Konto.
+
 ### Testkonto
 
 Ein Konto mit E-Mail und Passwort, das es nur in der lokalen Entwicklungsumgebung gibt, damit

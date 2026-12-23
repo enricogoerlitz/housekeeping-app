@@ -3180,6 +3180,7 @@ export type Database = {
         Returns: Json;
       };
       decline_invitation: { Args: { invitation_id: string }; Returns: undefined };
+      delete_account: { Args: Record<PropertyKey, never>; Returns: undefined };
       delete_activity: { Args: { activity_id: string; today: string }; Returns: Json };
       delete_ai_chat: { Args: { chat_id: string }; Returns: undefined };
       delete_article: { Args: { p_article_id: string }; Returns: Json };
