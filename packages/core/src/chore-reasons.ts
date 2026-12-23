@@ -212,12 +212,45 @@ function names(list: readonly string[]): string {
 export function tripSavedText(input: {
   moved: readonly string[];
   planned: readonly string[];
+  /** Spec 0215, REQ-017 (L14-08): who takes over which chore ("Nadja vertritt: Müll …"). */
+  standIns?: readonly { title: string; name: string }[];
+  /** Spec 0215, REQ-017: who cooks by the plan on a day of the trip ("Enrico am Mi 30.12."). */
+  cooks?: readonly string[];
 }): string | undefined {
+  const byName = new Map<string, string[]>();
+  for (const { title, name } of input.standIns ?? []) {
+    byName.set(name, [...(byName.get(name) ?? []), title]);
+  }
+  const cooks = input.cooks ?? [];
   const parts = [
     input.moved.length > 0
       ? `${movedChoresText(input.moved.length)}: ${names(input.moved)}`
       : undefined,
+    ...[...byName].map(([name, titles]) => `${name} vertritt: ${names(titles)}`),
     input.planned.length > 0 ? `An den Reisetagen geplant: ${names(input.planned)}` : undefined,
+    cooks.length > 0 ? `Laut Plan kocht ${names(cooks)}` : undefined,
   ].filter(Boolean);
   return parts.length > 0 ? parts.join(' · ') : undefined;
+}
+
+/**
+ * Spec 0215, REQ-017 (L14-08): the chores whose turn somebody else takes when the trips change
+ * (the day stays, the person changes): "Müll rausbringen", done by Nadja. Moved chores are named
+ * by `choresMovedBy`.
+ */
+export function choresStandInBy(
+  chores: readonly Chore[],
+  today: ISODate,
+  before: ChoreAway,
+  after: ChoreAway,
+): { title: string; name: string }[] {
+  return chores.flatMap((chore) => {
+    if (chore.recurrence.type === 'asNeeded' || choreIsPaused(chore, today)) return [];
+    if (choreDueOn(chore, before) !== choreDueOn(chore, after)) return [];
+    const was = choreTurn(chore, today, before).actingId;
+    const { regularId, actingId } = choreTurn(chore, today, after);
+    if (actingId === undefined || actingId === was || actingId === regularId) return [];
+    const name = nameOf(after, actingId);
+    return name ? [{ title: chore.title, name }] : [];
+  });
 }

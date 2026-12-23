@@ -103,6 +103,11 @@ export type AddEntryAction =
       context: AddEntryContext;
       /** The household's first Tageszeit, for breakfast (I-16). */
       firstSlotId?: Id;
+      /**
+       * Spec 0215, REQ-016 (L14-07): leftovers added to a day as a whole start in this free meal
+       * (`freeSlotFor`) instead of the last one, which may hold a dish already.
+       */
+      freeSlotId?: Id;
     }
   | { type: 'backToSearch' }
   | { type: 'startCreating'; kind: AddEntryCreating }
@@ -242,7 +247,11 @@ export function addEntryReducer(state: AddEntryState, action: AddEntryAction): A
         ...state,
         choice: action.choice,
         creating: undefined,
-        slotId: breakfastFirst ? (action.firstSlotId ?? state.target.slotId) : state.target.slotId,
+        slotId: breakfastFirst
+          ? (action.firstSlotId ?? state.target.slotId)
+          : state.target.slotChosen === false && action.choice.kind === 'leftovers'
+            ? (action.freeSlotId ?? state.target.slotId)
+            : state.target.slotId,
         slotChosen: state.target.slotChosen !== false,
         portions: portionsFor(action.eaterIds, 0, { ...action.context, recipe }),
         startsAt: undefined,

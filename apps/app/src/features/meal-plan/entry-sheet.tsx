@@ -64,6 +64,8 @@ import {
   type Recipe,
   type TimeOfDay,
   lostStarsText,
+  leftoversGoingWith,
+  leftoversGoText,
   canRateVisit,
   isPastVisit,
   notThereHint,
@@ -699,6 +701,8 @@ export function EntrySheet(props: {
           : `„${title}“ entfernt`,
     });
   };
+  // Spec 0215, REQ-014 (L14-05): the leftovers that go with the dish, named in the question.
+  const leftoversGo = leftoversGoText(leftoversGoingWith(entries, entry.id, today));
   // Without list ingredients the plain question; with them the window below (spec 0036,
   // Entscheidung 1; spec 0021, REQ-015).
   const askRemove = () =>
@@ -706,7 +710,7 @@ export function EntrySheet(props: {
       ? setConfirmRemove(true)
       : confirmFirst({
           title: `„${title}“ entfernen?`,
-          message: lostStarsText(entry),
+          message: [leftoversGo, lostStarsText(entry)].filter(Boolean).join(' ') || undefined,
           confirmLabel: 'Entfernen',
           onConfirm: () => remove(false),
           testID: 'confirm-remove-entry',
@@ -1190,6 +1194,7 @@ export function EntrySheet(props: {
             {[
               // Spec 0207, REQ-016 (L13-04): the dish as the list names it, dated outside this week.
               `Für ${datedOriginLabel(share.label, entry.date, today)} stehen ${ingredientCountLabel(share.articles)} auf der Einkaufsliste.`,
+              leftoversGo,
               lostStarsText(entry),
             ]
               .filter(Boolean)

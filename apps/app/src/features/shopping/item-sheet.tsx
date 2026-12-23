@@ -72,6 +72,19 @@ export function checkOnList(itemId: Id, name: string): void {
   });
 }
 
+/**
+ * A tap on a row under "Erledigt" (spec 0215, REQ-020, L14-14): open again at once, and said like
+ * ticking it, with "Rückgängig" that ticks it again.
+ */
+export function reopenOnList(itemId: Id, name: string): void {
+  setItemChecked(itemId, false);
+  toast.show({
+    message: `${name} wieder offen`,
+    actionLabel: 'Rückgängig',
+    onAction: () => setItemChecked(itemId, true, { onList: true }),
+  });
+}
+
 /** One origin from a recipe with its amount and ✕ (AC-010, AC-011). */
 function OriginRow(props: {
   label: string;

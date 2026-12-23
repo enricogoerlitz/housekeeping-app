@@ -8,6 +8,7 @@ import {
   contentsInBook,
   contributionsFromEntry,
   householdEaters,
+  leftoversGoingWith,
   dietFitsPreference,
   entryListShare,
   EntryReminderSchema,
@@ -562,11 +563,11 @@ function relabelContributions(
  */
 export function removePlanEntry(entryId: Id, options: { withList?: boolean } = {}): number {
   const data = getData();
+  // Spec 0215, REQ-014 (L14-05): with a dish not cooked yet all its leftovers go, as its question
+  // says; leftovers without a dish of their own always (spec 0021).
   const removed = new Set([
     entryId,
-    ...data.planEntries
-      .filter((entry) => entry.leftoversOfEntryId === entryId && !entry.recipeId)
-      .map((entry) => entry.id),
+    ...leftoversGoingWith(data.planEntries, entryId, getState().today).map((entry) => entry.id),
   ]);
   const share = options.withList ? entryListShare(data.items, entryId) : undefined;
   const dropEntries = () =>

@@ -180,8 +180,16 @@ export async function load(ctx: EngineContext): Promise<void> {
   ctx.rebuild();
 }
 
-export function rememberActiveHousehold(ctx: EngineContext, householdId: string): void {
-  if (ctx.cleared || ctx.chosenHouseholdId === householdId) return;
+export function rememberActiveHousehold(
+  ctx: EngineContext,
+  householdId: string,
+  /**
+   * Spec 0215, REQ-012 (L14-17): stored even when this tab chose it before. Another tab of the
+   * same browser may have stored its own household since; the tab in front says which one counts.
+   */
+  again = false,
+): void {
+  if (ctx.cleared || (!again && ctx.chosenHouseholdId === householdId)) return;
   ctx.chosenHouseholdId = householdId;
   // meta binds the choice to this user: another user's start clears the whole storage.
   void ctx.storage

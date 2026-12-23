@@ -110,6 +110,14 @@ export function ArticlesScreen() {
     else if (id) address.open({ artikel: id });
     else address.close({ artikel: undefined });
   };
+  // Spec 0215, REQ-005 (Y14-02): the article beside the list, left by another row through its own
+  // question when something typed was not saved.
+  const leaveDetail = useRef<((then: () => void) => void) | undefined>(undefined);
+  const chooseArticle = (id: Id) => {
+    const leave = split && id !== selectedId ? leaveDetail.current : undefined;
+    if (leave) leave(() => setSelectedId(id));
+    else setSelectedId(id);
+  };
   /** From one window to the next (new → its article, merged → the target): one entry. */
   const showArticle = (id: Id) => address.replace({ fenster: undefined, artikel: id });
   const [newName, setNewName] = useState('');
@@ -118,7 +126,9 @@ export function ArticlesScreen() {
   // The merged article leaves the data before the address names the target: not "missing", or
   // clearing the address would close the target as well (spec 0007, AC-037).
   const [mergedAway, setMergedAway] = useState<Id | undefined>();
-  const found = useAddressedId('articles', params.artikel);
+  const found = useAddressedId('articles', params.artikel, () =>
+    address.replace({ artikel: undefined }),
+  );
   useMissingObject(
     params.artikel,
     found !== 'missing' || params.artikel === mergedAway,
@@ -325,7 +335,7 @@ export function ArticlesScreen() {
               </View>
             }
             selected={split && article.id === selectedId}
-            onPress={() => setSelectedId(article.id)}
+            onPress={() => chooseArticle(article.id)}
             testID={`article-${article.id}`}
           />
         </List>
@@ -379,7 +389,12 @@ export function ArticlesScreen() {
         list={list}
         detail={
           selected ? (
-            <ArticlePanel key={selected.id} articleId={selected.id} {...editorProps} />
+            <ArticlePanel
+              key={selected.id}
+              articleId={selected.id}
+              leaveRef={leaveDetail}
+              {...editorProps}
+            />
           ) : undefined
         }
         placeholder={{

@@ -1,10 +1,11 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { openBackLayers, useBackLayer } from './back-layer';
 import { IconButton } from './controls';
 import { ListDetail, useListDetailClose } from './list-detail';
+import { Sheet } from './overlay';
 import { Text } from './primitives';
 
 function setWindowWidth(width: number) {
@@ -174,8 +175,45 @@ describe('ListDetail as a layer (spec 0203, D12-01, D12-02)', () => {
     );
     act(() => openBackLayers().at(-1)?.back());
     fireEvent.keyDown(window, { key: 'Escape' });
+    fireEvent.keyUp(window, { key: 'Escape' });
     expect(ask).toHaveBeenCalledTimes(2);
     expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('spec 0215, AC-008 (Y14-02): the question Escape asks stays open; the same key going up does not close it', async () => {
+    setWindowWidth(1280);
+    function Asking() {
+      const [asking, setAsking] = useState(false);
+      const ref = useListDetailClose(() => setAsking(true));
+      return (
+        <>
+          <IconButton ref={ref} icon="x" label="Schließen" onPress={() => setAsking(true)} />
+          <Sheet
+            visible={asking}
+            onClose={() => setAsking(false)}
+            title="Änderungen verwerfen?"
+            size="s"
+          >
+            <Text>Frage</Text>
+          </Sheet>
+        </>
+      );
+    }
+    render(
+      <ListDetail
+        list={<Text>Liste</Text>}
+        detail={<Asking />}
+        onClose={() => undefined}
+        placeholder={placeholder}
+      />,
+    );
+    act(() => (document.activeElement as HTMLElement | null)?.blur());
+    fireEvent.keyDown(document, { key: 'Escape' });
+    fireEvent.keyUp(document, { key: 'Escape' });
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(screen.queryByRole('dialog', { name: 'Änderungen verwerfen?' })).not.toBeNull();
   });
 
   it('AC-015 (D12-01): no layer on phones, without a detail or without a way to close it', () => {
@@ -198,10 +236,12 @@ describe('ListDetail as a layer (spec 0203, D12-01, D12-02)', () => {
     const onClose = vi.fn();
     const view = render(open(onClose, <input aria-label="Notiz" />));
     fireEvent.keyDown(window, { key: 'Escape' });
+    fireEvent.keyUp(window, { key: 'Escape' });
     expect(onClose).toHaveBeenCalledTimes(1);
 
     act(() => screen.getByLabelText('Notiz').focus());
     fireEvent.keyDown(window, { key: 'Escape' });
+    fireEvent.keyUp(window, { key: 'Escape' });
     expect(onClose).toHaveBeenCalledTimes(1);
 
     act(() => (document.activeElement as HTMLElement | null)?.blur());
@@ -212,6 +252,7 @@ describe('ListDetail as a layer (spec 0203, D12-01, D12-02)', () => {
       </>,
     );
     fireEvent.keyDown(window, { key: 'Escape' });
+    fireEvent.keyUp(window, { key: 'Escape' });
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 

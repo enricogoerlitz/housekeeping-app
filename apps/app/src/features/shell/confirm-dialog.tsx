@@ -52,6 +52,7 @@ function ConfirmSheet(
   return (
     <Sheet
       visible
+      question
       size="s"
       title={props.title}
       onClose={props.onDismiss ?? props.onCancel}

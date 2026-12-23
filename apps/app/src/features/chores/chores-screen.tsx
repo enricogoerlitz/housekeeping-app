@@ -124,8 +124,12 @@ export function ChoresScreen() {
   // switches.
   const openChore = chores.find((chore) => chore.id === params.aufgabe);
   const openEvent = events.find((event) => event.id === params.verlauf);
-  const choreFound = useAddressedId('chores', params.aufgabe);
-  const eventFound = useAddressedId('choreEvents', params.verlauf);
+  const choreFound = useAddressedId('chores', params.aufgabe, () =>
+    address.replace({ aufgabe: undefined }),
+  );
+  const eventFound = useAddressedId('choreEvents', params.verlauf, () =>
+    address.replace({ verlauf: undefined }),
+  );
   const handed = params.haushalt !== undefined;
   const split = wide && tab !== 'upcoming';
   // Spec 0213, REQ-002 (Z14-01): deleted on another device while open, the window closes like ✕

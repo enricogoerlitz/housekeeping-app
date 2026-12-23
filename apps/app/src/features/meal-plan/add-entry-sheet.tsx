@@ -10,6 +10,7 @@ import {
   useArticlesById,
   useHousehold,
   useMembers,
+  usePlanEntries,
   useRecipesById,
   useRestaurantsById,
   useToday,
@@ -26,7 +27,11 @@ import {
   draftProblemLine,
   defaultRepeat,
   duplicateEntryState,
+  eatingSlotIds,
+  freeSlotFor,
   initialAddEntryState,
+  isSelectableMoveDay,
+  moveBounds,
   offersReminder,
   parkedMoveTarget,
   repeatRule,
@@ -131,6 +136,7 @@ export function AddEntrySheet(props: {
   };
   const activities = useActivities();
   const members = useMembers();
+  const planEntries = usePlanEntries();
   const articlesById = useArticlesById();
   const recipesById = useRecipesById();
   const restaurantsById = useRestaurantsById();
@@ -190,12 +196,30 @@ export function AddEntrySheet(props: {
   });
   const remindable = offersReminder(date, today);
 
+  const slotOrder = [...slots].sort((a, b) => a.sort - b.sort).map((slot) => slot.id);
+  /**
+   * Spec 0215, REQ-016 (L14-07): leftovers for a day as a whole start in a meal free of dishes and
+   * restaurants that lies after their dish; else as before.
+   */
+  const freeSlotOf = (next: AddEntryChoice): Id | undefined => {
+    const day = state.target.date;
+    if (next.kind !== 'leftovers' || state.target.slotChosen !== false || !day) return undefined;
+    const bounds = moveBounds(
+      { ...next.source, id: 'new', kind: 'leftovers', leftoversOfEntryId: next.source.id },
+      planEntries,
+      slotOrder,
+    );
+    return freeSlotFor(slotOrder, eatingSlotIds(planEntries, day), state.target.slotId, (slotId) =>
+      isSelectableMoveDay(bounds, day, slotId),
+    );
+  };
   const chooseAction = (next: AddEntryChoice): AddEntryAction => ({
     type: 'choose',
     choice: next,
     eaterIds: defaultEaterIds(),
     context,
-    firstSlotId: [...slots].sort((a, b) => a.sort - b.sort)[0]?.id,
+    firstSlotId: slotOrder[0],
+    freeSlotId: freeSlotOf(next),
   });
   const choose = (next: AddEntryChoice) => {
     dispatch(chooseAction(next));

@@ -32,6 +32,11 @@ export function VisitStars(props: {
   today: ISODate;
   testID: string;
   style?: StyleProp<ViewStyle>;
+  /**
+   * Spec 0215, REQ-019 (L14-11): on the page of the recipe, restaurant or activity the comments of
+   * the time stand once, under "Kommentare" ("Gekocht am …"); here only the stars and the button.
+   */
+  hideComments?: boolean;
   onRated?: (stars: number) => void;
   /**
    * The comment typed and not yet saved, undefined once saved or put away: the window saves it
@@ -83,7 +88,8 @@ export function VisitStars(props: {
   };
   const ownStars = rows.some((row) => row.editable && row.stars !== undefined);
   const comments = rows.flatMap((row) => {
-    const text = row.stars === undefined ? undefined : entry.comments?.[row.memberId];
+    const text =
+      row.stars === undefined || props.hideComments ? undefined : entry.comments?.[row.memberId];
     return text === undefined ? [] : [{ row, text }];
   });
   return (

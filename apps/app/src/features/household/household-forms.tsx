@@ -2,10 +2,10 @@ import {
   acceptInvitation,
   createHousehold,
   declineInvitation,
+  enterHousehold,
   inviteAddressProblem,
   inviteMember,
   removeMember,
-  switchHousehold,
   useAuth,
   useActiveHouseholdId,
   useCurrentMemberId,
@@ -87,14 +87,21 @@ export function CreateHouseholdForm(props: {
       return;
     }
     setError(undefined);
+    let entered = false;
     const created = await run(async () => {
-      // The new household becomes the one shown (AC-010).
-      switchHousehold(await createHousehold(trimmed));
+      // The new household becomes the one shown (AC-010); "Wird angelegt …" until it is (spec
+      // 0215, REQ-003: the pull after it may have missed it).
+      entered = await enterHousehold(await createHousehold(trimmed));
     }, setError);
     if (created) {
       setName('');
-      // Spec 0208, REQ-002 (L13-07): says both, that it exists and that it is the one shown.
-      toast.show({ message: `Haushalt „${trimmed}“ angelegt – du bist jetzt dort` });
+      // Spec 0208, REQ-002 (L13-07): says both, that it exists and that it is the one shown; only
+      // when it is (spec 0215, REQ-003, L14-02).
+      toast.show({
+        message: entered
+          ? `Haushalt „${trimmed}“ angelegt – du bist jetzt dort`
+          : `Haushalt „${trimmed}“ angelegt – er erscheint gleich unter „Haushalte“`,
+      });
     }
   };
 
@@ -412,7 +419,7 @@ export function MyInvitations() {
                   hint={online.hint}
                   onPress={() =>
                     void run(
-                      async () => switchHousehold(await acceptInvitation(invitation.id)),
+                      async () => enterHousehold(await acceptInvitation(invitation.id)),
                       (message) => toast.show({ message }),
                     )
                   }

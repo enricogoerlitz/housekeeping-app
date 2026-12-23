@@ -27,6 +27,9 @@ export function useSignOut(): { request: () => void; dialog: ReactNode } {
       title="Abmelden?"
       message={warning}
       confirmLabel="Trotzdem abmelden"
+      // Spec 0215, REQ-009 (O14-02): it loses the unsent changes, like the start screen's
+      // „Abmelden?“ (spec 0209, Entscheidung 4): „Abbrechen“ grey, the focus on it.
+      destructive
       needsNetwork={false}
       onConfirm={() => {
         setWarning(undefined);

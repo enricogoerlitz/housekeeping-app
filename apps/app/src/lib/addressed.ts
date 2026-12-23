@@ -2,9 +2,9 @@ import { switchHousehold, useAddressedObject, type AddressedKind } from '@housek
 import type { Id } from '@housekeeping/core';
 import { toast } from '@housekeeping/ui';
 import { useNavigation } from 'expo-router';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
 
-import { addressedOutcome } from './addressed-outcome';
+import { addressedOutcome, rememberShown } from './addressed-outcome';
 
 /**
  * What an id from the address shows (spec 0019, REQ-017): `shown` in the active household;
@@ -18,11 +18,18 @@ import { addressedOutcome } from './addressed-outcome';
 export function useAddressedId(
   kind: AddressedKind,
   id: Id | undefined,
+  /**
+   * Spec 0215, REQ-010 (C14-03): takes the id out of the address once the household changed under
+   * the page (`left`); kept there, a reload or a shared link switched back to the old household.
+   * For a tab's page whose detail stands beside the list (desktop).
+   */
+  clearLeft?: () => void,
 ): 'shown' | 'switching' | 'left' | 'missing' | 'none' {
   const found = useAddressedObject(kind, id);
   const [shownBefore, setShownBefore] = useState<Id | undefined>();
-  if (found?.status === 'shown' && id !== shownBefore) setShownBefore(id);
-  const outcome = addressedOutcome(found?.status, id, shownBefore);
+  const remembered = rememberShown(shownBefore, found?.status, id);
+  if (remembered !== shownBefore) setShownBefore(remembered);
+  const outcome = addressedOutcome(found?.status, id, remembered);
   const switchTo = outcome === 'switching' && found?.status === 'switch' ? found : undefined;
   useEffect(() => {
     if (!switchTo) return;
@@ -30,6 +37,10 @@ export function useAddressedId(
     toast.show({ message: `Haushalt „${switchTo.householdName}“ ist jetzt aktiv` });
   }, [switchTo]);
   useLeaveStack(outcome === 'left');
+  const clear = useEffectEvent(() => clearLeft?.());
+  useEffect(() => {
+    if (outcome === 'left') clear();
+  }, [outcome]);
   return outcome;
 }
 

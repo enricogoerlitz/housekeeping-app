@@ -601,13 +601,14 @@ describe('withOriginDates (spec 0202, REQ-003)', () => {
     );
   });
 
-  it('AC-007: no entry, a gone entry or "vorgemerkt" stay as stored; nothing changed is the same item', () => {
+  // Spec 0215, REQ-018 (L14-10): a gone entry now says so, "Brot (Mo, entfernt)".
+  it('AC-007: no entry or "vorgemerkt" stay as stored, a gone entry is marked; nothing changed is the same item', () => {
     const soup = item([fromPlan('s', 'Suppe', 'vorgemerkt'), fromPlan('x', 'Brot', 'Mo')]);
     const direct = item([
       { id: 'd', source: { kind: 'recipe', recipeId: 'r', label: 'Curry' }, count: 1 },
     ]);
     expect(originLine(withOriginDates(soup, dateOf, '2026-12-22'))).toBe(
-      'Suppe (vorgemerkt) · Brot (Mo)',
+      'Suppe (vorgemerkt) · Brot (Mo, entfernt)',
     );
     expect(withOriginDates(direct, dateOf, '2026-12-22')).toBe(direct);
   });

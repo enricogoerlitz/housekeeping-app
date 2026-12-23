@@ -16,6 +16,7 @@ import {
   finishEndsRun,
   noteOwnChange,
   noteRows,
+  notHereOvertaken,
   originLine,
   runProgress,
   storeModeHead,
@@ -375,6 +376,8 @@ export function ShoppingModeScreen() {
       onAction: () => comeBack(item.id),
     });
   };
+  // Spec 0215, REQ-021: the item of the ⊘ toast standing now.
+  const notHereToast = useRef<{ itemId: string; name: string }>(undefined);
   // Spec 0120, REQ-002: ⊘ acts at once and says where the row went, with „Rückgängig“. Both go
   // through the offline queue, offline too; the row returns to its place in its area.
   const notHere = (item: ShoppingItem, siblings: readonly ShoppingItem[]) => {
@@ -382,15 +385,38 @@ export function ShoppingModeScreen() {
     own();
     setItemNotAvailable(item.id, true);
     if (keyboard) focusAfterRemoval(item.id, siblings);
+    const name = articlesById[item.articleId]?.name ?? 'Posten';
+    const shown = { itemId: item.id, name };
+    notHereToast.current = shown;
+    const gone = () => {
+      if (notHereToast.current === shown) notHereToast.current = undefined;
+    };
     toast.show({
-      message: `„${articlesById[item.articleId]?.name ?? 'Posten'}“ unter „Woanders kaufen“`,
+      message: `„${name}“ unter „Woanders kaufen“`,
       actionLabel: 'Rückgängig',
       onAction: () => {
+        gone();
         own();
         setItemNotAvailable(item.id, false);
       },
+      onExpire: gone,
     });
   };
+  // Spec 0215, REQ-021 (Z14-02): ticked by someone else at the same moment, the item lies in the
+  // cart (checking wins); the ⊘ toast must not go on saying „Woanders kaufen“.
+  useEffect(() => {
+    const shown = notHereToast.current;
+    if (!shown) return;
+    const message = notHereOvertaken(
+      items.find((candidate) => candidate.id === shown.itemId),
+      shown.name,
+      me,
+      members,
+    );
+    if (!message) return;
+    notHereToast.current = undefined;
+    toast.show({ message });
+  }, [items, me, members]);
   const comeBack = (id: string) => {
     own();
     setLeaving((current) => mark(current, id, false));
