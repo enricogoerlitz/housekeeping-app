@@ -20,6 +20,8 @@
 import {
   APP_VIEWS,
   acknowledgedAfter,
+  CIRCUIT_NAME_MAX,
+  CircuitConfigSchema,
   addDays,
   compareTimestamps,
   laterEditedAt,
@@ -134,6 +136,7 @@ type RpcName =
   | 'set_shopping_item_later'
   | 'save_workout'
   | 'delete_workout'
+  | 'delete_planned_workout'
   | 'clear_checked_items'
   | 'clear_shopping_list'
   | 'adjust_item_count'
@@ -1137,9 +1140,26 @@ function checkGoalRow(table: string, row: Row): void {
   const none = (value: unknown) => value == null;
   const date = (value: unknown) =>
     none(value) || (String(value) >= '2000-01-01' && String(value) <= '2100-12-31');
+  const noDistance = none(row.distance_m);
   let shape = false;
-  if (row.kind === 'frequency') {
+  if (row.kind === 'distance') {
     shape =
+      none(row.period) &&
+      none(row.metric) &&
+      none(row.exercise_id) &&
+      none(row.exercise_name) &&
+      !none(row.sport_key) &&
+      !none(row.ends_on) &&
+      typeof row.distance_m === 'number' &&
+      Number.isInteger(row.distance_m) &&
+      row.distance_m >= 100 &&
+      row.distance_m <= 1_000_000 &&
+      whole &&
+      target >= 60 &&
+      target <= 86_400;
+  } else if (row.kind === 'frequency') {
+    shape =
+      noDistance &&
       (row.period === 'week' || row.period === 'month') &&
       none(row.metric) &&
       none(row.exercise_id) &&
@@ -1149,6 +1169,7 @@ function checkGoalRow(table: string, row: Row): void {
       target <= (row.period === 'week' ? 14 : 60);
   } else if (row.kind === 'amount') {
     shape =
+      noDistance &&
       ['week', 'month', 'quarter', 'year'].includes(String(row.period)) &&
       none(row.exercise_id) &&
       none(row.exercise_name) &&
@@ -1157,6 +1178,8 @@ function checkGoalRow(table: string, row: Row): void {
   } else if (row.kind === 'performance') {
     const name = typeof row.exercise_name === 'string' ? row.exercise_name : '';
     shape =
+      noDistance &&
+      none(row.sport_key) &&
       none(row.period) &&
       !none(row.exercise_id) &&
       name.trim() !== '' &&
@@ -1168,7 +1191,9 @@ function checkGoalRow(table: string, row: Row): void {
   }
   const valid =
     shape &&
-    (row.shared !== true || (none(row.member_id) && row.kind !== 'performance')) &&
+    (none(row.sport_key) || isSportKey(String(row.sport_key))) &&
+    (row.shared !== true ||
+      (none(row.member_id) && (row.kind === 'frequency' || row.kind === 'amount'))) &&
     date(row.starts_on) &&
     !none(row.starts_on) &&
     date(row.ends_on) &&
@@ -1188,12 +1213,36 @@ function checkTemplateRow(table: string, row: Row): void {
   if (!valid) throw new TransportError('permanent', '23514', 400);
 }
 
+/** The checks of circuit_templates and its unique name per household (spec 0234, AC-017, AC-018). */
+function checkCircuitRow(table: string, row: Row, tables: TableRows): void {
+  if (table !== 'circuit_templates') return;
+  const name = typeof row.name === 'string' ? row.name : '';
+  const config = CircuitConfigSchema.safeParse({
+    rounds: row.rounds,
+    stations: row.stations,
+    workS: row.work_s,
+    restS: row.rest_s,
+    roundRestS: row.round_rest_s,
+    countdownS: row.countdown_s,
+    stationNames: row.station_names,
+  });
+  if (!config.success || name.trim() === '' || [...name].length > CIRCUIT_NAME_MAX) {
+    throw new TransportError('permanent', '23514', 400);
+  }
+  const key = (value: unknown) => String(value).trim().toLowerCase();
+  const clash = Object.values(tables.circuit_templates ?? {}).some(
+    (other) => other.id !== row.id && key(other.name) === key(name),
+  );
+  if (clash) throw new TransportError('permanent', '23505', 409);
+}
+
 /** Row checks of the database that a client bug could break (spec 0004, 0006, 0007). */
 function checkRow(householdId: string, table: string, row: Row, tables: TableRows): void {
   checkNotificationColumns(table, row);
   checkBodyRow(table, row, tables);
   checkGoalRow(table, row);
   checkTemplateRow(table, row);
+  checkCircuitRow(table, row, tables);
   // item_comments_one_target, item_comments_text_valid (spec 0098, REQ-003).
   if (table === 'item_comments') {
     const targets = [row.recipe_id, row.restaurant_id, row.activity_id].filter((id) => id != null);
@@ -1597,9 +1646,11 @@ export function createFakeServer(): FakeServer {
         }
       }
       // Spec 0142: her templates stay the household's, without a creator.
-      for (const row of Object.values(next.workout_templates ?? {})) {
-        if (row.created_by === profileId) {
-          next = withRow(next, 'workout_templates', { ...row, created_by: null });
+      for (const table of ['workout_templates', 'circuit_templates']) {
+        for (const row of Object.values(next[table] ?? {})) {
+          if (row.created_by === profileId) {
+            next = withRow(next, table, { ...row, created_by: null });
+          }
         }
       }
       return [next, undefined];
@@ -1636,7 +1687,10 @@ export function createFakeServer(): FakeServer {
           };
       }
       for (const id of Object.keys(old)) {
-        if (!(id in rows)) deletedRecords.push({ householdId, table, id, deletedAt: time });
+        if (id in rows) continue;
+        // Spec 0230: only a training says who deleted it.
+        const by = table === 'workouts' && editor ? { deletedBy: editor } : {};
+        deletedRecords.push({ householdId, table, id, deletedAt: time, ...by });
       }
       next[table] = rows;
     }
@@ -2110,7 +2164,7 @@ export function createFakeServer(): FakeServer {
           }
           row.edited_at = laterEditedAt(editedAt, storedAt);
         } else if (compareTimestamps(storedAt, editedAt) >= 0) return [tables, 'stale'];
-        return [withRow(tables, 'workouts', { ...stored, ...row }), 'saved'];
+        return [withRow(tables, 'workouts', onTerminDay(tables, { ...stored, ...row })), 'saved'];
       }
       const tombstone = deletedRecords.some(
         (deletion) =>
@@ -2126,8 +2180,91 @@ export function createFakeServer(): FakeServer {
         ([other, rows]) => other !== householdId && rows.workouts?.[workout.id],
       );
       if (taken) throw new TransportError('permanent', 'workout_id_taken', 409);
-      return [withRow(tables, 'workouts', { track: null, routes: [], ...row }), 'saved'];
+      const created = onTerminDay(tables, { track: null, routes: [], ...row });
+      return [withRow(tables, 'workouts', created), 'saved'];
     });
+  }
+
+  // ---------- trainings at their Termin (spec 0229) ----------
+
+  const keptTrainings = new Map<string, { by: string; at: number; rows: Row[] }>();
+
+  /** A write the devices have not seen: later by the least there is (Entscheidung 2). */
+  const touched = (row: Row, changes: Partial<Row>): Row => ({
+    ...row,
+    ...changes,
+    edited_at: laterEditedAt(String(row.edited_at), String(row.edited_at)),
+  });
+
+  /** Whether the series (still) reaches the day; the rule itself is not checked (AC-036). */
+  const inSeries = (tables: TableRows, seriesId: unknown, on: unknown): boolean => {
+    const series = typeof seriesId === 'string' && tables.activity_series?.[seriesId];
+    return (
+      !!series &&
+      typeof on === 'string' &&
+      on >= String(series.starts_on) &&
+      (typeof series.ends_on !== 'string' || on <= series.ends_on)
+    );
+  };
+
+  /** private.guard_workout: a planned training stands on the day of its Termin (AC-007). */
+  function onTerminDay(tables: TableRows, row: Row): Row {
+    if (row.status !== 'planned') return row;
+    const moved = Object.values(tables.activity_series_exceptions ?? {}).find(
+      (exception) =>
+        exception.series_id === row.series_id && exception.on_date === row.occurrence_date,
+    );
+    const day =
+      typeof row.plan_entry_id === 'string'
+        ? tables.meal_plan_entries?.[row.plan_entry_id]?.date
+        : moved
+          ? moved.moved_to
+          : inSeries(tables, row.series_id, row.occurrence_date)
+            ? row.occurrence_date
+            : null;
+    return typeof day === 'string' && day !== row.date ? touched(row, { date: day }) : row;
+  }
+
+  /** The triggers of meal_plan_entries and activity_series_exceptions that move the plans along. */
+  function movePlans(tables: TableRows, at: (row: Row) => boolean): TableRows {
+    let next = tables;
+    for (const row of Object.values(tables.workouts ?? {})) {
+      const moved = at(row) ? onTerminDay(tables, row) : row;
+      if (moved !== row) next = withRow(next, 'workouts', moved);
+    }
+    return next;
+  }
+  const atEntry = (entryId: string) => (row: Row) => row.plan_entry_id === entryId;
+  const atOccurrence = (exception: Row | undefined) => (row: Row) =>
+    exception !== undefined &&
+    row.series_id === exception.series_id &&
+    row.occurrence_date === exception.on_date;
+
+  /** meal_plan_entries_keep_trainings, …_restore_trainings (REQ-003). */
+  function keepTrainings(userId: string, householdId: string, tables: TableRows, id: string): void {
+    const rows = Object.values(tables.workouts ?? {}).filter(atEntry(id));
+    if (rows.length === 0) keptTrainings.delete(`${householdId}:${id}`);
+    else keptTrainings.set(`${householdId}:${id}`, { by: userId, at: Date.now(), rows });
+  }
+
+  function restoreTrainings(
+    userId: string,
+    householdId: string,
+    before: TableRows,
+    entryId: string,
+  ): TableRows {
+    const key = `${householdId}:${entryId}`;
+    const kept = keptTrainings.get(key);
+    if (!kept || kept.by !== userId || kept.at <= Date.now() - RESTORABLE_MS) return before;
+    keptTrainings.delete(key);
+    let tables = before;
+    for (const { id, date } of kept.rows) {
+      const row = tables.workouts?.[id];
+      if (!row || row.date !== date || row.plan_entry_id != null || row.series_id != null) continue;
+      const linked = onTerminDay(tables, touched(row, { plan_entry_id: entryId }));
+      tables = withRow(tables, 'workouts', linked);
+    }
+    return tables;
   }
 
   /** Newest first by created_at, then id (the database's `order by created_at desc, id desc`). */
@@ -2732,6 +2869,8 @@ export function createFakeServer(): FakeServer {
                                     metric: null,
                                     exercise_id: null,
                                     exercise_name: null,
+                                    sport_key: null,
+                                    distance_m: null,
                                     ends_on: null,
                                     archived_on: null,
                                   }
@@ -2749,7 +2888,9 @@ export function createFakeServer(): FakeServer {
               op.table === 'item_comments'
                 ? { author_id: userId }
                 : {}),
-              ...(op.table === 'activities' || op.table === 'workout_templates'
+              ...(op.table === 'activities' ||
+              op.table === 'workout_templates' ||
+              op.table === 'circuit_templates'
                 ? { created_by: userId }
                 : {}),
             }),
@@ -2761,6 +2902,10 @@ export function createFakeServer(): FakeServer {
           }
           if (op.table === 'meal_plan_entries') {
             tables = restoreVisitRatings(userId, householdId, tables, op.row.id);
+            tables = restoreTrainings(userId, householdId, tables, op.row.id);
+          }
+          if (op.table === 'activity_series_exceptions') {
+            tables = movePlans(tables, atOccurrence(inserted));
           }
           if (op.table === 'trips') {
             tables = restoreTripRatings(userId, householdId, tables, op.row.id);
@@ -2817,6 +2962,12 @@ export function createFakeServer(): FakeServer {
             op.table,
             op.table === 'meal_plan_entries' ? reminderTriggers(row, patched, timeZone) : patched,
           );
+          if (op.table === 'meal_plan_entries' && 'date' in op.changes) {
+            tables = movePlans(tables, atEntry(op.id));
+          }
+          if (op.table === 'activity_series_exceptions' && 'moved_to' in op.changes) {
+            tables = movePlans(tables, atOccurrence(patched));
+          }
           if (op.table === 'recipes' && 'ingredients' in op.changes) {
             checkIngredients(op.changes.ingredients, tables);
           }
@@ -2840,8 +2991,10 @@ export function createFakeServer(): FakeServer {
           if (!Object.hasOwn(WRITABLE_COLUMNS, op.table) || NO_DELETE_TABLES.has(op.table)) {
             throw reject('invalid_change');
           }
-          if (op.table === 'meal_plan_entries')
+          if (op.table === 'meal_plan_entries') {
             keepVisitRatings(userId, householdId, tables, op.id);
+            keepTrainings(userId, householdId, tables, op.id);
+          }
           if (op.table === 'trips') keepTripRatings(userId, householdId, tables, op.id);
           // item_comments_delete (spec 0098, AC-011): RLS hides a foreign comment from the delete;
           // one of a member who left (author_id null) any member deletes (spec 0109, AC-001).
@@ -2852,7 +3005,11 @@ export function createFakeServer(): FakeServer {
           if (BODY_TABLES.has(op.table) && person !== userId && person !== null) continue;
           // sport_goals_delete (spec 0138): own, shared and former members' goals.
           if (op.table === 'sport_goals' && person !== userId && person !== null) continue;
+          const gone = tables[op.table]?.[op.id];
           tables = withoutRows(tables, op.table, [op.id]);
+          // Put back on the day of the rule; not when the series went, whose cascade takes both.
+          if (op.table === 'activity_series_exceptions')
+            tables = movePlans(tables, atOccurrence(gone));
         }
       }
       // trips_need_member and trip_members_last_gone, deferred to the end of the call (AC-043).
@@ -2952,7 +3109,8 @@ export function createFakeServer(): FakeServer {
         for (const deletion of deletedRecords) {
           if (deletion.householdId !== householdId || deletion.table !== table) continue;
           if (since !== undefined && compareTimestamps(deletion.deletedAt, since) <= 0) continue;
-          tombstones.push({ table, id: deletion.id, deletedAt: deletion.deletedAt });
+          const { id, deletedAt, deletedBy } = deletion;
+          tombstones.push({ table, id, deletedAt, ...(deletedBy && { deletedBy }) });
         }
       }
       answer[householdId] = { full: wanted.full, rows, tombstones };
@@ -3953,6 +4111,17 @@ export function createFakeServer(): FakeServer {
         ),
 
       // Deleting wins whatever edited_at says; a training already gone changes nothing.
+      deletePlannedWorkout: (requestedHouseholdId, workoutId) =>
+        run(userId, 'delete_planned_workout', () => {
+          const householdId = memberOf(userId, requestedHouseholdId);
+          return transaction(householdId, (tables) => {
+            const stored = tables.workouts?.[workoutId];
+            return stored && stored.status !== 'planned'
+              ? [tables, 'kept' as const]
+              : [withoutRows(tables, 'workouts', [workoutId]), 'deleted' as const];
+          });
+        }),
+
       deleteWorkout: (requestedHouseholdId, workoutId) =>
         run(userId, 'delete_workout', () => {
           const householdId = memberOf(userId, requestedHouseholdId);

@@ -1,5 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
+  parseCircuitUses,
   parseFoldedGroups,
   parseListSorts,
   parseListViews,
@@ -48,8 +49,15 @@ export interface LocalSettings {
   foldedGroups: FoldedGroups;
   /** The entry beside the agent's chat, in px; undefined: the usual width (spec 0075, REQ-016). */
   agentPanelWidth?: number;
-  /** Sport's Zirkel-Timer templates, the one started last first (spec 0131, REQ-005). */
+  /**
+   * Sport's Zirkel-Timer templates only on this device, the one started last first (spec 0131,
+   * REQ-005); the named ones belong to the household (spec 0234, REQ-004).
+   */
   timerTemplates: TimerTemplate[];
+  /** Spec 0234, REQ-005: the templates stored here before have reached the household. */
+  timerTemplatesTaken: boolean;
+  /** When this device last started a template of the household, by its id (spec 0234, REQ-004). */
+  circuitUses: Record<string, number>;
   /** Sport's running timer, read back after a reload (spec 0131, REQ-006). */
   timerRun?: TimerRun;
   /** „Ton trotz Stummschalter“ (spec 0131, REQ-009): the iPhone's audio session `playback`. */
@@ -70,6 +78,8 @@ const defaults: LocalSettings = {
   selectionMode: false,
   foldedGroups: {},
   timerTemplates: parseTimerTemplates(undefined),
+  timerTemplatesTaken: false,
+  circuitUses: {},
   timerSoundWhenMuted: false,
   sportPersonFilters: {},
 };
@@ -105,6 +115,8 @@ function parseSettings(raw: string | null): LocalSettings {
         ? { agentPanelWidth: record.agentPanelWidth }
         : {}),
       timerTemplates: parseTimerTemplates(record.timerTemplates),
+      timerTemplatesTaken: record.timerTemplatesTaken === true,
+      circuitUses: parseCircuitUses(record.circuitUses),
       timerSoundWhenMuted: record.timerSoundWhenMuted === true,
       sportPersonFilters: parseSportPersonFilters(record.sportPersonFilters),
       ...withTimerRun(parseTimerRun(record.timerRun)),
@@ -117,7 +129,18 @@ function parseSettings(raw: string | null): LocalSettings {
 interface SettingsContextValue extends LocalSettings {
   /** The colour mode in effect after resolving "system". */
   mode: ColorMode;
-  update: (patch: Partial<LocalSettings>) => void;
+  /** A patch, or a function of what is set now (for a change that comes after an `await`). */
+  update: (patch: SettingsPatch) => void;
+}
+
+type SettingsPatch = Partial<LocalSettings> | ((current: LocalSettings) => Partial<LocalSettings>);
+
+/**
+ * Spec 0234, AC-025: the timer as the device has it stored now. Each tab holds its own settings, so
+ * a second tab sees here whether the first one already entered the finished Zirkel or took it away.
+ */
+export async function storedTimerRun(): Promise<TimerRun | undefined> {
+  return parseSettings(await AsyncStorage.getItem(STORAGE_KEY)).timerRun;
 }
 
 const SettingsContext = createContext<SettingsContextValue | undefined>(undefined);
@@ -141,9 +164,10 @@ export function SettingsProvider(props: { children: ReactNode }) {
     };
   }, []);
 
-  const update = useCallback((patch: Partial<LocalSettings>) => {
-    setSettings((current) => {
-      const next = { ...(current ?? defaults), ...patch };
+  const update = useCallback((patch: SettingsPatch) => {
+    setSettings((stored) => {
+      const current = stored ?? defaults;
+      const next = { ...current, ...(typeof patch === 'function' ? patch(current) : patch) };
       AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(next)).catch(() => undefined);
       return next;
     });

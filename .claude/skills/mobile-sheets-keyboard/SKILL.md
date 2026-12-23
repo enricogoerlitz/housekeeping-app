@@ -149,8 +149,8 @@ something is missing, extend `packages/ui` first (`40-ui.md`). The general skill
 10. **Android's keyboard** (spec 0197, REQ-012). Chrome on Android makes the page itself lower
     (`interactive-widget=resizes-content`), so `useKeyboard()` stays closed there and windows move
     as before. Only the tab bar and its room go while a field has the cursor (`useLayoutKeyboard`
-    in the `TabBar`, attribute `data-layout-keyboard`): mark a tab bar's room under a page with
-    `TAB_BAR_ROOM`, not `KEYBOARD_HIDES`. They come back only when the page is high again, not when
+    in the `TabBar`, attribute `data-layout-keyboard`): its room is `BarEnd` (rule 13), never an
+    own spacer with `KEYBOARD_HIDES`. They come back only when the page is high again, not when
     the cursor leaves for a button (spec 0207, REQ-005): the button's click would miss. When the
     page gets lower, `useLayoutKeyboard` rolls the field with the cursor (its `data-field-group`)
     into view if it is hidden; Chrome does not always do it inside a window (spec 0217, REQ-005). Swiping in the cooking mode covers the step and the
@@ -166,6 +166,17 @@ something is missing, extend `packages/ui` first (`40-ui.md`). The general skill
     shrinks with its keyboard. A layout that moves a focused field (out of a `footer`, into the
     list) remounts it and the keyboard goes at once. Decide "short window" with
     `useShortWindow(limit)` (the page's height, kept while a field has the cursor).
+
+13. **The tab bar floats over the page** (spec 0227), a pane of glass. A page reaches down to the
+    bottom edge; the bar's room is `BarEnd` at the end of what scrolls. `Screen` and `InfiniteList`
+    put it there themselves, so a feature adds no bottom padding for the bar. Anything a page fixes
+    to its bottom stands `useBarRoom()` higher (0 where no bar shows). A field at the bottom goes into
+    `Screen footerFloats` without ground and side margin of its own: `Screen` makes it the upper row of
+    one pane with the bar (`BarDock`), whose icon part goes with the keyboard inside what glides. A
+    field without the bar below it ("Einkaufen") wears `useGlass` and keeps `GLASS_GAP` under it on
+    the keyboard. Never a second blurred layer beside it, never an animated blur. What measures the
+    visible bottom of a scroll area subtracts `barRoomIn(area)`; a field revealed for a coming
+    keyboard counts the page without that room.
 
 ## Before you call it done
 

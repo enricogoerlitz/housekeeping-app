@@ -50,6 +50,8 @@ import {
   toast,
   useBreakpoint,
   useCheckWindow,
+  useGlass,
+  useTabBarGap,
   useTheme,
   useToastClearance,
   WIDE_GUTTER,
@@ -60,6 +62,8 @@ import {
   Unfold,
   NAME_MIN_WIDTH,
   RowLine,
+  GLASS_GAP,
+  KEYBOARD_HIDES,
 } from '@housekeeping/ui';
 import { useIsFocused, useRouter } from 'expo-router';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
@@ -254,6 +258,9 @@ function SmRow(props: {
   );
 }
 
+/** Half the height of the pane of glass around the one line of the input. */
+const GLASS_RADIUS = 28;
+
 /**
  * "Einkaufen" (spec 0006, REQ-007): full screen, large, one-handed. The store chip on top picks
  * the walking order on this device (D26). A tap checks at once (server or offline queue) and the
@@ -271,6 +278,8 @@ export function ShoppingModeScreen() {
   const offline = useOffline();
   const shopper = useActiveShopper();
   const theme = useTheme();
+  const glass = useGlass(GLASS_RADIUS);
+  const below = useTabBarGap();
   const { isWide } = useBreakpoint();
   // The screen stays on while shopping, the normal lock time returns on leaving (spec 0034,
   // REQ-010).
@@ -572,43 +581,45 @@ export function ShoppingModeScreen() {
     </View>
   );
 
-  // The bar keeps the page's narrow width on wide screens, so the input lines up with the rows.
+  // The same input as "Was fehlt?", without microphone and assistant (REQ-012).
+  const composer = (
+    <SmartComposer
+      draftKey="einkaufen"
+      inGlass
+      placeholder="+ Posten hinzufügen"
+      label="Posten hinzufügen"
+      inputTestID="shopping-add-input"
+      submitTestID="shopping-add-submit"
+      onAdded={(added) => {
+        own();
+        toast.show({ message: `${added.articleName} steht auf der Liste`, duration: 2500 });
+      }}
+    />
+  );
+  // Spec 0227: a pane of glass where the tab bar of the other pages floats. It keeps the page's
+  // narrow width on wide screens, so the input lines up with the rows (spec 0031, AC-084).
   const footer = (
     <View
       testID="shopping-add-bar"
+      pointerEvents="box-none"
       onLayout={(event) => setFooterHeight(Math.round(event.nativeEvent.layout.height))}
-      style={{
-        backgroundColor: theme.colors.barBg,
-        borderTopWidth: 1,
-        borderTopColor: theme.colors.border,
-        paddingHorizontal: isWide ? WIDE_GUTTER : theme.shape.gutter,
-        paddingTop: 10,
-        // Above the home bar (AC-022).
-        paddingBottom: 10 + bottomEdge,
-      }}
+      style={{ paddingHorizontal: isWide ? WIDE_GUTTER : theme.shape.gutter }}
     >
-      {/* As wide as the rows: the page's width less its gutters (spec 0031, AC-084). */}
       <View
-        style={{
-          width: '100%',
-          maxWidth: SHOPPING_MAX_WIDTH - 2 * WIDE_GUTTER,
-          alignSelf: 'center',
-        }}
+        style={[
+          {
+            width: '100%',
+            maxWidth: SHOPPING_MAX_WIDTH - 2 * WIDE_GUTTER,
+            alignSelf: 'center',
+          },
+          glass,
+        ]}
       >
-        {/* The same input as "Was fehlt?", without microphone and assistant (REQ-012). */}
-        <SmartComposer
-          draftKey="einkaufen"
-          framed={false}
-          placeholder="+ Posten hinzufügen"
-          label="Posten hinzufügen"
-          inputTestID="shopping-add-input"
-          submitTestID="shopping-add-submit"
-          onAdded={(added) => {
-            own();
-            toast.show({ message: `${added.articleName} steht auf der Liste`, duration: 2500 });
-          }}
-        />
+        {composer}
       </View>
+      {/* Above the home bar (AC-022); on the keyboard only the glass's own gap is left of it. */}
+      <View style={{ height: GLASS_GAP }} />
+      <View {...KEYBOARD_HIDES} style={{ height: below - GLASS_GAP }} />
     </View>
   );
 

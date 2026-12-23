@@ -35,11 +35,14 @@ The concept is in `docs/architecture/sync.md` (ADR-0008). These rules must never
   `pack_seq`); saving and deleting a training in Sport, the whole document with an id from the
   device and the state it was built on: a state another device saved meanwhile is merged by exercise
   and set id (`mergeWorkouts` in core), the later change of the same set wins and the losing device
-  says so; an entry without a base goes the old way (last edited wins as a whole); deleting the
+  says so; an entry without a base goes the old way (last edited wins as a whole); what was
+  trained keeps its day when the plan moved meanwhile (spec 0229); deleting the
   training wins except "Rückgängig" (ADR-0024 with its addendum, specs 0111 and 0223; trainings go
   through the queue online too). They go through the offline queue, one RPC per action; a
   contiguous run of packing entries of one household goes as one `set_packing_items_packed` call.
-  A refused training stays on the device as rejected; other refused entries are dropped. Adding
+  A refused training stays on the device as rejected; other refused entries are dropped. A training
+  whose pull before merging keeps failing is skipped until a pull works; it never holds up the rest
+  (spec 0228). Adding
   another offline write needs a spec and an ADR addendum.
 - **Multi-row actions are one RPC in one transaction.** No client-side sequences of writes that
   can stop halfway.
@@ -54,4 +57,5 @@ The concept is in `docs/architecture/sync.md` (ADR-0008). These rules must never
 - **Sync and merge logic are pure functions in `packages/core`** with unit tests. `packages/api`
   only does I/O.
 - **Sign-out clears the cache and the offline queue** (after a warning with the number of unsent
-  changes).
+  changes). After an `await`, check `ctx.cleared` before touching the device storage or pulling: both
+  may belong to the next person by then (spec 0228).

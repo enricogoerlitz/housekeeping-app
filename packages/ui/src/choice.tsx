@@ -3,6 +3,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useEffectEvent,
   useLayoutEffect,
   useRef,
   useState,
@@ -190,6 +191,16 @@ function recallTabs(key: string, count: number) {
     ? last
     : undefined;
 }
+/**
+ * Where the tabs of each row stood when last measured. A row drawn anew ("Erleben" mounts another
+ * page per tab) starts with them, so its line is there in the first frame: measured first, it was
+ * missing for two frames after every swipe and seemed to flash (Enrico, 23.12.2026).
+ */
+const knownSpots = new Map<string, readonly TabSpot[]>();
+function recallSpots(key: string, count: number): readonly TabSpot[] {
+  const spots = knownSpots.get(key);
+  return spots?.length === count ? spots : [];
+}
 /** The line under the shown tab. */
 const LINE: ViewStyle = { position: 'absolute', bottom: 0, height: 3, borderRadius: 2 };
 /** Spec 0089: a tapped tab's line glides there (on-screen movement, quick). */
@@ -264,11 +275,12 @@ export function ViewTabs<T extends string>(props: ViewTabsProps<T>) {
     choose(option.value);
     tabs.current.get(option.value)?.focus();
   };
-  useEffect(() => {
+  // An effect event, not a disabled lint rule: that would switch the React Compiler off for the row.
+  const takeFocus = useEffectEvent(() => {
     if (!tabFocusHandedTo(props.testID ?? props.label)) return;
     (tabs.current.get(props.value) as { focus?: () => void } | undefined)?.focus?.();
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, as the row mounts
-  }, []);
+  });
+  useEffect(() => takeFocus(), []);
   const current = props.options.findIndex((option) => option.value === props.value);
   const count = props.options.length;
   // Spec 0089, REQ-004: a decided swipe marks its target when the finger lets go; the line follows
@@ -281,8 +293,13 @@ export function ViewTabs<T extends string>(props: ViewTabsProps<T>) {
   // stood: measured, and with the line still on the tab it comes from after a tap.
   const memoryKey = props.testID ?? props.label;
   const [left] = useState(() => recallTabs(memoryKey, count));
-  const [spots, setSpots] = useState<readonly (TabSpot | undefined)[]>(left?.spots ?? []);
+  const [spots, setSpots] = useState<readonly (TabSpot | undefined)[]>(
+    () => left?.spots ?? recallSpots(memoryKey, count),
+  );
   const measured = spots.length === count && spots.every((spot) => spot !== undefined);
+  useEffect(() => {
+    if (measured) knownSpots.set(memoryKey, spots as readonly TabSpot[]);
+  }, [measured, memoryKey, spots]);
   const placed = useSharedValue(current);
   const tapGlide = useSharedValue(0);
   const reduced = useReducedMotion();

@@ -45,20 +45,21 @@ import { bottomInset } from './bottom-inset';
 import { RowExitGate } from './check';
 import { IconButton, keyboardFocusRing } from './controls';
 import { CountBadge } from './count-badge';
-import { useKeyboard } from './keyboard';
-import { useLayoutKeyboard } from './use-layout-keyboard';
 import { useKeyboardGlide } from './keyboard-glide';
 import { linkPress } from './link-press';
 import { useHover } from './pointer';
 import { scrollFade, scrollFadeMask } from './scroll-fade';
 import { scrollableNode, useTopScroller } from './scroll-top';
 import { linkEnter } from './space-key';
+import { BarDock, BarEnd, BelowDock, useBarRoom } from './tab-bar-room';
+import type { TabBarProps } from './tab-bar';
 import { tabSwipeTouchAction, type TabSwipe } from './tab-swipe';
 import { TabPreviewContext } from './tab-preview';
 import { TabSwipeArea, arrivingChrome } from './tab-swipe-area';
 import { TabArrivalContext, TabSwipeMotionContext } from './tab-arrival';
 import { icons, type IconName } from './icons';
 import { Divider, Icon, Text } from './primitives';
+import { barRoomIn } from './bar-room-dom';
 import { AreaToneContext, ToneContext, pageFill, useBreakpoint, useTheme } from './theme-context';
 import type { Tone } from './themes';
 import { useShrinkingTitle } from './use-title-fit';
@@ -73,8 +74,6 @@ import {
   pageEnd,
   toolbarOffset,
 } from './header-motion';
-
-export const TAB_BAR_HEIGHT = 62;
 
 /**
  * Distance from the bottom edge for anything at the bottom of the screen: the safe area plus the
@@ -252,7 +251,8 @@ export interface ScreenProps {
   footer?: ReactNode;
   /**
    * Spec 0075, REQ-010: the footer floats over the page, which scrolls under it down to the bottom
-   * edge and keeps as much room at its end.
+   * edge and keeps as much room at its end. Over the tab bar both are one pane of glass (spec 0227,
+   * `BarDock`): the footer brings no ground and no margin of its own.
    */
   footerFloats?: boolean;
   /**
@@ -384,6 +384,8 @@ export function Screen(props: ScreenProps) {
   const [previewStart, setPreviewStart] = useState(0);
   const [asideInset, setAsideInset] = useState(0);
   const [footerHeight, setFooterHeight] = useState(0);
+  // Spec 0227: the floating tab bar's room over the bottom of this page.
+  const barRoom = useBarRoom();
   // Nachtrag 04.12. (spec 0075): the floating field rises and sinks with the keyboard.
   const glide = useKeyboardGlide();
   // Once it swiped, the page keeps its swipe area, switched off while there is no swipe: taking
@@ -579,7 +581,11 @@ export function Screen(props: ScreenProps) {
     measure: (done) => {
       const view = scrollView.current;
       if (!view) done(null);
-      else view.measureInWindow((x, y, width, height) => done({ x, y, width, height }));
+      else
+        view.measureInWindow((x, y, width, height) =>
+          // Without the part under the floating tab bar (spec 0227).
+          done({ x, y, width, height: height - barRoomIn(scrollableNode(view)) }),
+        );
     },
   }));
   // A second tap on the active tab brings the page to the top (spec 0057, REQ-002).
@@ -901,9 +907,10 @@ export function Screen(props: ScreenProps) {
   );
   // Spec 0220, REQ-004 (Y15-02, WCAG 2.4.11): a row reached with Tab scrolls clear of the floating
   // footer instead of stopping under it.
+  const coveredBelow = barRoom + (props.footerFloats ? footerHeight + 12 : 0);
   const clearFooter =
-    props.footerFloats && Platform.OS === 'web'
-      ? ({ scrollPaddingBottom: footerHeight + 12 } as unknown as ViewStyle)
+    coveredBelow > 0 && Platform.OS === 'web'
+      ? ({ scrollPaddingBottom: coveredBelow } as unknown as ViewStyle)
       : null;
   const scrolling =
     props.scroll === false ? (
@@ -928,6 +935,7 @@ export function Screen(props: ScreenProps) {
         <PageScrollControlContext.Provider value={scrollControl}>
           {content}
         </PageScrollControlContext.Provider>
+        <BarEnd />
       </Animated.ScrollView>
     );
   if (preview) {
@@ -965,6 +973,7 @@ export function Screen(props: ScreenProps) {
                 showsVerticalScrollIndicator={false}
               >
                 {content}
+                <BarEnd />
               </ScrollView>
             )}
             {bar && props.toolbar ? (
@@ -1119,18 +1128,24 @@ export function Screen(props: ScreenProps) {
     <AsideInsetContext.Provider value={setAsideInset}>{props.aside}</AsideInsetContext.Provider>
   ) : null;
 
-  const footer = props.footerFloats ? (
-    <View
-      ref={glide}
-      pointerEvents="box-none"
-      onLayout={(event) => setFooterHeight(event.nativeEvent.layout.height)}
-      style={{ position: 'absolute', left: 0, right: 0, bottom: 0 }}
-    >
-      {props.footer}
-    </View>
-  ) : (
-    props.footer
-  );
+  // Spec 0227: over the tab bar the floating footer and the bar are one pane of glass. What of it
+  // is the bar's goes with the keyboard: inside what glides, as the edge under the agent's field.
+  const docked = props.footerFloats === true && barRoom > 0;
+  const onFooter = (event: LayoutChangeEvent) => setFooterHeight(event.nativeEvent.layout.height);
+  const footer =
+    props.footerFloats && props.footer ? (
+      <View pointerEvents="box-none" style={{ position: 'absolute', left: 0, right: 0, bottom: 0 }}>
+        <View ref={glide} pointerEvents="box-none" onLayout={docked ? undefined : onFooter}>
+          {docked ? <BarDock onLayout={onFooter}>{props.footer}</BarDock> : props.footer}
+        </View>
+        {docked ? <BelowDock /> : null}
+      </View>
+    ) : (
+      <>
+        {props.footer}
+        {props.footer ? <BarEnd /> : null}
+      </>
+    );
 
   if (!overlay) {
     return (
@@ -1675,192 +1690,6 @@ function BackLink(props: { label: string; onPress: () => void }) {
   );
 }
 
-export interface NavItem {
-  key: string;
-  label: string;
-  icon: IconName;
-  tone?: Tone;
-  /**
-   * Spec 0067, decision 35: the agent's tab in "KI zuerst" — icon and label in its own tone
-   * (`tone`), chosen a bolder label and a slightly bigger icon, never the pill of the others.
-   */
-  featured?: boolean;
-  /**
-   * Spec 0111, decision 4: an action in the middle of the bar („Training eintragen“) — a round
-   * button in the FAB colours, named but without a visible label, never a selected tab. Sidebars
-   * leave it out.
-   */
-  action?: boolean;
-}
-
-/**
- * On the web: gives its room to the open keyboard together with the page height (spec 0168,
- * AC-002; the rule lives in `keyboard.web.ts`).
- */
-export const KEYBOARD_HIDES = (
-  Platform.OS === 'web' ? { dataSet: { keyboardHides: '' } } : {}
-) as object;
-
-/**
- * The room of the tab bar under a page: gives way to the keyboard like `KEYBOARD_HIDES`, and to
- * Android's keyboard with the tab bar (spec 0197, REQ-012, `layout-keyboard.ts`).
- */
-export const TAB_BAR_ROOM = (
-  Platform.OS === 'web' ? { dataSet: { keyboardHides: '', barRoom: '' } } : {}
-) as object;
-
-/**
- * The tab bar hides with the keyboard; a page leaving as a copy ends above it (spec 0186, REQ-003,
- * `holdPageCopy`), so the bar stays one and still.
- */
-const TAB_BAR_MARK = (
-  Platform.OS === 'web' ? { dataSet: { keyboardHides: '', tabBar: 'true' } } : {}
-) as object;
-
-/** The round action button in the tab bar (spec 0111). */
-const TAB_ACTION_SIZE = 50;
-
-export interface TabBarProps {
-  items: NavItem[];
-  activeKey: string;
-  onSelect: (key: string) => void;
-  /** Name of the navigation, e.g. "Hauptnavigation" (spec 0194, REQ-013). */
-  label?: string;
-}
-
-/** Bottom navigation for phones. */
-export function TabBar(props: TabBarProps) {
-  const theme = useTheme();
-  const bottom = useBottomInset();
-  // While typing the tab bar gives its room to the page (spec 0032, AC-001), on Android too
-  // (spec 0197, REQ-012).
-  const keyboard = useKeyboard();
-  useLayoutKeyboard();
-  const c = theme.colors;
-  // Spec 0091, AC-004: a keyboard only expected leaves it, until the keyboard comes (U-09).
-  // Spec 0168, AC-002: on the web it stays mounted and goes and comes back with the page height
-  // (`data-keyboard-hides`), not 200 ms later with the render.
-  if (Platform.OS !== 'web' && keyboard.open && !keyboard.expected) return null;
-  return (
-    // Spec 0194, REQ-013 (Y11-11): the bar leads to pages: a navigation of links, not tabs.
-    <View
-      role="navigation"
-      aria-label={props.label}
-      {...TAB_BAR_MARK}
-      style={{
-        flexDirection: 'row',
-        height: TAB_BAR_HEIGHT + bottom,
-        paddingBottom: bottom,
-        paddingTop: 7,
-        paddingHorizontal: 6,
-        backgroundColor: c.barBg,
-        borderTopWidth: 1,
-        borderTopColor: c.border,
-      }}
-    >
-      {props.items.map((item) => {
-        if (item.action) {
-          const Plus = icons[item.icon];
-          return (
-            <View key={item.key} style={{ flex: 1, alignItems: 'center' }}>
-              <Pressable
-                testID={`tab-${item.key}`}
-                accessibilityRole="button"
-                accessibilityLabel={item.label}
-                onPress={() => props.onSelect(item.key)}
-                style={(state) => [
-                  {
-                    width: TAB_ACTION_SIZE,
-                    height: TAB_ACTION_SIZE,
-                    marginTop: -4,
-                    borderRadius: TAB_ACTION_SIZE / 2,
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    backgroundColor: c.fabBg,
-                    opacity: state.pressed ? 0.75 : 1,
-                  },
-                  keyboardFocusRing(theme, (state as { focused?: boolean }).focused),
-                ]}
-              >
-                <Plus
-                  aria-hidden
-                  size={26}
-                  color={c.fabText}
-                  strokeWidth={theme.shape.stroke + 0.5}
-                />
-              </Pressable>
-            </View>
-          );
-        }
-        const active = item.key === props.activeKey;
-        const featured = item.featured === true;
-        // "Frisch" marks the active tab with an ink pill, never with an area colour (D4).
-        const pill = active && !featured && theme.shape.tabActive === 'pill';
-        const Glyph = icons[item.icon];
-        const own = featured ? c.tones[item.tone ?? 'ki'].fg : undefined;
-        const tint = own ?? (pill ? c.onAccent : active ? c.accent : c.textMuted);
-        return (
-          <Pressable
-            key={item.key}
-            testID={`tab-${item.key}`}
-            accessibilityRole="link"
-            accessibilityLabel={item.label}
-            aria-current={active ? 'page' : undefined}
-            onPress={() => props.onSelect(item.key)}
-            {...linkEnter(() => props.onSelect(item.key))}
-            style={(state) => [
-              {
-                flex: 1,
-                alignItems: 'center',
-                gap: 3,
-                opacity: state.pressed ? 0.6 : 1,
-                borderRadius: 12,
-              },
-              keyboardFocusRing(theme, (state as { focused?: boolean }).focused),
-            ]}
-          >
-            <View
-              style={{
-                height: 30,
-                paddingHorizontal: 14,
-                borderRadius: 15,
-                alignItems: 'center',
-                justifyContent: 'center',
-                // Spec 0070, AC-045: themes without the ink pill mark the active tab with a soft
-                // accent ground, as the sidebar does; a tint alone was too faint in "Wolke".
-                backgroundColor: pill
-                  ? c.accent
-                  : active && !featured
-                    ? c.accentSoft
-                    : 'transparent',
-              }}
-            >
-              <Glyph
-                aria-hidden
-                size={featured && active ? 27 : 24}
-                color={tint}
-                strokeWidth={featured && active ? theme.shape.stroke + 0.5 : theme.shape.stroke}
-              />
-            </View>
-            <Text
-              variant="tab"
-              style={
-                own
-                  ? { color: own, fontWeight: active ? '800' : '600' }
-                  : active
-                    ? { color: pill ? c.text : c.accent, fontWeight: '700' }
-                    : { color: c.textMuted }
-              }
-            >
-              {item.label}
-            </Text>
-          </Pressable>
-        );
-      })}
-    </View>
-  );
-}
-
 export interface SidebarEntry {
   key: string;
   label: string;
@@ -2119,6 +1948,8 @@ export interface FabProps {
   onPress: () => void;
   /** Distance from the bottom edge of its container. */
   bottom?: number;
+  /** Beside a field in its pane of glass: this high, round and without a shadow (spec 0227). */
+  size?: number;
   /** Distance from the right edge (16 by default). */
   right?: number;
   /** The red circle with a number at its top right (spec 0070, AC-036), e.g. "3" or "9+". */
@@ -2154,13 +1985,15 @@ export function Fab(props: FabProps) {
           position: 'absolute',
           right: props.right ?? 16,
           bottom: props.bottom ?? 16,
-          width: 58,
-          height: 58,
-          borderRadius: theme.shape.radius.fab,
+          width: props.size ?? 58,
+          height: props.size ?? 58,
+          borderRadius: props.size ? props.size / 2 : theme.shape.radius.fab,
           backgroundColor: c.fabBg,
           alignItems: 'center',
           justifyContent: 'center',
-          boxShadow: '0px 6px 18px rgba(0,0,0,0.22), 0px 1px 3px rgba(0,0,0,0.18)',
+          boxShadow: props.size
+            ? undefined
+            : '0px 6px 18px rgba(0,0,0,0.22), 0px 1px 3px rgba(0,0,0,0.18)',
         },
         keyboardFocusRing(theme, (state as { focused?: boolean }).focused),
       ]}

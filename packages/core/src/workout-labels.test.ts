@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 
 import {
   durationMinutesError,
+  partnerElsewhereText,
+  workoutDeletedMessage,
   workoutExerciseNames,
   workoutMonthGroups,
   workoutNotSavedMessage,
@@ -182,6 +184,26 @@ describe('workoutNotSavedMessage (spec 0201, REQ-001, SA11-02)', () => {
   it('AC-003: refused, a training without a name by its Sportart', () => {
     expect(workoutNotSavedMessage({ name: null, sportKey: 'running' } as Workout, 'rejected')).toBe(
       '„Laufen“ wurde nicht gespeichert.',
+    );
+  });
+});
+
+describe('Spec 0230: what the other device did', () => {
+  const push = { name: 'S3Z Push', sportKey: 'strength' } as Workout;
+  it('AC-026: a partner whose training of the pair stands on another day', () => {
+    expect(partnerElsewhereText('Nadja', '2026-12-24', TODAY)).toBe(
+      'Nadjas Training ist am Do 24.12.',
+    );
+  });
+  it('AC-017: who deleted the training', () => {
+    expect(workoutDeletedMessage(push, { name: 'Enrico' })).toBe('Enrico hat „S3Z Push“ gelöscht');
+  });
+  it('AC-019: my other device, or nobody knows who', () => {
+    expect(workoutDeletedMessage(push, 'me')).toBe(
+      '„S3Z Push“ wurde auf deinem anderen Gerät gelöscht',
+    );
+    expect(workoutDeletedMessage({ ...push, name: null }, undefined)).toBe(
+      '„Krafttraining“ wurde gelöscht',
     );
   });
 });

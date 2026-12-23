@@ -1,4 +1,4 @@
-import { changeTraining } from '@housekeeping/api';
+import { changeTraining, hasTraining } from '@housekeeping/api';
 import type { Workout } from '@housekeeping/core';
 import { toast } from '@housekeeping/ui';
 import { useCallback } from 'react';
@@ -20,7 +20,10 @@ export function tellRefusal(caught: unknown, fallback: string): void {
  */
 export function changeOrTell(id: string, change: (workout: Workout) => Workout): void {
   try {
-    changeTraining(id, change);
+    // Spec 0230, REQ-005: gone meanwhile; saying nothing would look like saved.
+    if (!changeTraining(id, change) && !hasTraining(id)) {
+      toast.show({ message: 'Dieses Training gibt es nicht mehr. Nicht gespeichert.' });
+    }
   } catch (caught) {
     tellRefusal(caught, 'Die Änderung ließ sich nicht speichern.');
   }

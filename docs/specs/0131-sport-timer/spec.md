@@ -96,6 +96,8 @@ der Zeit bis dahin. Offline: offline vollständig.
 
 > Ergänzt durch 0152 (REQ-009): eine Zirkel-Vorlage wird erst nach einem Dialog gelöscht.
 
+> Geändert durch 0234 (REQ-004): Vorlagen mit Namen gehören dem Haushalt; Starten ersetzt keine.
+
 **REQ-005 — Vorlagen auf dem Gerät.** Jeder Start eines Zirkels merkt seine Einstellungen als Vorlage
 auf diesem Gerät: mit Namen unter dem Namen (gleicher Name ersetzt), ohne Namen als „8 × 20/10“
 (gleiche Einstellungen ersetzen). Im Blatt stehen die Vorlagen oben, zuletzt benutzte zuerst,

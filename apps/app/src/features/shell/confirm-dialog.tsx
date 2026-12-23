@@ -1,4 +1,12 @@
-import { createRequestSlot, focusFieldBelow, Sheet, Stack, Text, toast } from '@housekeeping/ui';
+import {
+  Button,
+  createRequestSlot,
+  focusFieldBelow,
+  Sheet,
+  Stack,
+  Text,
+  toast,
+} from '@housekeeping/ui';
 import { useState, useSyncExternalStore } from 'react';
 
 import { useOnlineOnly } from './offline';
@@ -20,11 +28,18 @@ type ConfirmDialogProps = {
   /** Default: the confirm button deletes or removes (`isDestructiveLabel`). */
   destructive?: boolean;
   onConfirm: () => string | undefined | void;
+  /** Spec 0229, REQ-004: a second answer that goes ahead too, e.g. „Nur den Termin entfernen“. */
+  alternative?: ConfirmAlternative;
   onCancel: () => void;
   /** Escape or a tap outside, when it means something else than the cancel button (spec 0056). */
   onDismiss?: () => void;
   testID: string;
 };
+
+export interface ConfirmAlternative {
+  label: string;
+  onConfirm: () => string | undefined | void;
+}
 
 export function ConfirmDialog(props: ConfirmDialogProps) {
   // Spec 0209, REQ-006 (C13-02): a question that needs no network reads nothing of the cache, so
@@ -49,6 +64,61 @@ function ConfirmSheet(
   const [error, setError] = useState<string | undefined>();
   const blocked = props.needsNetwork !== false && online.disabled;
   const hint = error ?? (blocked ? online.hint : undefined);
+  const { alternative } = props;
+  const body =
+    props.message || hint ? (
+      <Stack gap={10}>
+        {props.message ? <Text testID={`${props.testID}-message`}>{props.message}</Text> : null}
+        {hint ? (
+          <Text variant="small" color="warn" testID={`${props.testID}-error`}>
+            {hint}
+          </Text>
+        ) : null}
+      </Stack>
+    ) : null;
+  if (alternative) {
+    // Two answers that go ahead are too long for the head: below each other, as when a dish with
+    // ingredients on the list is removed (spec 0021, REQ-015). Both remove, so none in the accent.
+    return (
+      <Sheet
+        visible
+        size="s"
+        title={props.title}
+        onClose={props.onDismiss ?? props.onCancel}
+        testID={props.testID}
+        footer={
+          <Stack gap={8}>
+            <Button
+              label={props.confirmLabel}
+              variant="secondary"
+              full
+              disabled={blocked}
+              onPress={() => setError(props.onConfirm() ?? undefined)}
+              testID={`${props.testID}-confirm`}
+            />
+            <Button
+              label={alternative.label}
+              variant="secondary"
+              full
+              disabled={blocked}
+              onPress={() => setError(alternative.onConfirm() ?? undefined)}
+              testID={`${props.testID}-alternative`}
+            />
+            <Button
+              label={props.cancelLabel ?? 'Abbrechen'}
+              variant="ghost"
+              muted
+              full
+              onPress={props.onCancel}
+              testID={`${props.testID}-cancel`}
+            />
+          </Stack>
+        }
+      >
+        {body}
+      </Sheet>
+    );
+  }
   return (
     <Sheet
       visible
@@ -77,16 +147,7 @@ function ConfirmSheet(
         },
       }}
     >
-      {props.message || hint ? (
-        <Stack gap={10}>
-          {props.message ? <Text testID={`${props.testID}-message`}>{props.message}</Text> : null}
-          {hint ? (
-            <Text variant="small" color="warn" testID={`${props.testID}-error`}>
-              {hint}
-            </Text>
-          ) : null}
-        </Stack>
-      ) : null}
+      {body}
     </Sheet>
   );
 }
@@ -116,6 +177,8 @@ export interface ConfirmRequest {
   destructive?: boolean;
   /** Runs on the confirm button; a returned hint keeps the window open. */
   onConfirm: () => string | undefined | void;
+  /** Spec 0229, REQ-004: a second answer that goes ahead too, on a button of its own. */
+  alternative?: ConfirmAlternative;
   /** Default "confirm-delete"; the buttons are `<testID>-confirm` and `<testID>-cancel`. */
   testID?: string;
 }
@@ -169,6 +232,11 @@ export function ConfirmHost() {
     confirmSlot.current,
   );
   if (!request) return null;
+  const answer = (run: () => string | undefined | void) => () => {
+    const hint = run();
+    if (!hint) confirmSlot.close(request);
+    return hint;
+  };
   return (
     <ConfirmDialog
       // A new request starts without the hint of the one before.
@@ -179,11 +247,13 @@ export function ConfirmHost() {
       cancelLabel={request.cancelLabel}
       needsNetwork={request.needsNetwork}
       destructive={request.destructive}
-      onConfirm={() => {
-        const hint = request.onConfirm();
-        if (!hint) confirmSlot.close(request);
-        return hint;
-      }}
+      onConfirm={answer(request.onConfirm)}
+      alternative={
+        request.alternative && {
+          label: request.alternative.label,
+          onConfirm: answer(request.alternative.onConfirm),
+        }
+      }
       // "Weiter bearbeiten" gives the window or the page below its field back, with the keyboard if
       // it was up (spec 0167, REQ-003; spec 0178, REQ-005; spec 0184, AC-005); Escape or a tap
       // outside only close.

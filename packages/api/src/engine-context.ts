@@ -127,10 +127,20 @@ export interface EngineContext {
   inFlight: OfflineQueueEntry[];
   /** `untaken`: the server answered, but keeps another state (spec 0223). */
   settling: { entry: OfflineQueueEntry; confirmedAt: number; untaken?: boolean }[];
+  /** Spec 0228, REQ-002: trainings that wait for a pull that works; the rest passes them. */
+  readonly setAside: Set<string>;
+  /** Pulls in a row that failed a training to be merged. */
+  failedMergePulls: number;
   readonly entrySeq: WeakMap<OfflineQueueEntry, number>;
   readonly knownCheckSeq: Map<string, number>;
   /** pack_seq of Packstücke as the server answered, newer than the cache until the next pull. */
   readonly knownPackSeq: Map<string, number>;
+
+  /**
+   * Spec 0230: the trainings a pull of this start reported as deleted, and the member who did it;
+   * undefined when the server does not know. In memory only.
+   */
+  readonly goneWorkouts: Map<string, string | undefined>;
 
   commits: OutboxCommit[];
   history: OutboxCommit[];

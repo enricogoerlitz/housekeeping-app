@@ -1,8 +1,11 @@
 import {
+  exerciseLogType,
   followSetSheet,
   readSetSheet,
   setFieldText,
+  setValuesText,
   WORKOUT_ITEM_NOTE_MAX,
+  type Id,
   type SetFormField,
   type SetFormTexts,
   type SetSheetReference,
@@ -23,6 +26,8 @@ import { Pressable, View, type TextInputProps } from 'react-native';
 
 import { discardFirst } from '@/features/shell/confirm-dialog';
 
+import { useTypedValues } from './typed-values';
+
 // Spec 0170, AC-004 (SP-11): a time takes the number pad with its comma („1,30“ = „1:30“); Safari
 // has no pad with a colon and showed the letters for „numbers-and-punctuation“.
 const KEYBOARDS: Record<SetFormField['keyboard'], TextInputProps['keyboardType']> = {
@@ -40,6 +45,8 @@ export interface SetSheetRequest {
   reference: SetSheetReference | undefined;
   /** Spec 0201, REQ-011 (SA11-03): „Zuletzt …“ beside the plan when last time was different. */
   lastReference?: SetSheetReference;
+  /** Spec 0231, REQ-003: „Wie Satz 1: 8 × 62,5 kg“, entered with one tap. */
+  repeat?: SetSheetReference;
   note: string;
   /** A set that exists: „Satz löschen“. */
   existing: boolean;
@@ -75,13 +82,15 @@ function savedMeanwhileText(live: Pick<SetSheetLive, 'valuesText' | 'by'>): stri
 export function SetSheet(props: {
   visible: boolean;
   request: SetSheetRequest;
+  workoutId: Id;
   live?: SetSheetLive;
   onSave: (values: SetValues, note: string | null) => void;
+  /** „Wie Satz 1 … eintragen“: saved as the set done last, with the Notiz typed so far. */
+  onRepeat: (values: SetValues, note: string | null) => void;
   onDelete: () => void;
   onClose: () => void;
 }) {
   const { request } = props;
-  const theme = useTheme();
   const [texts, setTexts] = useState<SetFormTexts>(request.texts);
   const [note, setNote] = useState(request.note);
   // Spec 0201, REQ-005: what the fields were last set to — at the opening, or by a save elsewhere.
@@ -107,13 +116,30 @@ export function SetSheet(props: {
     request.fields.some((field) => (texts[field.key] ?? '') !== (base[field.key] ?? ''));
   const read = readSetSheet(texts, request.exercise);
   const reopening = request.reopens && read.empty;
+  const typedNote = note.trim() === '' ? null : note;
   const save = () => {
-    if (read.values && (!read.empty || reopening))
-      props.onSave(read.values, note.trim() === '' ? null : note);
+    if (read.values && (!read.empty || reopening)) props.onSave(read.values, typedNote);
   };
+  const typedValues = read.values
+    ? setValuesText(read.values, exerciseLogType(request.exercise))
+    : '';
+  useTypedValues(
+    props.visible
+      ? {
+          workoutId: props.workoutId,
+          text:
+            dirty && read.values && !read.empty
+              ? `${request.title}: ${[typedValues, note.trim()].filter(Boolean).join(', ')}`
+              : undefined,
+          save,
+          close: props.onClose,
+        }
+      : undefined,
+  );
   const references = [request.reference, request.lastReference].flatMap((item) =>
     item ? [item] : [],
   );
+  const { repeat } = request;
   const fill = (reference: SetSheetReference) => {
     const filled: SetFormTexts = {};
     for (const field of request.fields) {
@@ -140,35 +166,27 @@ export function SetSheet(props: {
       }}
     >
       <Stack gap={16}>
-        {references.map((reference, index) => (
-          <Pressable
-            key={reference.label}
-            // Spec 0200, REQ-006 (SH11-07): a value button (spec 0176): field and keyboard stay.
-            {...KEEPS_FIELD}
-            accessibilityRole="button"
-            accessibilityLabel={`${reference.label}: ${reference.text} übernehmen`}
-            onPress={() => fill(reference)}
-            hitSlop={6}
-            testID={index === 0 ? 'set-sheet-take' : 'set-sheet-take-last'}
-            style={({ pressed }) => ({
-              minHeight: 44,
-              justifyContent: 'center',
-              paddingHorizontal: 12,
-              borderRadius: theme.shape.radius.control,
-              backgroundColor: theme.colors.surfaceSunken,
-              opacity: pressed ? 0.7 : 1,
-            })}
-          >
-            <Row gap={8}>
-              <Text color="muted" style={{ flex: 1, fontVariant: ['tabular-nums'] }}>
-                {`${reference.label}: ${reference.text}`}
-              </Text>
-              <Text variant="bodyStrong" color="accent">
-                übernehmen
-              </Text>
-            </Row>
-          </Pressable>
-        ))}
+        {references.length > 0 || repeat ? (
+          <Stack gap={8}>
+            {references.map((reference, index) => (
+              <ReferenceLine
+                key={reference.label}
+                reference={reference}
+                action="übernehmen"
+                onPress={() => fill(reference)}
+                testID={index === 0 ? 'set-sheet-take' : 'set-sheet-take-last'}
+              />
+            ))}
+            {repeat ? (
+              <ReferenceLine
+                reference={repeat}
+                action="eintragen"
+                onPress={() => props.onRepeat(repeat.values, typedNote)}
+                testID="set-sheet-repeat"
+              />
+            ) : null}
+          </Stack>
+        ) : null}
         {meanwhile ? (
           <Text variant="small" color="warn" testID="set-sheet-meanwhile">
             {meanwhile}
@@ -212,5 +230,47 @@ export function SetSheet(props: {
         ) : null}
       </Stack>
     </Sheet>
+  );
+}
+
+/**
+ * „Plan: 8 × 60 kg – übernehmen“ fills the fields; „Wie Satz 1: 8 × 62,5 kg – eintragen“ saves
+ * (spec 0231, Entscheidung 6).
+ */
+function ReferenceLine(props: {
+  reference: SetSheetReference;
+  action: 'übernehmen' | 'eintragen';
+  onPress: () => void;
+  testID: string;
+}) {
+  const theme = useTheme();
+  const line = `${props.reference.label}: ${props.reference.text}`;
+  return (
+    <Pressable
+      // Spec 0200, REQ-006 (SH11-07): a value button (spec 0176): field and keyboard stay.
+      {...KEEPS_FIELD}
+      accessibilityRole="button"
+      accessibilityLabel={`${line} ${props.action}`}
+      onPress={props.onPress}
+      hitSlop={4}
+      testID={props.testID}
+      style={({ pressed }) => ({
+        minHeight: 44,
+        justifyContent: 'center',
+        paddingHorizontal: 12,
+        borderRadius: theme.shape.radius.control,
+        backgroundColor: theme.colors.surfaceSunken,
+        opacity: pressed ? 0.7 : 1,
+      })}
+    >
+      <Row gap={8}>
+        <Text color="muted" style={{ flex: 1, fontVariant: ['tabular-nums'] }}>
+          {line}
+        </Text>
+        <Text variant="bodyStrong" color="accent">
+          {props.action}
+        </Text>
+      </Row>
+    </Pressable>
   );
 }

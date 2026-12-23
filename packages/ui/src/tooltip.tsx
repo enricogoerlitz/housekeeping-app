@@ -103,11 +103,66 @@ export function useTooltip(
   };
 }
 
-function TooltipBox(props: { text: string; extra?: ReactNode; anchor: Rect; testID?: string }) {
+/** How long the name of a held control stays after the finger went. */
+const NAME_LINGERS = 900;
+
+/**
+ * Spec 0227: the name of a control that shows only its icon. A held finger shows it above the
+ * control (`show`, on a long press) until shortly after it lets go (`release`); a resting mouse
+ * shows it as any tooltip. Screen readers have the control's own name.
+ */
+export function useNameTooltip(name: string, testID?: string) {
+  const { onTarget: onHoverTarget, hoverProps, tooltip } = useTooltip(name, testID, true);
+  // State, not refs: `onTarget` is handed on while rendering.
+  const [node, setNode] = useState<Measurable | null>(null);
+  const [anchor, setAnchor] = useState<Rect | null>(null);
+  const [released, setReleased] = useState(false);
+  useEffect(() => {
+    if (!released) return undefined;
+    const timer = setTimeout(() => {
+      setAnchor(null);
+      setReleased(false);
+    }, NAME_LINGERS);
+    return () => clearTimeout(timer);
+  }, [released]);
+  const onTarget = useCallback(
+    (next: HostInstance | null) => {
+      setNode(next as unknown as Measurable | null);
+      onHoverTarget?.(next);
+    },
+    [onHoverTarget],
+  );
+  return {
+    onTarget,
+    hoverProps,
+    show: () => {
+      const box = node?.getBoundingClientRect();
+      if (!box) return;
+      setReleased(false);
+      setAnchor({ x: box.left, y: box.top, width: box.width, height: box.height });
+    },
+    release: () => {
+      if (anchor) setReleased(true);
+    },
+    tooltip: anchor ? (
+      <TooltipBox text={name} anchor={anchor} testID={testID && `${testID}-name`} centered />
+    ) : (
+      tooltip
+    ),
+  };
+}
+
+function TooltipBox(props: {
+  text: string;
+  extra?: ReactNode;
+  anchor: Rect;
+  testID?: string;
+  centered?: boolean;
+}) {
   const theme = useTheme();
   const c = theme.colors;
   const [place, setPlace] = useState<{ left: number; top: number } | null>(null);
-  const { anchor } = props;
+  const { anchor, centered } = props;
   // Measured once it is in the page, then moved to its place (above, or below at the top).
   const measure = useCallback(
     (node: HostInstance | null) => {
@@ -118,10 +173,11 @@ function TooltipBox(props: { text: string; extra?: ReactNode; anchor: Rect; test
           anchor,
           { width: size.width, height: size.height },
           { width: globalThis.innerWidth ?? 0, height: globalThis.innerHeight ?? 0 },
+          centered,
         ),
       );
     },
-    [anchor],
+    [anchor, centered],
   );
   return (
     <TopLayer>

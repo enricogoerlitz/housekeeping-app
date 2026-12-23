@@ -1,10 +1,11 @@
-import { durationMinutesError, WORKOUT_ITEM_NOTE_MAX } from '@housekeeping/core';
+import { durationMinutesError, WORKOUT_ITEM_NOTE_MAX, type Id } from '@housekeeping/core';
 import { Chip, Row, Sheet, Stack, TextField } from '@housekeeping/ui';
 import { useState, type ReactNode } from 'react';
 
 import { discardFirst } from '@/features/shell/confirm-dialog';
 
 import { useSheetOpening } from './sheet-opening';
+import { useTypedValues } from './typed-values';
 
 // Spec 0148: the small sheets of a training's page. They write through the offline queue, so they
 // work without network and never show an offline hint.
@@ -15,6 +16,7 @@ import { useSheetOpening } from './sheet-opening';
  */
 function NoteSheet(props: {
   visible: boolean;
+  workoutId: Id;
   /** E.g. „Notiz zu Satz 2“. */
   title: string;
   initial: string;
@@ -27,11 +29,22 @@ function NoteSheet(props: {
 }) {
   const [text, setText] = useState(props.initial);
   const save = () => props.onSave(text.trim() === '' ? null : text);
+  const dirty = text !== props.initial;
+  useTypedValues(
+    props.visible
+      ? {
+          workoutId: props.workoutId,
+          text: dirty ? `${props.title}: „${text.trim()}“` : undefined,
+          save,
+          close: props.onClose,
+        }
+      : undefined,
+  );
   return (
     <Sheet
       visible={props.visible}
       // Spec 0170, AC-006 (SP-03): typed text is not lost by a tap beside the sheet.
-      onClose={() => discardFirst(text !== props.initial, props.onClose, `${props.testID}-discard`)}
+      onClose={() => discardFirst(dirty, props.onClose, `${props.testID}-discard`)}
       title={props.title}
       size="s"
       testID={props.testID}
@@ -53,6 +66,8 @@ function NoteSheet(props: {
 
 /** What a Notiz sheet edits: its title, the text it starts with and where it saves. */
 export interface NoteRequest {
+  /** The training (or Vorlage) it belongs to. */
+  workoutId: Id;
   title: string;
   initial: string;
   save: (text: string | null) => void;
@@ -76,6 +91,7 @@ export function useNoteSheet(testID: string): {
       // Spec 0154, AC-002: its own key beside the page's other sheets (Dauer, Nächstes Mal).
       key={`note-${shown.opening}`}
       visible={shown.visible}
+      workoutId={shown.value.workoutId}
       title={shown.value.title}
       initial={shown.value.initial}
       maxLength={shown.value.singleLine?.maxLength ?? WORKOUT_ITEM_NOTE_MAX}
@@ -94,9 +110,14 @@ export function useNoteSheet(testID: string): {
 /** Quick choices of „Dauer“ in minutes, as in „Training eintragen“. */
 const QUICK_MINUTES = [30, 45, 60, 90] as const;
 
-/** REQ-004, AC-011: „Dauer“ in minutes, 1 to 1440; empty takes it away. */
+/**
+ * REQ-004, AC-011: „Dauer“ in minutes, 1 to 1440; empty takes it away. Spec 0230, REQ-003: `person`
+ * in a training of several, whose it is.
+ */
 export function DurationSheet(props: {
   visible: boolean;
+  workoutId: Id;
+  person?: string;
   initial: string;
   onSave: (minutes: number | null) => void;
   onClose: () => void;
@@ -104,11 +125,25 @@ export function DurationSheet(props: {
   const [minutes, setMinutes] = useState(props.initial);
   const empty = minutes.trim() === '';
   const error = empty ? undefined : durationMinutesError(minutes);
+  const dirty = minutes !== props.initial;
+  const save = () => props.onSave(empty ? null : Number(minutes.trim()));
+  const title = props.person ? `Dauer · ${props.person}` : 'Dauer';
+  useTypedValues(
+    props.visible
+      ? {
+          workoutId: props.workoutId,
+          text:
+            dirty && !empty && error === undefined ? `${title}: ${minutes.trim()} min` : undefined,
+          save,
+          close: props.onClose,
+        }
+      : undefined,
+  );
   return (
     <Sheet
       visible={props.visible}
-      onClose={() => discardFirst(minutes !== props.initial, props.onClose, 'duration-discard')}
-      title="Dauer"
+      onClose={() => discardFirst(dirty, props.onClose, 'duration-discard')}
+      title={title}
       size="s"
       testID="duration-sheet"
       actions={{
@@ -116,7 +151,7 @@ export function DurationSheet(props: {
           label: 'Speichern',
           disabled: error !== undefined,
           hint: error,
-          onPress: () => props.onSave(empty ? null : Number(minutes.trim())),
+          onPress: save,
           testID: 'duration-save',
         },
       }}

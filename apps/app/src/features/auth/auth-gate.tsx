@@ -9,6 +9,7 @@ import { forgetAllUnsavedRecipes } from '@/features/recipes/ai-draft';
 import { closeDeleteAccount, DeleteAccountHost } from '@/features/settings/delete-account';
 import { closeConfirm, confirmFirst } from '@/features/shell/confirm-dialog';
 import { closeKnownEntries } from '@/features/shell/known-entries';
+import { clearOpenField } from '@/features/sport/open-field';
 import { ownAppVersion } from '@/lib/app-version';
 import { authConfig } from '@/lib/auth-config';
 import { bootSplashShown, removeBootSplash } from '@/lib/boot-splash';
@@ -27,6 +28,7 @@ import { NoHouseholdScreen } from './no-household-screen';
 function clearDeviceStores(): void {
   clearPageDraftBackups();
   clearRecentPlaces();
+  clearOpenField();
   forgetAllUnsavedRecipes();
   closeConfirm();
   closeDeleteAccount();
@@ -52,8 +54,9 @@ export function AuthGate(props: { children: ReactNode }) {
       appVersion: ownAppVersion,
       clearDevice: () => {
         clearDeviceStores();
-        // Names of ingredient groups are recipe text (spec 0077).
-        update({ foldedGroups: {} });
+        // Names of ingredient groups are recipe text (spec 0077). A running Zirkel knows its training
+        // and would enter itself there as the next person (spec 0234).
+        update({ foldedGroups: {}, timerRun: undefined, circuitUses: {} });
       },
     });
   }, [update]);

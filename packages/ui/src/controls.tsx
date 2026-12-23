@@ -35,10 +35,12 @@ import Animated, {
 import { caretAtPoint } from './caret-at-point';
 import { installedApp, isTextField, TAP_SLOP } from './dom-input';
 import { disguiseContactWords, fieldAutofill, isAppleTouchBrowser } from './field-autofill';
+import { afterPress, useFieldClosing, type FieldClosing } from './field-leave';
 import { ariaRef, mergeRefs, useHint } from './hint';
 import { HitArea } from './hit-area';
 import { lastInputWasKeyboard } from './input-modality';
 import { useTooltip } from './tooltip';
+import { useGlass } from './use-glass';
 import { icons, type IconName } from './icons';
 import { finePointer as finePointerNow, useFinePointer, useHover } from './pointer';
 import { Icon, Text, useColor, type ColorToken } from './primitives';
@@ -57,7 +59,6 @@ import {
   COMPOSER,
   COMPOSER_HANDLE_ROOM,
   composerLayout,
-  glassStyle,
   growHeight,
   keepScrolls,
   followsEnd,
@@ -1136,6 +1137,8 @@ export interface TextFieldProps extends Pick<
   left?: ReactNode;
   /** Pill-shaped field for search and composer bars. */
   round?: boolean;
+  /** Spec 0227: no box of its own: it lies in a pane of glass with its buttons. */
+  bare?: boolean;
   /**
    * With `grow`: the chat composer of the agent (spec 0067; Enrico 28.11., like the Gemini and
    * ChatGPT apps). One field 46 pt high at one line with 34 pt buttons, the same inset on every
@@ -1378,9 +1381,14 @@ function useCaretNotAtStart(field: { current: unknown }, active: boolean) {
   }, [field, active]);
 }
 
+/** A round button beside a `bare` field in its pane of glass (spec 0227). */
+export const GLASS_BUTTON = 44;
+
 export function TextField(props: TextFieldProps) {
   const theme = useTheme();
   const c = theme.colors;
+  // The chat's field is of the glass that floats at the bottom of a phone (spec 0227).
+  const glass = useGlass(COMPOSER.height / 2);
   const [focused, setFocused] = useState(false);
   const placeholderColor = useColor('muted');
   const errorRef = useRef<HostInstance>(null);
@@ -1405,6 +1413,7 @@ export function TextField(props: TextFieldProps) {
     right,
     left,
     round,
+    bare,
     composer,
     grow: growProp,
     growLines,
@@ -1615,36 +1624,42 @@ export function TextField(props: TextFieldProps) {
                   : 'center',
           ...(fill ? { flexGrow: 1 } : {}),
           gap: framed ? 0 : layout ? COMPOSER.gap : 6,
-          minHeight: layout ? COMPOSER.height : 50,
+          minHeight: layout ? COMPOSER.height : bare ? 48 : 50,
           paddingLeft: framed ? 0 : layout ? layout.inset : left ? 12 : 14,
           paddingRight: framed ? 0 : layout ? layout.inset : right ? 5 : 14,
           paddingTop: hasTop ? 8 : !framed && layout ? layout.inset : 0,
           paddingBottom: !framed && layout ? layout.inset : 0,
           borderRadius: composer
             ? COMPOSER.height / 2
-            : round
+            : round || bare
               ? theme.shape.radius.input
               : theme.shape.radius.control,
-          backgroundColor:
-            composer || theme.shape.cardBorder || focused ? c.surface : c.surfaceSunken,
+          backgroundColor: bare
+            ? 'transparent'
+            : theme.shape.cardBorder || focused
+              ? c.surface
+              : c.surfaceSunken,
           borderWidth: BORDER,
           borderColor:
             error || invalid
               ? c.warnText
               : listening
                 ? c.listening
-                : focused
-                  ? c.accent
-                  : theme.shape.cardBorder && !composer
-                    ? c.border
-                    : 'transparent',
+                : // In glass the caret alone says where one types (spec 0227).
+                  composer || bare
+                  ? 'transparent'
+                  : focused
+                    ? c.accent
+                    : theme.shape.cardBorder
+                      ? c.border
+                      : 'transparent',
           // Spec 0069 (Gemini): the chat's field floats on a soft shadow instead of a line.
-          ...(composer ? { boxShadow: c.shadowRaised, ...glassStyle(c.surface) } : {}),
+          ...(composer ? glass : {}),
           // REQ-022: the ring is the border and as much again outside it, so nothing moves.
           ...(listening && !error && !invalid
             ? {
                 boxShadow: [`0px 0px 0px ${BORDER}px ${c.listening}`]
-                  .concat(composer ? [c.shadowRaised] : [])
+                  .concat(composer ? [String(glass.boxShadow)] : [])
                   .join(', '),
               }
             : {}),
@@ -1804,13 +1819,16 @@ export function TextField(props: TextFieldProps) {
  * A compact field inside a row or a grid (spec 0161: a route's Notiz, the values of a run): plain
  * text or a number left-aligned, saved when the field is left (or with Enter), never while typing;
  * Escape (`onCancel`) drops what was typed. The text follows `value` whenever the field is not being
- * edited, so a refused entry shows the stored value again.
+ * edited, so a refused entry shows the stored value again. Spec 0232: left by a press, it saves
+ * with the click, so nothing moves under the finger; when the page goes with the field still open, it
+ * hands over what is typed as `closing`: to be saved when it is a whole value, without a word if not.
+ * So does a tap on a button that leaves the keyboard open.
  */
 export function InlineField(props: {
   /** The stored value as text; empty for none. */
   value: string;
   /** The typed text on leaving the field; only called when it differs from `value`. */
-  onCommit: (text: string) => void;
+  onCommit: (text: string, how?: FieldClosing) => void;
   /** Escape: nothing is saved; e.g. the row shows its text again. */
   onCancel?: () => void;
   /** Called after the field was left, saved or not. */
@@ -1841,13 +1859,30 @@ export function InlineField(props: {
   // Escape blurs the field as well; the blur after it must not save.
   const cancelled = useRef(false);
   const keyboard = props.keyboard ?? 'text';
+  // What was handed over as `closing`, and the value before it, for Escape after coming back.
+  const closed = useRef<{ text: string; before: string } | undefined>(undefined);
+  const callOff = useRef<() => void>(undefined);
+  // Nothing typed since the last commit; `editing` only knows after the next render.
+  const settled = useRef(true);
   const commit = () => {
+    callOff.current = undefined;
+    settled.current = true;
     if (!cancelled.current && editing !== undefined && editing.trim() !== props.value.trim()) {
       props.onCommit(editing);
     }
     cancelled.current = false;
+    closed.current = undefined;
     setEditing(undefined);
   };
+  useFieldClosing(own, (unloading) => {
+    if (settled.current) return;
+    callOff.current?.();
+    const text = editing?.trim() ?? '';
+    // An emptied field was about to be typed anew; what is stored stays.
+    if (text === '' || text === props.value.trim() || text === closed.current?.text) return;
+    closed.current = { text, before: closed.current?.before ?? props.value };
+    props.onCommit(text, unloading ? { closing: true, unloading } : { closing: true });
+  });
   const editable = props.editable !== false;
   return (
     <TextInput
@@ -1871,18 +1906,29 @@ export function InlineField(props: {
       }
       inputMode={keyboard === 'decimal' ? 'decimal' : keyboard === 'number' ? 'numeric' : 'text'}
       returnKeyType="done"
-      onChangeText={setEditing}
+      onChangeText={(text) => {
+        settled.current = false;
+        setEditing(text);
+      }}
       onKeyPress={(event) => {
         if (event.nativeEvent.key !== 'Escape') return;
         cancelled.current = true;
+        settled.current = true;
         setEditing(undefined);
+        const before = closed.current?.before;
+        closed.current = undefined;
+        if (before !== undefined && before !== props.value) {
+          props.onCommit(before, { closing: true });
+        }
         props.onCancel?.();
       }}
       onFocus={() => setFocused(true)}
       onBlur={() => {
         setFocused(false);
-        commit();
-        props.onDone?.();
+        callOff.current = afterPress(() => {
+          commit();
+          props.onDone?.();
+        });
       }}
       onSubmitEditing={() => own.current?.blur()}
       style={[

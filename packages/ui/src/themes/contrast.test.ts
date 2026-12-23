@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { COMPOSER_GLASS } from '../field-grow';
+import { glassTint, idleIcon, mix, tabMark } from '../glass';
 import {
   DEFAULT_THEME_ID,
   getTheme,
@@ -118,6 +119,49 @@ describe('theme contrast (DESIGN.md §3)', () => {
     it.each(Object.entries(colors.tones))('tone %s: fg on bg reaches 4.5:1', (_tone, tone) => {
       expect(contrast(tone.fg, tone.bg)).toBeGreaterThanOrEqual(4.5);
     });
+  });
+});
+
+// Spec 0227, AC-007: the glass at the bottom of a phone lets what is behind it through. The worst
+// for its icons is a white or a black photo filling it all; the blur only mixes what lies between.
+describe('the glass at the bottom of a phone', () => {
+  const themes = [...themeFamilies, volt].flatMap((family) =>
+    MODES.map((mode) => getTheme(family.id, mode)),
+  );
+  const over = (behind: string) => (theme: (typeof themes)[number]) => {
+    const { color, share } = glassTint(theme);
+    return mix(color, behind, share);
+  };
+  const cases = themes.map((theme) => ({ name: `${theme.id} ${theme.mode}`, theme }));
+
+  it.each(cases)('AC-007: $name: every icon reaches 3:1, also over a photo', ({ theme }) => {
+    const { fabBg, fabText } = theme.colors;
+    for (const photo of ['#FFFFFF', '#000000']) {
+      const glass = over(photo)(theme);
+      expect(contrast(idleIcon(theme), glass), `idle over ${photo}`).toBeGreaterThanOrEqual(3);
+      expect(contrast(idleIcon(theme, 'ki'), glass), `agent over ${photo}`).toBeGreaterThanOrEqual(
+        3,
+      );
+    }
+    const mark = tabMark(theme);
+    expect(contrast(mark.icon, mark.ground), 'chosen').toBeGreaterThanOrEqual(3);
+    expect(contrast(fabText, fabBg), 'action').toBeGreaterThanOrEqual(3);
+  });
+
+  it.each(cases)(
+    'AC-007: $name: the mark stands out on the glass over page and cards',
+    ({ theme }) => {
+      const { bg, surface } = theme.colors;
+      for (const ground of [bg, surface])
+        expect(contrast(tabMark(theme).ground, over(ground)(theme))).toBeGreaterThanOrEqual(1.15);
+    },
+  );
+
+  it.each(cases)('AC-014: $name: "Was fehlt?" reads over the rows behind it', ({ theme }) => {
+    const { bg, surface, textMuted, text } = theme.colors;
+    // Rows of text, blurred: at most a fifth of what is behind the glass is ink.
+    for (const ground of [bg, surface, mix(text, surface, 0.2)])
+      expect(contrast(textMuted, over(ground)(theme))).toBeGreaterThanOrEqual(4.5);
   });
 });
 

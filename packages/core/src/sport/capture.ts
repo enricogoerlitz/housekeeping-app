@@ -26,7 +26,16 @@ import {
   type WorkoutExercise,
   type WorkoutSet,
 } from '../workouts';
-import { GRADE_PATTERN, ROUTES_MAX, type WorkoutRoute } from './route-schema';
+import { bestFits, EXERCISE_FIT } from './exercise-match';
+import { LAPS_MAX, lapsText, lapTotals, type Lap } from './laps';
+import {
+  GRADE_PATTERN,
+  NOT_IN_LINE,
+  ROUTE_NAME_MAX,
+  ROUTE_NOTE_MAX,
+  ROUTES_MAX,
+  type WorkoutRoute,
+} from './route-schema';
 import { normalizeGrade, usesRoutes, type RouteValues } from './routes';
 import { normalizeTrack, parseKm, usesTrack } from './track';
 import {
@@ -51,6 +60,7 @@ import {
   sameExercise,
   ticksOnEntry,
   usesExercises,
+  type ExerciseChoice,
   type SetValues,
 } from './training';
 import {
@@ -203,6 +213,20 @@ export function captureNotUnderstood(
   if (!line) return undefined;
   const shown = line.length > 40 ? `${line.slice(0, 39)}…` : line;
   return `„${shown}“ nicht verstanden – schreib ${capturePlaceholder(form)}`;
+}
+
+/**
+ * Spec 0230, REQ-004: the AI did not answer (no network, time-out, refusal, server error): that is
+ * no fault of the text, and nothing of it is gone.
+ */
+export function captureAiUnavailable(lines: boolean, photos: boolean): string {
+  const kept =
+    lines && photos
+      ? 'dein Text und deine Bilder bleiben'
+      : photos
+        ? 'deine Bilder bleiben'
+        : 'dein Text bleibt';
+  return `Die KI ist gerade nicht erreichbar – ${kept} hier.`;
 }
 
 /** REQ-005 (spec 0135): while the AI reads. */
@@ -598,12 +622,13 @@ export interface CaptureTarget {
   create?: true;
 }
 
-export type CaptureMatchKind = 'known' | 'guess' | 'new';
+/** `ambiguous` (spec 0231): several exercises of the training fit equally well. */
+export type CaptureMatchKind = 'known' | 'guess' | 'ambiguous' | 'new';
 
 export interface CaptureMatch {
   kind: CaptureMatchKind;
   choice: CaptureTarget;
-  /** „Meintest du“: at most two catalogue exercises (guess only). */
+  /** A guess: at most two of the catalogue; `ambiguous`: all that fit, `choice` is the first. */
   options: CaptureTarget[];
 }
 
@@ -635,9 +660,36 @@ function createTarget(typed: string, sets: readonly SetValues[], logType?: strin
   };
 }
 
+interface MatchCandidate {
+  name: string;
+  aliases: string[];
+  target: CaptureTarget;
+}
+
+/** An exercise of the training or one done before, with the other names of the catalogue. */
+function candidateOf(
+  exercise: Pick<WorkoutExercise, 'exerciseId' | 'name' | 'logType'>,
+  catalog: readonly Exercise[],
+): MatchCandidate {
+  const known = catalog.find((entry) => entry.id === exercise.exerciseId);
+  return {
+    name: exercise.name,
+    aliases: known ? [known.name, ...known.aliases] : [],
+    target: known
+      ? targetOf(known)
+      : {
+          exerciseId: exercise.exerciseId ?? null,
+          name: exercise.name,
+          logType: exerciseLogType(exercise),
+        },
+  };
+}
+
 /**
- * AC-008 – AC-010: an exercise of the training by name, else the catalogue by name or alias
- * (known), by spelling or part (guess, the first chosen), else „anlegen“ (Entscheidung 7).
+ * Which exercise a typed name means (spec 0135, AC-008 – AC-010; spec 0231, REQ-001). A full name
+ * is meant as written. Otherwise the exercises of the training come first, then those the person
+ * did lately (`recent`, newest first), then the catalogue by another name, a part or a typo; no hit
+ * is „anlegen“ (0135, Entscheidung 7). Two that fit equally well in the training are `ambiguous`.
  */
 export function matchCaptureExercise(
   typed: string,
@@ -645,24 +697,66 @@ export function matchCaptureExercise(
   training: readonly WorkoutExercise[],
   sets: readonly SetValues[] = [],
   logType?: string,
+  recent: readonly ExerciseChoice[] = [],
 ): CaptureMatch {
   const key = normalizeText(typed);
-  const own = training.find((exercise) => normalizeText(exercise.name) === key);
-  if (own) {
-    const inCatalog = catalog.find((exercise) => exercise.id === own.exerciseId);
-    return {
-      kind: 'known',
-      choice: inCatalog
-        ? targetOf(inCatalog)
-        : { exerciseId: own.exerciseId ?? null, name: own.name, logType: exerciseLogType(own) },
-      options: [],
-    };
-  }
+  const isKey = (exercise: { name: string }) => normalizeText(exercise.name) === key;
+  const own = training.find(isKey);
+  if (own) return { kind: 'known', choice: candidateOf(own, catalog).target, options: [] };
+  const named = catalog.find(isKey);
+  if (named) return { kind: 'known', choice: targetOf(named), options: [] };
+
+  // The same exercise twice in the training is one choice: its sets go to the first.
+  const here = training
+    .filter((exercise, index) => !training.slice(0, index).some((a) => sameExercise(a, exercise)))
+    .map((exercise) => candidateOf(exercise, catalog));
+  const before = recent.map((choice) => candidateOf(choice, catalog));
+  const among = (from: number, to: number): CaptureMatch | undefined => {
+    const fits = bestFits(typed, here, from, to);
+    if (fits.length > 1) {
+      const options = fits.map((fit) => fit.target);
+      return { kind: 'ambiguous', choice: options[0]!, options };
+    }
+    const one = fits[0] ?? bestFits(typed, before, from, to)[0];
+    return one ? { kind: 'guess', choice: one.target, options: [one.target] } : undefined;
+  };
+
+  const part = among(EXERCISE_FIT.word, EXERCISE_FIT.start);
+  if (part) return part;
   const result = searchCatalog(typed, catalog);
   if (result.exact) return { kind: 'known', choice: targetOf(result.exact), options: [] };
-  const options = result.matches.slice(0, 2).map((match) => targetOf(match.item));
-  if (options.length > 0) return { kind: 'guess', choice: options[0]!, options };
-  return { kind: 'new', choice: createTarget(typed, sets, logType), options: [] };
+  const guesses = (exercises: readonly Exercise[]): CaptureMatch | undefined =>
+    exercises[0]
+      ? {
+          kind: 'guess',
+          choice: targetOf(exercises[0]),
+          options: exercises.slice(0, 2).map(targetOf),
+        }
+      : undefined;
+  const found = result.matches.map((match) => match.item);
+  return (
+    guesses(bestFits(typed, found, EXERCISE_FIT.word)) ??
+    among(EXERCISE_FIT.typo, EXERCISE_FIT.typo) ??
+    guesses(result.similar ? [result.similar] : []) ??
+    among(EXERCISE_FIT.loose, EXERCISE_FIT.loose) ??
+    guesses(found) ?? { kind: 'new', choice: createTarget(typed, sets, logType), options: [] }
+  );
+}
+
+/** A line whose exercise only the person knows (spec 0231, AC-004): it stays until she says so. */
+export interface AmbiguousCaptureLine {
+  typed: string;
+  /** The names of the exercises in the training that fit. */
+  names: string[];
+}
+
+/** AC-004: „„latz“ kann „Latzug breit“ oder „Latzug eng“ sein – …“ for the first such line. */
+export function captureQuestion(ambiguous: readonly AmbiguousCaptureLine[]): string | undefined {
+  const line = ambiguous[0];
+  if (!line) return undefined;
+  const names = line.names.map((name) => `„${name}“`);
+  const listed = `${names.slice(0, -1).join(', ')} oder ${names[names.length - 1]}`;
+  return `„${line.typed}“ kann ${listed} sein – schreib dazu, welche Übung du meinst`;
 }
 
 // --- Dauer and Notiz of a Sportart without exercises (spec 0149, REQ-007) -----------------------
@@ -725,8 +819,8 @@ export interface CaptureReading {
   note?: string;
   /** Spec 0139: the values of a Strecke; entered over the stored ones. */
   track?: WorkoutTrack;
-  /** Spec 0144: Routen, in a training of a Routen-Sportart. */
-  routes?: RouteValues[];
+  /** Spec 0144: Routen, in a training of a Routen-Sportart; spec 0232: with their Notiz. */
+  routes?: (RouteValues & { note?: string })[];
 }
 
 function readExercise(
@@ -735,16 +829,18 @@ function readExercise(
   sets: CaptureSet[],
   catalog: readonly Exercise[],
   training: readonly WorkoutExercise[],
+  recent: readonly ExerciseChoice[],
   logType?: string,
   note?: string,
-): CaptureReadExercise {
+): CaptureReadExercise & { options: CaptureTarget[] } {
   const values = sets.map((set) => set.values);
-  const match = matchCaptureExercise(typed, catalog, training, values, logType);
+  const match = matchCaptureExercise(typed, catalog, training, values, logType, recent);
   return {
     typed,
     origin,
     kind: match.kind,
     choice: match.choice,
+    options: match.options,
     sets,
     ...(note ? { note } : {}),
   };
@@ -767,12 +863,27 @@ export function readCaptureLocally(
   lines: readonly string[],
   catalog: readonly Exercise[],
   training: readonly WorkoutExercise[],
-  options: { form: CaptureForm; sportKey: string },
-): { reading: CaptureReading; unread: string[] } {
+  options: {
+    form: CaptureForm;
+    sportKey: string;
+    /** Spec 0231: what the person did lately, newest first (`recentExerciseChoices`). */
+    recent?: readonly ExerciseChoice[];
+  },
+): {
+  reading: CaptureReading;
+  unread: string[];
+  /** Spec 0231, AC-004: lines of `unread` that fit several exercises of the training. */
+  ambiguous: AmbiguousCaptureLine[];
+} {
   if (options.form === 'note') {
     const parsed = parseNoteText(lines.join('\n'));
-    return { reading: { lines: [...lines], photos: 0, exercises: [], ...parsed }, unread: [] };
+    return {
+      reading: { lines: [...lines], photos: 0, exercises: [], ...parsed },
+      unread: [],
+      ambiguous: [],
+    };
   }
+  const ambiguous: AmbiguousCaptureLine[] = [];
   const read: string[] = [];
   const unread: string[] = [];
   const exercises: CaptureReadExercise[] = [];
@@ -796,8 +907,20 @@ export function readCaptureLocally(
       unread.push(line);
       continue;
     }
+    const { options: fits, ...exercise } = readExercise(
+      parsed.name,
+      'local',
+      parsed.sets,
+      catalog,
+      training,
+      options.recent ?? [],
+    );
+    if (exercise.kind === 'ambiguous') {
+      unread.push(line);
+      ambiguous.push({ typed: parsed.name, names: fits.map((fit) => fit.name) });
+      continue;
+    }
     read.push(line);
-    const exercise = readExercise(parsed.name, 'local', parsed.sets, catalog, training);
     exercises.push({ ...exercise, sets: byLogType(parsed, exercise.choice.logType) });
   }
   const reading: CaptureReading = {
@@ -813,7 +936,7 @@ export function readCaptureLocally(
     const durationS = usableDuration(local.durationS);
     if (durationS !== undefined) reading.durationS = durationS;
   }
-  return { reading, unread };
+  return { reading, unread, ambiguous };
 }
 
 interface TrackLine {
@@ -854,7 +977,10 @@ function localTrack(
   const distanceM = splits.reduce((sum, split) => sum + split.distanceM, 0);
   const durationS = splits.reduce((sum, split) => sum + split.durationS, 0);
   return {
-    track: { ...(distanceM <= TRACK_DISTANCE_MAX_M ? { distanceM } : {}), splits },
+    track: {
+      ...(distanceM <= TRACK_DISTANCE_MAX_M ? { distanceM } : {}),
+      ...(areKilometres(splits) ? { splits } : { laps: lapsText(splits.map(lapOfSplit)) }),
+    },
     durationS,
     lines,
   };
@@ -890,16 +1016,94 @@ function trackOfRun(run: WorkoutCaptureRun): WorkoutTrack | null {
       STRIDE_MAX_CM,
     ),
   );
-  const splits: TrackSplit[] = [];
-  for (const split of run.splits ?? []) {
-    const distanceM = inRange(split.distanceM, 1, SPLIT_DISTANCE_MAX_M);
-    const durationS = inRange(split.durationS, 1, SPLIT_DURATION_MAX_S);
-    if (distanceM !== undefined && durationS !== undefined && splits.length < TRACK_SPLITS_MAX) {
-      splits.push({ distanceM, durationS });
-    }
-  }
-  if (splits.length > 0) track.splits = splits;
+  const splits = splitsOfRun(run);
+  const laps = lapsOfRun(run);
+  if (laps.length > 0) {
+    // Spec 0232, REQ-005: its Strecke is the sum, when all laps have one and none was named.
+    track.laps = lapsText(laps);
+    track.distanceM ??= inRange(lapTotals(laps).distance.whole, 1, TRACK_DISTANCE_MAX_M);
+    if (track.distanceM === undefined) delete track.distanceM;
+  } else if (splits.length > 0) track.splits = splits;
   return normalizeTrack(track);
+}
+
+/** The usable Teilstrecken of the AI (spec 0139, AC-030). */
+function splitsOfRun(run: WorkoutCaptureRun): TrackSplit[] {
+  return (run.splits ?? [])
+    .flatMap((split) => {
+      const distanceM = inRange(split.distanceM, 1, SPLIT_DISTANCE_MAX_M);
+      const durationS = inRange(split.durationS, 1, SPLIT_DURATION_MAX_S);
+      return distanceM === undefined || durationS === undefined ? [] : [{ distanceM, durationS }];
+    })
+    .slice(0, TRACK_SPLITS_MAX);
+}
+
+/** Spec 0232, AC-014: whole kilometres, the last one may be a rest. */
+const areKilometres = (splits: readonly TrackSplit[]) =>
+  splits.every((split, index) =>
+    index === splits.length - 1 ? split.distanceM <= 1000 : split.distanceM === 1000,
+  );
+
+const lapOfSplit = (split: TrackSplit): Lap => ({ kind: 'lap', ...split });
+
+/**
+ * Spec 0232, REQ-005 (Entscheidungen 4, 6): the AI's Abschnitte written out, a Pause between two of
+ * them; Teilstrecken that are no kilometres are Abschnitte too.
+ */
+function lapsOfRun(run: WorkoutCaptureRun): Lap[] {
+  const lap = (kind: Lap['kind'], distance?: number, duration?: number): Lap[] => {
+    const distanceM = inRange(distance, 1, SPLIT_DISTANCE_MAX_M);
+    const durationS = inRange(duration, 1, SPLIT_DURATION_MAX_S);
+    if (distanceM === undefined && durationS === undefined) return [];
+    return [
+      {
+        kind,
+        ...(distanceM === undefined ? {} : { distanceM }),
+        ...(durationS === undefined ? {} : { durationS }),
+      },
+    ];
+  };
+  const laps = (run.laps ?? [])
+    .flatMap((entry) =>
+      Array.from({ length: entry.times }, () => [
+        ...lap(entry.kind, entry.distanceM, entry.durationS),
+        ...lap('rest', entry.restDistanceM, entry.restDurationS),
+      ]).flat(),
+    )
+    .slice(0, LAPS_MAX);
+  if (laps.at(-1)?.kind === 'rest') laps.pop();
+  if (laps.length > 0) return laps;
+  const splits = splitsOfRun(run);
+  return areKilometres(splits) ? [] : splits.map(lapOfSplit);
+}
+
+type AiRoute = NonNullable<WorkoutCaptureReply['routes']>[number];
+
+/** One line of at most `max` characters, or undefined when nothing is left. */
+function oneLine(text: string, max: number): string | undefined {
+  const line = [...text.replace(new RegExp(NOT_IN_LINE, 'g'), ' ').replace(/\s+/g, ' ').trim()]
+    .slice(0, max)
+    .join('')
+    .trim();
+  return line === '' ? undefined : line;
+}
+
+/** Spec 0232, AC-005, AC-008: a route of the AI; a grade this app does not know goes to its Notiz. */
+function aiRoute(route: AiRoute, sportKey: string): RouteValues & { note?: string } {
+  const typed = route.grade?.trim() ?? '';
+  const grade = normalizeGrade(typed, sportKey);
+  const name = oneLine(route.name ?? '', ROUTE_NAME_MAX);
+  const remarks = [grade === undefined ? typed : '', route.note ?? ''].filter(Boolean);
+  // It stands in the route's line („Schwarz · an der Höhle“), not as a sentence.
+  const note = oneLine(remarks.join(' · ').replace(/\.\s*$/, ''), ROUTE_NOTE_MAX);
+  return {
+    ...(grade === undefined ? {} : { grade }),
+    ...(route.color === undefined ? {} : { color: route.color }),
+    ...(name === undefined ? {} : { name }),
+    ...(note === undefined ? {} : { note }),
+    ...(route.result === undefined ? {} : { result: route.result }),
+    attempts: route.result === 'flash' ? 1 : (route.attempts ?? 0),
+  };
 }
 
 const SET_VALUE_KEYS = ['reps', 'weightKg', 'durationS', 'distanceM'] as const;
@@ -923,6 +1127,11 @@ function aiSet(set: AiSet): CaptureSet {
 
 const hasValue = (set: CaptureSet) => SET_VALUE_KEYS.some((key) => set.values[key] !== undefined);
 
+/** The set with every value marked to be checked (spec 0149, REQ-005). */
+function allUnsure(set: CaptureSet): CaptureSet {
+  return { ...set, unsure: SET_UNSURE_FIELDS.filter((field) => set.values[field] !== undefined) };
+}
+
 /** Both as two lines; the added text stays out when the two would pass `max` or are no valid text. */
 function joinNote(
   before: string | null | undefined,
@@ -936,20 +1145,33 @@ function joinNote(
 }
 
 /**
- * Spec 0154, AC-022 (Entscheidung 4): what goes to the AI of one person's lines. In a Sportart with
- * exercises a line the app cannot read goes with the whole text, so a remark („letzter Satz war
- * schwer“) finds its exercise; the AI's reading then takes the place of the app's (`base` is
- * empty), which stays the `fallback` offline or when the AI fails. Otherwise only the unread lines
- * go and join the app's reading.
+ * Spec 0154, AC-022 (Entscheidung 4): what goes to the AI of one person's lines. A line the app
+ * cannot read goes with the whole text, so a remark („letzter Satz war schwer“) finds its exercise
+ * and Routen and Abschnitte keep their order (spec 0232, Entscheidung 11); the AI's reading then
+ * takes the place of the app's (`base` is empty), which stays the `fallback` offline or when the AI
+ * fails. Spec 0231, AC-007: a line the app read goes with the full name of the exercise it found
+ * („latz“ → „Latzug breit“), so the AI does not choose another one.
  */
 export function captureAiPart(
   lines: readonly string[],
   local: { reading: CaptureReading; unread: readonly string[] },
   form: CaptureForm,
 ): { lines: string[]; base: CaptureReading; fallback: CaptureReading } {
-  const whole = form === 'exercises' && local.unread.length > 0 && local.reading.lines.length > 0;
+  const whole = form !== 'note' && local.unread.length > 0 && local.reading.lines.length > 0;
+  // In a Sportart with exercises every line read is one exercise, in the same order.
+  const named = (line: string) => {
+    if (form !== 'exercises') return line;
+    const exercise = local.reading.exercises[local.reading.lines.indexOf(line)];
+    return exercise && exercise.kind !== 'new' && line.startsWith(exercise.typed)
+      ? `${exercise.choice.name}${line.slice(exercise.typed.length)}`
+      : line;
+  };
   return whole
-    ? { lines: [...lines], base: { lines: [], photos: 0, exercises: [] }, fallback: local.reading }
+    ? {
+        lines: lines.map(named),
+        base: { lines: [], photos: 0, exercises: [] },
+        fallback: local.reading,
+      }
     : { lines: [...local.unread], base: local.reading, fallback: local.reading };
 }
 
@@ -964,20 +1186,26 @@ export function mergeAiReading(
     catalog: readonly Exercise[];
     training: readonly WorkoutExercise[];
     form: CaptureForm;
+    recent?: readonly ExerciseChoice[];
+    /** How the Sportart writes grades (spec 0232). */
+    sportKey?: string;
   },
 ): CaptureReading {
   const exercises = reply.exercises
-    .map((exercise) =>
-      readExercise(
+    .map((exercise): CaptureReadExercise => {
+      const { options: _fits, ...read } = readExercise(
         exercise.name,
         'ai',
         exercise.sets.map(aiSet).filter(hasValue),
         context.catalog,
         context.training,
+        context.recent ?? [],
         exercise.logType,
         exercise.note?.trim(),
-      ),
-    )
+      );
+      // Spec 0231, AC-008: from a picture nobody can be asked: the values are to be checked.
+      return read.kind === 'ambiguous' ? { ...read, sets: read.sets.map(allUnsure) } : read;
+    })
     .filter((exercise) => exercise.sets.length > 0);
   const merged: CaptureReading = {
     ...reading,
@@ -994,7 +1222,16 @@ export function mergeAiReading(
   } else if (reply.run) {
     note = [runNote(reply.run), note].filter(Boolean).join(' · ');
   }
-  const durationS = usableDuration(reply.run?.durationS);
+  if (context.form === 'routes' && reply.routes?.length) {
+    // Spec 0232, REQ-003: only in a training with Routen (AC-009).
+    const routes = reply.routes.map((route) => aiRoute(route, context.sportKey ?? ''));
+    merged.routes = [...(reading.routes ?? []), ...routes];
+  }
+  const laps = context.form === 'track' && reply.run ? lapsOfRun(reply.run) : [];
+  const durationS =
+    usableDuration(reply.run?.durationS) ??
+    usableDuration(reply.durationS) ??
+    usableDuration(lapTotals(laps).duration.whole);
   if (durationS !== undefined) merged.durationS = durationS;
   const joined = [reading.note, note].filter(Boolean).join('\n');
   if (joined) merged.note = joined;
@@ -1197,7 +1434,14 @@ export function applyCaptureReading(
   }
   if (reading.track) {
     // Spec 0139, Entscheidung 12: the values read over the stored ones; the others (Belastung) stay.
-    next.track = normalizeTrack({ ...workout.track, ...reading.track });
+    const track: WorkoutTrack = { ...workout.track, ...reading.track };
+    // Spec 0232: Kilometerzeiten or Abschnitte, whichever was read last; two Abschnitte make it an
+    // interval run unless a Belastung was chosen (Entscheidung 7).
+    if (reading.track.laps !== undefined) {
+      delete track.splits;
+      if ((reading.track.laps.match(/l/g)?.length ?? 0) >= 2) track.intensity ??= 'intervals';
+    } else if (reading.track.splits !== undefined) delete track.laps;
+    next.track = normalizeTrack(track);
     entered.track = true;
   }
   if (reading.durationS !== undefined) {

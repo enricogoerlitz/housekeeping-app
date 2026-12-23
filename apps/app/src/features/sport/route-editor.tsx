@@ -9,6 +9,7 @@ import {
   WorkoutRouteSchema,
   withRouteAttempts,
   withRouteResult,
+  type Id,
   type RouteResult,
   type RouteValues,
 } from '@housekeeping/core';
@@ -28,6 +29,8 @@ import { ScrollView } from 'react-native';
 
 import { discardFirst } from '@/features/shell/confirm-dialog';
 
+import { useTypedValues } from './typed-values';
+
 /** What „Route bearbeiten“ shows: a route of the training, or a new one (`routeId` undefined). */
 export interface RouteEditorRequest {
   sportKey: string;
@@ -46,6 +49,7 @@ type ResultChoice = RouteResult | typeof OPEN;
 export function RouteEditor(props: {
   visible: boolean;
   request: RouteEditorRequest;
+  workoutId: Id;
   onClose: () => void;
   onSave: (values: RouteValues) => void;
   onDelete: () => void;
@@ -77,6 +81,17 @@ export function RouteEditor(props: {
   const dirty =
     gradeText !== (request.values?.grade ?? '') ||
     JSON.stringify(values) !== JSON.stringify(request.values ?? { attempts: 0 });
+  useTypedValues(
+    props.visible
+      ? {
+          workoutId: props.workoutId,
+          text:
+            dirty && valid ? `Route ${[grade, name].filter(Boolean).join(' ')}`.trim() : undefined,
+          save,
+          close: props.onClose,
+        }
+      : undefined,
+  );
 
   return (
     <Sheet

@@ -4,6 +4,7 @@ import {
   useActivitySeriesExceptions,
   usePlanEntries,
   useToday,
+  useWorkouts,
   useWorkoutsAtEntry,
   type WorkoutListItem,
 } from '@housekeeping/api';
@@ -11,6 +12,8 @@ import {
   choreDayLabel,
   hasLink,
   linkedEntry,
+  NEW_ENTRY,
+  shareOfPlan,
   sportQuickDays,
   terminOnlyFor,
   type ISODate,
@@ -25,6 +28,7 @@ import { usePageParams } from '@/lib/url-state';
 import { DayChoice } from './day-choice';
 import { useEntryName } from './day-entries';
 import { EntryChoice, useEntryChoice } from './plan-choice';
+import { useTellMovedAlong } from './moved-along';
 import { entryParams } from './sport-links';
 
 /**
@@ -110,14 +114,15 @@ export function useTerminLeftAlone(
   const at = useWorkoutsAtEntry(linked);
   if (!linked || at.some((other) => other.id !== workout.id)) return undefined;
   const name = nameOf(linked);
-  return online && linked.date !== null && terminOnlyFor(linked, workout, at)
+  return online && linked.date !== null && terminOnlyFor(linked, [workout], at)
     ? { name, goes: { name, day: choreDayLabel(linked.date, today) } }
     : { name };
 }
 
 /**
  * „Termin ändern“ (spec 0158, REQ-009): the day and the Termin of that day, a new one if need be;
- * „Übernehmen“ moves only this training (Entscheidung 10). Offline an existing Termin only.
+ * „Übernehmen“ moves the training, a shared plan for everyone in it (spec 0229, REQ-005). Offline
+ * an existing Termin or none.
  * „Auf heute verschieben“ opens it with today.
  */
 export function TerminSheet(props: {
@@ -128,12 +133,14 @@ export function TerminSheet(props: {
   const { workout } = props;
   const today = useToday();
   const [date, setDate] = useState<ISODate>(props.date);
+  const { along } = shareOfPlan(workout, useWorkouts());
+  const tellMoved = useTellMovedAlong();
   const termin = useEntryChoice({
     date,
     seriesId: workout.seriesId,
     sportKey: workout.sportKey,
     preset: { date: workout.date, link: workout },
-    people: workout.memberId === null ? [] : [workout.memberId],
+    people: [workout, ...along].flatMap(({ memberId }) => (memberId === null ? [] : [memberId])),
   });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
@@ -143,8 +150,11 @@ export function TerminSheet(props: {
     try {
       const link = await termin.resolve();
       // Spec 0201, REQ-006: the Termin made for this training only goes along.
-      moveTrainingWithTermin(workout.id, date, link);
+      const moved = moveTrainingWithTermin(workout.id, date, link, {
+        created: termin.chosen === NEW_ENTRY,
+      });
       props.onClose();
+      tellMoved(moved, workout.date);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Das ging nicht.');
     } finally {

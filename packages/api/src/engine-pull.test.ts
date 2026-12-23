@@ -73,19 +73,28 @@ function holdableStorage() {
 
 /**
  * Memory storage that runs its calls one after another, like IndexedDB runs read-write
- * transactions on one store in the order they were created; `hold()` holds the next `setMany`.
+ * transactions on one store in the order they were created; `hold()` holds the next `setMany`,
+ * `holdGet` the next read of a key.
  */
 function orderedStorage() {
   const inner = createMemoryStorage();
   let tail: Promise<unknown> = Promise.resolve();
   let gate: Promise<void> | undefined;
+  let heldKey: { key: string; gate: Promise<void> } | undefined;
   const queued = <T>(op: () => Promise<T>): Promise<T> => {
     const run = tail.then(op);
     tail = run.catch(() => undefined);
     return run;
   };
   const storage: Storage = {
-    get: (key) => queued(() => inner.get(key)),
+    get: (key) => {
+      const waitFor = heldKey?.key === key ? heldKey.gate : undefined;
+      if (waitFor) heldKey = undefined;
+      return queued(async () => {
+        if (waitFor) await waitFor;
+        return inner.get(key);
+      });
+    },
     setMany: (entries) => {
       const waitFor = gate;
       gate = undefined;
@@ -103,6 +112,12 @@ function orderedStorage() {
     hold() {
       const next = held<void>();
       gate = next.promise;
+      return next.release;
+    },
+    /** Holds the next read of `key`, and with it every call after it. */
+    holdGet(key: string) {
+      const next = held<void>();
+      heldKey = { key, gate: next.promise };
       return next.release;
     },
   };
@@ -307,6 +322,40 @@ describe('spec 0188: a hanging pull does not block the sync', () => {
     await nextAccount;
     await vi.advanceTimersByTimeAsync(1_000);
     expect(await device.inner.get(`household:${H}`)).toEqual({ next: true });
+  });
+
+  it("spec 0228, AC-016 (signed out): the clean-up of a lost household's photos writes no index any more", async () => {
+    const device = orderedStorage();
+    const engine = await started(server.transport(NADJA), NADJA, device.storage);
+    const photo = (path: string) => ({ path, size: 1, at: 1 });
+    await device.storage.setMany([['media-index', [photo(`${H}/a.jpg`), photo('other/b.jpg')]]]);
+    await server.transport(NADJA).removeMember(H, NADJA);
+    const release = device.holdGet('media-index');
+    void engine.pull(); // drops H, then its photos: reading their index hangs
+    await vi.advanceTimersByTimeAsync(0);
+    const signingOut = engine.resetLocalData();
+    release();
+    await signingOut;
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(await device.inner.get('media-index')).toBeUndefined();
+  });
+
+  it("spec 0228, AC-016 (signed out): a start still loading does not empty the next account's storage", async () => {
+    const device = orderedStorage();
+    const engine = createEngine({
+      transport: server.transport(NADJA),
+      storage: device.storage,
+      userId: NADJA,
+      environment: fakeEnvironment(),
+    });
+    engines.push(engine);
+    const release = device.holdGet('meta');
+    const loading = engine.load();
+    const signingOut = engine.resetLocalData();
+    const nextAccount = device.storage.setMany([['queue', ['next']]]);
+    release();
+    await Promise.all([loading, signingOut, nextAccount]);
+    expect(await device.inner.get('queue')).toEqual(['next']);
   });
 
   it('AC-009 (invalid answer): a refused pull after a given-up one applies nothing and the next pull runs', async () => {

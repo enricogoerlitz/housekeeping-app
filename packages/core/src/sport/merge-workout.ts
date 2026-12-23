@@ -3,9 +3,10 @@
 // one's, and a changed set beats a deleted one. Pure; the queue and the engine decide when.
 import { compareTimestamps } from '../sync-delta';
 import { laterEditedAt, type Workout, type WorkoutExercise, type WorkoutSet } from '../workouts';
+import { hasLink } from './calendar-link';
 import type { WorkoutRoute } from './route-schema';
 import { routeTitle } from './routes';
-import { settleStatus } from './training';
+import { isWorkoutDone, settleStatus } from './training';
 
 /** A known state of the training; null: it did not exist. */
 export type WorkoutBase = Workout | null;
@@ -36,7 +37,16 @@ const same = (a: unknown, b: unknown) => a === b || canonical(a) === canonical(b
 
 // ---------- the places of a training ----------
 
-/** The fields of a training that change as one; the day goes with its Termin. */
+/** The day goes with its Termin. */
+const dayOf = (w: Workout): Partial<Workout> => ({
+  date: w.date,
+  planEntryId: w.planEntryId,
+  seriesId: w.seriesId,
+  occurrenceDate: w.occurrenceDate,
+});
+const DAY = { key: 'day', label: 'Tag', read: dayOf };
+
+/** The fields of a training that change as one. */
 const FIELDS: readonly { key: string; label: string; read: (w: Workout) => Partial<Workout> }[] = [
   { key: 'name', label: 'Name', read: (w) => ({ name: w.name }) },
   { key: 'note', label: 'Notiz', read: (w) => ({ note: w.note }) },
@@ -44,16 +54,7 @@ const FIELDS: readonly { key: string; label: string; read: (w: Workout) => Parti
   { key: 'durationS', label: 'Dauer', read: (w) => ({ durationS: w.durationS }) },
   { key: 'sportKey', label: 'Sportart', read: (w) => ({ sportKey: w.sportKey }) },
   { key: 'memberId', label: 'Person', read: (w) => ({ memberId: w.memberId }) },
-  {
-    key: 'day',
-    label: 'Tag',
-    read: (w) => ({
-      date: w.date,
-      planEntryId: w.planEntryId,
-      seriesId: w.seriesId,
-      occurrenceDate: w.occurrenceDate,
-    }),
-  },
+  DAY,
   { key: 'group', label: 'Gemeinsam', read: (w) => ({ groupId: w.groupId ?? undefined }) },
   {
     key: 'origin',
@@ -158,6 +159,12 @@ export function mergeWorkouts(input: {
   const sent = input.known.filter((state) => state !== null);
   const known = sent.length > 0 ? sent : input.known;
   if (hasDoubles(mine) || hasDoubles(theirs)) return undefined;
+  // Spec 0229, AC-035: „Rückgängig“ of a deletion while its person has made the training again with
+  // what she did. Nothing tells who changed what then, so what is done beats what is open.
+  const unknown = known.every((state) => state === null);
+  if (unknown && isWorkoutDone(theirs) && !isWorkoutDone(mine)) {
+    return { workout: theirs, lost: [] };
+  }
   const lost: string[] = [];
   const mark = theirs.updatedBy ? { [OVERRODE]: `${theirs.updatedBy} ${theirs.editedAt}` } : {};
   /** The later change wins; at the same time the stored one (Entscheidung 6). */
@@ -184,6 +191,22 @@ export function mergeWorkouts(input: {
     if (oneGone ? here !== undefined : mineLater(key)) return options.won?.(here) ?? here;
     lost.push(label());
     return there;
+  }
+
+  /**
+   * Spec 0229, REQ-002: one side trained while the other moved the plan (or its Termin moved). What
+   * is done keeps the day it was done on, whoever was later; on the same day the Termin stays.
+   */
+  function trainedDay(): Partial<Workout> | undefined {
+    const mineDone = isWorkoutDone(mine);
+    if (mineDone === isWorkoutDone(theirs)) return undefined;
+    if (known.some((state) => state && isWorkoutDone(state))) return undefined;
+    const [done, planned] = mineDone ? [mine, theirs] : [theirs, mine];
+    if (done.date === planned.date) return dayOf(hasLink(done) ? done : planned);
+    if (!mineDone && !known.some((state) => state && same(dayOf(state), dayOf(mine)))) {
+      lost.push(DAY.label);
+    }
+    return dayOf(done);
   }
 
   /** The merged order of `kept`: the side that moved something leads, the other's go in between. */
@@ -246,11 +269,20 @@ export function mergeWorkouts(input: {
       find(workout)?.sets.find((set) => set.id === setId);
     const sets = new Map<string, WorkoutSet>();
     for (const setId of new Set([...idsOf(there.sets), ...idsOf(here.sets)])) {
-      const set = pickItem(
-        setKey(id, setId),
-        setIn(setId),
-        () => `${there.name}, Satz ${idsOf(there.sets).indexOf(setId) + 1}`,
-      );
+      const [mySet, theirSet] = [setIn(setId)(mine), setIn(setId)(theirs)];
+      const onlyDone =
+        unknown && mySet && theirSet && !mySet.doneAt !== !theirSet.doneAt
+          ? mySet.doneAt
+            ? mySet
+            : theirSet
+          : undefined;
+      const set =
+        onlyDone ??
+        pickItem(
+          setKey(id, setId),
+          setIn(setId),
+          () => `${there.name}, Satz ${idsOf(there.sets).indexOf(setId) + 1}`,
+        );
       if (set) sets.set(setId, set);
     }
     const order = arrange(
@@ -308,7 +340,11 @@ export function mergeWorkouts(input: {
     return { routes: order.flatMap((id) => routes.get(id) ?? []) };
   }
 
-  const fields = FIELDS.map((field) => pick(field.key, field.read, () => field.label));
+  const fields = FIELDS.map((field) =>
+    field.key === 'day'
+      ? (trainedDay() ?? pick(field.key, field.read, () => field.label))
+      : pick(field.key, field.read, () => field.label),
+  );
 
   const exercises = new Map<string, WorkoutExercise>();
   for (const id of new Set([...idsOf(theirs.exercises), ...idsOf(mine.exercises)])) {

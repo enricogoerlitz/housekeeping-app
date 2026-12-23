@@ -1,3 +1,4 @@
+import { captureAiUnavailable } from './capture';
 import { describe, expect, it } from 'vitest';
 
 import type { Exercise } from '../sport-catalog';
@@ -938,5 +939,19 @@ describe('Mitschrift for a person (spec 0151, REQ-005)', () => {
     const reading = read('bank 8x30', hers).reading;
     const { rest: _rest, ...keep } = at;
     expect(applyCaptureReading(hers, reading, keep).workout.capture).toBe('ihr Entwurf');
+  });
+});
+
+describe('Spec 0230, REQ-004: the AI did not answer', () => {
+  it('AC-015: says so and what stays, never „nicht verstanden“', () => {
+    expect(captureAiUnavailable(true, false)).toBe(
+      'Die KI ist gerade nicht erreichbar – dein Text bleibt hier.',
+    );
+    expect(captureAiUnavailable(false, true)).toBe(
+      'Die KI ist gerade nicht erreichbar – deine Bilder bleiben hier.',
+    );
+    expect(captureAiUnavailable(true, true)).toBe(
+      'Die KI ist gerade nicht erreichbar – dein Text und deine Bilder bleiben hier.',
+    );
   });
 });

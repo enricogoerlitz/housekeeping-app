@@ -679,12 +679,41 @@ p_edited_at)` immer `deleted`. Beide `security invoker`, RLS prüft. Im Gerät
   (ältere Version) gehen nach der alten Regel raus.
 - `save_workout` liest `base_edited_at` im Dokument: Nur der Stand mit genau diesem `edited_at` wird
   ersetzt, sonst `stale` ohne Schreiben. Dann: Abgleich (`pullFresh`), `mergeWorkouts` (core), erneut
-  speichern, höchstens fünfmal; gelingt der Abgleich nicht, wartet der Eintrag wie ohne Netz.
+  speichern, höchstens fünfmal; gelingt der Abgleich nicht, wartet der Eintrag (Nachtrag Spec 0228).
 - Regeln: unabhängige Änderungen bleiben alle; derselbe Satz: der spätere ganz; geändert schlägt
   gelöscht (Satz, Route, Übung); das ganze Training gelöscht: gelöscht. Was nicht gilt, nennt ein Hinweis
   (`workoutMergedMessage`) auf dem Gerät, dessen Änderung ersetzt wurde. Auf dem anderen Gerät erkennt
   ihn der Pull am Vermerk `overrode` („Person Zeitpunkt“) an Satz, Route oder Übung.
 - Cache-Form unverändert, keine neue Spalte, kein neuer Lesezugriff.
+
+## Nachtrag Spec 0228 — Warteschlange hält nichts auf (ADR-0024)
+
+- **Löschen ohne Antwort:** Ein gesendeter Lösch-Eintrag trägt `maybeArrived`, bis der Server antwortet.
+  Nur dann bleibt ein „Rückgängig“ an seiner Stelle `restore`; ein nie gesendetes Löschen wird wie
+  bisher zum einfachen Speichern.
+- **Zurückgestellt:** Scheitert der Abgleich vor dem Zusammenführen dreimal hintereinander, überspringt
+  das Senden dieses Training (`setAside`, nur im Speicher der App), alles andere geht weiter. Der Eintrag
+  bleibt an seiner Stelle in der gespeicherten Warteschlange. Der nächste gelungene Abgleich sendet ihn
+  erneut (`resumeSetAside`). Ohne Netz wartet weiter die ganze Warteschlange.
+- **Nach dem Abmelden** gleicht die alte Engine nicht mehr ab und schreibt und löscht nichts im
+  Gerätespeicher: Er kann schon der nächsten Person gehören, und ihre Anmeldung gälte für den Abgleich.
+
+## Nachtrag Spec 0229 — Training und Termin gehören zusammen
+
+- Ein geplantes Training steht am Tag seines Termins. Das hält die Datenbank, nicht das Gerät: Trigger an
+  `meal_plan_entries.date` und `activity_series_exceptions` ziehen die geplanten Trainings mit, und
+  `guard_workout` setzt den Tag, wenn ein Plan mit einem alten ankommt. Beides erhöht `edited_at` um eine
+  Mikrosekunde: Wartende Änderungen anderer Geräte bekommen `stale` und führen zusammen. Gemachte
+  Trainings behalten ihren Tag. Das Gerät, das den Termin verschiebt, sieht den neuen Tag nach dem Pull.
+- Ein gelöschter Termin merkt sich die Ids seiner Trainings (`private.deletions`, Art `trainings`);
+  „Rückgängig“ derselben Person legt ihn mit seiner Id wieder an und verknüpft sie.
+- „Termin und Trainings entfernen“: erst der Termin (online), dann nach Antwort und Pull die Pläne über die
+  Warteschlange, nur was noch geplant ist: `delete_planned_workout` prüft es beim Löschen (`kept` = schon
+  gemacht, bleibt). Scheitert der Pull oder bricht es ab, bleiben Pläne ohne Termin stehen.
+- „Rückgängig“ ohne bekannte Basis: Gemachtes auf dem Server bleibt gemacht.
+- `deleted` auf einen Eintrag, dessen Basis geplant und dessen Stand gemacht ist: Das Gerät speichert mit
+  `p_restore` erneut (ohne Netz Trainiertes bleibt).
+- Ohne Netz lässt sich ein Training ohne Termin anlegen; der Termin kommt später über „Termin wählen“.
 
 ## Nachtrag Spec 0148 — Trainingsbuch
 

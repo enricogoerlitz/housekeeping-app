@@ -41,6 +41,7 @@ import type {
   WeightEntry,
   SportGoal,
   WorkoutTemplate,
+  CircuitTemplate,
 } from '@housekeeping/core';
 import { useSyncExternalStore } from 'react';
 
@@ -110,6 +111,8 @@ export interface HouseholdData {
   sportGoals: SportGoal[];
   /** Spec 0142: the household's Vorlagen (creation order). */
   workoutTemplates: WorkoutTemplate[];
+  /** Spec 0234: the household's Timer-Vorlagen (creation order). */
+  circuitTemplates: CircuitTemplate[];
   /**
    * The signed-in member's own row of notification_settings in this household (created by the
    * server; undefined until the first pull brought it): her acknowledged notices (spec 0051).

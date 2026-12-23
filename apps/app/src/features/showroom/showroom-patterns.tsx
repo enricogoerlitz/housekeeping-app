@@ -8,12 +8,14 @@ import {
   type Member,
 } from '@housekeeping/core';
 import {
+  BarDock,
   Button,
   CHECK_WINDOW_MS,
   CheckRow,
   ChoiceChips,
   Chip,
   Disclosure,
+  GLASS_GAP,
   DockedPanel,
   EmptyState,
   FilterBar,
@@ -36,6 +38,7 @@ import {
   Stack,
   Surface,
   SwitchRow,
+  TabBar,
   Text,
   TextField,
   TimeField,
@@ -43,11 +46,14 @@ import {
   toast,
   useBreakpoint,
   useCheckWindow,
+  useTabBarGap,
+  useTheme,
   type DockedPanelState,
+  type NavItem,
   type SheetSize,
 } from '@housekeeping/ui';
 import { useRef, useState, type ReactNode } from 'react';
-import { View, type HostInstance } from 'react-native';
+import { ScrollView, View, type HostInstance, type ViewStyle } from 'react-native';
 
 import { FavoriteButton } from '@/features/shell/favorite-button';
 import { MemberRatings } from '@/features/shell/member-ratings';
@@ -84,6 +90,7 @@ function Block(props: { title: string; note?: string; children: ReactNode; testI
 /** The building blocks of spec 0005 with sample data. */
 export function usePatternBlocks(): ReactNode[] {
   return [
+    <GlassBarBlock key="bar" />,
     <ViewTabsBlock key="tabs" />,
     <ChoiceBlock key="choice" />,
     <CheckWindowBlock key="check" />,
@@ -102,6 +109,79 @@ export function usePatternBlocks(): ReactNode[] {
     <TimeBlock key="time" />,
     <DragDropBlock key="drag" />,
   ];
+}
+
+// ---------- Spec 0227: the glass bar of phones and the field in it ----------
+
+const BAR_ITEMS: NavItem[] = [
+  { key: 'muster-uebersicht', label: 'Übersicht', icon: 'house' },
+  { key: 'muster-erleben', label: 'Erleben', icon: 'heart-handshake' },
+  { key: 'muster-neu', label: 'Training starten', icon: 'plus', action: true },
+  { key: 'muster-liste', label: 'Liste', icon: 'shopping-basket' },
+  { key: 'muster-haushalt', label: 'Haushalt', icon: 'list-checks' },
+];
+/** A list to glide under the glass. */
+const BAR_ROWS = ['Bananen', 'Zucchini', 'Knoblauch', 'Zwiebeln', 'Möhren', 'Rotkohl'];
+const AT_BOTTOM: ViewStyle = { position: 'absolute', left: 0, right: 0, bottom: 0 };
+
+function GlassBarBlock() {
+  const theme = useTheme();
+  const [active, setActive] = useState('muster-liste');
+  const [text, setText] = useState('');
+  const below = useTabBarGap();
+  const field = active === 'muster-liste';
+  return (
+    <Block
+      title="Leiste aus Glas"
+      note="Handy: schwebt über der Seite, nur Symbole; der Name kommt beim Halten. Unter „Liste“ teilt sich ein Feld die Scheibe mit ihr."
+      testID="block-bar"
+    >
+      <View
+        style={{
+          height: 300,
+          borderRadius: theme.shape.radius.card,
+          borderWidth: 1,
+          borderColor: theme.colors.border,
+          backgroundColor: theme.colors.bg,
+          overflow: 'hidden',
+        }}
+      >
+        <ScrollView showsVerticalScrollIndicator={false}>
+          <View style={{ paddingHorizontal: theme.shape.gutter }}>
+            <List>
+              {BAR_ROWS.map((title) => (
+                <ListRow key={title} title={title} />
+              ))}
+            </List>
+          </View>
+        </ScrollView>
+        {field ? (
+          <View pointerEvents="box-none" style={[AT_BOTTOM, { bottom: below - GLASS_GAP }]}>
+            <BarDock onLayout={() => undefined}>
+              <View style={{ paddingVertical: 4, paddingHorizontal: 6 }}>
+                <TextField
+                  bare
+                  value={text}
+                  onChangeText={setText}
+                  placeholder="Was fehlt?"
+                  accessibilityLabel="Muster: Was fehlt?"
+                />
+              </View>
+            </BarDock>
+          </View>
+        ) : null}
+        <View pointerEvents="box-none" style={AT_BOTTOM}>
+          <TabBar
+            items={BAR_ITEMS}
+            activeKey={active}
+            onSelect={setActive}
+            label="Muster"
+            docked={field}
+          />
+        </View>
+      </View>
+    </Block>
+  );
 }
 
 // ---------- REQ-004: view tabs and choice chips ----------

@@ -257,10 +257,13 @@ test('AC-033 / AC-037 (0010), AC-027 (0030): with Enrico away on Saturday both a
   // Spec 0030, REQ-008: a trip changes nothing about eating.
   await expect(tid(page, `eater-${member('m-enrico')}`)).toHaveAttribute('aria-pressed', 'true');
   await expect(tid(page, `eater-${member('m-nadja')}`)).toHaveAttribute('aria-pressed', 'true');
+  // Closed first: its step back in the history would take the next page's place (spec 0190).
   await page.keyboard.press('Escape');
+  await expect(tid(page, 'add-entry-sheet')).toHaveCount(0);
 
   // AC-037 (spec 0036: asks first): deleting a row without a packing list asks, then "Rückgängig" (spec 0218).
   await open(page, '/reisen');
+  await expect(tid(page, 'trips-screen')).toBeVisible();
   // "Reise löschen" lives in the ⋯ of the trip window (spec 0054, REQ-006).
   const row = tripRow(page, 'Fortbildung Köln');
   await row.click();

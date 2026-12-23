@@ -11,6 +11,7 @@ import {
   pullRequestFor,
   settledRows,
   type HouseholdCache,
+  type PullResult,
   type SmallRow,
   type SyncCache,
   type SyncRow,
@@ -25,7 +26,7 @@ import {
   WRITE_REJECTED_MESSAGE,
   type EngineContext,
 } from './engine-context';
-import { tellLost } from './engine-offline-queue';
+import { resumeSetAside, tellLost } from './engine-offline-queue';
 import { persistCache } from './engine-persistence';
 import { isNetworkFailure, isTransient, TransportError } from './transport';
 
@@ -181,8 +182,22 @@ function tellOverridden(ctx: EngineContext, before: SyncCache, after: SyncCache)
   }
 }
 
+/** Spec 0230, REQ-005: remembers what the pull says about deleted trainings. */
+function noteGone(ctx: EngineContext, result: PullResult): void {
+  for (const [householdId, household] of Object.entries(result.households)) {
+    const there = ctx.cache?.households[householdId]?.tables.workouts;
+    for (const { table, id, deletedBy } of household.tombstones) {
+      if (table !== 'workouts') continue;
+      // An older deletion, delivered again: „Rückgängig“ brought the training back.
+      if (there?.[id]) ctx.goneWorkouts.delete(id);
+      else ctx.goneWorkouts.set(id, deletedBy);
+    }
+  }
+}
+
 async function pullOnce(ctx: EngineContext): Promise<void> {
-  if (!canReachServer(ctx)) return;
+  // Spec 0228, REQ-003: after the sign-out a late answer must not pull with the next session.
+  if (ctx.cleared || !canReachServer(ctx)) return;
   const { cacheVersion, transport, userId } = ctx;
   const at = ctx.epoch;
   const generation = ++ctx.startedGeneration;
@@ -218,10 +233,12 @@ async function pullOnce(ctx: EngineContext): Promise<void> {
   ctx.lastPullFailed = false;
   tellOverridden(ctx, base, next);
   settle(ctx);
+  noteGone(ctx, result);
   // Refused trainings of a household the user lost go with it (ADR-0024, 5).
   ctx.queue = dropRejectedOutside(ctx.queue, next.householdIds);
   ctx.rebuild();
   updateChannels(ctx);
+  resumeSetAside(ctx);
   try {
     await withinStageLimit(persistCache(ctx, next), () => new DeviceWriteStalled());
   } catch (error) {

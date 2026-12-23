@@ -6,6 +6,7 @@ import {
   moveRoute,
   newRouteBests,
   nextRouteGrade,
+  projectChoices,
   removeRoute,
   restoreRoute,
   ROUTE_ATTEMPTS_MAX,
@@ -19,6 +20,8 @@ import {
   stepRouteAttempts,
   toggleRouteTop,
   updateRoute,
+  type OpenProject,
+  type RouteValues,
   type Workout,
   type WorkoutRoute,
 } from '@housekeeping/core';
@@ -73,6 +76,9 @@ export function WorkoutRoutes(props: {
     [workouts, workout],
   );
 
+  // Spec 0233, REQ-009: what was left open the last times, one tap to go on with it.
+  const projects = useMemo(() => projectChoices(workouts, workout), [workouts, workout]);
+
   // A list of a newer app version is shown as such and never written over (REQ-008).
   if (!routes) {
     return (
@@ -87,7 +93,7 @@ export function WorkoutRoutes(props: {
   const open = (request: RouteEditorRequest) => editor.open(request);
   const editing = editor.shown;
   const full = routes.length >= ROUTES_MAX;
-  const add = (values: { grade?: string; color?: string }) => {
+  const add = (values: Partial<RouteValues>) => {
     props.onChange((current) => addRoute(current, values, crypto.randomUUID()));
   };
   const remove = (route: WorkoutRoute, index: number) => {
@@ -119,6 +125,7 @@ export function WorkoutRoutes(props: {
         <NextRoute
           sportKey={workout.sportKey}
           around={nextRouteGrade(workouts, workout)}
+          projects={projects}
           full={full}
           onAdd={add}
           onMore={() => open({ sportKey: workout.sportKey })}
@@ -147,6 +154,7 @@ export function WorkoutRoutes(props: {
               onEdit={() => edit(route)}
               onNote={() =>
                 notes.open({
+                  workoutId: workout.id,
                   title: `Notiz zu ${routeTitle(route, index)}`,
                   initial: route.note ?? '',
                   singleLine: { maxLength: ROUTE_NOTE_MAX },
@@ -181,6 +189,7 @@ export function WorkoutRoutes(props: {
           key={editing.opening}
           visible={editing.visible}
           request={editing.value}
+          workoutId={workout.id}
           onClose={editor.close}
           onSave={(values) => {
             editor.close();
@@ -203,12 +212,16 @@ export function WorkoutRoutes(props: {
   );
 }
 
-/** „Nächste Route“: one tap on a grade or a colour adds an open route (AC-009, Entscheidung 8). */
+/**
+ * „Nächste Route“: one tap on a grade or a colour adds an open route (AC-009, Entscheidung 8); on
+ * top the projects still open from the last sessions (spec 0233, REQ-009).
+ */
 function NextRoute(props: {
   sportKey: string;
   around: string | undefined;
+  projects: OpenProject[];
   full: boolean;
-  onAdd: (values: { grade?: string; color?: string }) => void;
+  onAdd: (values: Partial<RouteValues>) => void;
   onMore: () => void;
 }) {
   const hint = props.full ? `Höchstens ${ROUTES_MAX} Routen` : undefined;
@@ -225,6 +238,30 @@ function NextRoute(props: {
             </Text>
           ) : null}
         </Row>
+        {props.projects.length > 0 ? (
+          <Stack gap={4}>
+            <Text variant="small" color="muted">
+              Noch offen
+            </Text>
+            <ChipRow label="Offene Projekte">
+              {props.projects.map((project) => (
+                <Chip
+                  key={project.key}
+                  label={
+                    [project.values.name, project.values.grade].filter(Boolean).join(' · ') ||
+                    project.title
+                  }
+                  hold={project.color}
+                  disabled={props.full}
+                  hint={hint}
+                  accessibilityLabel={`Projekt ${project.title} weiterführen`}
+                  onPress={() => props.onAdd(project.values)}
+                  testID={`routes-project-${project.key}`}
+                />
+              ))}
+            </ChipRow>
+          </Stack>
+        ) : null}
         <ChipRow label="Grad">
           {gradeChoices(props.sportKey, props.around).map((grade) => (
             <Chip
@@ -345,7 +382,8 @@ function RouteRow(props: {
                   gap: 8,
                   minHeight: 44,
                   flexShrink: 0,
-                  maxWidth: '60%',
+                  // The name of a project shows whole unless a result or a Notiz stands beside it.
+                  maxWidth: other || route.note ? '60%' : '100%',
                   opacity: state.pressed ? 0.7 : 1,
                 },
                 keyboardFocusRing(theme, focused),

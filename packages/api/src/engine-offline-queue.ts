@@ -15,6 +15,7 @@ import {
   requeue,
   sameTraining,
   workoutIdOf,
+  workoutKeptMessage,
   workoutMergedMessage,
   workoutNotSavedMessage,
   WorkoutSchema,
@@ -178,6 +179,7 @@ export async function sendEntry(
         rewriteQueue(ctx, (entries) => confirmBase(entries, workout.id));
       }
       untaken = result !== 'saved';
+      stopAfterSignOut(ctx);
       if (entry.restore === true && result !== 'deleted') await restorePhotos(ctx, entry);
       if (lost.length > 0) tellLost(ctx, workout, lost);
       // Spec 0201, REQ-001 (SA11-02): a change that was not taken is said, so nothing claims
@@ -186,7 +188,15 @@ export async function sendEntry(
         ctx.options.onWriteRejected?.(workoutNotSavedMessage(entry.workout, result));
       }
     } else if (entry.kind === 'deleteWorkout') {
-      await transport.deleteWorkout(entry.householdId, entry.id, entry.editedAt);
+      if (entry.onlyPlanned !== true) {
+        await transport.deleteWorkout(entry.householdId, entry.id, entry.editedAt);
+      } else if ((await transport.deletePlannedWorkout(entry.householdId, entry.id)) === 'kept') {
+        // Spec 0229, AC-034: trained meanwhile; the pull shows it again.
+        untaken = true;
+        const row = ctx.cache?.households[entry.householdId]?.tables.workouts?.[entry.id];
+        const workout = row && readableWorkout(row);
+        if (workout) ctx.options.onWriteRejected?.(workoutKeptMessage(workout));
+      }
     } else if (entry.kind === 'pack') {
       const answer = await transport.setPackingItemsPacked(
         entry.householdId,
@@ -240,6 +250,7 @@ export async function sendEntry(
       ctx.queue = requeue(sent, ctx.queue).map((candidate) => withSeq(ctx, candidate, entry));
       void persistQueue(ctx);
       ctx.rebuild();
+      if (entry.kind === 'saveWorkout' && setAside(ctx, entry.workout.id, error)) return true;
       scheduleRetry(ctx);
       return false;
     }
@@ -284,7 +295,8 @@ const MERGE_TRIES = 5;
  * again; so is an entry whose base the server never confirmed, before anything is sent
  * (Entscheidung 16). Throws a permanent error when it cannot be merged or the tries are used up: the
  * entry then stays „Nicht gespeichert“ as this device has it. An entry without a base (an older app
- * version) goes out once, and the later state wins as a whole.
+ * version) goes out once, and the later state wins as a whole. Spec 0229, AC-033: a plan trained here
+ * while someone deleted it is made again, since what is done always stays.
  */
 async function sendTraining(
   ctx: EngineContext,
@@ -292,16 +304,22 @@ async function sendTraining(
 ): Promise<{ result: WorkoutSaveResult; workout: Workout; lost: string[] }> {
   let { workout, base } = entry;
   let lost: string[] = [];
+  let restore = entry.restore === true;
   let mergeFirst = entry.baseUnconfirmed === true;
   for (let tries = 0; tries < MERGE_TRIES;) {
+    stopAfterSignOut(ctx);
     if (!mergeFirst) {
       tries += 1;
       const result = await ctx.transport.saveWorkout(
         entry.householdId,
         workout,
-        entry.restore === true,
+        restore,
         base === undefined ? undefined : (base?.editedAt ?? null),
       );
+      if (result === 'deleted' && entry.base?.status === 'planned' && workout.status === 'done') {
+        restore = true;
+        continue;
+      }
       if (result !== 'stale' || base === undefined) {
         return { result, workout, lost: result === 'saved' ? lost : [] };
       }
@@ -333,6 +351,40 @@ async function sendTraining(
   throw new TransportError('permanent', 'merge_tries');
 }
 
+/**
+ * Spec 0228, REQ-003: the person signed out while a training was under way. The tabs of a browser
+ * share the session, so another round would go out as whoever is signed in now.
+ */
+function stopAfterSignOut(ctx: EngineContext): void {
+  if (ctx.cleared) throw new TransportError('transient', 'signed_out');
+}
+
+/** Spec 0228, Entscheidung 3: after so many failed pulls in a row a training holds up nothing. */
+const MERGE_PULLS = 3;
+
+/**
+ * Spec 0228, REQ-002: a training that only waits for a pull is set aside once pulls keep failing, so
+ * shopping, packing and other trainings go on. It stays in its place in the queue; the next pull
+ * that works sends it again (`resumeSetAside`). False: it still holds the queue.
+ */
+function setAside(ctx: EngineContext, workoutId: string, error: unknown): boolean {
+  if (!(error instanceof TransportError) || error.code !== PULL_FAILED) return false;
+  ctx.failedMergePulls += 1;
+  if (ctx.failedMergePulls < MERGE_PULLS) return false;
+  ctx.setAside.add(workoutId);
+  return true;
+}
+
+/** A pull was applied: the trainings set aside can be merged again. */
+export function resumeSetAside(ctx: EngineContext): void {
+  ctx.failedMergePulls = 0;
+  if (ctx.setAside.size === 0) return;
+  ctx.setAside.clear();
+  void ctx.drain();
+}
+
+const PULL_FAILED = 'pull_failed';
+
 /** The training as the server has it now, by the normal pull; waits like offline when it fails. */
 async function pulledWorkoutRow(
   ctx: EngineContext,
@@ -340,7 +392,7 @@ async function pulledWorkoutRow(
 ): Promise<Row | undefined> {
   const before = ctx.startedGeneration;
   await ctx.pullFresh();
-  if (ctx.appliedGeneration <= before) throw new TransportError('transient', 'pull_failed');
+  if (ctx.appliedGeneration <= before) throw new TransportError('transient', PULL_FAILED);
   return ctx.cache?.households[entry.householdId]?.tables.workouts?.[entry.workout.id];
 }
 

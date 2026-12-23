@@ -1,7 +1,10 @@
+import { randomUUID } from 'node:crypto';
+
 import type { Locator, Page } from '@playwright/test';
 
 import { E2E_SPORT_PORT } from './global-setup';
-import { expect, isPhone, settle, test, tid, unique } from './helpers';
+import { expect, isPhone, settle, sql, test, tid, TODAY, unique } from './helpers';
+import { seedIds } from './seed-ids';
 
 // Spec 0156 on the Sport build: deleting asks without the accent and without ✕, „Geräte“ as one
 // list, the circuit templates with ⋯ and the chosen one marked, „Fortschritt“ tidied, the bar
@@ -11,6 +14,47 @@ import { expect, isPhone, settle, test, tid, unique } from './helpers';
 const SPORT = process.env.E2E_SPORT_URL ?? `http://127.0.0.1:${E2E_SPORT_PORT}`;
 const PREFIX = 'Sport0156';
 const SHOTS = process.env.E2E_SHOTS;
+const HOUSEHOLD = seedIds['hh-demo'];
+
+/**
+ * A training of today with an exercise of eight sets: since spec 0233 „Fortschritt“ offers only
+ * Sportarten someone did (REQ-001), with only the exercises trained in them (REQ-011).
+ */
+function insertTraining(): void {
+  const exercises = [
+    {
+      id: randomUUID(),
+      exerciseId: null,
+      name: `${PREFIX} Rudern`,
+      logType: 'weight_reps',
+      sets: Array.from({ length: 8 }, () => ({
+        id: randomUUID(),
+        reps: 12,
+        weightKg: 40,
+        doneAt: `${TODAY}T08:00:00.000Z`,
+      })),
+    },
+  ];
+  sql(
+    `insert into public.workouts
+       (household_id, member_id, sport_key, name, date, duration_s, exercises, edited_at)
+     values ('${HOUSEHOLD}', '${seedIds['m-enrico']}', 'strength', '${PREFIX} Kraft', '${TODAY}',
+       2700, '${JSON.stringify(exercises)}'::jsonb, '${TODAY}T10:00:00Z');`,
+  );
+}
+
+function removeTraining(): void {
+  sql(
+    `delete from public.workouts
+     where household_id = '${HOUSEHOLD}' and name = '${PREFIX} Kraft';`,
+  );
+}
+
+test.beforeAll(() => {
+  removeTraining();
+  insertTraining();
+});
+test.afterAll(removeTraining);
 
 async function signIn(page: Page): Promise<void> {
   await page.goto(`${SPORT}/`);
@@ -170,8 +214,11 @@ test('REQ-002, REQ-003, REQ-008: „Geräte“ as one list, circuit templates wi
 
 test('REQ-004: „Fortschritt“ with whole sets, one line of heads and periods', async ({ page }) => {
   await signIn(page);
-  await page.goto(`${SPORT}/sport/fortschritt`);
+  await page.goto(`${SPORT}/sport/fortschritt?sportart=strength`);
   await expect(tid(page, 'sport-progress')).toBeVisible({ timeout: 60_000 });
+  await tid(page, 'progress-exercise')
+    .getByRole('radio', { name: `${PREFIX} Rudern` })
+    .click();
 
   // AC-008: title and „Alle Übungen“ share their middle.
   const head = tid(page, 'progress-exercises').getByRole('heading').first();
@@ -187,6 +234,7 @@ test('REQ-004: „Fortschritt“ with whole sets, one line of heads and periods'
 
   // AC-007: no cell of „Wdh. je Satz“ is cut with „…“ (text-overflow).
   const cells = page.locator('[data-testid="progress-table"] [data-testid$="-sets"]:visible');
+  await expect(cells.first()).toContainText('12 · 12');
   for (let at = 0; at < (await cells.count()); at += 1) {
     const cut = await cells
       .nth(at)
@@ -217,7 +265,7 @@ test('REQ-005 to REQ-007: marks, the switch, ⊕', async ({ page, context }) => 
 
   if (phone) {
     // AC-011: „Fortschritt“ › „Alle Übungen“ › an exercise keeps „Fortschritt“.
-    await page.goto(`${SPORT}/sport/fortschritt`);
+    await page.goto(`${SPORT}/sport/fortschritt?sportart=strength`);
     await expect(tid(page, 'sport-progress')).toBeVisible({ timeout: 60_000 });
     await tid(page, 'progress-all-exercises').click();
     await expect(tid(page, 'sport-exercises')).toBeVisible();

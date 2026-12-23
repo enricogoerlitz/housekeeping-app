@@ -1,10 +1,12 @@
 import {
   addCaptureImage,
+  AiError,
   enterCaptureParts,
   prepareCaptureImage,
   readCaptureAsync,
   removeCaptureImage,
   storeCaptureImages,
+  trackTakers,
   useCaptureImages,
   useExercises,
   useMembers,
@@ -16,16 +18,19 @@ import {
 } from '@housekeeping/api';
 import {
   captureAiPart,
+  captureAiUnavailable,
   captureCanFill,
   captureEnteredText,
   captureForm,
   captureNotUnderstood,
   capturePartsRest,
   capturePlaceholder,
+  captureQuestion,
   captureReadingText,
   mergeAiReading,
   groupPartners,
   readCaptureLocally,
+  recentExerciseChoices,
   setCapture,
   splitCaptureByPerson,
   WORKOUT_CAPTURE_LIMITS,
@@ -63,9 +68,13 @@ import { pasteKeys } from '@/features/shell/photo-window';
 import { usePromptDictation } from '@/lib/use-prompt-dictation';
 
 import { useCheckUnsure, useLightSets } from './capture-glow';
+import { useShareTrack } from './share-track';
 import { firstName, useMemberNames } from './sport-labels';
 import { useTrainingChange } from './training-change';
+import { useTypedValues } from './typed-values';
 
+/** Spec 0231, Entscheidung 3: how many exercises done lately a short form may mean. */
+const RECENT_EXERCISES = 40;
 /** The draft is saved this long after the last keystroke (spec 0132, Entscheidung 18). */
 const CAPTURE_SAVE_DELAY_MS = 1000;
 /** Spec 0154, AC-019 (R-10): ten sets take longer than five seconds to look over. */
@@ -161,6 +170,7 @@ function CaptureSheet(props: {
   const { isPhone } = useBreakpoint();
   const finePointer = useFinePointer();
   const images = useCaptureImages(workout.id);
+  const sharing = useShareTrack();
   const form = captureForm(workout, sportTypes);
   const [text, setText] = useState(workout.capture ?? '');
   const [reading, setReading] = useState(false);
@@ -198,6 +208,14 @@ function CaptureSheet(props: {
     timer.current = setTimeout(flush, CAPTURE_SAVE_DELAY_MS);
   };
 
+  // Spec 0230, REQ-005: the draft lives at the training and would go with it.
+  useTypedValues({
+    workoutId: workout.id,
+    text: text.trim() === '' ? undefined : `„${text.trim()}“`,
+    save: () => change((current) => setCapture(current, text)),
+    close: props.onClose,
+  });
+
   // Spec 0151, REQ-005: the lines by person („Nadja: …“), each read against her training.
   const people = useMemo(
     () => members.map((member) => ({ memberId: member.id, name: member.name })),
@@ -212,6 +230,10 @@ function CaptureSheet(props: {
         : groupPartners(workout, workouts).find((other) => other.memberId === memberId),
     [me, workout, workouts],
   );
+  const recentOf = useCallback(
+    (memberId: string) => recentExerciseChoices(workouts, memberId, RECENT_EXERCISES),
+    [workouts],
+  );
   const parts = useMemo(() => {
     const split = splitCaptureByPerson(text, people, me);
     // The pictures are read with the training's own lines.
@@ -223,9 +245,10 @@ function CaptureSheet(props: {
       local: readCaptureLocally(part.lines, catalog, trainingOf(part.memberId)?.exercises ?? [], {
         form,
         sportKey: workout.sportKey,
+        recent: recentOf(part.memberId),
       }),
     }));
-  }, [text, people, me, images.length, catalog, trainingOf, form, workout.sportKey]);
+  }, [text, people, me, images.length, catalog, trainingOf, recentOf, form, workout.sportKey]);
   const unread = parts.reduce((sum, part) => sum + part.local.unread.length, 0);
   const canFill = captureCanFill({
     readable: parts.some((part) => part.local.reading.lines.length > 0),
@@ -237,6 +260,13 @@ function CaptureSheet(props: {
   const fill = async () => {
     if (!canFill) return;
     flush();
+    // Spec 0231, AC-004: a line that fits two exercises of the training is asked before anything is
+    // entered, so the text stays whole and a remark keeps its line.
+    const question = captureQuestion(parts.flatMap((part) => part.local.ambiguous));
+    if (question) {
+      setProblem(question);
+      return;
+    }
     const imageIds = images.map((image) => image.id);
     const entries: { memberId: string; reading: CaptureReading; rest: string[] }[] = [];
     let readImages: string[] = [];
@@ -259,13 +289,16 @@ function CaptureSheet(props: {
             catalog,
             training: training?.exercises ?? [],
             form,
+            recent: recentOf(part.memberId),
+            sportKey: workout.sportKey,
           });
           rest = [];
           if (own) readImages = photos;
         } catch (error) {
           // AC-016, AC-020: what the app read itself goes in all the same; the rest stays here.
           read = ai.fallback;
-          setProblem(captureNotUnderstood(rest, form) ?? errorMessage(error));
+          // Spec 0230, REQ-004: without an answer nothing was read, so nothing was „nicht verstanden“.
+          setProblem(captureFailedText(error, rest.length > 0, photos.length > 0));
           failed = true;
         } finally {
           setReading(false);
@@ -303,6 +336,8 @@ function CaptureSheet(props: {
     light(setIds);
     const undo = result.undo;
     const unsure = result.entered.reduce((sum, part) => sum + part.entered.unsure, 0);
+    // Spec 0232, AC-026: a shared Strecke is offered for who has none yet.
+    const takers = form === 'track' ? trackTakers(workout.id) : [];
     // Spec 0154, REQ-015 (R-10): ten seconds at a fixed place; „1 Wert prüfen“ leads to the
     // yellow value.
     toast.show({
@@ -318,7 +353,14 @@ function CaptureSheet(props: {
               onPress: () => checkUnsure(setIds),
             },
           }
-        : {}),
+        : takers.length > 0
+          ? {
+              secondary: {
+                label: sharing.label(takers),
+                onPress: () => sharing.share(workout.id, takers, undo),
+              },
+            }
+          : {}),
     });
     if (readImages.length > 0) {
       storeCaptureImages(workout.id, readImages).catch((error: unknown) =>
@@ -445,6 +487,13 @@ function CaptureSheet(props: {
       </Stack>
     </Sheet>
   );
+}
+
+/** Signed out is something the person can mend; every other failure is the AI's. */
+function captureFailedText(error: unknown, lines: boolean, photos: boolean): string {
+  return error instanceof AiError && error.reason === 'unauthorized'
+    ? error.message
+    : captureAiUnavailable(lines, photos);
 }
 
 /**

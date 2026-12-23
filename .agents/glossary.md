@@ -2147,7 +2147,8 @@ von ihr hängt (Spec 0136). Unter „Ziele“ stehen gemeinsame Ziele immer (Spe
 ### Ziel (Sport)
 
 Was sich eine Person – oder der Haushalt „Gemeinsam“ – in Sport vornimmt, als
-[Häufigkeitsziel](#häufigkeitsziel), [Mengenziel](#mengenziel) oder [Leistungsziel](#leistungsziel).
+[Häufigkeitsziel](#häufigkeitsziel), [Mengenziel](#mengenziel), [Leistungsziel](#leistungsziel) oder
+[Strecke in Zeit](#strecke-in-zeit); Häufigkeit und Menge für alle Sportarten oder eine (Spec 0234).
 Alle im Haushalt sehen alle Ziele; ändern darf ein eigenes Ziel nur die Person selbst, ein
 [gemeinsames Ziel](#gemeinsames-ziel) jedes Mitglied. Ein Ziel ist aktiv, bevorstehend, erreicht,
 abgelaufen oder archiviert; erreichte stehen noch 7 Tage auf „Heute“ (Spec 0138).
@@ -2174,6 +2175,15 @@ Trainings, z. B. „100 km im Monat“, mit
 
 - **Im Code:** `kind = 'amount'`, Wert `km` / `hours`, `trainingDistanceM` (Spec 0139)
 - **Nicht verwenden:** Volumenziel ([Volumen](#volumen) ist Gewicht × Wiederholungen)
+
+### Strecke in Zeit
+
+Ein eigenes [Ziel](#ziel-sport), eine Strecke unter einer Zeit zu schaffen, z. B. „5 km unter 25:00 bis 31.3.“, für
+Laufen oder eine andere Sportart mit Strecke. Zeigt die bisher beste Zeit, was fehlt und den Verlauf. Es zählen
+ganze Trainings ab dieser Strecke und volle Kilometer am Stück, keine Intervalle (Spec 0234).
+
+- **Im Code:** `kind = 'distance'`, `distanceM`, `timeFor`, `goalCourseText`
+- **Nicht verwenden:** Zeitziel, Rennziel, Pace-Ziel
 
 ### Leistungsziel
 
@@ -2238,11 +2248,13 @@ Runde die **Rundenpause**; am Ende „Geschafft“ mit Gesamtzeit. Stationen hab
 
 ### Timer-Vorlage
 
-Gemerkte Einstellungen eines Zirkel-Timers auf diesem Gerät, z. B. „Tabata“ (8 × 20/10). Jeder Start
-merkt seine Einstellungen; zuletzt benutzte zuerst, höchstens 12. Keine Tabelle, kein Sync: sie liegt
-in den Geräte-Einstellungen (Spec 0131).
+Gespeicherte Einstellungen eines Zirkel-Timers, z. B. „Tabata“ (8 × 20/10). Mit Namen gehört sie dem
+Haushalt und ist auf allen Geräten; jeder Name kommt einmal vor. Ansehen und starten geht ohne Netz, speichern,
+ändern und löschen nur online. Auf dem Gerät bleiben die Beispiele, ohne Namen gestartete Zirkel und was
+noch nicht im Haushalt ist („nur auf diesem Gerät“, Spec 0131, 0234).
 
-- **Im Code:** `TimerTemplate`, `rememberTemplate`, `LocalSettings.timerTemplates`
+- **Im Code:** `CircuitTemplate`, Tabelle `circuit_templates`, `createCircuitTemplate`, `takeOverCircuits`; auf dem
+  Gerät `TimerTemplate`, `LocalSettings.timerTemplates`; `circuitChoices`
 - **Nicht verwenden:** Vorlage allein außerhalb des Zirkel-Timers (das Wort ist für Wochen reserviert), Preset
 
 ### Offline-Warteschlange
@@ -2301,11 +2313,24 @@ Ein Stück einer [Strecke](#strecke) mit eigener Distanz und Zeit, z. B. „1 ·
 einem Screenshot der Fitness-App, aus mehreren Mitschrift-Zeilen oder von Hand (Spec 0139).
 
 - **Im Code:** `TrackSplit`, `track.splits`, `kmSplitLabel`
-- **Nicht verwenden:** Split, Abschnitt (belegt die Tagesleiste), Runde
+- **Nicht verwenden:** Split, Runde; Abschnitt nur für Intervalle ([Abschnitt](#abschnitt-lauf))
 
 Auf der Trainingsseite heißen sie **Kilometerzeiten** („1. km 6:20“): je Kilometer eine Zeit, der
 letzte darf ein Rest sein („4. km · 0,55 km“). Daraus berechnet: die **Zwischenzeiten** bei 3, 5, 7,
 10, 15, 20 und 21,1 km (Spec 0161, `intermediateTimes`).
+
+### Abschnitt (Lauf)
+
+Ein Stück eines Intervall-Laufs mit eigener Strecke und Zeit, soweit bekannt: Einlaufen, ein
+gezähltes Intervall („1“, „2“), Pause oder Auslaufen. Steht statt der Kilometerzeiten, wenn die
+[Belastung](#belastung) „Intervalle“ ist oder ein Text Intervalle nennt; Strecke und Zeit des Laufs folgen
+der Summe, solange niemand etwas anderes einträgt (Spec 0232).
+
+- **Im Code:** `track.laps` (ein Text, z. B. `w2000/750 l400/105 r200/80`), `Lap`, `readLaps`,
+  `withLaps`, `TrackLaps`
+- **Nicht verwenden:** Runde, Lap, Split (in der Oberfläche)
+- **Abgrenzung:** Die [Teilstrecke](#teilstrecke) ist ein fortlaufender Kilometer; der _Abschnitt der
+  Tagesleiste_ ist ein Zeitraum.
 
 ### Distanzbereich
 
@@ -2342,8 +2367,18 @@ und ein [Ergebnis](#ergebnis-einer-route). Heißt nach Grad und Farbe („6B+ ·
 offene Route an (Spec 0144). Für Laufen und Radfahren heißt es weiter [Strecke](#strecke).
 
 - **Im Code:** `workouts.routes` (jsonb), `Workout.routes`, `WorkoutRouteSchema`, `WorkoutRoute`,
-  `WorkoutRoutes`, `RouteEditor`, `addRoute`, `routeTitle`, `routeSummaryText`, `routeProgress`
+  `WorkoutRoutes`, `RouteEditor`, `addRoute`, `routeTitle`, `routeSummaryText`, `gradeRows`
 - **Nicht verwenden:** Problem, Linie, Boulder (als Oberbegriff für beide)
+
+### Offenes Projekt
+
+Eine [Route](#route) mit Namen oder dem Ergebnis „Projekt“, die eine Person versucht und noch nicht getoppt hat. Die
+Versuche zählen über alle Trainings, bis ein Top sie schließt. Steht unter „Fortschritt“ und als Chip „Noch offen“ bei
+„Nächste Route“ (Spec 0233).
+
+- **Im Code:** `OpenProject`, `openProjects`, `projectChoices` (`packages/core/src/sport/projects.ts`); wird berechnet,
+  nicht gespeichert
+- **Nicht verwenden:** Dauerprojekt, offene Route
 
 ### Grad
 

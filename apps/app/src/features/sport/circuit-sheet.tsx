@@ -1,10 +1,13 @@
+import { useCircuitTemplates } from '@housekeeping/api';
 import {
   CIRCUIT_LIMITS,
   CIRCUIT_NAME_MAX,
   CircuitConfigSchema,
   circuitDurationS,
+  circuitTemplateNamed,
   DEFAULT_CIRCUIT,
   formatTimerSeconds,
+  sameCircuit,
   stepSeconds,
   templateSummary,
   timerClock,
@@ -30,6 +33,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ScrollView, View, type HostInstance } from 'react-native';
 
 import { confirmFirst, discardFirst } from '@/features/shell/confirm-dialog';
+import { useOnlineOnly } from '@/features/shell/offline';
 
 import { useSportTimer } from './timer-context';
 import { canSoundWhenMuted } from './timer-sound';
@@ -41,8 +45,13 @@ type CountKey = 'rounds' | 'stations';
  * „Zirkel-Timer“ (spec 0131, REQ-002, REQ-005, REQ-009): the templates on top, the most recently
  * started first; the settings with − and +; the honest word on sound. „Starten“ in the head.
  */
-export function CircuitSheet(props: { visible: boolean; onClose: () => void }) {
-  const setup = useCircuitSetup();
+export function CircuitSheet(props: {
+  visible: boolean;
+  /** The training that gets the time at the end (spec 0234, REQ-006). */
+  workoutId?: string;
+  onClose: () => void;
+}) {
+  const setup = useCircuitSetup(props.workoutId);
   // Spec 0170, AC-018 (SP-07): opened from ⋯, the menu gives the focus back to its button once it
   // has faded out. react-native-web's focus trap then focuses the window's first element and,
   // when that one had the focus already, its last one (the sound switch), scrolling the window
@@ -109,8 +118,10 @@ export function CircuitSetup() {
 }
 
 /** The state and form body shared by the sheet and the timer page. */
-function useCircuitSetup() {
+function useCircuitSetup(workoutId?: string) {
   const timer = useSportTimer();
+  const household = useCircuitTemplates();
+  const online = useOnlineOnly();
   const first = timer.templates[0];
   const [config, setConfig] = useState<CircuitConfig>(first?.config ?? DEFAULT_CIRCUIT);
   const [name, setName] = useState(first?.name ?? '');
@@ -156,12 +167,34 @@ function useCircuitSetup() {
     />
   );
 
+  const settled = { ...config, stationNames: config.stationNames.slice(0, config.stations) };
   // The tap starts the sound too (iOS plays only after a gesture).
-  const start = () =>
-    timer.startCircuit(
-      { ...config, stationNames: config.stationNames.slice(0, config.stations) },
-      name,
-    );
+  const start = () => timer.startCircuit(settled, name, workoutId);
+
+  // Spec 0234, REQ-004: always there, so nothing moves while a name is typed.
+  const known = circuitTemplateNamed(household, name);
+  const saved = known !== undefined && sameCircuit(known.config, settled);
+  const save = (
+    <Button
+      label={known && !saved ? `Vorlage „${known.name}“ ändern` : 'Als Vorlage speichern'}
+      icon="bookmark"
+      variant="secondary"
+      disabled={online.disabled || !valid || name.trim() === '' || saved}
+      hint={
+        online.hint ??
+        (name.trim() === ''
+          ? 'Mit einem Namen'
+          : saved
+            ? 'Ist gespeichert, auf allen Geräten'
+            : undefined)
+      }
+      onPress={() => {
+        setTyped(false);
+        timer.saveTemplate(settled, name);
+      }}
+      testID="circuit-save-template"
+    />
+  );
 
   const form = (
     <Stack gap={20}>
@@ -176,7 +209,16 @@ function useCircuitSetup() {
                 <ListRow
                   key={template.id}
                   title={title}
-                  subtitle={template.name ? templateSummary(template.config) : undefined}
+                  subtitle={
+                    [
+                      template.name && template.name !== templateSummary(template.config)
+                        ? templateSummary(template.config)
+                        : undefined,
+                      template.source === 'device' ? 'nur auf diesem Gerät' : undefined,
+                    ]
+                      .filter(Boolean)
+                      .join(' · ') || undefined
+                  }
                   accessibilityLabel={isChosen ? `${title}, gewählt` : title}
                   selected={isChosen}
                   trailing={
@@ -192,22 +234,36 @@ function useCircuitSetup() {
                     setChosen(template.id);
                   }}
                   // No trash in the row (DESIGN.md, „Löschen“; spec 0156, R-22): ⋯ › „Löschen“,
-                  // which asks first (spec 0152, AC-026); on the device, so offline too.
+                  // which asks first (spec 0152, AC-026); one of the household needs the network.
                   controls={
                     <Menu<'delete'>
                       trigger="icon"
                       icon="ellipsis"
                       label="Mehr"
                       accessibilityLabel={`Mehr zu ${title}`}
-                      options={[{ value: 'delete', label: 'Löschen' }]}
+                      options={[
+                        {
+                          value: 'delete',
+                          label: 'Löschen',
+                          ...(template.source === 'household'
+                            ? { disabled: online.disabled, hint: online.hint }
+                            : {}),
+                        },
+                      ]}
                       onChange={() =>
                         confirmFirst({
                           title: `Zirkel-Vorlage „${title}“ löschen?`,
+                          ...(template.source === 'household'
+                            ? {
+                                message:
+                                  'Sie gehört dem Haushalt und ist dann auf allen Geräten weg.',
+                              }
+                            : {}),
                           confirmLabel: 'Löschen',
-                          needsNetwork: false,
+                          needsNetwork: template.source === 'household',
                           onConfirm: () => {
                             if (chosen === template.id) setChosen(undefined);
-                            timer.removeTemplate(template.id);
+                            timer.removeTemplate(template);
                           },
                           testID: 'circuit-template-delete',
                         })
@@ -247,6 +303,12 @@ function useCircuitSetup() {
       <Text variant="bodyStrong" testID="circuit-duration">
         Dauer {timerClock(circuitDurationS(config) * 1000)}
       </Text>
+      <View style={{ alignItems: 'flex-start', gap: 6 }}>
+        {save}
+        <Text variant="small" color="muted" testID="circuit-template-hint">
+          {online.hint ?? 'Vorlagen mit Namen gehören dem Haushalt und sind auf allen Geräten da.'}
+        </Text>
+      </View>
 
       <Disclosure
         title="Stationsnamen"

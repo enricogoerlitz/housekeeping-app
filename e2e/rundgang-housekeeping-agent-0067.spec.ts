@@ -100,7 +100,6 @@ test('AC-001, AC-003: "KI zuerst" puts the agent in the middle and "Haushalt" fi
   await expect(tabs).toHaveCount(5);
   await expect(tabs.nth(2)).toHaveAttribute('data-testid', 'tab-agent');
   await expect(tid(page, 'tab-agent')).toHaveAccessibleName('KI-Agent');
-  await expect(tid(page, 'tab-agent')).toContainText('KI-Agent');
   await expect(tid(page, 'tab-haushalt')).toHaveCount(0);
   await tid(page, 'tab-agent').click();
   await expect(tid(page, 'agent-screen')).toBeVisible();

@@ -32,14 +32,18 @@ function writable(id: Id): SportGoal {
 /** The draft's values only: what a kind does not carry is dropped (Entscheidung 4). */
 function values(draft: GoalDraft): Omit<GoalDraft, 'kind' | 'shared'> {
   const performance = draft.kind === 'performance';
+  const distance = draft.kind === 'distance';
   return {
     target: draft.target,
     startsOn: draft.startsOn,
-    ...(!performance && draft.period ? { period: draft.period } : {}),
-    ...(draft.kind !== 'frequency' && draft.metric ? { metric: draft.metric } : {}),
+    ...(!performance && !distance && draft.period ? { period: draft.period } : {}),
+    ...(draft.kind !== 'frequency' && !distance && draft.metric ? { metric: draft.metric } : {}),
     ...(performance
       ? { exerciseId: draft.exerciseId, exerciseName: draft.exerciseName?.trim() }
       : {}),
+    // Spec 0234: one Sportart; without it every one counts.
+    ...(!performance && draft.sportKey ? { sportKey: draft.sportKey } : {}),
+    ...(distance ? { distanceM: draft.distanceM } : {}),
     ...(draft.endsOn ? { endsOn: draft.endsOn } : {}),
   };
 }

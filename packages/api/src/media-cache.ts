@@ -65,17 +65,20 @@ export function serially<T>(task: () => Promise<T>): Promise<T> {
 
 /**
  * Deletes the stored photos of every household not in `householdIds` (a household the user lost),
- * the bytes and their index entries — not only hiding them.
+ * the bytes and their index entries — not only hiding them. `ended`: the user signed out
+ * meanwhile, the storage may be the next one's (spec 0228, REQ-003).
  */
 export function dropMediaOutside(
   storage: Storage,
   householdIds: ReadonlySet<string>,
+  ended: () => boolean,
 ): Promise<void> {
   return serially(async () => {
     const index = readMediaIndex(await storage.get(MEDIA_INDEX_KEY));
     const kept = index.filter((entry) => householdIds.has(mediaHouseholdId(entry.path)));
-    if (kept.length === index.length) return;
+    if (ended() || kept.length === index.length) return;
     await storage.setMany([[MEDIA_INDEX_KEY, kept]]);
+    if (ended()) return;
     await storage.del(
       index.filter((entry) => !kept.includes(entry)).map((entry) => mediaKey(entry.path)),
     );

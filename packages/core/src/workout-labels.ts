@@ -7,6 +7,7 @@ import type { ISODate } from './types';
 import { sportTypeOf, type SportType } from './sport-catalog';
 import { dayChipLabel, workoutPhase, workoutPhaseLabel } from './sport/phase';
 import { sortWorkouts, type Workout } from './workouts';
+import { genitive } from './text';
 
 /** The person of a training whose member left the household (spec 0111, REQ-009). */
 export const FORMER_MEMBER = 'Ehemaliges Mitglied';
@@ -106,6 +107,12 @@ export function workoutNotSavedMessage(
   return `${title} wurde inzwischen ${what} – deine Änderung ist nicht gespeichert.`;
 }
 
+/** Spec 0229, AC-034: a plan that was to go with its Termin, trained by somebody meanwhile. */
+export function workoutKeptMessage(workout: Pick<Workout, 'name' | 'sportKey'>): string {
+  const title = `„${workout.name ?? sportTypeOf(workout.sportKey, []).name}“`;
+  return `${title} ist schon gemacht und bleibt.`;
+}
+
 /**
  * Spec 0223, REQ-002: some places of a training were changed on another device too, and there the
  * change counts; everything else was merged. `person`: whose training it is, when it is not the
@@ -126,4 +133,29 @@ export function workoutMergedMessage(
       ? `${lost.length} Stellen`
       : `${lost.slice(0, -1).join(', ')} und ${lost.at(-1) ?? ''}`;
   return `${title}: ${places} wurden inzwischen anders geändert – deine Änderungen dort gelten nicht, alles andere ist gespeichert.`;
+}
+
+const quotedTitle = (workout: Pick<Workout, 'name' | 'sportKey'>) =>
+  `„${workout.name ?? sportTypeOf(workout.sportKey, []).name}“`;
+
+/**
+ * Spec 0230, REQ-007: the pair stands on two days (one trained, the other's plan moved along with
+ * its Termin, spec 0229): „Nadjas Training ist am Di 24.11.“
+ */
+export function partnerElsewhereText(name: string, date: ISODate, today: ISODate): string {
+  return `${genitive(name)} Training ist am ${choreDayLabel(date, today)}`;
+}
+
+/**
+ * Spec 0230, REQ-005: a training that was open is gone. `by`: the first name of who deleted it,
+ * `me` for my other device, undefined when nobody knows.
+ */
+export function workoutDeletedMessage(
+  workout: Pick<Workout, 'name' | 'sportKey'>,
+  by: { name: string } | 'me' | undefined,
+): string {
+  const title = quotedTitle(workout);
+  if (by === undefined) return `${title} wurde gelöscht`;
+  if (by === 'me') return `${title} wurde auf deinem anderen Gerät gelöscht`;
+  return `${by.name} hat ${title} gelöscht`;
 }

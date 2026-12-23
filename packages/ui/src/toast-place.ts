@@ -20,7 +20,8 @@ export function toastBottom(input: {
     const top = windowHeight - result - toastHeight;
     const below = windowHeight - result;
     const hit = input.obstacles.filter(
-      (box) => box.top < below && box.bottom > top && box.top < windowHeight,
+      // Also one just below it: the toast keeps its gap to it (spec 0227, AC-010).
+      (box) => box.top < below + gap && box.bottom > top && box.top < windowHeight,
     );
     if (hit.length === 0) break;
     result = windowHeight - Math.min(...hit.map((box) => box.top)) + gap;

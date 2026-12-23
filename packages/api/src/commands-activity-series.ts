@@ -5,12 +5,16 @@
 import {
   addDays,
   checkEntryNotes,
+  entryLinkFields,
   firstSeriesDay,
+  moveWorkoutTo,
+  planDateProblem,
   planSeriesEdit,
   seriesNoteOf,
   seriesPlanEntries,
   seriesDraftProblem,
   SeriesReminderSchema,
+  terminAfterChange,
   type ActivitySeries,
   type ActivitySeriesException,
   type Id,
@@ -21,14 +25,18 @@ import {
   type SeriesEditPlan,
   type SeriesNote,
   type TimeOfDay,
+  type Workout,
 } from '@housekeeping/core';
 
 import { splitForEaters } from './commands-plan';
+import { changeTraining } from './commands-training';
 import { WRITE_REJECTED_MESSAGE } from './engine-context';
 import {
   commit,
   commitConfirmed,
+  commitSaved,
   getData,
+  getState,
   isOffline,
   newId,
   OfflineError,
@@ -59,6 +67,45 @@ function checkDraft(
   if (draft.reminder && !SeriesReminderSchema.safeParse(draft.reminder).success) {
     throw new Error('Die Erinnerung passt so nicht.');
   }
+}
+
+/**
+ * Spec 0229, AC-004, AC-009 (Entscheidung 10): `change` gives the Termine of `at` a new id. Once the
+ * server has them, the trainings go to the ones `next` names: a plan with its day, a done training
+ * only to a Termin on its own day. Refused, they stay as they are.
+ */
+function withTrainings<T>(
+  change: () => T,
+  at: (workout: Workout) => boolean,
+  next: (workout: Workout, result: T) => MealPlanEntry | undefined,
+): T {
+  const trainings = getData().workouts.filter(
+    (workout) => workout.memberId !== null && at(workout),
+  );
+  if (trainings.length === 0) return change();
+  const { result, saved } = commitSaved(change);
+  saved.then(
+    () => {
+      for (const { id } of trainings) {
+        changeTraining(id, (workout) => {
+          const termin = next(workout, result);
+          if (!termin || termin.date === null) return workout;
+          if (planDateProblem(termin.date, getState().today)) return workout;
+          if (workout.status !== 'planned' && workout.date !== termin.date) return workout;
+          return moveWorkoutTo(workout, termin.date, entryLinkFields(termin));
+        });
+      }
+    },
+    () => undefined,
+  );
+  return result;
+}
+
+/** The Termin of a series now that a training of the day `on` belongs to. */
+function terminOfSeries(seriesId: Id, on: ISODate, from: ISODate): MealPlanEntry | undefined {
+  const data = getData();
+  const series = data.activitySeries.find((candidate) => candidate.id === seriesId);
+  return series && terminAfterChange(on, series, data.activitySeriesExceptions, from);
 }
 
 const trimmedNote = (note: string | undefined) => note?.trim() || undefined;
@@ -268,57 +315,63 @@ export function singleFromSeries(seriesId: Id, on: ISODate, changes: SingleChang
   const siblings = data.planEntries.filter(
     (entry) => entry.date === termin.date && entry.slotId === slotId,
   );
-  return commit(
-    {
-      path: 'diff',
-      maxDeletes: {
-        activity_series: earlier ? 0 : 1,
-        activity_series_exceptions: earlier ? gone.length : own.length,
-        activity_series_notes: earlier ? goneNotes.length : 0,
+  const change = () =>
+    commit(
+      {
+        path: 'diff',
+        maxDeletes: {
+          activity_series: earlier ? 0 : 1,
+          activity_series_exceptions: earlier ? gone.length : own.length,
+          activity_series_notes: earlier ? goneNotes.length : 0,
+        },
       },
-    },
-    () => {
-      const { series: _series, ...plain } = termin;
-      const timed = plain.kind === 'restaurant' || plain.kind === 'activity';
-      const entry: MealPlanEntry = {
-        ...plain,
-        id: newId(),
-        slotId,
-        note,
-        notes,
-        eaterIds,
-        guests,
-        startsAt: timed ? ('startsAt' in changes ? changes.startsAt : plain.startsAt) : undefined,
-        endsAt: timed ? ('endsAt' in changes ? changes.endsAt : plain.endsAt) : undefined,
-        portions: split?.portions ?? plain.portions,
-        variants: split?.variants ?? [],
-        sort: siblings.length,
-      };
-      updateData((current) => ({
-        ...current,
-        planEntries: [...current.planEntries, entry],
-        activitySeries: earlier
-          ? current.activitySeries.map((candidate) =>
-              candidate.id === seriesId
-                ? {
-                    ...candidate,
-                    endsOn:
-                      candidate.endsOn !== undefined && candidate.endsOn < endsOld
-                        ? candidate.endsOn
-                        : endsOld,
-                  }
-                : candidate,
-            )
-          : current.activitySeries.filter((candidate) => candidate.id !== seriesId),
-        activitySeriesExceptions: current.activitySeriesExceptions.filter((exception) =>
-          earlier ? !gone.includes(exception) : exception.seriesId !== seriesId,
-        ),
-        seriesNotes: current.seriesNotes.filter((candidate) =>
-          earlier ? !goneNotes.includes(candidate) : candidate.seriesId !== seriesId,
-        ),
-      }));
-      return entry.id;
-    },
+      () => {
+        const { series: _series, ...plain } = termin;
+        const timed = plain.kind === 'restaurant' || plain.kind === 'activity';
+        const entry: MealPlanEntry = {
+          ...plain,
+          id: newId(),
+          slotId,
+          note,
+          notes,
+          eaterIds,
+          guests,
+          startsAt: timed ? ('startsAt' in changes ? changes.startsAt : plain.startsAt) : undefined,
+          endsAt: timed ? ('endsAt' in changes ? changes.endsAt : plain.endsAt) : undefined,
+          portions: split?.portions ?? plain.portions,
+          variants: split?.variants ?? [],
+          sort: siblings.length,
+        };
+        updateData((current) => ({
+          ...current,
+          planEntries: [...current.planEntries, entry],
+          activitySeries: earlier
+            ? current.activitySeries.map((candidate) =>
+                candidate.id === seriesId
+                  ? {
+                      ...candidate,
+                      endsOn:
+                        candidate.endsOn !== undefined && candidate.endsOn < endsOld
+                          ? candidate.endsOn
+                          : endsOld,
+                    }
+                  : candidate,
+              )
+            : current.activitySeries.filter((candidate) => candidate.id !== seriesId),
+          activitySeriesExceptions: current.activitySeriesExceptions.filter((exception) =>
+            earlier ? !gone.includes(exception) : exception.seriesId !== seriesId,
+          ),
+          seriesNotes: current.seriesNotes.filter((candidate) =>
+            earlier ? !goneNotes.includes(candidate) : candidate.seriesId !== seriesId,
+          ),
+        }));
+        return entry.id;
+      },
+    );
+  return withTrainings(
+    change,
+    (workout) => workout.seriesId === seriesId && workout.occurrenceDate === on,
+    (_workout, id) => getData().planEntries.find((entry) => entry.id === id),
   );
 }
 
@@ -357,40 +410,51 @@ export function editActivitySeries(id: Id, changes: SeriesChanges, today: ISODat
     data.seriesNotes,
   );
   if (plan.kind === 'ended') throw new Error(NO_FUTURE);
-  commit({ path: 'diff' }, () => {
-    if (plan.kind === 'update') {
+  const change = () =>
+    commit({ path: 'diff' }, () => {
+      if (plan.kind === 'update') {
+        updateData((current) => ({
+          ...current,
+          activitySeries: current.activitySeries.map((candidate) =>
+            candidate.id === id ? { ...candidate, ...plan.changes } : candidate,
+          ),
+        }));
+        return id;
+      }
+      const next = plan.next ? { ...plan.next, id: newId() } : undefined;
+      const moved = new Set(plan.movedExceptionIds);
+      const movedNotes = new Set(plan.movedNoteIds);
       updateData((current) => ({
         ...current,
-        activitySeries: current.activitySeries.map((candidate) =>
-          candidate.id === id ? { ...candidate, ...plan.changes } : candidate,
-        ),
+        activitySeries: [
+          ...current.activitySeries.map((candidate) =>
+            candidate.id === id ? { ...candidate, endsOn: plan.endsOld } : candidate,
+          ),
+          ...(next ? [next] : []),
+        ],
+        activitySeriesExceptions: next
+          ? current.activitySeriesExceptions.map((exception) =>
+              moved.has(exception.id) ? { ...exception, seriesId: next.id } : exception,
+            )
+          : current.activitySeriesExceptions,
+        // Spec 0162, AC-005: the Notizen of the Termine from today on go with them.
+        seriesNotes: next
+          ? current.seriesNotes.map((note) =>
+              movedNotes.has(note.id) ? { ...note, seriesId: next.id } : note,
+            )
+          : current.seriesNotes,
       }));
-      return;
-    }
-    const next = plan.next ? { ...plan.next, id: newId() } : undefined;
-    const moved = new Set(plan.movedExceptionIds);
-    const movedNotes = new Set(plan.movedNoteIds);
-    updateData((current) => ({
-      ...current,
-      activitySeries: [
-        ...current.activitySeries.map((candidate) =>
-          candidate.id === id ? { ...candidate, endsOn: plan.endsOld } : candidate,
-        ),
-        ...(next ? [next] : []),
-      ],
-      activitySeriesExceptions: next
-        ? current.activitySeriesExceptions.map((exception) =>
-            moved.has(exception.id) ? { ...exception, seriesId: next.id } : exception,
-          )
-        : current.activitySeriesExceptions,
-      // Spec 0162, AC-005: the Notizen of the Termine from today on go with them.
-      seriesNotes: next
-        ? current.seriesNotes.map((note) =>
-            movedNotes.has(note.id) ? { ...note, seriesId: next.id } : note,
-          )
-        : current.seriesNotes,
-    }));
-  });
+      return next?.id;
+    });
+  withTrainings(
+    change,
+    (workout) =>
+      workout.seriesId === id && workout.occurrenceDate !== null && workout.occurrenceDate >= today,
+    (workout, seriesId) =>
+      seriesId === undefined || workout.occurrenceDate === null
+        ? undefined
+        : terminOfSeries(seriesId, workout.occurrenceDate, today),
+  );
   return plan;
 }
 
@@ -440,15 +504,22 @@ export function repeatPlanEntry(entryId: Id, rule: ActivitySeries['rule'], endsO
     guests: entry.guests,
   };
   checkDraft(draft);
-  return commit({ path: 'diff', maxDeletes: { meal_plan_entries: 1 } }, () => {
-    const series: ActivitySeries = { ...draft, id: newId(), note: trimmedNote(draft.note) };
-    updateData((data) => ({
-      ...data,
-      activitySeries: [...data.activitySeries, series],
-      // Spec 0162, REQ-001: the Notiz goes along with the entry, to the first Termin.
-      seriesNotes: [...data.seriesNotes, ...firstNote(series, entry.notes)],
-      planEntries: data.planEntries.filter((candidate) => candidate.id !== entryId),
-    }));
-    return series.id;
-  });
+  const { date } = entry;
+  const change = () =>
+    commit({ path: 'diff', maxDeletes: { meal_plan_entries: 1 } }, () => {
+      const series: ActivitySeries = { ...draft, id: newId(), note: trimmedNote(draft.note) };
+      updateData((data) => ({
+        ...data,
+        activitySeries: [...data.activitySeries, series],
+        // Spec 0162, REQ-001: the Notiz goes along with the entry, to the first Termin.
+        seriesNotes: [...data.seriesNotes, ...firstNote(series, entry.notes)],
+        planEntries: data.planEntries.filter((candidate) => candidate.id !== entryId),
+      }));
+      return series.id;
+    });
+  return withTrainings(
+    change,
+    (workout) => workout.planEntryId === entryId,
+    (_workout, seriesId) => terminOfSeries(seriesId, date, date),
+  );
 }

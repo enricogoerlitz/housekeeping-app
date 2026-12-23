@@ -96,7 +96,7 @@ export function GoalsScreen() {
           <EmptyState
             icon="target"
             title="Noch keine Ziele"
-            text="Setz dir ein Ziel – „3 × pro Woche“, „100 km im Monat“ oder „Bankdrücken 90 kg bis 31.3.“. Allein oder gemeinsam."
+            text="Setz dir ein Ziel – „3 × pro Woche“, „10 km Laufen pro Woche“, „5 km unter 25:00“ oder „Bankdrücken 90 kg bis 31.3.“. Allein oder gemeinsam."
             testID="goals-empty"
           />
         ) : (

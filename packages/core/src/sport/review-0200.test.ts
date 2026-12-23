@@ -127,7 +127,7 @@ describe('REQ-012 (SA11-05): a Termin chosen, or the reason in sight', () => {
     ).toBe(NEW_ENTRY);
   });
 
-  it('AC-017: two fitting Termine: none chosen, offline none either', () => {
+  it('AC-017: two fitting Termine: none chosen; offline none fitting: „Ohne Termin“ (spec 0229)', () => {
     expect(
       entryChoiceDefault({
         candidates: [entry(30, GYM.id), entry(31, GYM2.id)],
@@ -145,7 +145,7 @@ describe('REQ-012 (SA11-05): a Termin chosen, or the reason in sight', () => {
         activitiesById: byId,
         online: false,
       }),
-    ).toBeUndefined();
+    ).toBe('none');
   });
 });
 

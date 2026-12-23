@@ -81,6 +81,33 @@ export function templateFromWorkout(
 }
 
 /**
+ * Spec 0231, AC-009: the Vorlage of the Sportart that has this name already, whatever its case and
+ * spaces; the one „Als Vorlage speichern“ replaces.
+ */
+export function templateNamed<T extends Pick<WorkoutTemplate, 'name' | 'sportKey'>>(
+  templates: readonly T[],
+  name: string,
+  sportKey: string,
+): T | undefined {
+  if (name.trim() === '') return undefined;
+  return templates.find((item) => item.sportKey === sportKey && sameName(item.name, name));
+}
+
+/** Spec 0231, AC-010: the Vorlage with the training's exercises; id and creator stay. */
+export function replacedTemplate(
+  template: WorkoutTemplate,
+  workout: Workout,
+  input: { name: string; newId: () => string },
+): WorkoutTemplate {
+  return templateFromWorkout(workout, {
+    id: template.id,
+    name: input.name,
+    createdBy: template.createdBy,
+    newId: input.newId,
+  });
+}
+
+/**
  * AC-009: the Vorlage as a planned training of `memberId`, so its page edits exercises and
  * Soll-Sätze with the plan editor of spec 0140. Only for showing; it is never saved as a training.
  */

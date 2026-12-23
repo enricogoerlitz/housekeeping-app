@@ -13,3 +13,14 @@ export const HOME_BAR_GAP = 8;
 export function bottomInset(safeAreaBottom: number, minimum = 0): number {
   return safeAreaBottom > 0 ? safeAreaBottom + HOME_BAR_GAP : minimum;
 }
+
+/** Between the floating tab bar and the edge of a screen without a safe area. */
+const FLOAT_GAP = 12;
+
+/**
+ * Spec 0227: the room below the floating tab bar, the whole safe area. Right above an iPhone's home
+ * bar, inside the safe area, it stood too low (Enrico, 23.12.2026).
+ */
+export function tabBarGap(safeAreaBottom: number): number {
+  return Math.max(FLOAT_GAP, safeAreaBottom);
+}

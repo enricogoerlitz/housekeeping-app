@@ -856,6 +856,70 @@ export type Database = {
           },
         ];
       };
+      circuit_templates: {
+        Row: {
+          countdown_s: number;
+          created_at: string;
+          created_by: string | null;
+          household_id: string;
+          id: string;
+          name: string;
+          rest_s: number;
+          round_rest_s: number;
+          rounds: number;
+          station_names: string[];
+          stations: number;
+          updated_at: string;
+          work_s: number;
+        };
+        ComputedFields: never;
+        Insert: {
+          countdown_s: number;
+          created_at?: string;
+          created_by?: string | null;
+          household_id: string;
+          id?: string;
+          name: string;
+          rest_s: number;
+          round_rest_s: number;
+          rounds: number;
+          station_names?: string[];
+          stations: number;
+          updated_at?: string;
+          work_s: number;
+        };
+        Update: {
+          countdown_s?: number;
+          created_at?: string;
+          created_by?: string | null;
+          household_id?: string;
+          id?: string;
+          name?: string;
+          rest_s?: number;
+          round_rest_s?: number;
+          rounds?: number;
+          station_names?: string[];
+          stations?: number;
+          updated_at?: string;
+          work_s?: number;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'circuit_templates_created_by_fkey';
+            columns: ['household_id', 'created_by'];
+            isOneToOne: false;
+            referencedRelation: 'household_members';
+            referencedColumns: ['household_id', 'profile_id'];
+          },
+          {
+            foreignKeyName: 'circuit_templates_household_id_fkey';
+            columns: ['household_id'];
+            isOneToOne: false;
+            referencedRelation: 'households';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
       collection_recipes: {
         Row: {
           collection_id: string;
@@ -918,6 +982,7 @@ export type Database = {
       deleted_records: {
         Row: {
           deleted_at: string;
+          deleted_by: string | null;
           household_id: string;
           id: string;
           record_id: string;
@@ -927,6 +992,7 @@ export type Database = {
         ComputedFields: never;
         Insert: {
           deleted_at?: string;
+          deleted_by?: string | null;
           household_id: string;
           id?: string;
           record_id: string;
@@ -935,6 +1001,7 @@ export type Database = {
         };
         Update: {
           deleted_at?: string;
+          deleted_by?: string | null;
           household_id?: string;
           id?: string;
           record_id?: string;
@@ -2558,6 +2625,7 @@ export type Database = {
         Row: {
           archived_on: string | null;
           created_at: string;
+          distance_m: number | null;
           ends_on: string | null;
           exercise_id: string | null;
           exercise_name: string | null;
@@ -2568,6 +2636,7 @@ export type Database = {
           metric: string | null;
           period: string | null;
           shared: boolean;
+          sport_key: string | null;
           starts_on: string;
           target: number;
           updated_at: string;
@@ -2576,6 +2645,7 @@ export type Database = {
         Insert: {
           archived_on?: string | null;
           created_at?: string;
+          distance_m?: number | null;
           ends_on?: string | null;
           exercise_id?: string | null;
           exercise_name?: string | null;
@@ -2586,6 +2656,7 @@ export type Database = {
           metric?: string | null;
           period?: string | null;
           shared?: boolean;
+          sport_key?: string | null;
           starts_on: string;
           target: number;
           updated_at?: string;
@@ -2593,6 +2664,7 @@ export type Database = {
         Update: {
           archived_on?: string | null;
           created_at?: string;
+          distance_m?: number | null;
           ends_on?: string | null;
           exercise_id?: string | null;
           exercise_name?: string | null;
@@ -2603,6 +2675,7 @@ export type Database = {
           metric?: string | null;
           period?: string | null;
           shared?: boolean;
+          sport_key?: string | null;
           starts_on?: string;
           target?: number;
           updated_at?: string;
@@ -3191,6 +3264,10 @@ export type Database = {
         Returns: Json;
       };
       delete_restaurant: { Args: { restaurant_id: string; today: string }; Returns: Json };
+      delete_planned_workout: {
+        Args: { p_household_id: string; p_id: string };
+        Returns: string;
+      };
       delete_workout: {
         Args: { p_edited_at: string; p_household_id: string; p_id: string };
         Returns: string;

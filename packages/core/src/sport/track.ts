@@ -117,7 +117,7 @@ export function trackTimeError(text: string): string | undefined {
 }
 
 /** The time of a Teilstrecke: „5:52“ or „45“ seconds would be ambiguous, so m:ss or h:mm:ss. */
-function parseSplitTime(text: string): number | undefined {
+export function parseSplitTime(text: string): number | undefined {
   const match = TIME.exec(clockText(text));
   if (!match) return undefined;
   const seconds = readTime(text);
@@ -149,12 +149,14 @@ export interface TrackRate {
 const speedOf = (distanceM: number, durationS: number) => distanceM / 1000 / (durationS / 3600);
 const formatSpeed = (kmh: number) => `${(Math.round(kmh * 10) / 10).toFixed(1).replace('.', ',')}`;
 
-function rateValue(distanceM: number, durationS: number, kind: RateKind): number {
+/** Seconds per km or per 100 m, or km/h. */
+export function rateValue(distanceM: number, durationS: number, kind: RateKind): number {
   if (kind === 'speed') return speedOf(distanceM, durationS);
   return durationS / (distanceM / (kind === 'pace100' ? 100 : 1000));
 }
 
-function rateText(value: number, kind: RateKind, secondary?: string): TrackRate {
+/** A value of `rateValue` as shown: „5:30“ „/km“. */
+export function rateText(value: number, kind: RateKind, secondary?: string): TrackRate {
   if (kind === 'speed') return { label: 'Tempo', value: formatSpeed(value), unit: 'km/h' };
   return {
     label: 'Pace',
@@ -190,6 +192,12 @@ export function trackSummary(workout: Workout): string | undefined {
   return rate ? `${formatKm(distanceM)} · ${rate.value} ${rate.unit}` : formatKm(distanceM);
 }
 
+/**
+ * Spec 0232, AC-031: a run with Abschnitte. Its average over fast pieces and pauses is no pace of
+ * the person and no time over 5 km; its kilometres count as any other's.
+ */
+export const hasLaps = (workout: Workout) => !!workout.track?.laps;
+
 /** Earlier trainings of the person and Sportart with distance and duration, newest first. */
 function earlierTracks(workouts: readonly Workout[], current: Workout): Workout[] {
   return workouts
@@ -202,6 +210,7 @@ function earlierTracks(workouts: readonly Workout[], current: Workout): Workout[
         workout.status === 'done' &&
         !!workout.track?.distanceM &&
         !!workout.durationS &&
+        !hasLaps(workout) &&
         isEarlier(workout, current),
     )
     .sort((a, b) => (isEarlier(a, b) ? 1 : -1));
@@ -491,16 +500,19 @@ export interface RunRow {
   avgHr?: string;
   cadence?: string;
   kcal?: string;
+  /** Höhenmeter (spec 0233: Wandern and Radfahren use the same list). */
+  elevation?: string;
 }
 
 /**
  * AC-026, AC-028 (Entscheidung 11): the done runs with a Strecke of the people in the range,
- * newest first, with the values of the comparison.
+ * newest first, with the values of the comparison. Spec 0233, REQ-006: or of another Sportart.
  */
 export function runComparison(
   workouts: readonly Workout[],
   memberIds: readonly string[],
   from: ISODate,
+  sportKey = 'running',
 ): RunRow[] {
   const rows: RunRow[] = [];
   for (const workout of workouts) {
@@ -508,7 +520,7 @@ export function runComparison(
     const range = distanceRange(distanceM);
     const memberId = workout.memberId;
     if (
-      workout.sportKey !== 'running' ||
+      workout.sportKey !== sportKey ||
       workout.status !== 'done' ||
       memberId === null ||
       !memberIds.includes(memberId) ||
@@ -531,6 +543,7 @@ export function runComparison(
       avgHr: text(track?.avgHr),
       cadence: text(track?.cadence),
       kcal: text(track?.kcal),
+      elevation: text(track?.elevationM),
     });
   }
   return rows.sort((a, b) =>
@@ -553,16 +566,47 @@ export interface TrackBest {
   value: string;
 }
 
-const FASTEST: { kind: TrackBestKind; meters: number; label: string }[] = [
+/** The distances with a best time when running. */
+export const FASTEST_DISTANCES: {
+  kind: 'fastest5k' | 'fastest10k';
+  meters: number;
+  label: string;
+}[] = [
   { kind: 'fastest5k', meters: 5000, label: 'Schnellste 5 km' },
   { kind: 'fastest10k', meters: 10_000, label: 'Schnellste 10 km' },
 ];
 
-/** Entscheidung 9: seconds for `meters` at the training's pace, when it was at least that long. */
-function timeFor(workout: Workout, meters: number): number | undefined {
+/**
+ * Entscheidung 9: seconds for `meters` at the training's pace, when it was at least that long. Spec
+ * 0234, Entscheidung 5: or the fastest full kilometres in a row that make exactly `meters`, when
+ * they were quicker; intervals prove no time.
+ */
+export function timeFor(workout: Workout, meters: number): number | undefined {
   const distanceM = workout.track?.distanceM;
-  if (!distanceM || !workout.durationS || distanceM < meters) return undefined;
-  return Math.round((workout.durationS * meters) / distanceM);
+  if (
+    !distanceM ||
+    !workout.durationS ||
+    distanceM < meters ||
+    hasLaps(workout) ||
+    workout.track?.intensity === 'intervals'
+  ) {
+    return undefined;
+  }
+  const average = Math.round((workout.durationS * meters) / distanceM);
+  return Math.min(average, fastestKilometres(workout.track?.splits ?? [], meters) ?? average);
+}
+
+function fastestKilometres(splits: readonly TrackSplit[], meters: number): number | undefined {
+  const count = meters / 1000;
+  if (!Number.isInteger(count)) return undefined;
+  let best: number | undefined;
+  for (let start = 0; start + count <= splits.length; start += 1) {
+    const row = splits.slice(start, start + count);
+    if (row.some((split) => split.distanceM !== 1000)) continue;
+    const time = Math.round(row.reduce((sum, split) => sum + split.durationS, 0));
+    if (best === undefined || time < best) best = time;
+  }
+  return best;
 }
 
 /** AC-035 – AC-037: the Bestwerte this training sets against the person's earlier ones. */
@@ -580,7 +624,7 @@ export function newTrackBests(workouts: readonly Workout[], current: Workout): T
   );
   const bests: TrackBest[] = [];
   if (current.sportKey === 'running') {
-    for (const { kind, meters, label } of FASTEST) {
+    for (const { kind, meters, label } of FASTEST_DISTANCES) {
       const time = timeFor(current, meters);
       if (time === undefined) continue;
       const previous = earlier

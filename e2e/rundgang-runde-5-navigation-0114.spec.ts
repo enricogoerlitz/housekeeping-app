@@ -435,10 +435,12 @@ async function watchWindowAndPage(page: Page, sheet: string, screen: string): Pr
             };
             const z = (element: Element) => Number(getComputedStyle(element).zIndex) || 0;
             const under = layer(panel);
+            // The copy lies in a frame that leaves the tab bar out (spec 0227).
+            const over = layer(copy);
             frame.copyAbove =
-              z(copy) > z(under) ||
-              (z(copy) === z(under) &&
-                (under.compareDocumentPosition(copy) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0);
+              z(over) > z(under) ||
+              (z(over) === z(under) &&
+                (under.compareDocumentPosition(over) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0);
           }
         }
         state.__seen.push(frame);

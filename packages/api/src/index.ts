@@ -29,6 +29,7 @@ export * from './commands-packing';
 export * from './commands-training';
 export * from './commands-training-termin';
 export * from './commands-together';
+export * from './commands-track';
 export * from './commands-workouts';
 export * from './commands-notices';
 export * from './commands-view';
@@ -73,6 +74,7 @@ export { useAppVersionState } from './app-version';
 export {
   deviceSession,
   onWriteRejected,
+  workoutDeletedElsewhere,
   syncNow,
   unsentStoreChangeCount,
   useSyncState,
@@ -101,6 +103,7 @@ export * from './commands-sport-catalog';
 export * from './commands-body';
 export * from './commands-goals';
 export * from './commands-templates';
+export * from './commands-circuits';
 export { starterCatalogEntries } from './starter/entries';
 export * from './ai-recipes';
 export * from './capture';

@@ -54,6 +54,30 @@ afterEach(() => {
 });
 
 describe('ViewTabs (spec 0005, D1)', () => {
+  it('spec 0227, Nachtrag: a row drawn anew has its line in the first frame, at the known places', () => {
+    vi.useFakeTimers();
+    const row = (value: TabValue) => (
+      <ViewTabs
+        options={[...TABS]}
+        value={value}
+        onChange={() => undefined}
+        label="Neu gezeichnet"
+        testID="redrawn"
+      />
+    );
+    const first = render(row('a'));
+    TABS.forEach((tab, at) =>
+      setBox(screen.getByTestId(`redrawn-${tab.value}`), { left: at * 100, width: 60 }),
+    );
+    layoutAll();
+    first.unmount();
+    // Another page's row, as after a swipe in "Erleben": nothing has reported a layout yet.
+    render(row('b'));
+    const line = screen.getByTestId('redrawn-line');
+    expect(line.style.width).toBe('60px');
+    expect(line.parentElement).toBe(screen.getByRole('tablist'));
+  });
+
   it('a tab list named by its label; the active tab is selected and takes the Tab key', () => {
     render(<ViewTabs options={[...TABS]} value="b" onChange={() => undefined} label="Ansicht" />);
     const list = screen.getByRole('tablist', { name: 'Ansicht' });

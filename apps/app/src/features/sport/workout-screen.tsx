@@ -2,6 +2,7 @@ import {
   deleteTrainingWithTermin,
   discardWorkout,
   removeTrainingPartner,
+  replaceTemplateWithWorkout,
   restoreTrainingPartner,
   restoreTrainingWithTermin,
   saveWorkoutAsTemplate,
@@ -10,6 +11,8 @@ import {
   useSportTypes,
   useToday,
   useWorkout,
+  useWorkouts,
+  useWorkoutTemplates,
   type WorkoutListItem,
 } from '@housekeeping/api';
 import {
@@ -19,6 +22,8 @@ import {
   setDuration,
   setWorkoutNote,
   sportTypeOf,
+  templateNamed,
+  templateSubtitle,
   ticksOnEntry,
   usesExercises,
   usesRoutes,
@@ -58,16 +63,20 @@ import { ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { confirmFirst } from '@/features/shell/confirm-dialog';
-import { useOnlineOnly } from '@/features/shell/offline';
+import { undoAction, useOnlineOnly } from '@/features/shell/offline';
 import { forgetCurrentPlace, useOpenerBack, usePageParams } from '@/lib/url-state';
 
 import { CaptureButton, CapturePhotos } from './capture-sheet';
 import { CaptureGlowProvider } from './capture-glow';
 import { CircuitSheet } from './circuit-sheet';
+import { useGoneTraining } from './gone-training';
+import { PartnersElsewhere } from './partner-elsewhere';
+import { SharedTwice } from './shared-twice';
 import { GroupExercises } from './group-training';
 import { NextTimeButton, nextTimeAtEnd, useNextTime } from './next-time';
 import { DurationSheet, useNoteSheet } from './note-sheet';
 import { firstName, sportIcon, useMemberNames } from './sport-labels';
+import { SyncNote } from './sync-note';
 import { TemplateNameSheet } from './template-name-sheet';
 import { templateHref } from './template-screen';
 import { HostedTimerBar } from './timer-bar';
@@ -75,7 +84,7 @@ import { TIMER_PATH, useSportTimer } from './timer-context';
 import { useDarkBrowserChrome } from './timer-screen';
 import { useTogether } from './together';
 import { TrackView } from './track-view';
-import { tellRefusal, useTrainingChange } from './training-change';
+import { changeOrTell, tellRefusal, useTrainingChange } from './training-change';
 import { useTrainingGroup, type TrainingGroup } from './training-group';
 import { studioHref, workoutHref } from './sport-links';
 import { TerminSheet, useTerminLeftAlone, WorkoutCalendar } from './workout-calendar';
@@ -118,6 +127,11 @@ export function WorkoutScreen() {
       leave();
     }
   }, [workout, leave]);
+  useGoneTraining({
+    workout,
+    group,
+    onRestored: useCallback((id: string) => router.push(workoutHref(id)), [router]),
+  });
 
   if (!workout || !group) {
     if (seen) {
@@ -214,6 +228,11 @@ function StudioView() {
     if (router.canGoBack()) router.back();
     else router.replace(params.id ? workoutHref(params.id) : ('/sport/trainings' as Href));
   };
+  useGoneTraining({
+    workout,
+    group,
+    onRestored: useCallback((id: string) => router.push(studioHref(id)), [router]),
+  });
   const gutter = isPhone ? theme.shape.gutter : 36;
   return (
     <CaptureGlowProvider>
@@ -347,6 +366,9 @@ function TrainingActions(props: {
   const readOnly = workout.memberId === null;
   // Spec 0142, REQ-001: „Als Vorlage speichern“ asks for the name in a sheet.
   const naming = useSheetOpening();
+  const templates = useWorkoutTemplates();
+  const workouts = useWorkouts();
+  const today = useToday();
   const circuit = useSheetOpening();
   const termin = useTerminLeftAlone(workout, !online.offline);
   const nextTime = useNextTime(workout);
@@ -420,9 +442,11 @@ function TrainingActions(props: {
     { value: 'delete', label: 'Training löschen' },
   ];
 
+  const owner = props.group.people.find((person) => person.workout.id === workout.id)?.name;
   const remove = () =>
     confirmFirst({
-      title: `„${title}“ löschen?`,
+      // Spec 0230, REQ-003: in a training of several it says whose, whatever the filter shows.
+      title: `„${title}“${owner ? ` von ${owner}` : ''} löschen?`,
       // Spec 0170, AC-022, AC-024 (SP-15, SP-27).
       message: workoutDeleteMessage({
         content: usesExercises(workout, sportTypes)
@@ -541,22 +565,39 @@ function TrainingActions(props: {
           visible={naming.shown.visible}
           title="Als Vorlage speichern"
           initialName={workout.name ?? sportTypeOf(workout.sportKey, sportTypes).name}
+          existing={(name) => {
+            const known = templateNamed(templates, name, workout.sportKey);
+            return known && templateSubtitle(known, workouts, today);
+          }}
           onSave={(name) => {
-            const id = saveWorkoutAsTemplate(workout.id, name);
+            const known = templateNamed(templates, name, workout.sportKey);
+            const undo = known && replaceTemplateWithWorkout(known.id, workout.id, name);
+            const id = known?.id ?? saveWorkoutAsTemplate(workout.id, name);
             naming.close();
+            const open = () => {
+              opensTemplate.current = false;
+              router.push(templateHref(id));
+            };
             toast.show({
-              message: `Vorlage „${name}“ gespeichert`,
               place: 'bottom',
-              actionLabel: 'Öffnen',
-              onAction: () => {
-                opensTemplate.current = false;
-                router.push(templateHref(id));
-              },
+              ...(undo
+                ? {
+                    message: `Vorlage „${name}“ ersetzt`,
+                    actionLabel: 'Rückgängig',
+                    onAction: undoAction(undo),
+                    secondary: { label: 'Öffnen', onPress: open },
+                  }
+                : {
+                    message: `Vorlage „${name}“ gespeichert`,
+                    actionLabel: 'Öffnen',
+                    onAction: open,
+                  }),
               onExpire: () => {
                 opensTemplate.current = false;
               },
             });
-            opensTemplate.current = true;
+            // Spec 0231, AC-011: the „Rückgängig“ of a replaced one survives leaving the page.
+            opensTemplate.current = !undo;
           }}
           onClose={naming.close}
           testID="workout-template-name"
@@ -566,6 +607,7 @@ function TrainingActions(props: {
         <CircuitSheet
           key={`circuit-${circuit.shown.opening}`}
           visible={circuit.shown.visible}
+          workoutId={workout.id}
           onClose={circuit.close}
         />
       ) : null}
@@ -579,28 +621,40 @@ function TrainingActions(props: {
  * exercises, Routen or Strecke. `studio`: bigger rows, without the Termin and the group's links.
  */
 function TrainingBook(props: { workout: WorkoutListItem; group: TrainingGroup; studio: boolean }) {
-  const { workout, group, studio } = props;
+  const { group, studio } = props;
+  // Spec 0230, REQ-003 (S3Z-04): with a person in the filter every field of the page is hers, not
+  // only the exercises; in „Alle“ those above stay the page's training.
+  const workout = group.shown?.workout ?? props.workout;
   const sportTypes = useSportTypes();
   const names = useMemberNames();
   const today = useToday();
   const sheet = useWorkoutSheet();
   const change = useTrainingChange(workout.id);
   const notes = useNoteSheet('workout-note-sheet');
-  const nextTime = useNextTime(workout);
-  const duration = useSheetOpening();
+  const nextTime = useNextTime(props.workout);
+  // The sheets keep the training they were opened for, whatever the filter does meanwhile (AC-014).
+  const duration = useSheetOpening<{ workoutId: string; person?: string; minutes: string }>();
   const readOnly = workout.memberId === null;
   const sport = sportTypeOf(workout.sportKey, sportTypes);
   const editor =
     workout.updatedBy && workout.updatedBy !== workout.memberId
       ? names[workout.updatedBy]
       : undefined;
+  const person = group.people.find((one) => one.workout.id === workout.id)?.name;
+  const of = person ? ` · ${person}` : '';
 
   const openSheet = () => sheet.open({ workoutId: workout.id });
   // Spec 0158, REQ-009: the day changes with its Termin.
-  const [movingDay, setMovingDay] = useState(false);
+  // Spec 0230, AC-014: for the training it was opened for; gone, the sheet closes and never moves
+  // the one the page falls back to.
+  const [movingDay, setMovingDay] = useState<string>();
+  const all = useWorkouts();
+  const moving = all.find((item) => item.id === movingDay);
+  if (movingDay !== undefined && !moving) setMovingDay(undefined);
   const editNote = () =>
     notes.open({
-      title: 'Notiz zum Training',
+      workoutId: workout.id,
+      title: `Notiz zum Training${of}`,
       initial: workout.note ?? '',
       save: (text) => change((current) => setWorkoutNote(current, text)),
     });
@@ -623,59 +677,85 @@ function TrainingBook(props: { workout: WorkoutListItem; group: TrainingGroup; s
           }
           testID="workout-page-rejected"
         />
-      ) : workout.sync === 'pending' ? (
-        <Text variant="small" color="muted" testID="workout-page-sync">
-          Wird gesendet
-        </Text>
       ) : null}
+      {studio ? null : <SharedTwice workout={props.workout} />}
+      <PartnersElsewhere group={group} />
       {readOnly ? (
         <Text color="muted" testID="workout-page-read-only">
           {FORMER_MEMBER} – das Training lässt sich nur noch löschen.
         </Text>
       ) : (
-        // REQ-004: name, day and Sportart open „Training bearbeiten“; Dauer and Notiz their sheet.
-        <Row wrap gap={8}>
-          <Chip
-            label={workout.name ?? 'Name'}
-            icon="pencil"
-            accessibilityLabel={workout.name ? `Name: ${workout.name}, ändern` : 'Name geben'}
-            onPress={openSheet}
-            testID="workout-page-name"
-          />
-          <Chip
-            label={workoutDayLabel(workout, today)}
-            icon="calendar-days"
-            accessibilityLabel={`Tag: ${workoutDayLabel(workout, today)}, ändern`}
-            onPress={() => setMovingDay(true)}
-            testID="workout-page-day"
-          />
-          <Chip
-            label={sport.name}
-            icon={sportIcon(sport.icon)}
-            accessibilityLabel={`Sportart: ${sport.name}, ändern`}
-            onPress={openSheet}
-            testID="workout-page-sport"
-          />
-          {/* Spec 0161, Entscheidung 5: a Strecke has its Zeit in its cells. */}
-          {usesTrack(workout, sportTypes) ? null : (
-            <Chip
-              label={minutes === undefined ? 'Dauer –' : `Dauer ${minutes} min`}
-              icon="clock"
-              // Spec 0154, AC-001; spec 0170, AC-001: the number pad comes with the tap.
-              onPress={() => duration.open(undefined, 'numeric')}
-              testID="workout-page-duration"
-            />
-          )}
-          {workout.note ? null : (
-            <Chip
-              label="Notiz"
-              icon="sticky-note"
-              accessibilityLabel="Notiz zum Training schreiben"
-              onPress={editNote}
-              testID="workout-page-add-note"
-            />
-          )}
-        </Row>
+        <Stack gap={8}>
+          {/* Spec 0230, REQ-003: whose they are while the filter shows one person. */}
+          {group.shown ? (
+            <Text variant="small" color="muted" testID="workout-page-fields-of">
+              {`Angaben von ${group.shown.name}`}
+            </Text>
+          ) : null}
+          {/* REQ-004: name, day and Sportart open „Training bearbeiten“; Dauer and Notiz their sheet. */}
+          <View>
+            <Row wrap gap={8}>
+              <Chip
+                label={workout.name ?? 'Name'}
+                icon="pencil"
+                accessibilityLabel={workout.name ? `Name: ${workout.name}, ändern` : 'Name geben'}
+                onPress={openSheet}
+                testID="workout-page-name"
+              />
+              <Chip
+                label={workoutDayLabel(workout, today)}
+                icon="calendar-days"
+                accessibilityLabel={`Tag: ${workoutDayLabel(workout, today)}, ändern`}
+                onPress={() => setMovingDay(workout.id)}
+                testID="workout-page-day"
+              />
+              <Chip
+                label={sport.name}
+                icon={sportIcon(sport.icon)}
+                accessibilityLabel={`Sportart: ${sport.name}, ändern`}
+                onPress={openSheet}
+                testID="workout-page-sport"
+              />
+              {/* Spec 0161, Entscheidung 5: a Strecke has its Zeit in its cells. */}
+              {usesTrack(workout, sportTypes) ? null : (
+                <Chip
+                  label={minutes === undefined ? 'Dauer –' : `Dauer ${minutes} min`}
+                  icon="clock"
+                  // Spec 0154, AC-001; spec 0170, AC-001: the number pad comes with the tap.
+                  onPress={() =>
+                    duration.open(
+                      {
+                        workoutId: workout.id,
+                        person,
+                        minutes: minutes === undefined ? '' : String(minutes),
+                      },
+                      'numeric',
+                    )
+                  }
+                  testID="workout-page-duration"
+                />
+              )}
+              {workout.note ? null : (
+                <Chip
+                  label="Notiz"
+                  icon="sticky-note"
+                  accessibilityLabel="Notiz zum Training schreiben"
+                  onPress={editNote}
+                  testID="workout-page-add-note"
+                />
+              )}
+            </Row>
+            {/* Spec 0232, REQ-001: in the gap below the chips, so nothing moves when it comes or goes. */}
+            <View pointerEvents="none" style={{ position: 'absolute', top: '100%', right: 0 }}>
+              {workout.sync === 'pending' ? (
+                // There while it waits, its text once that takes long.
+                <View testID="workout-page-sync">
+                  <SyncNote sync="pending" />
+                </View>
+              ) : null}
+            </View>
+          </View>
+        </Stack>
       )}
       {workout.note ? (
         <NoteLine
@@ -689,7 +769,14 @@ function TrainingBook(props: { workout: WorkoutListItem; group: TrainingGroup; s
       {/* Spec 0161, REQ-005: a Strecken-Sportart shows and changes its values right here. */}
       {usesTrack(workout, sportTypes) ? (
         <Section title="Strecke">
-          <TrackView workout={workout} readOnly={readOnly} onChange={change} />
+          <TrackView
+            // Its cells and sheets belong to one training: another one starts anew.
+            key={workout.id}
+            workout={workout}
+            readOnly={readOnly}
+            partners={group.people.filter((person) => person.workout.id !== workout.id)}
+            onChange={change}
+          />
         </Section>
       ) : null}
       {usesExercises(workout, sportTypes) ? (
@@ -726,19 +813,26 @@ function TrainingBook(props: { workout: WorkoutListItem; group: TrainingGroup; s
       ) : null}
       {usesRoutes(workout, sportTypes) ? (
         <Section title="Routen">
-          <WorkoutRoutes workout={workout} mode="live" readOnly={readOnly} onChange={change} />
+          <WorkoutRoutes
+            key={workout.id}
+            workout={workout}
+            mode="live"
+            readOnly={readOnly}
+            onChange={change}
+          />
         </Section>
       ) : null}
       {studio ? null : (
         <>
           {/* Spec 0136, REQ-008: the Termin it hangs at, or „Im Kalender eintragen“; spec 0200,
               REQ-015 (SA11-13): below the exercises, so the first one stands higher. */}
-          <WorkoutCalendar workout={workout} readOnly={readOnly} />
-          {movingDay ? (
+          <WorkoutCalendar key={workout.id} workout={workout} readOnly={readOnly} />
+          {moving ? (
             <TerminSheet
-              workout={workout}
-              date={workout.date}
-              onClose={() => setMovingDay(false)}
+              key={moving.id}
+              workout={moving}
+              date={moving.date}
+              onClose={() => setMovingDay(undefined)}
             />
           ) : null}
         </>
@@ -746,7 +840,9 @@ function TrainingBook(props: { workout: WorkoutListItem; group: TrainingGroup; s
       {/* Spec 0149, REQ-008: the pictures the Mitschrift read. */}
       <CapturePhotos workout={workout} testID="workout-page-capture" />
       {/* Spec 0150, REQ-008: at the end of the page as well as in ⋯. */}
-      {studio || readOnly ? null : <NextTimeButton workout={workout} onPress={nextTime.open} />}
+      {studio || readOnly ? null : (
+        <NextTimeButton workout={props.workout} onPress={nextTime.open} />
+      )}
       {/* Spec 0170 (SP-13): at the end, so a name that comes later moves nothing below it. */}
       {editor && !studio ? (
         <Text variant="small" color="muted" testID="workout-page-editor">
@@ -760,10 +856,13 @@ function TrainingBook(props: { workout: WorkoutListItem; group: TrainingGroup; s
         <DurationSheet
           key={`duration-${duration.shown.opening}`}
           visible={duration.shown.visible}
-          initial={minutes === undefined ? '' : String(minutes)}
+          workoutId={duration.shown.value.workoutId}
+          person={duration.shown.value.person}
+          initial={duration.shown.value.minutes}
           onSave={(value) => {
             duration.close();
-            change((current) => setDuration(current, value));
+            const target = duration.shown?.value.workoutId;
+            if (target) changeOrTell(target, (current) => setDuration(current, value));
           }}
           onClose={duration.close}
         />

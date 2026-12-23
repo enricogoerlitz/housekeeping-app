@@ -9,6 +9,7 @@ import {
   captureEnteredText,
   exerciseLogType,
   groupPartners,
+  partnerElsewhereText,
   sportType,
   undoCapture,
   WORKOUT_CAPTURE_LIMITS,
@@ -233,6 +234,8 @@ export async function readCaptureAsync(
         text: lines.join('\n'),
         photos,
         exercises,
+        // Spec 0232, REQ-004: this app reads Routen, Abschnitte and the duration.
+        routesAndLaps: true,
       }),
     );
   } catch (error) {
@@ -352,6 +355,17 @@ export function enterCaptureParts(
   const members = getData().household.memberIds;
   if (wanted.some((entry) => !members.includes(entry.memberId))) {
     throw new Error('Diese Person gehört nicht zum Haushalt.');
+  }
+  // Spec 0230, AC-025: her part of the group on another day is not this training: there it would
+  // land as a plan, or done on a day she did not mean.
+  const elsewhere = group.find(
+    (workout) =>
+      workout.date !== target.date && wanted.some((entry) => entry.memberId === workout.memberId),
+  );
+  if (elsewhere) {
+    const name = getState().members.find((member) => member.id === elsewhere.memberId)?.name ?? '';
+    const text = partnerElsewhereText(name.split(' ')[0] ?? '', elsewhere.date, today);
+    throw new Error(`${text} – trag es dort ein`);
   }
   const undos: (() => void)[] = [];
   const entered: EnteredCaptureParts['entered'] = [];

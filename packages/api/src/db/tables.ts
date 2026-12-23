@@ -60,6 +60,8 @@ export const ID_TABLES = [
   'sport_goals',
   // Spec 0142: Vorlagen.
   'workout_templates',
+  // Spec 0234: Timer-Vorlagen (Zirkel).
+  'circuit_templates',
 ] as const;
 
 /**
@@ -306,6 +308,9 @@ export const WRITABLE_COLUMNS = {
     'metric',
     'exercise_id',
     'exercise_name',
+    // Spec 0234: one Sportart, and the distance of „Strecke in Zeit“.
+    'sport_key',
+    'distance_m',
     'target',
     'starts_on',
     'ends_on',
@@ -313,6 +318,18 @@ export const WRITABLE_COLUMNS = {
   ],
   // Spec 0142: sport and creator are set on insert only, created_by by the server (Entscheidung 5).
   workout_templates: ['name', 'sport_key', 'exercises', 'created_by'],
+  // Spec 0234: created_by is set by the server.
+  circuit_templates: [
+    'name',
+    'rounds',
+    'stations',
+    'work_s',
+    'rest_s',
+    'round_rest_s',
+    'countdown_s',
+    'station_names',
+    'created_by',
+  ],
   // Spec 0101: author_id is only accepted on insert, and the server overwrites it with auth.uid().
   saved_prompts: ['title', 'prompt', 'author_id'],
   // Spec 0098: author_id is only accepted on insert, and the server overwrites it with auth.uid();
@@ -377,6 +394,9 @@ export const PATCH_COLUMNS: Partial<Record<WritableTable, readonly string[]>> = 
     'metric',
     'exercise_id',
     'exercise_name',
+    // Spec 0234: one Sportart, and the distance of „Strecke in Zeit“.
+    'sport_key',
+    'distance_m',
     'target',
     'starts_on',
     'ends_on',
@@ -384,6 +404,17 @@ export const PATCH_COLUMNS: Partial<Record<WritableTable, readonly string[]>> = 
   ],
   // Spec 0142, Entscheidung 5: a template keeps its sport and creator.
   workout_templates: ['name', 'exercises'],
+  // Spec 0234: a Timer-Vorlage keeps its creator.
+  circuit_templates: [
+    'name',
+    'rounds',
+    'stations',
+    'work_s',
+    'rest_s',
+    'round_rest_s',
+    'countdown_s',
+    'station_names',
+  ],
 };
 
 /**

@@ -151,6 +151,12 @@ eingetreten: Im gemeinsamen Training trägt jeder auch für den anderen ein, und
 | die Reihenfolge und etwas anderes                          | neue Reihenfolge, Ergänztes an seinem Platz          |
 | einer löscht das ganze Training                            | **gelöscht**, das andere Gerät sagt es (Spec 0201)   |
 
+- **Tag eines Plans (Spec 0229, 23.12.2026):** Hat eine Seite trainiert, während die andere den Plan
+  oder seinen Termin verschoben hat, bleibt der Tag, an dem trainiert wurde, auch wenn das Verschieben
+  später war. Ein geplantes Training zieht der Server mit seinem Termin um (Trigger) und erhöht dabei
+  `edited_at`, damit ein Gerät mit wartenden Änderungen zusammenführt.
+- **Löschen eines Plans (Spec 0229):** Hat jemand ohne Netz an einem Plan trainiert, den ein anderer
+  inzwischen gelöscht hat, legt das Gerät das Training mit den Sätzen wieder an. Sonst gewinnt Löschen.
 - **Verworfen:** Zusammenführen auf dem Server (dieselbe Logik in SQL und TypeScript, und der Server
   kennt die Basis nicht), ein Zeitstempel je Satz im Dokument (Platz, alle Versionen müssten ihn pflegen)
   und ein vierter RPC-Parameter (zwei Überladungen oder Löschen der laufenden Funktion).
@@ -170,16 +176,17 @@ eingetreten: Im gemeinsamen Training trägt jeder auch für den anderen ein, und
 
 ### 5. Fehlerwege
 
-| Fall                                                                    | Verhalten                                                                                                                                                                       |
-| ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| offline, Zeitüberschreitung, 5xx, Token noch nicht erneuert             | Eintrag bleibt, wird beim nächsten Anlass wiederholt; „Wird gesendet“ bleibt stehen                                                                                             |
-| Mindestversion unterschritten (ADR-0015)                                | Warteschlange angehalten wie heute; Erfassen geht weiter, Senden nach dem Update                                                                                                |
-| dauerhafter Fehler (4xx: ungültiges Dokument, kein Mitglied, fremde ID) | Eintrag wird **nicht** still verworfen: Er bleibt als „abgelehnt“ auf dem Gerät, das Training zeigt „Nicht gespeichert“ mit „Verwerfen“; eine neue Änderung daran sendet erneut |
-| gespeicherter Eintrag passt nicht mehr ins Schema (nach einem Update)   | wie heute: beim Lesen verworfen und gezählt (`parseStoredQueue`), protokolliert nur den Code                                                                                    |
-| Abmelden mit ungesendeten Trainings                                     | Warnung mit Anzahl wie heute (`signOutWarning`); bestätigt, gehen sie verloren                                                                                                  |
-| Person des Trainings ist inzwischen ausgetreten                         | Server lehnt das Speichern ab → „Nicht gespeichert“ mit „Verwerfen“; Löschen geht weiter                                                                                        |
-| Mitgliedschaft verloren, während Einträge warten                        | Server antwortet `not_member` → abgelehnt; der Haushalt verschwindet ohnehin aus dem Cache, die abgelehnten Einträge dieses Haushalts werden mit ihm entfernt                   |
-| Sport vom Home-Bildschirm gelöscht (iPhone) oder Website-Daten gelöscht | dessen Speicher und ungesendete Trainings sind weg (Grenze des Browsers)                                                                                                        |
+| Fall                                                                      | Verhalten                                                                                                                                                                       |
+| ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| offline, Zeitüberschreitung, 5xx, Token noch nicht erneuert               | Eintrag bleibt, wird beim nächsten Anlass wiederholt; „Wird gesendet“ bleibt stehen                                                                                             |
+| nur der Abgleich vor dem Zusammenführen scheitert, dreimal hintereinander | Training zurückgestellt: Einkauf, Packen und andere Trainings gehen weiter; der nächste gelungene Abgleich sendet es erneut (Spec 0228)                                         |
+| Mindestversion unterschritten (ADR-0015)                                  | Warteschlange angehalten wie heute; Erfassen geht weiter, Senden nach dem Update                                                                                                |
+| dauerhafter Fehler (4xx: ungültiges Dokument, kein Mitglied, fremde ID)   | Eintrag wird **nicht** still verworfen: Er bleibt als „abgelehnt“ auf dem Gerät, das Training zeigt „Nicht gespeichert“ mit „Verwerfen“; eine neue Änderung daran sendet erneut |
+| gespeicherter Eintrag passt nicht mehr ins Schema (nach einem Update)     | wie heute: beim Lesen verworfen und gezählt (`parseStoredQueue`), protokolliert nur den Code                                                                                    |
+| Abmelden mit ungesendeten Trainings                                       | Warnung mit Anzahl wie heute (`signOutWarning`); bestätigt, gehen sie verloren                                                                                                  |
+| Person des Trainings ist inzwischen ausgetreten                           | Server lehnt das Speichern ab → „Nicht gespeichert“ mit „Verwerfen“; Löschen geht weiter                                                                                        |
+| Mitgliedschaft verloren, während Einträge warten                          | Server antwortet `not_member` → abgelehnt; der Haushalt verschwindet ohnehin aus dem Cache, die abgelehnten Einträge dieses Haushalts werden mit ihm entfernt                   |
+| Sport vom Home-Bildschirm gelöscht (iPhone) oder Website-Daten gelöscht   | dessen Speicher und ungesendete Trainings sind weg (Grenze des Browsers)                                                                                                        |
 
 **Prüfung des Dokuments:** Das Zod-Schema in `packages/core` ist die Regel; das Gerät prüft vor dem
 Einreihen und beim Lesen aus dem Cache (ein unlesbares `exercises` zeigt das Training ohne Übungen

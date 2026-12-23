@@ -4,7 +4,7 @@
 import type { WeightEntry } from '../body';
 import { addDays, formatShortDate, isoWeekday, isoWeekNumber, startOfWeek } from '../dates';
 import type { ExerciseLogType } from '../sport-catalog';
-import { normalizeText } from '../text';
+import { genitive, normalizeText } from '../text';
 import type { Id, ISODate } from '../types';
 import type { Workout, WorkoutExercise, WorkoutSet } from '../workouts';
 import { recentRouteBests } from './routes';
@@ -201,11 +201,6 @@ export function duelRows(
       ...(change ? { change } : {}),
     };
   });
-}
-
-/** „Nadjas“, „Klaus’“. */
-export function genitive(name: string): string {
-  return /[sßxz]$/i.test(name) ? `${name}’` : `${name}s`;
 }
 
 /** AC-004: „Duell · KW 50“, „Meine Woche · KW 50“, „Nadjas Woche · KW 50“. */

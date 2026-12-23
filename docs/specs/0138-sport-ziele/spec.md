@@ -44,6 +44,8 @@ ein fertiges Training (Spec 0137, Entscheidung 2).
 
 ### Ziele setzen
 
+> Ergänzt durch 0234: Häufigkeit und Menge für eine Sportart; neue Art „Strecke in Zeit“.
+
 **REQ-001 — Häufigkeit.** Im Blatt „Ziel setzen“ wählt man „Häufigkeit“, eine Anzahl Trainings und
 „pro Woche“ oder „pro Monat“, dazu den Zeitraum: „Jede Woche“ (laufend, ab der aktuellen Woche),
 „Nur diese Woche“ oder „Nur nächste Woche“ (beim Monat entsprechend). Jedes fertige Training der

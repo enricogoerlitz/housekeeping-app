@@ -132,6 +132,7 @@ Offline: offline vollständig.
    den Feldern steht dort nur „Zuletzt“, der Plan stünde doppelt.
 6. „+“ im Training bis heute öffnet die Maske (statt sofort eine Kopie anzulegen); Vorgabe „Wie
    Satz N“ (Werte des Satzes davor), ohne Satz davor „Zuletzt“ desselben Satzes.
+   _Ersetzt durch 0231 (Entscheidung 6): „Wie Satz N“ ist der zuletzt gemachte Satz und trägt sofort ein._
 7. Ersetzt Spec 0148, REQ-005 (Tabelle, AC-012, AC-013) und REQ-006 (Satz-⋯); Spec 0154, REQ-017
    (Spalte „Plan“, AC-024, AC-025, AC-029) und REQ-012 (Feldnamen); Spec 0157, REQ-003 (leere
    Felder der Tabelle, AC-004–AC-009). `setFieldShown` bleibt und füllt die Maske.

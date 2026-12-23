@@ -1,10 +1,12 @@
 import type { Page } from '@playwright/test';
 
 import { E2E_SPORT_PORT } from './global-setup';
-import { expect, isPhone, test, tid } from './helpers';
+import { expect, isPhone, sql, test, tid } from './helpers';
+import { seedIds } from './seed-ids';
 
 // Spec 0131 on the Sport build: the Pausen-Timer and the Zirkel-Timer, their bar, a reload, offline.
-// The timer lives only on the device; nothing is written to the database. Playwright's clock moves
+// The timer lives only on the device. Since spec 0234 a circuit started with a name is a template of
+// the household: each test starts and the file ends without those of „Bauch“ and „Tabata“. Playwright's clock moves
 // time, so a whole Tabata runs in a moment. Since spec 0148 ticking a set starts no rest. Spec 0150:
 // the „Timer“ section on „Heute“ (rest chips, „Zirkel“) is gone; the circuit is opened from a
 // training's ⋯ › „Zirkel-Timer“. The rest chips have no entry any more, so the rest test is dropped.
@@ -39,6 +41,16 @@ async function signIn(page: Page): Promise<void> {
 }
 
 const PREFIX = 'Sport0131';
+
+function removeTemplates(): void {
+  sql(
+    `delete from public.circuit_templates
+     where household_id = '${seedIds['hh-demo']}' and name in ('Bauch', 'Tabata');`,
+  );
+}
+
+test.beforeEach(removeTemplates);
+test.afterAll(removeTemplates);
 
 /** Deletes the walk-through's trainings from „Trainings“. */
 async function removeLeftovers(page: Page): Promise<void> {
@@ -145,6 +157,15 @@ test('AC-016, AC-032, AC-020, AC-014, AC-024, AC-023, AC-025, AC-034: a circuit'
   await openCircuit(page);
   const first = sheet.locator('[data-testid^="circuit-template-"]').first();
   await expect(first).toContainText('Bauch');
+  // Spec 0234, AC-014: started with a name, it is a template of the household, once in the list.
+  await expect(first).toContainText('3 Runden');
+  await expect(first).not.toContainText('nur auf diesem Gerät');
+  await expect(tid(page, 'circuit-template-bauch')).toHaveCount(0);
+  // AC-016: deleting it says that it goes for everyone.
+  await sheet.locator('[data-testid^="circuit-template-"][data-testid$="-more"]').first().click();
+  await page.locator('[data-testid^="circuit-template-"][data-testid$="-more-delete"]').click();
+  await expect(tid(page, 'circuit-template-delete-message')).toContainText('auf allen Geräten');
+  await tid(page, 'circuit-template-delete-cancel').click();
 
   // Tabata to the end, from another page.
   await tid(page, 'circuit-template-tabata').click();
@@ -156,6 +177,8 @@ test('AC-016, AC-032, AC-020, AC-014, AC-024, AC-023, AC-025, AC-034: a circuit'
   await expect(phase(page)).toHaveText('Geschafft');
   // Spec 0201, REQ-015: without the 10 seconds before the start.
   await expect(tid(page, 'sport-timer-total')).toHaveText('3:50');
+  // Spec 0234, AC-021: it enters itself in the training it was started from.
+  await expect(tid(page, 'sport-timer-entered')).toHaveText('Im Training eingetragen: Dauer 3:50');
   await tid(page, 'sport-timer-done').click();
   await expect(tid(page, 'sport-timer-bar')).toHaveCount(0);
   await removeLeftovers(page);

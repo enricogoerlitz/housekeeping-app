@@ -1,6 +1,13 @@
 import { useSelectionItems } from '@housekeeping/api';
 import { noticeBadge } from '@housekeeping/core';
-import { Fab, keyboardAround, useBreakpoint, useKeyboard, useTabPreview } from '@housekeeping/ui';
+import {
+  Fab,
+  keyboardAround,
+  useBarRoom,
+  useBreakpoint,
+  useKeyboard,
+  useTabPreview,
+} from '@housekeeping/ui';
 import { useIsFocused } from 'expo-router';
 
 import { useAssistant } from '@/lib/assistant';
@@ -31,6 +38,7 @@ export function SelectionFab(props: {
   const address = usePageParams(props.page);
   const { isPhone } = useBreakpoint();
   const keyboard = useKeyboard();
+  const barRoom = useBarRoom();
   const assistant = useAssistant();
   // A page drawn beside a swipe has no button of its own.
   const preview = useTabPreview();
@@ -57,7 +65,10 @@ export function SelectionFab(props: {
           label={`Auswahl, ${items.length} ${items.length === 1 ? 'Eintrag' : 'Einträge'}`}
           badge={badge}
           right={isPhone ? 16 : FAB_RIGHT_WIDE}
-          bottom={props.bottom ?? (isPhone ? 14 + (assistantShown ? FAB_SIZE + FAB_GAP : 0) : 28)}
+          bottom={
+            props.bottom ??
+            (isPhone ? barRoom + 14 + (assistantShown ? FAB_SIZE + FAB_GAP : 0) : 28)
+          }
           onPress={() => address.open({ fenster: 'auswahl' })}
           testID="selection-fab"
         />
