@@ -1,5 +1,6 @@
 import {
   addCaptureImage,
+  AiError,
   enterCaptureParts,
   prepareCaptureImage,
   readCaptureAsync,
@@ -17,6 +18,7 @@ import {
 } from '@housekeeping/api';
 import {
   captureAiPart,
+  captureAiUnavailable,
   captureCanFill,
   captureEnteredText,
   captureForm,
@@ -69,6 +71,7 @@ import { useCheckUnsure, useLightSets } from './capture-glow';
 import { useShareTrack } from './share-track';
 import { firstName, useMemberNames } from './sport-labels';
 import { useTrainingChange } from './training-change';
+import { useTypedValues } from './typed-values';
 
 /** Spec 0231, Entscheidung 3: how many exercises done lately a short form may mean. */
 const RECENT_EXERCISES = 40;
@@ -205,6 +208,14 @@ function CaptureSheet(props: {
     timer.current = setTimeout(flush, CAPTURE_SAVE_DELAY_MS);
   };
 
+  // Spec 0230, REQ-005: the draft lives at the training and would go with it.
+  useTypedValues({
+    workoutId: workout.id,
+    text: text.trim() === '' ? undefined : `„${text.trim()}“`,
+    save: () => change((current) => setCapture(current, text)),
+    close: props.onClose,
+  });
+
   // Spec 0151, REQ-005: the lines by person („Nadja: …“), each read against her training.
   const people = useMemo(
     () => members.map((member) => ({ memberId: member.id, name: member.name })),
@@ -286,7 +297,8 @@ function CaptureSheet(props: {
         } catch (error) {
           // AC-016, AC-020: what the app read itself goes in all the same; the rest stays here.
           read = ai.fallback;
-          setProblem(captureNotUnderstood(rest, form) ?? errorMessage(error));
+          // Spec 0230, REQ-004: without an answer nothing was read, so nothing was „nicht verstanden“.
+          setProblem(captureFailedText(error, rest.length > 0, photos.length > 0));
           failed = true;
         } finally {
           setReading(false);
@@ -475,6 +487,13 @@ function CaptureSheet(props: {
       </Stack>
     </Sheet>
   );
+}
+
+/** Signed out is something the person can mend; every other failure is the AI's. */
+function captureFailedText(error: unknown, lines: boolean, photos: boolean): string {
+  return error instanceof AiError && error.reason === 'unauthorized'
+    ? error.message
+    : captureAiUnavailable(lines, photos);
 }
 
 /**

@@ -47,6 +47,8 @@ export interface EntryChoiceState {
    */
   options: { value: string; label: string }[];
   chosen: string | undefined;
+  /** „Neuer Termin“ is chosen: `resolve` writes one. */
+  creating: boolean;
   choose: (value: string) => void;
   /** „Neuer Termin“: the household's sport activities and „Neue Aktivität“ (REQ-006). */
   activities: { value: string; label: string }[];
@@ -174,6 +176,7 @@ export function useEntryChoice(input: {
       { value: otherwise, label: online.disabled ? 'Ohne Termin' : 'Neuer Termin' },
     ],
     chosen,
+    creating: chosen === NEW_ENTRY,
     choose: setPicked,
     activities: [
       ...shownChoices.map((choice) => ({ value: choice.id, label: choice.name })),

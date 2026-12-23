@@ -235,6 +235,7 @@ Ablauf und Regeln: siehe `AGENTS.md`, Abschnitt „Workflow per feature“.
 | [0226](0226-fensterfahrt/spec.md)                           | Fensterfahrt ohne Rücksprung                                                | umgesetzt   |
 | [0228](0228-sport-warteschlange/spec.md)                    | Sport: Warteschlange hält nichts auf                                        | umgesetzt   |
 | [0229](0229-sport-training-und-termin/spec.md)              | Sport: Training und Termin gehören zusammen                                 | umgesetzt   |
+| [0230](0230-gemeinsam-ohne-doppel/spec.md)                  | Sport: gemeinsam ohne Doppel                                                | umgesetzt   |
 | [0231](0231-krafttraining-eintragen/spec.md)                | Sport: Krafttraining schneller eintragen                                    | umgesetzt   |
 | [0232](0232-laufen-bouldern-eintragen/spec.md)              | Sport: Laufen und Bouldern richtig eintragen                                | umgesetzt   |
 | [0233](0233-sport-fortschritt/spec.md)                      | Sport: Fortschritt beantwortet die echten Fragen                            | umgesetzt   |

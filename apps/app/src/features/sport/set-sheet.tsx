@@ -1,8 +1,11 @@
 import {
+  exerciseLogType,
   followSetSheet,
   readSetSheet,
   setFieldText,
+  setValuesText,
   WORKOUT_ITEM_NOTE_MAX,
+  type Id,
   type SetFormField,
   type SetFormTexts,
   type SetSheetReference,
@@ -22,6 +25,8 @@ import { useState } from 'react';
 import { Pressable, View, type TextInputProps } from 'react-native';
 
 import { discardFirst } from '@/features/shell/confirm-dialog';
+
+import { useTypedValues } from './typed-values';
 
 // Spec 0170, AC-004 (SP-11): a time takes the number pad with its comma („1,30“ = „1:30“); Safari
 // has no pad with a colon and showed the letters for „numbers-and-punctuation“.
@@ -77,6 +82,7 @@ function savedMeanwhileText(live: Pick<SetSheetLive, 'valuesText' | 'by'>): stri
 export function SetSheet(props: {
   visible: boolean;
   request: SetSheetRequest;
+  workoutId: Id;
   live?: SetSheetLive;
   onSave: (values: SetValues, note: string | null) => void;
   /** „Wie Satz 1 … eintragen“: saved as the set done last, with the Notiz typed so far. */
@@ -114,6 +120,22 @@ export function SetSheet(props: {
   const save = () => {
     if (read.values && (!read.empty || reopening)) props.onSave(read.values, typedNote);
   };
+  const typedValues = read.values
+    ? setValuesText(read.values, exerciseLogType(request.exercise))
+    : '';
+  useTypedValues(
+    props.visible
+      ? {
+          workoutId: props.workoutId,
+          text:
+            dirty && read.values && !read.empty
+              ? `${request.title}: ${[typedValues, note.trim()].filter(Boolean).join(', ')}`
+              : undefined,
+          save,
+          close: props.onClose,
+        }
+      : undefined,
+  );
   const references = [request.reference, request.lastReference].flatMap((item) =>
     item ? [item] : [],
   );

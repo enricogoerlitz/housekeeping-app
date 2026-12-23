@@ -1637,7 +1637,10 @@ export function createFakeServer(): FakeServer {
           };
       }
       for (const id of Object.keys(old)) {
-        if (!(id in rows)) deletedRecords.push({ householdId, table, id, deletedAt: time });
+        if (id in rows) continue;
+        // Spec 0230: only a training says who deleted it.
+        const by = table === 'workouts' && editor ? { deletedBy: editor } : {};
+        deletedRecords.push({ householdId, table, id, deletedAt: time, ...by });
       }
       next[table] = rows;
     }
@@ -3052,7 +3055,8 @@ export function createFakeServer(): FakeServer {
         for (const deletion of deletedRecords) {
           if (deletion.householdId !== householdId || deletion.table !== table) continue;
           if (since !== undefined && compareTimestamps(deletion.deletedAt, since) <= 0) continue;
-          tombstones.push({ table, id: deletion.id, deletedAt: deletion.deletedAt });
+          const { id, deletedAt, deletedBy } = deletion;
+          tombstones.push({ table, id, deletedAt, ...(deletedBy && { deletedBy }) });
         }
       }
       answer[householdId] = { full: wanted.full, rows, tombstones };

@@ -10,6 +10,7 @@ import {
   formatLongDate,
   missedLabel,
   missedPlans,
+  otherSharedTrainings,
   recentSportKeys,
   recentWorkouts,
   sportTypeOf,
@@ -50,6 +51,7 @@ import {
   useSportPeople,
   type SportPeople,
 } from './sport-person-filter';
+import { SharedTwice } from './shared-twice';
 import { useTogetherRows, WorkoutRow } from './workout-row';
 import { TrainingWeeksCard } from './training-weeks-card';
 import { workoutHref } from './sport-links';
@@ -231,6 +233,8 @@ function TodaySection(props: {
   );
   const rows = useTogetherRows(ofToday, props.people.shown);
   if (rows.length === 0) return null;
+  // Spec 0230, REQ-002: once below the rows, though both of the pairs stand there.
+  const twice = rows.find((row) => otherSharedTrainings(row.lead, props.workouts).length > 0)?.lead;
   return (
     <Section
       title={rows.length === 1 ? 'Training heute' : 'Trainings heute'}
@@ -261,6 +265,7 @@ function TodaySection(props: {
           );
         })}
       </List>
+      {twice ? <SharedTwice workout={twice} /> : null}
     </Section>
   );
 }

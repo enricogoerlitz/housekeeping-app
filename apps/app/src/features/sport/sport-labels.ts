@@ -1,4 +1,4 @@
-import { useMembersById } from '@housekeeping/api';
+import { useMembersById, type SharedTraining } from '@housekeeping/api';
 import type { SportIcon } from '@housekeeping/core';
 import type { IconName } from '@housekeeping/ui';
 import { useMemo } from 'react';
@@ -20,4 +20,16 @@ export function useMemberNames(): Record<string, string> {
 /** „Enrico“ of „Enrico (Test)“, where a narrow column has room for one word (spec 0137). */
 export function firstName(name: string): string {
   return name.split(' ')[0] ?? name;
+}
+
+/** Spec 0230, AC-001: „Gemeinsam“ opened the shared training that is there already. */
+export function sharedStartedText(
+  shared: SharedTraining,
+  me: string | undefined,
+  names: Record<string, string>,
+): string {
+  const by = shared.startedBy === me ? '' : firstName(names[shared.startedBy ?? ''] ?? '');
+  return by
+    ? `${by} hat euer gemeinsames Training schon angelegt`
+    : 'Euer gemeinsames Training gibt es schon';
 }

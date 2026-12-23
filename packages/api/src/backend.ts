@@ -126,6 +126,8 @@ export interface Engine extends BackendHooks {
    * when a pull was applied.
    */
   syncNow(): Promise<boolean>;
+  /** Spec 0230: a pull of this start said this training was deleted, and by whom. */
+  goneWorkout(id: string): { by: string | undefined } | undefined;
 }
 
 const EMPTY_SMALL: SyncCache['small'] = {};
@@ -205,6 +207,7 @@ export function createEngine(options: EngineOptions): Engine {
     entrySeq: new WeakMap(),
     knownCheckSeq: new Map(),
     knownPackSeq: new Map(),
+    goneWorkouts: new Map(),
     commits: [],
     history: [],
     seq: 0,
@@ -442,6 +445,7 @@ export function createEngine(options: EngineOptions): Engine {
     ctx.history = [];
     ctx.knownCheckSeq.clear();
     ctx.knownPackSeq.clear();
+    ctx.goneWorkouts.clear();
     ctx.chosenHouseholdId = undefined;
     ctx.storeChoices = {};
     await storage.clear();
@@ -464,6 +468,7 @@ export function createEngine(options: EngineOptions): Engine {
       await ctx.pullFresh();
       return ctx.lastSyncedAt !== before;
     },
+    goneWorkout: (id) => (ctx.goneWorkouts.has(id) ? { by: ctx.goneWorkouts.get(id) } : undefined),
     isOffline: () => writesDisabled(ctx),
     isNetworkOffline: () => isOffline(ctx),
     canReachServer: () => canReachServer(ctx),
@@ -625,6 +630,14 @@ export async function resetLocalData(): Promise<void> {
  */
 export function unsentStoreChangeCount(): number {
   return current?.unsentStoreChanges() ?? 0;
+}
+
+/**
+ * Spec 0230, REQ-005: who deleted a training on another device (`by` undefined: nobody knows).
+ * Undefined for one deleted on this device or not deleted at all.
+ */
+export function workoutDeletedElsewhere(id: string): { by: string | undefined } | undefined {
+  return current?.goneWorkout(id);
 }
 
 /** "Hat nicht geklappt – bitte noch einmal versuchen" (AC-019): the app shows it as a toast. */

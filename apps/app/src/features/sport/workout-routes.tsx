@@ -154,6 +154,7 @@ export function WorkoutRoutes(props: {
               onEdit={() => edit(route)}
               onNote={() =>
                 notes.open({
+                  workoutId: workout.id,
                   title: `Notiz zu ${routeTitle(route, index)}`,
                   initial: route.note ?? '',
                   singleLine: { maxLength: ROUTE_NOTE_MAX },
@@ -188,6 +189,7 @@ export function WorkoutRoutes(props: {
           key={editing.opening}
           visible={editing.visible}
           request={editing.value}
+          workoutId={workout.id}
           onClose={editor.close}
           onSave={(values) => {
             editor.close();

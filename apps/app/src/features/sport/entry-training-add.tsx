@@ -1,6 +1,7 @@
 import {
   addEveryoneToTraining,
   addTrainingToEntry,
+  sharedTrainingToOpen,
   useCurrentMemberId,
   useMembers,
   useSportColors,
@@ -10,6 +11,7 @@ import {
 } from '@housekeeping/api';
 import {
   compactSportKeys,
+  entryLinkFields,
   recentSportKeys,
   SPORT_TYPES,
   sportTypeOf,
@@ -30,12 +32,13 @@ import {
   Sheet,
   Stack,
   Text,
+  toast,
 } from '@housekeeping/ui';
 import { useMemo, useState } from 'react';
 
 import { useOnlineOnly } from '@/features/shell/offline';
 
-import { firstName, sportIcon } from './sport-labels';
+import { firstName, sharedStartedText, sportIcon, useMemberNames } from './sport-labels';
 
 type ForWhom = { kind: 'me' } | { kind: 'member'; id: Id } | { kind: 'together' };
 
@@ -56,6 +59,7 @@ function AddTrainingSheet(props: {
   const members = useMembers();
   const colors = useSportColors();
   const me = useCurrentMemberId();
+  const names = useMemberNames();
   const online = useOnlineOnly();
   const templates = useWorkoutTemplates();
   const others = members.filter((member) => member.id !== me);
@@ -78,9 +82,19 @@ function AddTrainingSheet(props: {
   const template = offered.find((item) => item.id === pickedTemplate);
   const [error, setError] = useState<string>();
 
-  const add = () => {
+  const add = async () => {
     if (sportKey === undefined || memberId === undefined) return;
     try {
+      // Spec 0230, REQ-001: the shared training of this Termin is there already: no second pair.
+      const link = entryLinkFields(entry);
+      if (forWhom.kind === 'together' && entry.date !== null) {
+        const shared = await sharedTrainingToOpen({ date: entry.date, sportKey, link });
+        if (shared) {
+          toast.show({ message: sharedStartedText(shared, me, names) });
+          props.onClose();
+          return;
+        }
+      }
       const created = addTrainingToEntry({
         entry,
         sportKey,
@@ -109,7 +123,7 @@ function AddTrainingSheet(props: {
       actions={{
         primary: {
           label: 'Hinzufügen',
-          onPress: add,
+          onPress: () => void add(),
           disabled: online.disabled || sportKey === undefined,
           hint: online.hint,
           testID: 'entry-training-add-submit',

@@ -13,6 +13,7 @@ import {
   nextTimeExercises,
   planDateProblem,
   planExercises,
+  sharedTrainingAt,
   startPlannedWorkout,
   togetherWorkoutFor,
   undoRefusedMessage,
@@ -22,6 +23,7 @@ import {
   type WorkoutLinkFields,
 } from '@housekeeping/core';
 
+import { pullQuietly } from './backend';
 import { changeTraining, checkTrainingPlan } from './commands-training';
 import { deleteWorkout, restoreWorkout } from './commands-workouts';
 import { getData, getState, newId, nowISO, queueStoreAction } from './store';
@@ -256,6 +258,40 @@ export function addEveryoneToTraining(workoutId: string): Workout[] {
   return getData()
     .household.memberIds.filter((memberId) => memberId !== training.memberId)
     .map((memberId) => addTrainingPartner(workoutId, memberId));
+}
+
+/** Longer than a normal pull, short enough not to wait at the bench. */
+const REFRESH_LIMIT_MS = 2500;
+
+/** My part of a shared training, and whose training is the group's key: who started it. */
+export interface SharedTraining {
+  id: string;
+  startedBy: string | undefined;
+}
+
+/**
+ * Spec 0230, REQ-001: my part of the shared training that is there already for „Für: Gemeinsam“, so a
+ * start opens it instead of making a second pair. At an existing Termin (`link`) by it; for a new
+ * one (AC-002) only a training that is not in `known`, those there when the sheet opened. With
+ * network it pulls once more first, for one the other device made this very moment; a slow network
+ * holds the start up for `REFRESH_LIMIT_MS` at most.
+ */
+export async function sharedTrainingToOpen(input: {
+  date: ISODate;
+  sportKey: string;
+  link?: WorkoutLinkFields;
+  known?: ReadonlySet<string>;
+}): Promise<SharedTraining | undefined> {
+  await Promise.race([
+    pullQuietly(),
+    new Promise((resolve) => setTimeout(resolve, REFRESH_LIMIT_MS)),
+  ]);
+  const memberId = getState().currentMemberId;
+  const { workouts } = getData();
+  const mine = sharedTrainingAt(workouts, { ...input, memberId });
+  if (!mine) return undefined;
+  const lead = workouts.find((workout) => workout.id === workoutGroupKey(mine));
+  return { id: mine.id, startedBy: lead?.memberId ?? undefined };
 }
 
 /**
