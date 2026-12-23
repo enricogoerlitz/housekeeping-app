@@ -7,24 +7,38 @@ import {
   useCurrentMemberId,
   useExercises,
   useMembers,
+  useSportColors,
   useSportGoals,
+  useSportTypes,
   useToday,
   useWorkouts,
 } from '@housekeeping/api';
 import {
   addDays,
+  bestDistanceTime,
   checkGoalDraft,
   checkGoalTarget,
   choreDayLabel,
+  daysBetween,
   exerciseGoalChoices,
   FORMER_MEMBER,
   formatDecimal,
   formatDuration,
+  formatKm,
+  formatShortDate,
   FREQUENCY_PERIODS,
+  goalDistanceError,
+  goalProgress,
+  goalProgressText,
   goalTitle,
   goalWindow,
   goalWindowChoice,
   isFormerGoal,
+  isTrackSport,
+  kmError,
+  parseKm,
+  sportTypeKeys,
+  sportTypeOf,
   windowLabels,
   type ExerciseGoalChoice,
   type GoalDraft,
@@ -35,6 +49,7 @@ import {
   type Id,
   type ISODate,
   type PerformanceMetric,
+  type SportGoal,
 } from '@housekeeping/core';
 import {
   Button,
@@ -42,7 +57,9 @@ import {
   ChoiceChips,
   focusAfterChange,
   GroupLabel,
+  LineChart,
   ListRow,
+  Menu,
   Row,
   SearchOrCreate,
   Sheet,
@@ -66,7 +83,14 @@ const KINDS: { value: GoalKind; label: string }[] = [
   { value: 'frequency', label: 'Häufigkeit' },
   { value: 'amount', label: 'Menge' },
   { value: 'performance', label: 'Leistung' },
+  { value: 'distance', label: 'Strecke in Zeit' },
 ];
+/** Spec 0234, REQ-002: the usual distances; „Eigene“ opens a field. */
+const DISTANCES_M = [5000, 10_000] as const;
+type DistanceChoice = '5000' | '10000' | 'own';
+const distanceChoiceOf = (meters: number | undefined): DistanceChoice =>
+  meters === undefined || meters === 5000 ? '5000' : meters === 10_000 ? '10000' : 'own';
+const ALL_SPORTS = 'all';
 const PERIOD_LABELS: Record<GoalPeriod, string> = {
   week: 'pro Woche',
   month: 'pro Monat',
@@ -129,11 +153,22 @@ export function GoalSheet(props: { goalId?: Id; onClose: () => void }) {
         }
       : undefined,
   );
-  const [target, setTarget] = useState(shownTarget(existing?.target, existing?.metric));
+  // Spec 0234: the one Sportart it counts, none = all; „Strecke in Zeit“ starts with Laufen.
+  const sportTypes = useSportTypes();
+  const workouts = useWorkouts();
+  const [sportKey, setSportKey] = useState<string | undefined>(existing?.sportKey);
+  const [distance, setDistance] = useState<DistanceChoice>(distanceChoiceOf(existing?.distanceM));
+  const [ownKm, setOwnKm] = useState(
+    existing?.distanceM ? formatDecimalKm(existing.distanceM) : '',
+  );
+  const ownKmField = useRef<ComponentRef<typeof TextInput>>(null);
+  const [target, setTarget] = useState(
+    shownTarget(existing?.target, existing?.kind === 'distance' ? 'time' : existing?.metric),
+  );
   const storedWindow = existing ? goalWindowChoice(existing, today) : 'ongoing';
   const [window, setWindow] = useState<GoalWindowChoice | 'other'>(storedWindow);
   const [until, setUntil] = useState<ISODate>(
-    existing?.kind === 'performance' && existing.endsOn
+    (existing?.kind === 'performance' || existing?.kind === 'distance') && existing.endsOn
       ? existing.endsOn
       : addDays(today, UNTIL_WEEKS[2]! * 7),
   );
@@ -146,6 +181,24 @@ export function GoalSheet(props: { goalId?: Id; onClose: () => void }) {
   const metric: GoalMetric | undefined =
     kind === 'amount' ? amountMetric : kind === 'performance' ? exercise?.metric : undefined;
   const targetCheck = checkGoalTarget(target, { kind, period, metric });
+  // Kilometres exist only where a training has a Strecke.
+  const needsTrack = kind === 'distance' || (kind === 'amount' && amountMetric === 'km');
+  const sports = sportTypeKeys(sportTypes).filter(
+    (key) => !needsTrack || isTrackSport(key, sportTypes) || key === existing?.sportKey,
+  );
+  const usedSport =
+    sportKey !== undefined && sports.includes(sportKey)
+      ? sportKey
+      : kind === 'distance'
+        ? 'running'
+        : undefined;
+  const meters = distance === 'own' ? parseKm(ownKm) : Number(distance);
+  const kmProblem =
+    ownKm === '' ? undefined : (kmError(ownKm) ?? goalDistanceError(parseKm(ownKm)));
+  const best =
+    kind === 'distance' && meters !== undefined && kmProblem === undefined
+      ? bestDistanceTime(workouts, existing?.memberId ?? me ?? '', usedSport ?? '', meters, today)
+      : undefined;
   const periodChoices: GoalPeriod[] =
     kind === 'frequency' ? [...FREQUENCY_PERIODS] : ['week', 'month', 'quarter', 'year'];
   const usedPeriod: GoalPeriod = periodChoices.includes(period) ? period : 'week';
@@ -153,6 +206,17 @@ export function GoalSheet(props: { goalId?: Id; onClose: () => void }) {
 
   const draft: GoalDraft | undefined = (() => {
     if (targetCheck.value === undefined) return undefined;
+    if (kind === 'distance') {
+      return {
+        kind,
+        shared: false,
+        ...(usedSport ? { sportKey: usedSport } : {}),
+        ...(meters !== undefined ? { distanceM: meters } : {}),
+        target: targetCheck.value,
+        startsOn: existing?.kind === 'distance' ? existing.startsOn : today,
+        endsOn: until,
+      };
+    }
     if (kind === 'performance') {
       if (!exercise) return undefined;
       return {
@@ -175,6 +239,7 @@ export function GoalSheet(props: { goalId?: Id; onClose: () => void }) {
       shared: kind === 'frequency' || kind === 'amount' ? shared : false,
       period: usedPeriod,
       ...(kind === 'amount' ? { metric: amountMetric } : {}),
+      ...(usedSport ? { sportKey: usedSport } : {}),
       target: targetCheck.value,
       startsOn: span.startsOn,
       ...(span.endsOn ? { endsOn: span.endsOn } : {}),
@@ -185,7 +250,9 @@ export function GoalSheet(props: { goalId?: Id; onClose: () => void }) {
     : kind === 'performance' && !exercise
       ? 'Wähle eine Übung'
       : targetCheck.value === undefined
-        ? 'Trag einen Zielwert ein'
+        ? kind === 'distance'
+          ? 'Trag eine Zeit ein'
+          : 'Trag einen Zielwert ein'
         : undefined;
   const canSave = own && draft !== undefined && problem === undefined && !online.disabled;
 
@@ -265,6 +332,68 @@ export function GoalSheet(props: { goalId?: Id; onClose: () => void }) {
   };
 
   const readOnly = !own;
+  const untilField = (
+    <Stack gap={8}>
+      <GroupLabel>Bis</GroupLabel>
+      <Row wrap gap={8}>
+        {UNTIL_WEEKS.map((weeks) => {
+          const date = addDays(today, weeks * 7);
+          return (
+            <Chip
+              key={weeks}
+              label={`in ${weeks} Wochen`}
+              selected={until === date && !calendar}
+              onPress={() => {
+                changed(setUntil)(date);
+                setCalendar(false);
+              }}
+              testID={`goal-until-${weeks}`}
+            />
+          );
+        })}
+        <Chip
+          label={
+            UNTIL_WEEKS.some((weeks) => addDays(today, weeks * 7) === until)
+              ? 'Datum …'
+              : choreDayLabel(until, today)
+          }
+          icon="calendar-days"
+          selected={calendar || !UNTIL_WEEKS.some((weeks) => addDays(today, weeks * 7) === until)}
+          onPress={() => setCalendar((open) => !open)}
+          testID="goal-until-pick"
+        />
+      </Row>
+      <Unfold open={calendar}>
+        <PlanDateCalendar
+          month={until}
+          today={today}
+          marked={until}
+          isDisabled={(date) => date <= today}
+          onSelect={(date) => {
+            changed(setUntil)(date);
+            setCalendar(false);
+          }}
+          testID="goal-until-calendar"
+        />
+      </Unfold>
+    </Stack>
+  );
+  const sportField = (
+    <Stack gap={8} style={{ alignItems: 'flex-start' }}>
+      <GroupLabel>Sportart</GroupLabel>
+      <Menu<string>
+        label={usedSport ? sportTypeOf(usedSport, sportTypes).name : 'Alle Sportarten'}
+        accessibilityLabel={`Sportart: ${usedSport ? sportTypeOf(usedSport, sportTypes).name : 'Alle Sportarten'}`}
+        options={[
+          ...(kind === 'distance' ? [] : [{ value: ALL_SPORTS, label: 'Alle Sportarten' }]),
+          ...sports.map((key) => ({ value: key, label: sportTypeOf(key, sportTypes).name })),
+        ]}
+        value={usedSport ?? ALL_SPORTS}
+        onChange={(value) => changed(setSportKey)(value === ALL_SPORTS ? undefined : value)}
+        testID="goal-sport"
+      />
+    </Stack>
+  );
   const title = picking
     ? 'Übung wählen'
     : readOnly
@@ -338,7 +467,10 @@ export function GoalSheet(props: { goalId?: Id; onClose: () => void }) {
               />
             </Stack>
           ) : null}
-          {!readOnly && !existing && kind !== 'performance' && members.length > 1 ? (
+          {!readOnly &&
+          !existing &&
+          (kind === 'frequency' || kind === 'amount') &&
+          members.length > 1 ? (
             <Stack gap={8}>
               <GroupLabel>Für</GroupLabel>
               <ChoiceChips
@@ -353,7 +485,68 @@ export function GoalSheet(props: { goalId?: Id; onClose: () => void }) {
               />
             </Stack>
           ) : null}
-          {readOnly ? null : kind === 'performance' ? (
+          {existing?.kind === 'distance' ? <DistanceCourse goal={existing} /> : null}
+          {readOnly ? null : kind === 'distance' ? (
+            <>
+              {sportField}
+              <Stack gap={8}>
+                <GroupLabel>Strecke</GroupLabel>
+                <ChoiceChips<DistanceChoice>
+                  label="Strecke"
+                  options={[
+                    ...DISTANCES_M.map((value) => ({
+                      value: String(value) as DistanceChoice,
+                      label: formatKm(value),
+                    })),
+                    { value: 'own', label: 'Eigene' },
+                  ]}
+                  value={distance}
+                  onChange={(value) => {
+                    if (value === 'own') {
+                      focusAfterChange(
+                        () => changed(setDistance)(value),
+                        () => ownKmField.current,
+                      );
+                    } else changed(setDistance)(value);
+                  }}
+                  testID="goal-distance"
+                />
+                {distance === 'own' ? (
+                  <TextField
+                    label="Kilometer"
+                    placeholder="z. B. 21,1"
+                    value={ownKm}
+                    onChangeText={changed((value: string) =>
+                      setOwnKm(value.replace(/[^\d.,]/g, '')),
+                    )}
+                    keyboardType="decimal-pad"
+                    maxLength={8}
+                    error={kmProblem}
+                    inputRef={ownKmField}
+                    testID="goal-distance-km"
+                  />
+                ) : null}
+              </Stack>
+              <TextField
+                label="Unter (Minuten,Sekunden)"
+                placeholder="z. B. 25,00"
+                value={target}
+                onChangeText={changed((value: string) => setTarget(value.replace(/[^\d:.,]/g, '')))}
+                keyboardType="decimal-pad"
+                maxLength={8}
+                error={target === '' ? undefined : targetCheck.error}
+                testID="goal-target"
+              />
+              <Text variant="small" color="muted" testID="goal-distance-hint">
+                {`${
+                  best === undefined || meters === undefined
+                    ? 'Noch keine Zeit über diese Strecke.'
+                    : `Deine schnellsten ${formatKm(meters)} bisher: ${formatDuration(best)}.`
+                } Es zählen ganze Trainings ab dieser Strecke und volle Kilometerzeiten, keine Intervalle.`}
+              </Text>
+              {untilField}
+            </>
+          ) : kind === 'performance' ? (
             <>
               <Stack gap={8}>
                 <GroupLabel>Übung</GroupLabel>
@@ -388,52 +581,7 @@ export function GoalSheet(props: { goalId?: Id; onClose: () => void }) {
                   testID="goal-target"
                 />
               ) : null}
-              <Stack gap={8}>
-                <GroupLabel>Bis</GroupLabel>
-                <Row wrap gap={8}>
-                  {UNTIL_WEEKS.map((weeks) => {
-                    const date = addDays(today, weeks * 7);
-                    return (
-                      <Chip
-                        key={weeks}
-                        label={`in ${weeks} Wochen`}
-                        selected={until === date && !calendar}
-                        onPress={() => {
-                          changed(setUntil)(date);
-                          setCalendar(false);
-                        }}
-                        testID={`goal-until-${weeks}`}
-                      />
-                    );
-                  })}
-                  <Chip
-                    label={
-                      UNTIL_WEEKS.some((weeks) => addDays(today, weeks * 7) === until)
-                        ? 'Datum …'
-                        : choreDayLabel(until, today)
-                    }
-                    icon="calendar-days"
-                    selected={
-                      calendar || !UNTIL_WEEKS.some((weeks) => addDays(today, weeks * 7) === until)
-                    }
-                    onPress={() => setCalendar((open) => !open)}
-                    testID="goal-until-pick"
-                  />
-                </Row>
-                <Unfold open={calendar}>
-                  <PlanDateCalendar
-                    month={until}
-                    today={today}
-                    marked={until}
-                    isDisabled={(date) => date <= today}
-                    onSelect={(date) => {
-                      changed(setUntil)(date);
-                      setCalendar(false);
-                    }}
-                    testID="goal-until-calendar"
-                  />
-                </Unfold>
-              </Stack>
+              {untilField}
             </>
           ) : (
             <>
@@ -459,9 +607,12 @@ export function GoalSheet(props: { goalId?: Id; onClose: () => void }) {
                   />
                 </Stack>
               ) : null}
+              {sportField}
               {kind === 'amount' && amountMetric === 'km' ? (
                 <Text variant="small" color="muted" testID="goal-km-hint">
-                  {KM_HINT}
+                  {usedSport
+                    ? `Zählt die Strecke der Trainings mit der Sportart ${sportTypeOf(usedSport, sportTypes).name}.`
+                    : KM_HINT}
                 </Text>
               ) : null}
               <Stack gap={8}>
@@ -524,6 +675,55 @@ export function GoalSheet(props: { goalId?: Id; onClose: () => void }) {
         </Stack>
       )}
     </Sheet>
+  );
+}
+
+const formatDecimalKm = (meters: number) => String(meters / 1000).replace('.', ',');
+
+/** Spec 0234, REQ-002: how the times came along, faster on top, with the goal as a dashed line. */
+function DistanceCourse(props: { goal: SportGoal }) {
+  const { goal } = props;
+  const workouts = useWorkouts();
+  const today = useToday();
+  const colors = useSportColors();
+  const progress = useMemo(() => goalProgress(goal, workouts, today), [goal, workouts, today]);
+  if (progress.kind !== 'distance') return null;
+  const { times } = progress;
+  const first = times[0];
+  const last = times.at(-1);
+  const durations = [...times.map((time) => time.durationS), goal.target];
+  const color = goal.memberId ? colors[goal.memberId] : undefined;
+  const words = goalProgressText(goal, progress, today);
+  return (
+    <Stack gap={8}>
+      <Text variant="bodyStrong" testID="goal-course-text">
+        {words}
+      </Text>
+      {first && last && times.length > 1 ? (
+        <LineChart
+          series={[
+            {
+              key: goal.id,
+              color,
+              points: times.map((time) => ({
+                x: daysBetween(first.date, time.date),
+                y: -time.durationS,
+              })),
+            },
+          ]}
+          goals={[{ key: goal.id, value: -goal.target, color, label: 'Ziel' }]}
+          labels={{
+            max: formatDuration(Math.min(...durations)),
+            min: formatDuration(Math.max(...durations)),
+            start: formatShortDate(first.date),
+            end: formatShortDate(last.date),
+          }}
+          height={120}
+          label={`Zeiten, oben schneller: ${times.map((time) => formatDuration(time.durationS)).join(', ')}. ${words}`}
+          testID="goal-course"
+        />
+      ) : null}
+    </Stack>
   );
 }
 

@@ -10,15 +10,18 @@ import {
   isoWeekNumber,
   startOfWeek,
 } from '../dates';
+import { sportType } from '../sport-types';
 import { normalizeText } from '../text';
 import type { Id, ISODate } from '../types';
 import type { Workout, WorkoutExercise } from '../workouts';
 import type { ProgressMetric } from './progress';
-import { trainingDistanceM } from './track';
+import { formatKm, parseTrackTime, timeFor, trackTimeError, trainingDistanceM } from './track';
+import { TRACK_DISTANCE_MAX_M } from './track-schema';
 import { exerciseLogType } from './training';
 import { formatDuration, parseDuration } from './units';
 
-export const GOAL_KINDS = ['frequency', 'amount', 'performance'] as const;
+/** „distance“ is „Strecke in Zeit“ (spec 0234); apps before it leave such a goal out. */
+export const GOAL_KINDS = ['frequency', 'amount', 'performance', 'distance'] as const;
 export type GoalKind = (typeof GOAL_KINDS)[number];
 export const GOAL_PERIODS = ['week', 'month', 'quarter', 'year'] as const;
 export type GoalPeriod = (typeof GOAL_PERIODS)[number];
@@ -50,6 +53,13 @@ export interface SportGoal {
   /** Leistung: the exercise of the catalogue and its name as a copy (Entscheidung 18). */
   exerciseId?: Id;
   exerciseName?: string;
+  /**
+   * Spec 0234: a Häufigkeits- or Mengenziel counts only this Sportart, none = all of them;
+   * „Strecke in Zeit“ always has one.
+   */
+  sportKey?: string;
+  /** „Strecke in Zeit“: the distance in metres. */
+  distanceM?: number;
   /** Trainings, km, hours, kg, repetitions or seconds. */
   target: number;
   /** A period goal: the first day of its first period (Entscheidung 5). */
@@ -195,12 +205,24 @@ const METRIC_LIMITS: Record<Exclude<GoalMetric, 'time'>, NumberLimits> = {
   reps: { min: 1, max: 999, decimals: 0, unit: 'Wdh.' },
 };
 const TIME_MAX_S = 86_400;
+/** „Strecke in Zeit“ (spec 0234, AC-010). */
+const GOAL_DISTANCE_MIN_M = 100;
+
+export function goalDistanceError(meters: number | undefined): string | undefined {
+  if (meters === undefined) return 'Trag eine Strecke ein';
+  if (meters < GOAL_DISTANCE_MIN_M) return 'Mindestens 0,1 km';
+  return meters > TRACK_DISTANCE_MAX_M ? 'Höchstens 1 000 km' : undefined;
+}
 
 /** A typed Zielwert (AC-002, AC-005, AC-008): blank → no value; otherwise the value or a hint. */
 export function checkGoalTarget(
   text: string,
   what: { kind: GoalKind; period?: GoalPeriod; metric?: GoalMetric },
 ): { value: number | undefined; error?: string } {
+  if (what.kind === 'distance') {
+    const error = trackTimeError(text);
+    return { value: parseTrackTime(text), ...(error ? { error } : {}) };
+  }
   if (what.kind === 'performance' && what.metric === 'time') {
     const trimmed = text.trim();
     if (trimmed === '') return { value: undefined };
@@ -247,7 +269,14 @@ export function checkGoalDraft(
   today: ISODate,
   options: { endsOnChanged?: boolean } = {},
 ): string | undefined {
-  if (draft.kind === 'performance') {
+  if (draft.kind === 'distance') {
+    if (draft.shared) return 'Dieses Ziel gehört einer Person';
+    if (!draft.sportKey) return 'Wähle eine Sportart';
+    const distance = goalDistanceError(draft.distanceM);
+    if (distance) return distance;
+    if (!draft.endsOn) return 'Wähle, bis wann';
+    if ((options.endsOnChanged ?? true) && draft.endsOn <= today) return '„Bis“ liegt nach heute';
+  } else if (draft.kind === 'performance') {
     if (draft.shared) return 'Ein Leistungsziel gehört einer Person';
     if (!draft.exerciseId || !draft.exerciseName?.trim()) return 'Wähle eine Übung';
     if (draft.metric !== 'weight' && draft.metric !== 'reps' && draft.metric !== 'time') {
@@ -264,7 +293,10 @@ export function checkGoalDraft(
       return 'Wähle km oder Stunden';
     }
   }
-  const text = draft.metric === 'time' ? formatDuration(draft.target) : formatDecimal(draft.target);
+  const text =
+    draft.metric === 'time' || draft.kind === 'distance'
+      ? formatDuration(draft.target)
+      : formatDecimal(draft.target);
   const target = checkGoalTarget(text, draft);
   if (target.error) return target.error;
   if (target.value === undefined || Math.abs(target.value - draft.target) > 1e-9) {
@@ -298,8 +330,28 @@ function singlePeriodName(start: ISODate, period: GoalPeriod): string {
   }
 }
 
-/** „3 × pro Woche“, „100 km im Monat“, „Bankdrücken 90 kg bis 31.3.“ (Entscheidung 14). */
+/** „5 km unter 25:00“; another Sportart than Laufen stands in front („Radfahren: 40 km …“). */
+function distanceTitle(goal: SportGoal): string {
+  const sport =
+    goal.sportKey && goal.sportKey !== 'running' ? `${sportType(goal.sportKey).name}: ` : '';
+  return `${sport}${formatKm(goal.distanceM ?? 0)} unter ${formatDuration(goal.target)}`;
+}
+
+/** Spec 0234, AC-003: a goal that counts every training says so. */
+export function goalScopeText(goal: SportGoal): string | undefined {
+  return goal.period && !goal.sportKey && (goal.kind === 'frequency' || goal.kind === 'amount')
+    ? 'alle Sportarten'
+    : undefined;
+}
+
+/**
+ * „3 × pro Woche“, „100 km im Monat“, „10 km Laufen pro Woche“, „Bankdrücken 90 kg bis 31.3.“
+ * (Entscheidung 14; spec 0234).
+ */
 export function goalTitle(goal: SportGoal): string {
+  if (goal.kind === 'distance') {
+    return `${distanceTitle(goal)}${goal.endsOn ? ` bis ${formatShortDate(goal.endsOn)}` : ''}`;
+  }
   if (goal.kind === 'performance') {
     const by = goal.endsOn ? ` bis ${formatShortDate(goal.endsOn)}` : '';
     return `${goal.exerciseName ?? ''} ${formatGoalValue(goal.target, goal.metric)}${by}`;
@@ -316,7 +368,8 @@ export function goalTitle(goal: SportGoal): string {
     goal.kind === 'frequency'
       ? `${Math.round(goal.target)} ×`
       : formatGoalValue(goal.target, goal.metric);
-  return `${goal.shared ? 'Gemeinsam ' : ''}${amount} ${when}`;
+  const sport = goal.sportKey ? ` ${sportType(goal.sportKey).name}` : '';
+  return `${goal.shared ? 'Gemeinsam ' : ''}${amount}${sport} ${when}`;
 }
 
 // --- Counting ------------------------------------------------------------------------------------
@@ -338,13 +391,24 @@ export function distanceHint(
   workouts: readonly Workout[],
   state: GoalState,
 ): string | undefined {
-  if (goal.metric !== 'km' || state === 'upcoming' || hasDistance(workouts)) return undefined;
+  if (goal.metric !== 'km' || state === 'upcoming') return undefined;
+  const own = goal.sportKey
+    ? workouts.filter((workout) => workout.sportKey === goal.sportKey)
+    : workouts;
+  if (hasDistance(own)) return undefined;
   return 'Noch keine Strecke erfasst';
 }
 
-/** The finished trainings a goal counts: the person's, or everyone's when shared (AC-022). */
+/**
+ * The finished trainings a goal counts: the person's, or everyone's when shared (AC-022), of its
+ * Sportart when it has one (spec 0234, REQ-001).
+ */
 function counted(goal: SportGoal, workout: Workout): boolean {
-  return workout.status === 'done' && (goal.shared || workout.memberId === goal.memberId);
+  return (
+    workout.status === 'done' &&
+    (goal.shared || workout.memberId === goal.memberId) &&
+    (goal.sportKey === undefined || workout.sportKey === goal.sportKey)
+  );
 }
 
 /** What one training adds to a Häufigkeits- or Mengenziel: 1, km or hours. */
@@ -433,7 +497,25 @@ export interface PerformanceProgress {
   trend: GoalTrend;
 }
 
-export type GoalProgress = PeriodProgress | PerformanceProgress;
+export interface DistanceTime {
+  date: ISODate;
+  durationS: number;
+}
+
+/** „Strecke in Zeit“ (spec 0234, REQ-002). */
+export interface DistanceProgress {
+  kind: 'distance';
+  /** The best time so far in seconds; once an older one beats the goal, the best since its start. */
+  best?: number;
+  fraction: number;
+  reachedOn?: ISODate;
+  /** The course from 12 weeks before the goal, oldest first. */
+  times: DistanceTime[];
+  /** There is a time under the goal from before it started: only a new one reaches it. */
+  beatenBefore: boolean;
+}
+
+export type GoalProgress = PeriodProgress | PerformanceProgress | DistanceProgress;
 
 /** Least squares through the points; undefined for fewer than two different x. */
 export function linearTrend(
@@ -523,6 +605,66 @@ function performanceProgress(goal: SportGoal, workouts: readonly Workout[], toda
   };
 }
 
+/** The person's fastest time over a distance so far, for „Ziel setzen“ (spec 0234, AC-005). */
+export function bestDistanceTime(
+  workouts: readonly Workout[],
+  memberId: Id,
+  sportKey: string,
+  meters: number,
+  today: ISODate,
+): number | undefined {
+  const times = workouts.flatMap((workout) =>
+    workout.status === 'done' &&
+    workout.memberId === memberId &&
+    workout.sportKey === sportKey &&
+    workout.date <= today
+      ? (timeFor(workout, meters) ?? [])
+      : [],
+  );
+  return times.length > 0 ? Math.min(...times) : undefined;
+}
+
+/** Times only from `timeFor`: whole trainings or full kilometres, never intervals (AC-006, AC-007). */
+function distanceProgress(
+  goal: SportGoal,
+  workouts: readonly Workout[],
+  today: ISODate,
+): DistanceProgress {
+  const all = workouts
+    .flatMap((workout): DistanceTime[] => {
+      if (!counted(goal, workout) || workout.date > today) return [];
+      const durationS = timeFor(workout, goal.distanceM ?? Number.POSITIVE_INFINITY);
+      return durationS === undefined ? [] : [{ date: workout.date, durationS }];
+    })
+    .sort((a, b) => a.date.localeCompare(b.date));
+  const fastest = (times: readonly DistanceTime[]) =>
+    times.length > 0 ? Math.min(...times.map((time) => time.durationS)) : undefined;
+  const before = fastest(all.filter((time) => time.date < goal.startsOn));
+  const since = all.filter((time) => time.date >= goal.startsOn);
+  const beatenBefore = before !== undefined && before < goal.target;
+  const best = beatenBefore ? fastest(since) : fastest(all);
+  const reachedOn = since.find((time) => time.durationS < goal.target)?.date;
+  const from = addDays(goal.startsOn, -TREND_WEEKS * 7);
+  let fraction = 0;
+  if (reachedOn) fraction = 1;
+  else if (best !== undefined) {
+    // From the best before the goal to the goal; without a slower one before, how near the best is.
+    fraction =
+      before !== undefined && before > goal.target
+        ? (before - best) / (before - goal.target)
+        : goal.target / best;
+  }
+  return {
+    kind: 'distance',
+    ...(best !== undefined ? { best } : {}),
+    // A time equal to the goal is not under it: the bar is full only once it is reached.
+    fraction: reachedOn ? 1 : Math.min(0.99, fraction),
+    ...(reachedOn ? { reachedOn } : {}),
+    times: all.filter((time) => time.date >= from),
+    beatenBefore,
+  };
+}
+
 function periodProgress(
   goal: SportGoal,
   workouts: readonly Workout[],
@@ -600,6 +742,7 @@ export function goalProgress(
   workouts: readonly Workout[],
   today: ISODate,
 ): GoalProgress {
+  if (goal.kind === 'distance') return distanceProgress(goal, workouts, today);
   return goal.kind === 'performance'
     ? performanceProgress(goal, workouts, today)
     : periodProgress(goal, workouts, today);
@@ -639,6 +782,18 @@ function daysLeftText(daysLeft: number): string {
 export function goalProgressText(goal: SportGoal, progress: GoalProgress, today: ISODate): string {
   const state = goalState(goal, progress, today);
   if (state === 'upcoming') return `startet am ${formatShortDate(goal.startsOn)}`;
+  if (progress.kind === 'distance') {
+    const { best } = progress;
+    if (best === undefined) {
+      return progress.beatenBefore
+        ? `seit dem ${formatShortDate(goal.startsOn)} noch keine Zeit`
+        : 'noch keine Zeit';
+    }
+    if (progress.reachedOn) return `${formatDuration(best)} · erreicht`;
+    // „Unter 25:00“: 25:00 itself is a second short.
+    const missing = Math.max(1, best - goal.target);
+    return `bisher ${formatDuration(best)} · noch ${formatDuration(missing)}`;
+  }
   if (progress.kind === 'performance') {
     const value =
       progress.current === undefined
@@ -652,6 +807,15 @@ export function goalProgressText(goal: SportGoal, progress: GoalProgress, today:
   if (progress.value >= goal.target - 1e-9) return `${amounts} · erreicht`;
   if (today < progress.from || today > progress.to) return amounts;
   return `${amounts} · ${daysLeftText(progress.daysLeft)}`;
+}
+
+/** Spec 0234, AC-005: the course in words, „Zuletzt 27:10 · 26:40 · 26:10“ (the newest last). */
+export function goalCourseText(progress: GoalProgress): string | undefined {
+  if (progress.kind !== 'distance' || progress.times.length === 0) return undefined;
+  return `Zuletzt ${progress.times
+    .slice(-3)
+    .map((time) => formatDuration(time.durationS))
+    .join(' · ')}`;
 }
 
 /** REQ-008: „Hochrechnung ≈ 131 km“. */

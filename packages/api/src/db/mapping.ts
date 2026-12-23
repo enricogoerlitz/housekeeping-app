@@ -133,6 +133,8 @@ import {
   isGoalPeriod,
   type SportGoal,
   type WorkoutTemplate,
+  type CircuitTemplate,
+  CircuitConfigSchema,
 } from '@housekeeping/core';
 import { z } from 'zod';
 
@@ -618,6 +620,8 @@ const sportGoalRow = (householdId: string, goal: SportGoal) =>
     metric: goal.metric ?? null,
     exercise_id: goal.exerciseId ?? null,
     exercise_name: goal.exerciseName ?? null,
+    sport_key: goal.sportKey ?? null,
+    distance_m: goal.distanceM ?? null,
     target: goal.target,
     starts_on: goal.startsOn,
     ends_on: goal.endsOn ?? null,
@@ -632,6 +636,22 @@ const workoutTemplateRow = (householdId: string, template: WorkoutTemplate) =>
     name: template.name,
     sport_key: template.sportKey,
     exercises: json(template.exercises),
+    created_by: template.createdBy,
+  }));
+
+// Spec 0234: a Timer-Vorlage of the Zirkel-Timer.
+const circuitTemplateRow = (householdId: string, template: CircuitTemplate) =>
+  single('circuit_templates', householdId, template, () => ({
+    id: template.id,
+    household_id: householdId,
+    name: template.name,
+    rounds: template.config.rounds,
+    stations: template.config.stations,
+    work_s: template.config.workS,
+    rest_s: template.config.restS,
+    round_rest_s: template.config.roundRestS,
+    countdown_s: template.config.countdownS,
+    station_names: template.config.stationNames,
     created_by: template.createdBy,
   }));
 
@@ -1000,6 +1020,7 @@ export function householdToRows(data: HouseholdData): HouseholdRows {
     ...data.weightEntries.map((entry) => weightEntryRow(householdId, entry)),
     ...data.sportGoals.map((goal) => sportGoalRow(householdId, goal)),
     ...data.workoutTemplates.map((template) => workoutTemplateRow(householdId, template)),
+    ...data.circuitTemplates.map((template) => circuitTemplateRow(householdId, template)),
     ...(data.notificationSettings ? [settingsRow(householdId, data.notificationSettings)] : []),
   ];
   const result: HouseholdRows = {
@@ -1062,6 +1083,7 @@ export function householdToRows(data: HouseholdData): HouseholdRows {
     weight_entries: [],
     sport_goals: [],
     workout_templates: [],
+    circuit_templates: [],
     notification_settings: [],
   };
   for (const part of parts) {
@@ -1401,6 +1423,8 @@ function toSportGoal(row: Row): SportGoal | undefined {
     metric: r.metric && isGoalMetric(r.metric) ? r.metric : undefined,
     exerciseId: opt(r.exercise_id),
     exerciseName: opt(r.exercise_name),
+    sportKey: opt(r.sport_key),
+    distanceM: opt(r.distance_m),
     target: r.target ?? 0,
     startsOn: r.starts_on ?? '',
     endsOn: opt(r.ends_on),
@@ -1420,6 +1444,22 @@ function toWorkoutTemplate(row: Row): WorkoutTemplate {
     exercises: ExercisesSchema.safeParse(r.exercises).data ?? [],
     createdBy: r.created_by ?? null,
   };
+}
+
+/** Spec 0234: a Timer-Vorlage; one this version cannot start is left out. */
+function toCircuitTemplate(row: Row): CircuitTemplate | undefined {
+  const r = row as Cached<'circuit_templates'>;
+  const config = CircuitConfigSchema.safeParse({
+    rounds: r.rounds,
+    stations: r.stations,
+    workS: r.work_s,
+    restS: r.rest_s,
+    roundRestS: r.round_rest_s,
+    countdownS: r.countdown_s,
+    stationNames: r.station_names ?? [],
+  });
+  if (!config.success || !r.name) return undefined;
+  return { id: r.id, name: r.name, config: config.data, createdBy: r.created_by ?? null };
 }
 
 /** Spec 0135: the stored pictures of the Mitschrift; left out while there are none. */
@@ -2062,6 +2102,12 @@ export function rowsToHousehold(
     workoutTemplates: reuse(
       previous?.workoutTemplates,
       plain(tables, 'workout_templates', 'created', toWorkoutTemplate),
+    ),
+    circuitTemplates: reuse(
+      previous?.circuitTemplates,
+      plain(tables, 'circuit_templates', 'created', toCircuitTemplate).filter(
+        (template): template is CircuitTemplate => template !== undefined,
+      ),
     ),
     sportGoals: reuse(
       previous?.sportGoals,

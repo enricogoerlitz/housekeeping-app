@@ -20,6 +20,8 @@
 import {
   APP_VIEWS,
   acknowledgedAfter,
+  CIRCUIT_NAME_MAX,
+  CircuitConfigSchema,
   addDays,
   compareTimestamps,
   laterEditedAt,
@@ -1138,9 +1140,26 @@ function checkGoalRow(table: string, row: Row): void {
   const none = (value: unknown) => value == null;
   const date = (value: unknown) =>
     none(value) || (String(value) >= '2000-01-01' && String(value) <= '2100-12-31');
+  const noDistance = none(row.distance_m);
   let shape = false;
-  if (row.kind === 'frequency') {
+  if (row.kind === 'distance') {
     shape =
+      none(row.period) &&
+      none(row.metric) &&
+      none(row.exercise_id) &&
+      none(row.exercise_name) &&
+      !none(row.sport_key) &&
+      !none(row.ends_on) &&
+      typeof row.distance_m === 'number' &&
+      Number.isInteger(row.distance_m) &&
+      row.distance_m >= 100 &&
+      row.distance_m <= 1_000_000 &&
+      whole &&
+      target >= 60 &&
+      target <= 86_400;
+  } else if (row.kind === 'frequency') {
+    shape =
+      noDistance &&
       (row.period === 'week' || row.period === 'month') &&
       none(row.metric) &&
       none(row.exercise_id) &&
@@ -1150,6 +1169,7 @@ function checkGoalRow(table: string, row: Row): void {
       target <= (row.period === 'week' ? 14 : 60);
   } else if (row.kind === 'amount') {
     shape =
+      noDistance &&
       ['week', 'month', 'quarter', 'year'].includes(String(row.period)) &&
       none(row.exercise_id) &&
       none(row.exercise_name) &&
@@ -1158,6 +1178,8 @@ function checkGoalRow(table: string, row: Row): void {
   } else if (row.kind === 'performance') {
     const name = typeof row.exercise_name === 'string' ? row.exercise_name : '';
     shape =
+      noDistance &&
+      none(row.sport_key) &&
       none(row.period) &&
       !none(row.exercise_id) &&
       name.trim() !== '' &&
@@ -1169,7 +1191,9 @@ function checkGoalRow(table: string, row: Row): void {
   }
   const valid =
     shape &&
-    (row.shared !== true || (none(row.member_id) && row.kind !== 'performance')) &&
+    (none(row.sport_key) || isSportKey(String(row.sport_key))) &&
+    (row.shared !== true ||
+      (none(row.member_id) && (row.kind === 'frequency' || row.kind === 'amount'))) &&
     date(row.starts_on) &&
     !none(row.starts_on) &&
     date(row.ends_on) &&
@@ -1189,12 +1213,36 @@ function checkTemplateRow(table: string, row: Row): void {
   if (!valid) throw new TransportError('permanent', '23514', 400);
 }
 
+/** The checks of circuit_templates and its unique name per household (spec 0234, AC-017, AC-018). */
+function checkCircuitRow(table: string, row: Row, tables: TableRows): void {
+  if (table !== 'circuit_templates') return;
+  const name = typeof row.name === 'string' ? row.name : '';
+  const config = CircuitConfigSchema.safeParse({
+    rounds: row.rounds,
+    stations: row.stations,
+    workS: row.work_s,
+    restS: row.rest_s,
+    roundRestS: row.round_rest_s,
+    countdownS: row.countdown_s,
+    stationNames: row.station_names,
+  });
+  if (!config.success || name.trim() === '' || [...name].length > CIRCUIT_NAME_MAX) {
+    throw new TransportError('permanent', '23514', 400);
+  }
+  const key = (value: unknown) => String(value).trim().toLowerCase();
+  const clash = Object.values(tables.circuit_templates ?? {}).some(
+    (other) => other.id !== row.id && key(other.name) === key(name),
+  );
+  if (clash) throw new TransportError('permanent', '23505', 409);
+}
+
 /** Row checks of the database that a client bug could break (spec 0004, 0006, 0007). */
 function checkRow(householdId: string, table: string, row: Row, tables: TableRows): void {
   checkNotificationColumns(table, row);
   checkBodyRow(table, row, tables);
   checkGoalRow(table, row);
   checkTemplateRow(table, row);
+  checkCircuitRow(table, row, tables);
   // item_comments_one_target, item_comments_text_valid (spec 0098, REQ-003).
   if (table === 'item_comments') {
     const targets = [row.recipe_id, row.restaurant_id, row.activity_id].filter((id) => id != null);
@@ -1598,9 +1646,11 @@ export function createFakeServer(): FakeServer {
         }
       }
       // Spec 0142: her templates stay the household's, without a creator.
-      for (const row of Object.values(next.workout_templates ?? {})) {
-        if (row.created_by === profileId) {
-          next = withRow(next, 'workout_templates', { ...row, created_by: null });
+      for (const table of ['workout_templates', 'circuit_templates']) {
+        for (const row of Object.values(next[table] ?? {})) {
+          if (row.created_by === profileId) {
+            next = withRow(next, table, { ...row, created_by: null });
+          }
         }
       }
       return [next, undefined];
@@ -2816,6 +2866,8 @@ export function createFakeServer(): FakeServer {
                                     metric: null,
                                     exercise_id: null,
                                     exercise_name: null,
+                                    sport_key: null,
+                                    distance_m: null,
                                     ends_on: null,
                                     archived_on: null,
                                   }
@@ -2833,7 +2885,9 @@ export function createFakeServer(): FakeServer {
               op.table === 'item_comments'
                 ? { author_id: userId }
                 : {}),
-              ...(op.table === 'activities' || op.table === 'workout_templates'
+              ...(op.table === 'activities' ||
+              op.table === 'workout_templates' ||
+              op.table === 'circuit_templates'
                 ? { created_by: userId }
                 : {}),
             }),

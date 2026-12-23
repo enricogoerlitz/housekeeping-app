@@ -2147,7 +2147,8 @@ von ihr hängt (Spec 0136). Unter „Ziele“ stehen gemeinsame Ziele immer (Spe
 ### Ziel (Sport)
 
 Was sich eine Person – oder der Haushalt „Gemeinsam“ – in Sport vornimmt, als
-[Häufigkeitsziel](#häufigkeitsziel), [Mengenziel](#mengenziel) oder [Leistungsziel](#leistungsziel).
+[Häufigkeitsziel](#häufigkeitsziel), [Mengenziel](#mengenziel), [Leistungsziel](#leistungsziel) oder
+[Strecke in Zeit](#strecke-in-zeit); Häufigkeit und Menge für alle Sportarten oder eine (Spec 0234).
 Alle im Haushalt sehen alle Ziele; ändern darf ein eigenes Ziel nur die Person selbst, ein
 [gemeinsames Ziel](#gemeinsames-ziel) jedes Mitglied. Ein Ziel ist aktiv, bevorstehend, erreicht,
 abgelaufen oder archiviert; erreichte stehen noch 7 Tage auf „Heute“ (Spec 0138).
@@ -2174,6 +2175,15 @@ Trainings, z. B. „100 km im Monat“, mit
 
 - **Im Code:** `kind = 'amount'`, Wert `km` / `hours`, `trainingDistanceM` (Spec 0139)
 - **Nicht verwenden:** Volumenziel ([Volumen](#volumen) ist Gewicht × Wiederholungen)
+
+### Strecke in Zeit
+
+Ein eigenes [Ziel](#ziel-sport), eine Strecke unter einer Zeit zu schaffen, z. B. „5 km unter 25:00 bis 31.3.“, für
+Laufen oder eine andere Sportart mit Strecke. Zeigt die bisher beste Zeit, was fehlt und den Verlauf. Es zählen
+ganze Trainings ab dieser Strecke und volle Kilometer am Stück, keine Intervalle (Spec 0234).
+
+- **Im Code:** `kind = 'distance'`, `distanceM`, `timeFor`, `goalCourseText`
+- **Nicht verwenden:** Zeitziel, Rennziel, Pace-Ziel
 
 ### Leistungsziel
 
@@ -2238,11 +2248,13 @@ Runde die **Rundenpause**; am Ende „Geschafft“ mit Gesamtzeit. Stationen hab
 
 ### Timer-Vorlage
 
-Gemerkte Einstellungen eines Zirkel-Timers auf diesem Gerät, z. B. „Tabata“ (8 × 20/10). Jeder Start
-merkt seine Einstellungen; zuletzt benutzte zuerst, höchstens 12. Keine Tabelle, kein Sync: sie liegt
-in den Geräte-Einstellungen (Spec 0131).
+Gespeicherte Einstellungen eines Zirkel-Timers, z. B. „Tabata“ (8 × 20/10). Mit Namen gehört sie dem
+Haushalt und ist auf allen Geräten; jeder Name kommt einmal vor. Ansehen und starten geht ohne Netz, speichern,
+ändern und löschen nur online. Auf dem Gerät bleiben die Beispiele, ohne Namen gestartete Zirkel und was
+noch nicht im Haushalt ist („nur auf diesem Gerät“, Spec 0131, 0234).
 
-- **Im Code:** `TimerTemplate`, `rememberTemplate`, `LocalSettings.timerTemplates`
+- **Im Code:** `CircuitTemplate`, Tabelle `circuit_templates`, `createCircuitTemplate`, `takeOverCircuits`; auf dem
+  Gerät `TimerTemplate`, `LocalSettings.timerTemplates`; `circuitChoices`
 - **Nicht verwenden:** Vorlage allein außerhalb des Zirkel-Timers (das Wort ist für Wochen reserviert), Preset
 
 ### Offline-Warteschlange

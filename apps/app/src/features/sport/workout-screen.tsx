@@ -592,6 +592,7 @@ function TrainingActions(props: {
         <CircuitSheet
           key={`circuit-${circuit.shown.opening}`}
           visible={circuit.shown.visible}
+          workoutId={workout.id}
           onClose={circuit.close}
         />
       ) : null}

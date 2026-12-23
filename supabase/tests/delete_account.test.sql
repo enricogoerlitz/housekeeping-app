@@ -171,6 +171,8 @@ update public.workouts set note = 'Gut gemacht' where id = tests.fx('workout_enr
 select tests.clear_authentication();
 insert into public.workout_templates (household_id, name, sport_key, created_by)
 values (tests.fx('home'), 'Beine', 'strength', tests.fx('nadja'));
+insert into public.circuit_templates (household_id, name, rounds, stations, work_s, rest_s, round_rest_s, countdown_s, created_by)
+values (tests.fx('home'), 'Bauch', 3, 6, 45, 15, 60, 10, tests.fx('nadja'));
 insert into public.body_profiles (household_id, member_id, height_cm)
 select tests.fx('home'), tests.fx(m), 170 from unnest(array['nadja', 'enrico']) m;
 insert into public.weight_entries (household_id, member_id, measured_on, weight_kg)

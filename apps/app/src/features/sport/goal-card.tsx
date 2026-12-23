@@ -3,7 +3,9 @@ import {
   distanceHint,
   FORMER_MEMBER,
   goalClosedText,
+  goalCourseText,
   goalProgressText,
+  goalScopeText,
   goalStreakText,
   goalTitle,
   isFormerGoal,
@@ -47,6 +49,9 @@ export function GoalCard(props: {
     progress.kind === 'period' && goal.kind === 'frequency'
       ? goalStreakText(progress.streak, goal.period)
       : undefined,
+    // Spec 0234: „alle Sportarten“, and the last times of „Strecke in Zeit“.
+    goalScopeText(goal),
+    goalCourseText(progress),
     state === 'active' ? projectionText(goal, progress) : undefined,
     state === 'active' ? trendText(goal, progress) : undefined,
     distanceHint(goal, workouts, state),

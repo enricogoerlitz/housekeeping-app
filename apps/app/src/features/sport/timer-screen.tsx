@@ -1,8 +1,13 @@
+import { useCurrentMemberId, useSportTypes, useToday, useWorkouts } from '@housekeeping/api';
 import {
+  circuitIntervalsDone,
+  circuitTotal,
   templateSummary,
   timerClock,
   timerState,
   timerTexts,
+  workoutOfDay,
+  workoutTitle,
   type PhaseKind,
   type TimerCue,
   type TimerRun,
@@ -205,6 +210,7 @@ function TimerBody(props: {
               <Text variant="body" color="muted">
                 {templateSummary(run.config)}
               </Text>
+              {run.set ? null : <CircuitInTraining run={run} now={now} />}
             </>
           ) : null}
         </Stack>
@@ -347,6 +353,72 @@ function TimerBody(props: {
         </Row>
       )}
     </View>
+  );
+}
+
+/**
+ * Spec 0234, REQ-006: what the finished Zirkel wrote into its training, with „Rückgängig“; without
+ * one (started from the timer's own page, ended early, taken back) the offer to enter it.
+ */
+function CircuitInTraining(props: { run: Extract<TimerRun, { mode: 'circuit' }>; now: number }) {
+  const timer = useSportTimer();
+  const { run, now } = props;
+  const workouts = useWorkouts();
+  const sportTypes = useSportTypes();
+  const me = useCurrentMemberId();
+  const today = useToday();
+  const entry = run.entry && !run.entry.undone ? run.entry : undefined;
+  const own = workouts.find((workout) => workout.id === (entry?.workoutId ?? run.workoutId));
+  if (entry) {
+    return (
+      <Stack gap={4} style={{ alignItems: 'center', marginTop: 12 }}>
+        <Text variant="bodyStrong" style={{ textAlign: 'center' }} testID="sport-timer-entered">
+          {entry.durationS !== undefined
+            ? `Im Training eingetragen: Dauer ${timerClock(entry.durationS * 1000)}`
+            : own?.durationS != null
+              ? 'Im Training notiert, deine Dauer bleibt'
+              : 'Im Training notiert'}
+        </Text>
+        <Row justify="center">
+          <Button
+            label="Rückgängig"
+            variant="link"
+            onPress={timer.takeBackEntry}
+            testID="sport-timer-entry-undo"
+          />
+        </Row>
+      </Stack>
+    );
+  }
+  // It enters itself in a moment.
+  if (own && !run.entry && circuitTotal(run, now) !== undefined) return null;
+  if (circuitIntervalsDone(run, now) === 0) return null;
+  const training = own ?? workoutOfDay(workouts, me, today);
+  return (
+    <Stack gap={4} style={{ alignItems: 'center', marginTop: 12 }}>
+      {training ? (
+        <Row justify="center">
+          <Button
+            label={`In „${workoutTitle(training, sportTypes)}“ eintragen`}
+            icon="plus"
+            variant="link"
+            onPress={() => timer.enterInto(training.id)}
+            testID="sport-timer-enter"
+          />
+        </Row>
+      ) : null}
+      {own ? null : (
+        <Row justify="center">
+          <Button
+            label="Als Training eintragen"
+            icon="plus"
+            variant="link"
+            onPress={timer.enterAsTraining}
+            testID="sport-timer-enter-new"
+          />
+        </Row>
+      )}
+    </Stack>
   );
 }
 

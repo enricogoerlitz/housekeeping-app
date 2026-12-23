@@ -1,35 +1,63 @@
-import { changeTraining } from '@housekeeping/api';
+import {
+  changeCircuitTemplate,
+  changeTraining,
+  deleteCircuitTemplate,
+  deleteWorkout,
+  saveWorkout,
+  takeOverCircuits,
+  useActiveHouseholdId,
+  useCircuitTemplates,
+  useCurrentMemberId,
+  useToday,
+} from '@housekeeping/api';
 import {
   adjustRest,
   backStation,
+  circuitChoices,
+  circuitTemplateNamed,
+  circuitTotal,
   endTimer,
+  enterCircuit,
   finishedSetCountdown,
   pauseTimer,
   rememberTemplate,
   removeTemplate,
+  sameCircuit,
   setCountdownEndAt,
   resumeTimer,
   skipPhase,
+  takeBackCircuit,
   startCircuit,
   startRestTimer,
   startSetCountdown,
   tickTimedSet,
   timerCues,
   timerState,
+  type CircuitChoice,
   type CircuitConfig,
+  type CircuitEntry,
   type RestSource,
   type SetSource,
   type TimerCue,
   type TimerRun,
-  type TimerTemplate,
 } from '@housekeeping/core';
-import { useWakeLock } from '@housekeeping/ui';
-import { useRouter } from 'expo-router';
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { toast, useWakeLock } from '@housekeeping/ui';
+import { usePathname, useRouter } from 'expo-router';
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 import { Platform } from 'react-native';
 
-import { useSettings } from '@/lib/settings';
+import { undoAction, useOnlineOnly } from '@/features/shell/offline';
+import { storedTimerRun, useSettings, type LocalSettings } from '@/lib/settings';
 
+import { tellRefusal } from './training-change';
 import { isTimerSoundUnlocked, playTimerCue, unlockTimerSound } from './timer-sound';
 
 /** The address of the full screen. */
@@ -37,7 +65,8 @@ export const TIMER_PATH = '/sport/timer';
 
 interface TimerContextValue {
   run?: TimerRun;
-  templates: TimerTemplate[];
+  /** The household's templates and this device's, the one started last first (spec 0234). */
+  templates: CircuitChoice[];
   soundWhenMuted: boolean;
   setSoundWhenMuted: (on: boolean) => void;
   /**
@@ -49,8 +78,11 @@ interface TimerContextValue {
    * it runs out, the set is ticked off and the exercise's rest starts.
    */
   startSetCountdown: (set: SetSource, durationS: number, name: string) => void;
-  /** From a tap: starts a Zirkel-Timer, remembers it as template, opens the full screen. */
-  startCircuit: (config: CircuitConfig, name: string) => void;
+  /**
+   * From a tap: starts a Zirkel-Timer and opens the full screen. A new name becomes a template of
+   * the household (spec 0234, AC-014); `workoutId` is the training that gets its time at the end.
+   */
+  startCircuit: (config: CircuitConfig, name: string, workoutId?: string) => void;
   /** „Nochmal“: the same timer from the start. */
   again: () => void;
   pause: () => void;
@@ -61,7 +93,15 @@ interface TimerContextValue {
   end: () => void;
   /** „Fertig“: no timer any more. */
   clear: () => void;
-  removeTemplate: (id: string) => void;
+  /** „Als Vorlage speichern“ or „Vorlage ändern“ for the household (spec 0234, REQ-004). */
+  saveTemplate: (config: CircuitConfig, name: string) => void;
+  removeTemplate: (template: CircuitChoice) => void;
+  /** Spec 0234, REQ-006: enters the finished Zirkel into a training of the user's choice … */
+  enterInto: (workoutId: string) => void;
+  /** … or as a training of today. */
+  enterAsTraining: () => void;
+  /** „Rückgängig“ of the entry. */
+  takeBackEntry: () => void;
 }
 
 const TimerContext = createContext<TimerContextValue | undefined>(undefined);
@@ -71,6 +111,54 @@ export function useSportTimer(): TimerContextValue {
   if (!value) throw new Error('useSportTimer must be used inside TimerProvider');
   return value;
 }
+
+/** Writes the finished Zirkel into the training; undefined when that is gone or cannot change. */
+function enterRun(run: TimerRun, workoutId: string, now: number): CircuitEntry | undefined {
+  let entry: CircuitEntry | undefined;
+  try {
+    changeTraining(workoutId, (workout) => {
+      const entered = enterCircuit(workout, run, now);
+      entry = entered.entry;
+      return entered.workout;
+    });
+  } catch {
+    // A former member's training, or no household any more: it is offered on the timer instead.
+    return undefined;
+  }
+  return entry && (entry.line !== undefined || entry.durationS !== undefined) ? entry : undefined;
+}
+
+/** Takes the entry out of its training again; one made only for it goes. */
+function takeBack(entry: CircuitEntry): void {
+  let untouched = false;
+  const changed = changeTraining(entry.workoutId, (workout) => {
+    const before = takeBackCircuit(workout, entry);
+    untouched =
+      entry.created === true &&
+      before.note === null &&
+      before.durationS === null &&
+      before.exercises.length === 0 &&
+      !before.capture;
+    return untouched ? workout : before;
+  });
+  if (untouched && !changed) deleteWorkout(entry.workoutId);
+}
+
+/** A template of this device is the household's now; its place in the list stays (last started). */
+const movedHome = (deviceId: string, id: string | undefined) => (current: LocalSettings) => {
+  const usedAt = current.timerTemplates.find((template) => template.id === deviceId)?.usedAt;
+  return {
+    timerTemplates: removeTemplate(current.timerTemplates, deviceId),
+    ...(id !== undefined && usedAt !== undefined
+      ? {
+          circuitUses: {
+            ...current.circuitUses,
+            [id]: Math.max(usedAt, current.circuitUses[id] ?? 0),
+          },
+        }
+      : {}),
+  };
+};
 
 const cueListeners = new Set<(cue: TimerCue) => void>();
 
@@ -103,7 +191,11 @@ export function useTimerNow(ticking: boolean): number {
 export function TimerProvider(props: { children: ReactNode }) {
   const settings = useSettings();
   const router = useRouter();
-  const { timerRun: run, timerTemplates: templates, timerSoundWhenMuted, update } = settings;
+  const { timerRun: run, timerTemplates: own, circuitUses, timerSoundWhenMuted, update } = settings;
+  const household = useCircuitTemplates();
+  const me = useCurrentMemberId();
+  const today = useToday();
+  const online = useOnlineOnly();
   const running = run !== undefined;
 
   // After a reload the browser lets the page sound and hold the screen on only after a gesture:
@@ -137,17 +229,34 @@ export function TimerProvider(props: { children: ReactNode }) {
       update({ timerRun: started });
       router.push(TIMER_PATH);
     };
-    const startOne = (config: CircuitConfig, name: string) => {
+    // On this device first, so it is never lost; from there to the household (spec 0234, AC-014).
+    const bringHome = (config: CircuitConfig, name: string, arrived?: () => void) => {
+      const list = rememberTemplate(own, { name, config }, Date.now(), crypto.randomUUID());
+      update({ timerTemplates: list });
+      if (online.disabled || !name.trim()) return;
+      void takeOverCircuits(list.slice(0, 1), (deviceId, id) => {
+        update(movedHome(deviceId, id));
+        arrived?.();
+      });
+    };
+    const startOne = (config: CircuitConfig, name: string, workoutId?: string) => {
       const now = Date.now();
       unlockTimerSound(timerSoundWhenMuted);
-      update({
-        timerRun: startCircuit(config, now, crypto.randomUUID(), name),
-        timerTemplates: rememberTemplate(templates, { name, config }, now, crypto.randomUUID()),
-      });
+      update({ timerRun: startCircuit(config, now, crypto.randomUUID(), name, workoutId) });
+      const known = circuitTemplateNamed(household, name);
+      if (known) update({ circuitUses: { ...circuitUses, [known.id]: now } });
+      // Other settings today do not change the household's template; this device remembers them.
+      if (!known || !sameCircuit(known.config, config)) bringHome(config, known ? '' : name);
+    };
+    const enter = (workoutId: string) => {
+      if (!run) return;
+      const entry = enterRun(run, workoutId, Date.now());
+      if (entry) update({ timerRun: { ...run, entry } as TimerRun });
+      else toast.show({ message: 'Dieses Training lässt sich nicht ändern.' });
     };
     return {
       run,
-      templates,
+      templates: circuitChoices(household, own, circuitUses),
       soundWhenMuted: timerSoundWhenMuted,
       setSoundWhenMuted: (on) => update({ timerSoundWhenMuted: on }),
       startRest: (seconds, options) => {
@@ -163,8 +272,8 @@ export function TimerProvider(props: { children: ReactNode }) {
           timerRun: startSetCountdown(durationS, Date.now(), crypto.randomUUID(), set, name),
         });
       },
-      startCircuit: (config, name) => {
-        startOne(config, name);
+      startCircuit: (config, name, workoutId) => {
+        startOne(config, name, workoutId);
         router.push(TIMER_PATH);
       },
       again: () => {
@@ -175,7 +284,7 @@ export function TimerProvider(props: { children: ReactNode }) {
           timerRun:
             run.mode === 'rest'
               ? startRestTimer(run.restS, now, crypto.randomUUID(), run.source)
-              : startCircuit(run.config, now, crypto.randomUUID(), run.name),
+              : startCircuit(run.config, now, crypto.randomUUID(), run.name, run.workoutId),
         });
       },
       pause: () => change(pauseTimer),
@@ -193,9 +302,83 @@ export function TimerProvider(props: { children: ReactNode }) {
       },
       end: () => change(endTimer),
       clear: () => update({ timerRun: undefined }),
-      removeTemplate: (id) => update({ timerTemplates: removeTemplate(templates, id) }),
+      saveTemplate: (config, name) => {
+        const known = circuitTemplateNamed(household, name);
+        if (!known) {
+          bringHome(config, name, () =>
+            toast.show({ message: `Vorlage „${name.trim()}“ gespeichert` }),
+          );
+          return;
+        }
+        try {
+          const undo = changeCircuitTemplate(known.id, config);
+          toast.show({
+            message: `Vorlage „${known.name}“ geändert`,
+            actionLabel: 'Rückgängig',
+            onAction: undoAction(undo),
+          });
+        } catch (caught) {
+          tellRefusal(caught, 'Die Vorlage ließ sich nicht ändern.');
+        }
+      },
+      removeTemplate: (template) => {
+        if (template.source !== 'household') {
+          update({ timerTemplates: removeTemplate(own, template.id) });
+          return;
+        }
+        try {
+          const undo = deleteCircuitTemplate(template.id);
+          toast.show({
+            message: `Vorlage „${template.name}“ gelöscht`,
+            actionLabel: 'Rückgängig',
+            onAction: undoAction(undo),
+          });
+        } catch (caught) {
+          tellRefusal(caught, 'Die Vorlage ließ sich nicht löschen.');
+        }
+      },
+      enterInto: enter,
+      enterAsTraining: () => {
+        if (!run || !me) return;
+        try {
+          const created = saveWorkout({
+            memberId: me,
+            sportKey: 'functional',
+            name: (run.mode === 'circuit' && run.name) || null,
+            date: today,
+            durationS: null,
+            note: null,
+          });
+          const entry = enterRun(run, created.id, Date.now());
+          if (entry)
+            update({ timerRun: { ...run, entry: { ...entry, created: true } } as TimerRun });
+        } catch (caught) {
+          tellRefusal(caught, 'Das ließ sich nicht eintragen.');
+        }
+      },
+      takeBackEntry: () => {
+        if (run?.mode !== 'circuit' || !run.entry) return;
+        try {
+          takeBack(run.entry);
+        } catch (caught) {
+          tellRefusal(caught, 'Das ließ sich nicht zurücknehmen.');
+          return;
+        }
+        update({ timerRun: { ...run, entry: { ...run.entry, undone: true } } });
+      },
     };
-  }, [run, templates, timerSoundWhenMuted, update, router]);
+  }, [
+    run,
+    own,
+    household,
+    circuitUses,
+    timerSoundWhenMuted,
+    update,
+    router,
+    me,
+    today,
+    online.disabled,
+  ]);
 
   return (
     <TimerContext.Provider value={value}>
@@ -205,6 +388,10 @@ export function TimerProvider(props: { children: ReactNode }) {
       {run?.mode === 'circuit' && run.set ? (
         <SetCountdownEnd key={runVersion(run)} run={run} />
       ) : null}
+      {run?.mode === 'circuit' && run.workoutId && !run.entry ? (
+        <CircuitEnd key={runVersion(run)} run={run} workoutId={run.workoutId} />
+      ) : null}
+      {settings.timerTemplatesTaken ? null : <TemplateTakeover />}
     </TimerContext.Provider>
   );
 }
@@ -267,6 +454,86 @@ function SetCountdownEnd(props: { run: TimerRun }) {
     const timer = setTimeout(complete, wait);
     return () => clearTimeout(timer);
   }, [run, update]);
+  return null;
+}
+
+/**
+ * Spec 0234, REQ-006: a Zirkel started in a training enters its time and a line there when it ran to
+ * its end, also away from the timer or after a reload, and once: what the device has stored says
+ * whether another tab did it already (AC-025). „Beenden“ enters nothing by itself.
+ */
+function CircuitEnd(props: { run: TimerRun; workoutId: string }) {
+  const { run, workoutId } = props;
+  const { update } = useSettings();
+  const pathname = usePathname();
+  const elsewhere = useRef(false);
+  useEffect(() => {
+    elsewhere.current = pathname !== TIMER_PATH;
+  }, [pathname]);
+  useEffect(() => {
+    if (run.endedAt !== undefined || run.pausedAt !== undefined) return;
+    let gone = false;
+    const complete = async () => {
+      const stored = await storedTimerRun();
+      if (gone || stored?.mode !== 'circuit' || stored.id !== run.id) return;
+      if (stored.entry) {
+        update({ timerRun: stored });
+        return;
+      }
+      const now = Math.max(Date.now(), setCountdownEndAt(run));
+      if (circuitTotal(run, now) === undefined) return;
+      const entry = enterRun(run, workoutId, now);
+      if (!entry) return;
+      const entered = { ...run, entry } as TimerRun;
+      update({ timerRun: entered });
+      if (!elsewhere.current) return;
+      toast.show({
+        message: 'Zirkel im Training eingetragen',
+        actionLabel: 'Rückgängig',
+        onAction: () => {
+          takeBack(entry);
+          update((current) =>
+            current.timerRun?.id === run.id
+              ? { timerRun: { ...entered, entry: { ...entry, undone: true } } as TimerRun }
+              : {},
+          );
+        },
+      });
+    };
+    const wait = Math.max(0, setCountdownEndAt(run) - Date.now());
+    const timer = setTimeout(() => void complete(), wait);
+    return () => {
+      gone = true;
+      clearTimeout(timer);
+    };
+  }, [run, workoutId, update]);
+  return null;
+}
+
+/**
+ * Spec 0234, REQ-005: brings the templates this device stored before to the household, once and
+ * quietly. What does not arrive stays here and is tried again with the next connection or start.
+ */
+function TemplateTakeover() {
+  const { timerTemplates, update } = useSettings();
+  const online = useOnlineOnly();
+  const householdId = useActiveHouseholdId();
+  const latest = useRef(timerTemplates);
+  useEffect(() => {
+    latest.current = timerTemplates;
+  }, [timerTemplates]);
+  const busy = useRef(false);
+  useEffect(() => {
+    if (online.disabled || busy.current) return;
+    busy.current = true;
+    void takeOverCircuits(latest.current, (deviceId, id) => update(movedHome(deviceId, id)))
+      .then((complete) => {
+        if (complete) update({ timerTemplatesTaken: true });
+      })
+      .finally(() => {
+        busy.current = false;
+      });
+  }, [online.disabled, householdId, update]);
   return null;
 }
 
