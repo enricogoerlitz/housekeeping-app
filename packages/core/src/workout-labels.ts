@@ -3,11 +3,11 @@
 import { monthTitle } from './calendar';
 import { choreDayLabel } from './chore-schedule';
 import { relativeDayLabel } from './dates';
-import { genitive } from './sport/progress';
 import type { ISODate } from './types';
 import { sportTypeOf, type SportType } from './sport-catalog';
 import { dayChipLabel, workoutPhase, workoutPhaseLabel } from './sport/phase';
 import { sortWorkouts, type Workout } from './workouts';
+import { genitive } from './text';
 
 /** The person of a training whose member left the household (spec 0111, REQ-009). */
 export const FORMER_MEMBER = 'Ehemaliges Mitglied';
