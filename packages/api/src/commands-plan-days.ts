@@ -19,6 +19,7 @@ import {
   type WorkoutLinkFields,
 } from '@housekeeping/core';
 
+import { pullQuietly } from './backend';
 import { createActivity } from './commands-activities';
 import { addPlanEntry, removePlanEntry } from './commands-plan';
 import {
@@ -67,6 +68,8 @@ export interface DaysPlan {
   name: string | null;
   /** The person it is opened for first, then everyone who trains along. */
   memberIds: readonly Id[];
+  /** Throws when what it copies is gone; asked again once the newest state is there. */
+  check?: () => void;
   /** Makes the plans of one day, as for a single day. */
   make: (date: ISODate, link: WorkoutLinkFields) => DayParts;
 }
@@ -116,6 +119,7 @@ export function nextTimePlan(sourceIds: readonly Id[]): DaysPlan {
     sportKey,
     name,
     memberIds: people,
+    check: () => assertThere(sources),
     make: (date, link) => {
       const there = planThere(getData().workouts, { date, sportKey, name, memberIds: people });
       const missing = sourceIds.filter((id) => {
@@ -133,10 +137,17 @@ export function copyPlan(source: Workout, memberId: Id): DaysPlan {
     sportKey: source.sportKey,
     name: source.name,
     memberIds: [memberId],
+    check: () => assertThere([source]),
     make: (date, link) => ({
       created: [copyTraining(source.id, { date, start: false, memberId, link })],
     }),
   };
+}
+
+function assertThere(sources: readonly Workout[]): void {
+  if (sources.some(({ id }) => !currentTraining(id))) {
+    throw new Error('Dieses Training gibt es nicht mehr.');
+  }
 }
 
 const uniqueDays = (days: readonly PlanDay[]) =>
@@ -168,20 +179,33 @@ export async function planOnDays(
     newActivity?: { name: string; sportKeys: string[] };
   } = {},
 ): Promise<DaysPlanned> {
-  const { today } = getState();
+  const { today, activeHouseholdId, currentMemberId } = getState();
+  const assertSameSession = () => {
+    const now = getState();
+    if (now.activeHouseholdId !== activeHouseholdId || now.currentMemberId !== currentMemberId) {
+      throw new Error('Der Haushalt wurde gewechselt – es fehlen noch Trainings.');
+    }
+  };
   if (plan.memberIds.length === 0) throw new Error('Für wen soll das Training sein?');
   if (days.length > PLAN_DAYS_MAX) throw new Error(PLAN_DAYS_LIMIT_TEXT);
-  for (const { date } of days) {
-    if (date < today) throw new Error('Mehrere Tage gehen erst ab heute.');
-    for (const memberId of plan.memberIds) {
-      checkTrainingPlan({ sportKey: plan.sportKey, date, memberId });
+  const check = () => {
+    plan.check?.();
+    for (const { date } of days) {
+      if (date < today) throw new Error('Mehrere Tage gehen erst ab heute.');
+      for (const memberId of plan.memberIds) {
+        checkTrainingPlan({ sportKey: plan.sportKey, date, memberId });
+      }
     }
-  }
+  };
+  check();
   if (isOffline() && days.some((day) => day.link === undefined)) throw new OfflineError();
-  // Entscheidung 11: a pair the other person planned this very moment (spec 0230, AC-002).
-  const householdId = getState().activeHouseholdId;
-  if (plan.memberIds.length > 1 && !isOffline()) await refreshBriefly();
-  assertSameHousehold(householdId);
+  if (!isOffline()) {
+    // What the other person did this very moment: the same pair (Entscheidung 11), a deleted source,
+    // a member gone. Checked again, so no Termin is written for a plan that cannot be made.
+    await refreshBriefly();
+    assertSameSession();
+    check();
+  }
   const open = uniqueDays(days).filter(
     ({ date, link }) =>
       !dayIsPlanned(getData().workouts, {
@@ -197,7 +221,7 @@ export async function planOnDays(
     plan,
     newEntry,
   );
-  assertSameHousehold(householdId);
+  assertSameSession();
 
   const result: DaysPlanned = { planned: [], missing: [] };
   for (const { date, link: chosen } of open) {
@@ -207,6 +231,7 @@ export async function planOnDays(
       (entryId === undefined
         ? undefined
         : { planEntryId: entryId, seriesId: null, occurrenceDate: null });
+    const before = new Set(getData().workouts.map(({ id }) => id));
     try {
       if (!link || !hasLink(link) || !terminThere(date, link)) throw new Error('Termin weg');
       const { created, joined = [] } = plan.make(date, link);
@@ -218,6 +243,9 @@ export async function planOnDays(
         ...(entryId === undefined ? {} : { entryId }),
       });
     } catch {
+      // Missing means nothing of the day is there: a half pair and its Termin go again.
+      const created = getData().workouts.filter(({ id }) => !before.has(id));
+      takeBack([{ date, created, joined: [], ...(entryId === undefined ? {} : { entryId }) }]);
       result.missing.push(date);
     }
   }
@@ -225,13 +253,6 @@ export async function planOnDays(
 }
 
 const currentTraining = (id: Id) => getData().workouts.find((workout) => workout.id === id);
-
-/** Another household was opened while the server was asked: nothing is planned there (AC-025). */
-function assertSameHousehold(householdId: Id): void {
-  if (getState().activeHouseholdId !== householdId) {
-    throw new Error('Der Haushalt wurde gewechselt – es fehlen noch Trainings.');
-  }
-}
 
 /** The new Termine of the days, one change; resolves with their ids once the server has them. */
 async function addTermine(
@@ -272,16 +293,32 @@ async function addTermine(
 
 /**
  * „Rückgängig“ for everything at once (AC-017): the plans it made and the Termine it wrote go. What
- * somebody changed, moved or trained since stays with its Termin (AC-018); returns how many. Offline
- * refused when a Termin would have to go (AC-027).
+ * somebody changed, moved or trained since stays with its Termin (AC-018), also when this device did
+ * not know it yet: with network it asks for the newest state first and undoes nothing without it.
+ * Returns how many stay. Offline refused when a Termin would have to go (AC-027).
  */
-export function undoPlannedDays(planned: readonly PlannedDay[]): number {
-  if (isOffline() && planned.some((day) => day.entryId !== undefined)) throw new OfflineError();
+export async function undoPlannedDays(planned: readonly PlannedDay[]): Promise<number> {
+  if (isOffline()) {
+    if (planned.some((day) => day.entryId !== undefined)) throw new OfflineError();
+    return takeBack(planned);
+  }
+  const { activeHouseholdId, currentMemberId } = getState();
+  if (!(await pullQuietly())) throw new Error('Kein Abgleich möglich.');
+  const now = getState();
+  if (now.activeHouseholdId !== activeHouseholdId || now.currentMemberId !== currentMemberId) {
+    throw new Error('Der Haushalt wurde gewechselt.');
+  }
+  return takeBack(planned);
+}
+
+/** Removes what is still as it was made; returns how many trainings stay. */
+function takeBack(planned: readonly PlannedDay[]): number {
   const me = getState().currentMemberId;
   let kept = 0;
   const lonely: Id[] = [];
   for (const { created, joined, entryId } of planned) {
-    for (const undo of joined) undoJoin({ linked: undo.linked });
+    // Newest first: each holds the training as it was before that join.
+    for (const undo of [...joined].reverse()) undoJoin({ linked: undo.linked });
     const gone: Workout[] = [];
     for (const workout of created) {
       const now = currentTraining(workout.id);
@@ -295,7 +332,8 @@ export function undoPlannedDays(planned: readonly PlannedDay[]): number {
     }
     if (entryId !== undefined && terminOfOnly(entryId, gone)) lonely.push(entryId);
   }
-  if (lonely.length > 0) {
+  // Offline a Termin stays; planning the day again uses it.
+  if (lonely.length > 0 && !isOffline()) {
     commit({ path: 'diff', maxDeletes: { meal_plan_entries: lonely.length } }, () => {
       for (const entryId of lonely) removePlanEntry(entryId);
     });

@@ -1,5 +1,5 @@
 ---
-status: freigegeben
+status: umgesetzt
 datum: 2026-12-23
 ---
 
@@ -41,14 +41,14 @@ mit den Terminen und Trainings der Tage; ein Tipp wählt einen Tag, noch einer n
 - AC-005: Angenommen 40 gewählte Tage · Wenn ich noch einen antippe oder eine Wiederholung darüber hinausginge · Dann
   ändert sich nichts und da steht „Höchstens 40 Tage auf einmal“
 
-**REQ-002 — Wochen wiederholen.** Unter dem Monat steht „Wiederholen: Nur diese Tage · 2 Wochen · 4 Wochen · 8
+**REQ-002 — Wochen wiederholen.** Unter dem Monat steht „Wiederholen: Nein · 2 Wochen · 4 Wochen · 8
 Wochen“. Die Tage der ersten Woche sind das Muster. Offline: offline lesend.
 
 - AC-006: Angenommen Mo 4.1. und Fr 8.1. · Wenn ich „4 Wochen“ wähle · Dann sind es 8 Tage, montags und freitags bis
   Fr 29.1.
 - AC-007: Angenommen AC-006 · Wenn ich Mo 18.1. antippe · Dann fehlt nur dieser Tag; wenn ich Mi 6.1. antippe, kommen
   vier Mittwoche dazu; wenn ich Sa 23.1. antippe, kommt nur dieser dazu
-- AC-008: Angenommen AC-007 · Wenn ich „Nur diese Tage“ und wieder „4 Wochen“ wähle · Dann ist die Auswahl dieselbe
+- AC-008: Angenommen AC-007 · Wenn ich „Nein“ und wieder „4 Wochen“ wähle · Dann ist die Auswahl dieselbe
 
 ### Vorher sehen
 
@@ -105,6 +105,11 @@ die Offline-Regel.
 
 - AC-026: Angenommen kein Netz, drei Tage mit „Gym“, fünf ohne · Wenn ich „5 Tage weglassen“ und „3 planen“ tippe ·
   Dann stehen drei Pläne da und werden später gesendet
+- AC-028: Angenommen Nadjas Änderung aus AC-018 ist auf meinem Gerät noch nicht angekommen · Wenn ich „Rückgängig“
+  tippe · Dann holt es erst den neuesten Stand; geht das nicht, bleibt alles stehen, mit „Nochmal“
+- AC-029: Angenommen das Training, das ich kopiere, ist inzwischen gelöscht · Dann entsteht auch kein Termin
+- AC-030: Angenommen ich schließe das Blatt, während es plant, und ein Tag geht nicht · Dann nennt der Hinweis die
+  fehlenden Tage und hat „Rückgängig“
 - AC-027: Angenommen AC-015, dann kein Netz · Wenn ich „Rückgängig“ tippe · Dann bleibt alles und der Hinweis sagt,
   dass es Netz braucht
 
@@ -130,6 +135,8 @@ die Offline-Regel.
 11. **Ein gemeinsames Training am genutzten Termin zählt als „steht schon“** (0230, REQ-001): kein zweites Paar. Vor
     dem Anlegen holt „Gemeinsam“ den neuesten Stand, falls Nadja im selben Augenblick plant.
 12. **Beim Kopieren mehrerer Tage** entfällt „Gemeinsam trainieren“; das geht nur am Tag des Originals.
+13. **Der Hinweis steht 10 statt 5 Sekunden:** Bei so vielen Einträgen will man kurz in den Monat schauen.
+14. **Geht ein Tag nur halb, wird er ganz zurückgenommen**, Plan und neuer Termin; „fehlt“ heißt: nichts davon ist da.
 
 ## Daten
 
@@ -139,19 +146,43 @@ Schema-Änderung, kein `CACHE_VERSION`-Sprung, keine neuen personenbezogenen Dat
 
 ## Risiken
 
-| Risiko                                                       | Gegenmaßnahme                                                                | Test                         |
-| ------------------------------------------------------------ | ---------------------------------------------------------------------------- | ---------------------------- |
-| Termine ohne Trainings (abgebrochen)                         | Trainings lokal gleich danach; Wiederholen nutzt die Termine                 | `commands-plan-days` AC-024  |
-| Doppelte Termine oder Pläne nach Netzfehler                  | Antwort des Abgleichs abwarten; vorhandene Pläne überspringen, auch im Befehl | `commands-plan-days` AC-023  |
-| „Rückgängig“ löscht fremde Arbeit                            | `changedSince`, `delete_planned_workout`; Termin nur, wenn nichts dranhängt  | `commands-plan-days` AC-018  |
-| Fremde Person, fremder Haushalt, Haushaltswechsel dazwischen | Prüfung vor dem ersten Schreiben und nach dem Warten; RLS unverändert        | `commands-plan-days` AC-025  |
-| Versehentlich sehr viele Einträge im gemeinsamen Kalender    | Grenze 40 in Blatt und Befehl, Vorschau, ein „Rückgängig“                    | `plan-days`, `commands-…`    |
-| Ohne Netz oder abgemeldet                                    | `OfflineError` vor jeder Änderung, wenn ein neuer Termin nötig ist           | `commands-plan-days` AC-026  |
+| Risiko                                                       | Gegenmaßnahme                                                                 | Test                        |
+| ------------------------------------------------------------ | ----------------------------------------------------------------------------- | --------------------------- |
+| Termine ohne Trainings (abgebrochen)                         | Trainings lokal gleich danach; Wiederholen nutzt die Termine                  | `commands-plan-days` AC-024 |
+| Doppelte Termine oder Pläne nach Netzfehler                  | Antwort des Abgleichs abwarten; vorhandene Pläne überspringen, auch im Befehl | `commands-plan-days` AC-023 |
+| „Rückgängig“ löscht fremde Arbeit                            | `changedSince`, `delete_planned_workout`; Termin nur, wenn nichts dranhängt   | `commands-plan-days` AC-018 |
+| Fremde Person, fremder Haushalt, Haushaltswechsel dazwischen | Prüfung vor dem ersten Schreiben und nach dem Warten; RLS unverändert         | `commands-plan-days` AC-025 |
+| Versehentlich sehr viele Einträge im gemeinsamen Kalender    | Grenze 40 in Blatt und Befehl, Vorschau, ein „Rückgängig“                     | `plan-days`, `commands-…`   |
+| Ohne Netz oder abgemeldet                                    | `OfflineError` vor jeder Änderung, wenn ein neuer Termin nötig ist            | `commands-plan-days` AC-026 |
+
+**Security-Check** (`security-auditor` über den Diff, 23.12.2026): 0 kritisch, 0 hoch, 2 mittel, 2 niedrig, 1 Hinweis,
+alle behoben: „Rückgängig“ entschied nach dem Stand des Geräts (AC-028), gelöschte Quellen hinterließen leere Termine
+(AC-029, Entscheidung 14), Schließen während des Planens (AC-030), Reihenfolge beim Lösen mehrerer Partner,
+Personenwechsel beim Warten. Bleibt: Ohne Netz geplante Tage nimmt „Rückgängig“ ohne Netz nach dem Stand des Geräts
+zurück; der Server behält dabei, was schon trainiert ist (0229, Entscheidung 15).
 
 ## Umsetzung
 
-- [ ] 1. Core: Tage wählen und wiederholen, Zeile je Tag, gewohnte Zeit, Texte (AC-002, AC-005 bis AC-012, AC-014)
-- [ ] 2. Api: alles anlegen, teilweise scheitern, „Rückgängig“ (AC-015 bis AC-019, AC-021 bis AC-027)
-- [ ] 3. Ui: `MonthCalendar` mit mehreren Tagen und Punkten (AC-002, AC-004)
-- [ ] 4. App: Chip, Monat, Zeilen in den drei Blättern (AC-001, AC-003, AC-013, AC-020)
-- [ ] Nachweis: `pnpm format:check && pnpm check && pnpm build:web` grün, `/security-check`, drei Geräte hell und dunkel
+- [x] 1. Core: Tage wählen und wiederholen, Zeile je Tag, gewohnte Zeit, Texte (AC-002, AC-005 bis AC-012, AC-014)
+- [x] 2. Api: alles anlegen, teilweise scheitern, „Rückgängig“ (AC-015 bis AC-019, AC-021 bis AC-027)
+- [x] 3. Ui: `MonthCalendar` mit mehreren Tagen und Punkten (AC-002, AC-004)
+- [x] 4. App: Chip, Monat, Zeilen in den drei Blättern (AC-001, AC-003, AC-013, AC-020)
+- [x] Nachweis: `pnpm format:check && pnpm check && pnpm build:web` grün, `/security-check`, drei Geräte hell und dunkel
+
+## Nachweis
+
+- Rot zuerst (Logs in `tmp/sport-3/fix-0235/red/`): Api 19 von 20 gegen einen leeren Befehl, nach dem Security-Check 12
+  von 24, Kalender 1 von 13; im Core nur, weil das Modul fehlte. Danach grün: Core 17, Api 24, Kalender 13.
+- Browser gegen die lokale Datenbank (`s2.cjs`: Vorlagen, Gemeinsam, „Rückgängig“; `s3.cjs`: ein Tag, Fehler, Zeiten,
+  Wahl, nächstes Mal, Kopieren, ohne Netz):
+
+| Gerät                    | Vorlagen | Übriges        |
+| ------------------------ | -------- | -------------- |
+| iPhone 15 (WebKit), hell | 15/15    | 18/18          |
+| Pixel 7                  | 15/15    | 18/18 (dunkel) |
+| Desktop 1280             | –        | 18/18          |
+
+- Bilder angesehen: iPhone 15, Pixel 7, 360 px und Desktop, hell und dunkel.
+- **Tipps** für A (Mo, Fr) und B (Mi), vier Wochen, ab der jeweiligen Vorlage: 7 + 6 = 13, darin je einer zum
+  Weiterblättern. Ein einzelner Tag: 2 wie bisher.
+- Nur mit Tests geprüft: AC-018, AC-022 bis AC-025, AC-028, AC-029; AC-030 nur gelesen.

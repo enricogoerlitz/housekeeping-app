@@ -193,6 +193,8 @@ export function useDaysPlan(input: {
   const [error, setError] = useState<string>();
   /** What earlier rounds planned: one „Rückgängig“ takes all of them (AC-022). */
   const running = useRef(false);
+  /** Closed while it was still planning: what is missing is said in the notice then. */
+  const closed = useRef(false);
   const done = useRef<{ planned: PlannedDay[]; title: string }>({ planned: [], title: '' });
 
   const chosen = open ? pickedDays(pick, max) : [];
@@ -257,34 +259,40 @@ export function useDaysPlan(input: {
     if (!tooMany) setPick(next);
   };
 
+  const undo = async (planned: readonly PlannedDay[]) => {
+    try {
+      const kept = await undoPlannedDays(planned);
+      if (kept > 0) toast.show({ message: daysKeptText(kept) });
+    } catch (caught) {
+      toast.show({
+        message:
+          caught instanceof OfflineError ? OFFLINE_UNDO_HINT : 'Das ließ sich nicht zurücknehmen.',
+        actionLabel: 'Nochmal',
+        onAction: () => void undo(planned),
+        duration: UNDO_MS,
+      });
+    }
+  };
+
   /** One notice for everything planned, with one „Rückgängig“ (AC-015, AC-018, AC-027). */
-  const tell = () => {
+  const tell = (missing: readonly ISODate[] = []) => {
     const { planned, title } = done.current;
     done.current = { planned: [], title: '' };
     if (planned.length === 0) return;
     const [, ...others] = memberIds;
     toast.show({
-      message: daysPlannedText(
-        title,
-        planned.length,
-        others.map((id) => firstName(names[id] ?? '')),
-      ),
+      message:
+        missing.length > 0
+          ? daysMissingText(planned.length, missing)
+          : daysPlannedText(
+              title,
+              planned.length,
+              others.map((id) => firstName(names[id] ?? '')),
+            ),
       actionLabel: 'Rückgängig',
       // So much at once wants a second look at the month.
       duration: UNDO_MS,
-      onAction: () => {
-        try {
-          const kept = undoPlannedDays(planned);
-          if (kept > 0) toast.show({ message: daysKeptText(kept) });
-        } catch (caught) {
-          toast.show({
-            message:
-              caught instanceof OfflineError
-                ? OFFLINE_UNDO_HINT
-                : 'Das ließ sich nicht zurücknehmen.',
-          });
-        }
-      },
+      onAction: () => void undo(planned),
     });
   };
 
@@ -311,6 +319,10 @@ export function useDaysPlan(input: {
     if (missing.length === 0) {
       tell();
       return true;
+    }
+    if (closed.current) {
+      tell(missing);
+      return false;
     }
     // Only what is missing stays chosen, so „Planen“ again makes no doubles.
     setPick((before) =>
@@ -355,7 +367,10 @@ export function useDaysPlan(input: {
     problem,
     error,
     run,
-    leave: tell,
+    leave: () => {
+      closed.current = true;
+      tell();
+    },
   };
 }
 
@@ -543,7 +558,10 @@ export function DaysTermine(props: {
                   testID={id}
                 />
                 <Unfold open={open}>
-                  <Stack gap={12} style={{ paddingHorizontal: 16, paddingTop: 8, paddingBottom: 16 }}>
+                  <Stack
+                    gap={12}
+                    style={{ paddingHorizontal: 16, paddingTop: 8, paddingBottom: 16 }}
+                  >
                     {row.planned || row.candidates.length === 0 ? null : (
                       <ChoiceChips
                         label={`Termin am ${planDayLabel(row.date)}`}

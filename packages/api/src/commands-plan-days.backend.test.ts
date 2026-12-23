@@ -202,7 +202,7 @@ describe('REQ-004: everything at once', () => {
     await fx.settle();
     expect(result.planned.map(({ created }) => created.length)).toEqual([1, 2]);
     expect(plans()).toHaveLength(4);
-    expect(undoPlannedDays(result.planned)).toBe(0);
+    expect(await during(undoPlannedDays(result.planned))).toBe(0);
     await fx.settle();
     expect(plans().map(({ id }) => id)).toEqual([mine.id]);
     expect(termine()).toHaveLength(1);
@@ -232,7 +232,7 @@ describe('REQ-004: everything at once', () => {
     await fx.settle();
     expect(result.planned[0]?.created).toEqual([]);
     expect(shown(mine.id)?.groupId).toBe(hers.id);
-    undoPlannedDays(result.planned);
+    await during(undoPlannedDays(result.planned));
     await fx.settle();
     expect(shown(mine.id)?.groupId).toBe(mine.id);
     expect(plans()).toHaveLength(2);
@@ -275,7 +275,7 @@ describe('REQ-004: one „Rückgängig“', () => {
       planOnDays([{ date: day(2), link }, ...newDays([6, 9])], push(), AT_GYM),
     );
     // Also right away, before the server has the trainings.
-    expect(undoPlannedDays(result.planned)).toBe(0);
+    expect(await during(undoPlannedDays(result.planned))).toBe(0);
     await fx.settle();
     expect(plans()).toHaveLength(0);
     expect(termine().map(({ id }) => id)).toEqual([entryId]);
@@ -291,7 +291,7 @@ describe('REQ-004: one „Rückgängig“', () => {
     movePlanEntry(third!.entryId!, day(10));
     await fx.settle();
     // Third day: both plans moved with the Termin.
-    expect(undoPlannedDays(result.planned)).toBe(4);
+    expect(await during(undoPlannedDays(result.planned))).toBe(4);
     await fx.settle();
     expect(plans().map(({ id }) => id)).toEqual(
       expect.arrayContaining([
@@ -302,6 +302,32 @@ describe('REQ-004: one „Rückgängig“', () => {
     );
     expect(plans()).toHaveLength(4);
     expect(termine()).toHaveLength(3);
+  });
+
+  it('AC-018: what Nadja did and this device does not know yet stays too', async () => {
+    await start();
+    const result = await during(planOnDays(newDays([2, 6]), push([ENRICO, NADJA]), AT_GYM));
+    await fx.settle();
+    const hers = result.planned[0]!.created[1]!;
+    const row = fx.server.row(SPORT, 'workouts', hers.id)!;
+    fx.server.insertRows(SPORT, {
+      workouts: [{ ...row, note: 'Knie', updated_by: NADJA, edited_at: new Date().toISOString() }],
+    });
+    expect(shown(hers.id)?.note).toBeNull();
+    expect(await during(undoPlannedDays(result.planned))).toBe(1);
+    await fx.settle();
+    expect(plans().map(({ id }) => id)).toEqual([hers.id]);
+    expect(termine().map(({ id }) => id)).toEqual([hers.planEntryId]);
+  });
+
+  it('AC-018: without the newest state nothing is undone', async () => {
+    await start();
+    const result = await during(planOnDays(newDays([2]), push(), AT_GYM));
+    await fx.settle();
+    fx.server.failNext('sync_pull', new TransportError('transient', 'server', 503));
+    await expect(during(undoPlannedDays(result.planned))).rejects.toThrow('Kein Abgleich');
+    await fx.settle();
+    expect([plans().length, termine().length]).toEqual([1, 1]);
   });
 
   it('AC-018: something else at the Termin keeps it', async () => {
@@ -320,7 +346,7 @@ describe('REQ-004: one „Rückgängig“', () => {
       link,
     });
     await fx.settle();
-    expect(undoPlannedDays(result.planned)).toBe(0);
+    expect(await during(undoPlannedDays(result.planned))).toBe(0);
     await fx.settle();
     expect(plans().map(({ id }) => id)).toEqual([hers.id]);
     expect(termine().map(({ id }) => id)).toEqual([link.planEntryId]);
@@ -331,7 +357,7 @@ describe('REQ-004: one „Rückgängig“', () => {
     const result = await during(planOnDays(newDays([2]), push(), AT_GYM));
     await fx.settle();
     fx.environment.setOnline(false);
-    expect(() => undoPlannedDays(result.planned)).toThrow('Offline');
+    await expect(undoPlannedDays(result.planned)).rejects.toThrow('Offline');
     expect(getData().workouts).toHaveLength(1);
   });
 });
@@ -368,9 +394,46 @@ describe('REQ-005: what does not work', () => {
     await fx.settle();
     expect(second.planned.map(({ date }) => date)).toEqual([day(2)]);
     expect(plans()).toHaveLength(3);
-    undoPlannedDays([...first.planned, ...second.planned]);
+    await during(undoPlannedDays([...first.planned, ...second.planned]));
     await fx.settle();
     expect([plans(), termine()]).toEqual([[], []]);
+  });
+
+  it('AC-022: a source deleted elsewhere writes no Termin', async () => {
+    await start();
+    const source = planTraining({
+      sportKey: 'strength',
+      name: 'Push A',
+      date: day(0),
+      memberId: ENRICO,
+    });
+    await fx.settle();
+    const [next, copy] = [nextTimePlan([source.id]), copyPlan(source, NADJA)];
+    fx.server.deleteRow(SPORT, 'workouts', source.id);
+    for (const plan of [next, copy]) {
+      await expect(during(planOnDays(newDays([2, 6]), plan, AT_GYM))).rejects.toThrow(
+        'gibt es nicht mehr',
+      );
+    }
+    await fx.settle();
+    expect([plans(), termine()]).toEqual([[], []]);
+  });
+
+  it('AC-022: a day that fails halfway leaves neither a plan nor its Termin', async () => {
+    await start();
+    const plan = push();
+    const half: DaysPlan = {
+      ...plan,
+      make: (date, link) => {
+        const made = plan.make(date, link);
+        if (date === day(6)) throw new Error('halb');
+        return made;
+      },
+    };
+    const result = await during(planOnDays(newDays([2, 6]), half, AT_GYM));
+    await fx.settle();
+    expect(result.missing).toEqual([day(6)]);
+    expect([plans(), termine()]).toMatchObject([[{ date: day(2) }], [{ date: day(2) }]]);
   });
 
   it('AC-023: the answer got lost but the Termine arrived: one plan each, no doubles', async () => {
@@ -409,7 +472,7 @@ describe('REQ-005: what does not work', () => {
     await fx.settle();
     const [termin] = termine();
     const pair = plans();
-    undoPlannedDays(first.planned);
+    await during(undoPlannedDays(first.planned));
     await fx.settle();
     // The same pair from the other device: on the server, not yet on this one.
     const entryId = uuid(700);
