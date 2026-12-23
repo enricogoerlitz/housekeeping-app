@@ -1488,6 +1488,21 @@ export function TextField(props: TextFieldProps) {
     node.setAttribute('data-1p-ignore', 'true');
     node.setAttribute('data-lpignore', 'true');
   }, [autofill.name, composer]);
+  // Spec 0220, REQ-005 (D15-02): Chromium scrolls the window to its end (or start) when End (or
+  // Home) finds the cursor of a one-line field already there; a key that moves nothing does nothing.
+  const oneLine = props.multiline !== true;
+  useLayoutEffect(() => {
+    const node = own.current as unknown;
+    if (Platform.OS !== 'web' || !oneLine || !(node instanceof HTMLInputElement)) return undefined;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'End' && event.key !== 'Home') return;
+      if (event.ctrlKey || event.metaKey || event.altKey) return;
+      const edge = event.key === 'End' ? node.value.length : 0;
+      if (node.selectionStart === edge && node.selectionEnd === edge) event.preventDefault();
+    };
+    node.addEventListener('keydown', onKeyDown);
+    return () => node.removeEventListener('keydown', onKeyDown);
+  }, [oneLine]);
   // The composer (composer polish 28.11.): Enter sends and the cursor stays, as in the chat apps;
   // Shift+Enter and a word being composed (iOS marked text) stay a new line or the word.
   const composerKeyPress: TextInputProps['onKeyPress'] = (event) => {

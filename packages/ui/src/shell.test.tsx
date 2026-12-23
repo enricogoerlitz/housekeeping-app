@@ -193,6 +193,32 @@ describe('Screen (spec 0005, REQ-002)', () => {
     }
   });
 
+  it.each([
+    ['phone', PHONE],
+    ['desktop', DESKTOP],
+  ] as const)(
+    'spec 0220, AC-006 (Y15-02): a focused row scrolls clear of the floating footer (%s)',
+    (_name, [width, height]) => {
+      setWindow(width, height);
+      render(
+        <Screen header={header} footerFloats footer={<Text>Was fehlt?</Text>}>
+          <Text>Rotkohl</Text>
+        </Screen>,
+      );
+      layout(screen.getByText('Was fehlt?'), 80);
+      expect(scrollArea(screen.getByText('Rotkohl')).style.scrollPaddingBottom).toBe('92px');
+    },
+  );
+
+  it('spec 0220, AC-006: without a floating footer the page keeps no such room', () => {
+    render(
+      <Screen header={header} footer={<Text>Fuß</Text>}>
+        <Text>Inhalt</Text>
+      </Screen>,
+    );
+    expect(scrollArea(screen.getByText('Inhalt')).style.scrollPaddingBottom).toBe('');
+  });
+
   it('shows header, tabs, toolbar, content and footer', () => {
     render(
       <Screen

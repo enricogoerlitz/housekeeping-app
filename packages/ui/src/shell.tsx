@@ -899,6 +899,12 @@ export function Screen(props: ScreenProps) {
       </LargeTitleContext.Provider>
     </View>
   );
+  // Spec 0220, REQ-004 (Y15-02, WCAG 2.4.11): a row reached with Tab scrolls clear of the floating
+  // footer instead of stopping under it.
+  const clearFooter =
+    props.footerFloats && Platform.OS === 'web'
+      ? ({ scrollPaddingBottom: footerHeight + 12 } as unknown as ViewStyle)
+      : null;
   const scrolling =
     props.scroll === false ? (
       <PageScrollContext.Provider
@@ -911,7 +917,7 @@ export function Screen(props: ScreenProps) {
     ) : (
       <Animated.ScrollView
         ref={scrollView}
-        style={[{ flex: 1, marginTop: top, opacity: measured ? 1 : 0 }, pullStyle]}
+        style={[{ flex: 1, marginTop: top, opacity: measured ? 1 : 0 }, pullStyle, clearFooter]}
         contentContainerStyle={{ paddingTop: inset }}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}

@@ -23,8 +23,6 @@ import {
   itemGoneMessage,
   listHeadline,
   originLine,
-  rejoinedNotice,
-  rejoinedOnRestore,
   runBannerText,
   runProgress,
   summarizeItem,
@@ -32,6 +30,7 @@ import {
   type Article,
   type ItemGroup,
   type ShoppingItem,
+  undoClearedList,
 } from '@housekeeping/core';
 import {
   Button,
@@ -75,6 +74,8 @@ import { usePageParams } from '@/lib/url-state';
 import { useDictation } from '@/lib/use-dictation';
 
 import { useActiveShopper } from './active-shopper';
+import { rowToFocusAfterMove } from './focus-after-removal';
+import { focusIsIn, focusWhenThere } from './focus-row';
 import { CountStepper, removeAfterAsking } from './item-controls';
 import { checkOnList, ItemSheet, reopenOnList } from './item-sheet';
 import { ClearListSheet, DishesSheet } from './list-sheets';
@@ -166,11 +167,30 @@ function ItemRow(props: {
 }
 
 /** A checked item under "Erledigt": taking the check out reopens it at once (AC-010). */
-function DoneRow(props: { item: ShoppingItem; article: Article | undefined }) {
+function DoneRow(props: {
+  item: ShoppingItem;
+  article: Article | undefined;
+  /** The rows under „Erledigt“, in their order. */
+  doneIds: readonly string[];
+}) {
   const { item } = props;
   const members = useMembers();
   const me = useCurrentMemberId();
-  const reopen = () => reopenOnList(item.id, props.article?.name ?? 'Posten');
+  const reopen = () => {
+    // Spec 0220, REQ-003 (Y15-01): the focus stays under „Erledigt“, on the row sliding up, or
+    // follows the last one to the open list; the toast says „wieder offen“ (spec 0215, REQ-020).
+    const onBox = focusIsIn(`[data-testid="item-${item.id}-check"]`);
+    const keyboard = onBox || focusIsIn(`[data-testid="item-${item.id}"]`);
+    reopenOnList(item.id, props.article?.name ?? 'Posten');
+    if (!keyboard) return;
+    const target = rowToFocusAfterMove(props.doneIds, item.id);
+    const underDone = target !== item.id;
+    focusWhenThere(() =>
+      Array.from(
+        document.querySelectorAll<HTMLElement>(`[data-testid="item-${target}${onBox ? '-check' : ''}"]`),
+      ).find((node) => !!node.closest('[data-testid="done-section"]') === underDone),
+    );
+  };
   const note = summarizeItem(item).notes.join(', ');
   return (
     <CheckRow
@@ -288,6 +308,7 @@ export function ListScreen() {
   const [nothingHeard, setNothingHeard] = useState(false);
 
   const { open, done } = splitItems(items);
+  const doneIds = done.map((item) => item.id);
   // Areas in their own order: the store only counts in "Einkaufen" (AC-009).
   const groups = groupItems(open, articlesById, areas);
   // Spec 0202, REQ-004: while the banner counts the Einkaufsgang, the head names the dishes only.
@@ -401,12 +422,13 @@ export function ListScreen() {
       actionLabel: 'Rückgängig',
       // Spec 0215, REQ-022 (Z14-04): an item added again meanwhile (the partner saw the empty
       // list) joins the one brought back and its amount adds up (AC-037); said, not silent.
+      // Refused (changed meanwhile), the engine says so itself.
       onAction: undoAction(() => {
-        const joined = rejoinedOnRestore(cleared, itemsNow.current);
-        // Refused (changed meanwhile), the engine says so itself.
-        if (!restore()) return;
-        const notice = rejoinedNotice(
-          joined.map((articleId) => articlesById[articleId]?.name ?? 'Posten'),
+        const notice = undoClearedList(
+          cleared,
+          () => itemsNow.current,
+          restore,
+          (articleId) => articlesById[articleId]?.name ?? 'Posten',
         );
         if (notice) toast.show({ message: notice });
       }),
@@ -738,7 +760,12 @@ export function ListScreen() {
             {showDone ? (
               <List>
                 {done.map((item) => (
-                  <DoneRow key={item.id} item={item} article={articlesById[item.articleId]} />
+                  <DoneRow
+                    key={item.id}
+                    item={item}
+                    article={articlesById[item.articleId]}
+                    doneIds={doneIds}
+                  />
                 ))}
               </List>
             ) : null}

@@ -41,6 +41,7 @@ import {
   Text,
   TextField,
   toast,
+  useFinePointer,
   useListDetailClose,
   type SheetAction,
   type SheetActions,
@@ -48,7 +49,6 @@ import {
 import {
   Fragment,
   useEffect,
-  useLayoutEffect,
   useRef,
   useState,
   type ComponentRef,
@@ -178,6 +178,8 @@ export function useArticleEditor(props: ArticleEditorProps): {
   const recurringItems = useRecurringItems();
   const online = useOnlineOnly();
   const openRecipe = useOpenRecipe();
+  // Spec 0220, REQ-006 (D15-03): Enter saves the name and leaves the cursor in it with a keyboard.
+  const finePointer = useFinePointer();
   const article = articles.find((candidate) => candidate.id === props.articleId);
   // Spec 0060, REQ-002: at most one Dauerposten per article.
   const recurring = recurringItems.find((item) => item.articleId === props.articleId);
@@ -556,6 +558,8 @@ export function useArticleEditor(props: ArticleEditorProps): {
           // A proposal saves its name with "Speichern" (spec 0128, decision 3).
           onSubmitEditing={() => (proposal ? undefined : void saveName())}
           onBlur={() => (proposal ? undefined : void saveName())}
+          // A screen reader keeps its place; a touch keyboard goes away as „Fertig“ says.
+          blurOnSubmit={!finePointer}
           returnKeyType="done"
           editable={!online.disabled}
           error={nameProblem?.message}
@@ -841,27 +845,12 @@ export function ArticleSheet(
 }
 
 /** "Artikel bearbeiten" in the right column of "Liste und Detail" (AC-025). */
-export function ArticlePanel(
-  props: ArticleEditorProps & {
-    /**
-     * Spec 0215, REQ-005 (Y14-02): set while it shows; another row chosen in the list leaves
-     * through it, so a typed name asks "Änderungen verwerfen?" as ✕ does.
-     */
-    leaveRef?: { current: ((then: () => void) => void) | undefined };
-  },
-) {
+export function ArticlePanel(props: ArticleEditorProps) {
   const editor = useArticleEditor(props);
   const close = () => discardFirst(editor.typed, props.onClose);
-  const { leaveRef } = props;
-  const typed = editor.typed;
-  useLayoutEffect(() => {
-    if (!leaveRef) return undefined;
-    leaveRef.current = (then) => discardFirst(typed, then);
-    return () => {
-      leaveRef.current = undefined;
-    };
-  }, [leaveRef, typed]);
-  const closeRef = useListDetailClose(close);
+  // Spec 0215, REQ-005 (Y14-02); spec 0220, REQ-007: another row chosen in the list leaves
+  // through it, so a typed name asks "Änderungen verwerfen?" as ✕ does.
+  const closeRef = useListDetailClose(close, (then) => discardFirst(editor.typed, then));
   return (
     <Surface testID="article-panel" padding={20} style={{ gap: 18 }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>

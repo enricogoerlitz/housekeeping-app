@@ -16,11 +16,13 @@ import {
   finishEndsRun,
   noteOwnChange,
   noteRows,
-  notHereOvertaken,
+  notHereToastStep,
   originLine,
   runProgress,
   storeModeHead,
   tickMayMiss,
+  type NotHereEvent,
+  type NotHereToast,
   type RowShift,
   shoppingModeGroups,
   splitLater,
@@ -29,6 +31,7 @@ import {
   type ShoppingItem,
 } from '@housekeeping/core';
 import {
+  announce,
   Button,
   Checkbox,
   Chip,
@@ -59,7 +62,7 @@ import {
   RowLine,
 } from '@housekeeping/ui';
 import { useIsFocused, useRouter } from 'expo-router';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { Platform, Pressable, View } from 'react-native';
 
 import { useOpenManageEntry } from '@/features/manage/navigation';
@@ -67,7 +70,8 @@ import { AreaPicker } from '@/features/stores/area-picker';
 
 import { useActiveShopper } from './active-shopper';
 import { OriginLine, useDatedOrigins } from './origin-line';
-import { rowToFocusAfterRemoval } from './focus-after-removal';
+import { rowToFocusAfterMove } from './focus-after-removal';
+import { focusIsIn, focusWhenThere } from './focus-row';
 import { askToEndRun, useJoinedShoppingRun } from './shopping-run';
 import { SmartComposer } from './smart-composer';
 import { StoreChoiceSheet, WITHOUT_STORE_LABEL } from './store-choice-sheet';
@@ -82,34 +86,30 @@ const ROW_GAP = 8;
 const nowMs = () => Date.now();
 
 /** Web: the keyboard's focus is on a control of this row (Spec 0194, REQ-001, Y11-01). */
-function focusIsInRow(id: string): boolean {
-  if (Platform.OS !== 'web' || typeof document === 'undefined') return false;
-  return !!document
-    .querySelector(`[data-testid="sm-item-${id}"]`)
-    ?.contains(document.activeElement);
-}
+const focusIsInRow = (id: string) => focusIsIn(`[data-testid="sm-item-${id}"]`);
 
 /**
- * The row leaves its list, and the focus would fall to the page: it goes to the next row's first
- * control, else the previous one's, else the page's heading (Spec 0194, REQ-001, Y11-01).
+ * Spec 0220, REQ-003 (Y15-01): the row left `place` (its rows, itself included) for another one;
+ * the focus goes to the row sliding into its place, or follows it to `there` when it was the last.
  */
-function focusAfterRemoval(id: string, siblings: readonly ShoppingItem[]) {
-  const rows = siblings.filter((item) => item.id !== id);
-  const index = rowToFocusAfterRemoval(
-    siblings.findIndex((item) => item.id === id),
-    siblings.length,
+function focusAfterMove(id: string, place: readonly ShoppingItem[], there: string, after = 0) {
+  const target = rowToFocusAfterMove(
+    place.map((item) => item.id),
+    id,
   );
-  setTimeout(() => {
-    const row = index === undefined ? undefined : rows[index];
-    const next = row ? document.querySelector(`[data-testid="sm-item-${row.id}"]`) : null;
-    const target =
-      next?.querySelector<HTMLElement>('button, [tabindex="0"]') ??
-      document.querySelector<HTMLElement>('[role="heading"]');
-    if (!target) return;
-    if (!target.matches('button, [tabindex]')) target.tabIndex = -1;
-    target.focus();
-  }, 0);
+  focusWhenThere(target === id ? there : `[data-testid="sm-item-${target}"]`, after);
 }
+/**
+ * „Ein andermal“ comes from ⋯: its menu hands the focus back to its button as it fades (the
+ * modal's 250 ms); the move waits for that.
+ */
+const MENU_GONE_MS = 400;
+/** The row `id` under „Woanders kaufen“ (spec 0194, REQ-001: „nicht da“ follows the row there). */
+const elsewhereSelector = (id: string) =>
+  `[data-testid="sm-group-elsewhere"] [data-testid="sm-item-${id}"]`;
+/** The row `id` in an area of the trip, not under „Woanders kaufen“. */
+const inAreaSelector = (id: string) =>
+  `[data-testid^="sm-group-"]:not([data-testid="sm-group-elsewhere"]) [data-testid="sm-item-${id}"]`;
 
 function SmRow(props: {
   item: ShoppingItem;
@@ -364,59 +364,102 @@ export function ShoppingModeScreen() {
     else next.delete(id);
     return next;
   };
-  const postponeRow = (item: ShoppingItem) => {
+  // The item of the „ein andermal“ toast standing now: „doch heute“ on it takes the toast away.
+  const laterToast = useRef<string>(undefined);
+  const postponeRow = (item: ShoppingItem, place: readonly ShoppingItem[]) => {
+    // Chosen in ⋯ with the keyboard: the focus is in the row's menu.
+    const keyboard = focusIsInRow(item.id) || focusIsIn('[role="menu"]');
     own();
     postpone(item.id);
+    if (keyboard) {
+      focusAfterMove(item.id, place, '[data-testid="sm-later-toggle"]', MENU_GONE_MS);
+    }
     setArriving((current) => mark(current, item.id, false));
     setLeaving((current) => mark(current, item.id, true));
     setTimeout(() => setLeaving((current) => mark(current, item.id, false)), LEAVE_CLEAR_MS);
+    laterToast.current = item.id;
+    const gone = () => {
+      if (laterToast.current === item.id) laterToast.current = undefined;
+    };
     toast.show({
       message: `„${articlesById[item.articleId]?.name ?? 'Posten'}“ ein andermal`,
       actionLabel: 'Rückgängig',
-      onAction: () => comeBack(item.id),
+      onAction: () => {
+        gone();
+        comeBack(item.id);
+      },
+      onExpire: gone,
     });
   };
-  // Spec 0215, REQ-021: the item of the ⊘ toast standing now.
-  const notHereToast = useRef<{ itemId: string; name: string }>(undefined);
+  // Spec 0220, REQ-002 (Z15-01, C15-06): the ⊘ toast standing now, run by `notHereToastStep`.
+  const notHereToast = useRef<NotHereToast>(undefined);
+  const notHereCount = useRef(0);
+  const stepNotHere = (event: NotHereEvent) => {
+    const next = notHereToastStep(notHereToast.current, event);
+    notHereToast.current = next.toast;
+    if (next.replace) toast.show({ message: next.replace });
+    else if (next.hide) toast.hide();
+  };
   // Spec 0120, REQ-002: ⊘ acts at once and says where the row went, with „Rückgängig“. Both go
   // through the offline queue, offline too; the row returns to its place in its area.
   const notHere = (item: ShoppingItem, siblings: readonly ShoppingItem[]) => {
     const keyboard = focusIsInRow(item.id);
     own();
     setItemNotAvailable(item.id, true);
-    if (keyboard) focusAfterRemoval(item.id, siblings);
+    if (keyboard) focusAfterMove(item.id, siblings, elsewhereSelector(item.id));
     const name = articlesById[item.articleId]?.name ?? 'Posten';
-    const shown = { itemId: item.id, name };
-    notHereToast.current = shown;
-    const gone = () => {
-      if (notHereToast.current === shown) notHereToast.current = undefined;
-    };
+    notHereCount.current += 1;
+    const id = notHereCount.current;
+    stepNotHere({ kind: 'notHere', id, itemId: item.id, name });
     toast.show({
       message: `„${name}“ unter „Woanders kaufen“`,
       actionLabel: 'Rückgängig',
       onAction: () => {
-        gone();
+        stepNotHere({ kind: 'ended', id });
         own();
         setItemNotAvailable(item.id, false);
       },
-      onExpire: gone,
+      onExpire: () => stepNotHere({ kind: 'ended', id }),
     });
   };
-  // Spec 0215, REQ-021 (Z14-02): ticked by someone else at the same moment, the item lies in the
-  // cart (checking wins); the ⊘ toast must not go on saying „Woanders kaufen“.
+  // Spec 0215, REQ-021 (Z14-02) and spec 0220, REQ-002 (Z15-01): ticked or brought back by
+  // someone else at the same moment, the ⊘ toast must not go on saying „Woanders kaufen“.
+  const stepItems = useEffectEvent(() => stepNotHere({ kind: 'items', items, me, members }));
   useEffect(() => {
-    const shown = notHereToast.current;
-    if (!shown) return;
-    const message = notHereOvertaken(
-      items.find((candidate) => candidate.id === shown.itemId),
-      shown.name,
-      me,
-      members,
-    );
-    if (!message) return;
-    notHereToast.current = undefined;
-    toast.show({ message });
+    stepItems();
   }, [items, me, members]);
+  /** Where a row brought back to this trip stands: the title of its area (spec 0220, REQ-003). */
+  const placeOf = (item: ShoppingItem) =>
+    shoppingModeGroups(
+      [{ ...item, notAvailable: false, laterRunId: undefined }],
+      articlesById,
+      areas,
+      store,
+    )[0]?.title;
+  const sayBack = (item: ShoppingItem) => {
+    const place = placeOf(item);
+    const name = articlesById[item.articleId]?.name ?? 'Posten';
+    announce(place ? `${name} wieder unter „${place}“` : `${name} wieder offen`);
+  };
+  /** „doch da“ (spec 0120): back to its area; said and focused for the keyboard (REQ-003). */
+  const backHere = (item: ShoppingItem, place: readonly ShoppingItem[]) => {
+    const keyboard = focusIsInRow(item.id);
+    own();
+    setItemNotAvailable(item.id, false);
+    stepNotHere({ kind: 'backHere', itemId: item.id });
+    if (!keyboard) return;
+    focusAfterMove(item.id, place, inAreaSelector(item.id));
+    sayBack(item);
+  };
+  /** „Doch heute einkaufen“ (spec 0102, REQ-004), focused and said like „doch da“. */
+  const today = (item: ShoppingItem) => {
+    const keyboard = focusIsInRow(item.id);
+    comeBack(item.id);
+    if (laterToast.current === item.id) toast.hide();
+    if (!keyboard) return;
+    focusAfterMove(item.id, later, inAreaSelector(item.id));
+    sayBack(item);
+  };
   const comeBack = (id: string) => {
     own();
     setLeaving((current) => mark(current, id, false));
@@ -576,13 +619,14 @@ export function ShoppingModeScreen() {
         checked={check.isChecked(item)}
         article={articlesById[item.articleId]}
         onToggle={() => check.toggle(item)}
-        onToday={() => comeBack(item.id)}
+        onToday={() => today(item)}
       />
     </RowTransition>
   );
 
   const renderRow = (item: ShoppingItem, groupKey?: string, groupArrives = false) => {
     const checked = check.isChecked(item);
+    const place = groups.find((group) => group.key === groupKey)?.items ?? [item];
     const row = (
       <SmRow
         item={item}
@@ -591,20 +635,13 @@ export function ShoppingModeScreen() {
         onToggle={() => check.toggle(item)}
         onNotHere={
           !checked && !item.notAvailable && groupKey !== undefined
-            ? () => notHere(item, groups.find((group) => group.key === groupKey)?.items ?? [item])
+            ? () => notHere(item, place)
             : undefined
         }
-        onBackHere={
-          item.notAvailable && !checked
-            ? () => {
-                own();
-                setItemNotAvailable(item.id, false);
-              }
-            : undefined
-        }
+        onBackHere={item.notAvailable && !checked ? () => backHere(item, place) : undefined}
         onAssignArea={groupKey === 'none' && !checked ? () => setAreaFor(item) : undefined}
         onElsewhere={groupKey !== undefined && !checked ? () => setAreaFor(item) : undefined}
-        onLater={groupKey !== undefined && !checked ? () => postponeRow(item) : undefined}
+        onLater={groupKey !== undefined && !checked ? () => postponeRow(item, place) : undefined}
         // Spec 0202, REQ-005 (Z12-08): who else put it in the cart, as on the list.
         checkedBy={checked ? doneByLabel(item.checkedBy, me, members) : undefined}
       />

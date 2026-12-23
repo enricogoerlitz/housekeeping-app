@@ -139,7 +139,13 @@ export { openBackLayers, subscribeBackLayers, useBackLayer, type BackLayer } fro
 export { PhotoViewer, ViewerPhoto } from './photo-viewer';
 export { MediaGallery } from './media-gallery';
 export { InfiniteList } from './infinite-list';
-export { ListDetail, useListDetailClose } from './list-detail';
+export {
+  ListDetail,
+  useListDetailClose,
+  useListDetailGuard,
+  type LeaveDetail,
+  type ListDetailGuard,
+} from './list-detail';
 export {
   Screen,
   ScreenHeader,

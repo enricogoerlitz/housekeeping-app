@@ -51,8 +51,10 @@ import {
   Surface,
   Text,
   toast,
+  type LeaveDetail,
   type SheetAction,
   Unfold,
+  useListDetailClose,
 } from '@housekeeping/ui';
 import { useRouter } from 'expo-router';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
@@ -162,6 +164,8 @@ function useChoreDetail(
   step: number;
   /** ✕, Escape or a tap beside the window: asks first while the form has changes. */
   close: () => void;
+  /** Spec 0220, REQ-007 (C15-05): leaving for another chore asks the same. */
+  leave: LeaveDetail;
 } {
   const { chore, proposal } = props;
   const shown = proposal?.row ?? chore;
@@ -294,6 +298,7 @@ function useChoreDetail(
     return {
       step: 1,
       close,
+      leave: (then) => discardFirst(edited, then),
       title: proposal ? PROPOSAL_TITLE : 'Aufgabe bearbeiten',
       body: (
         <Stack gap={16}>
@@ -368,6 +373,7 @@ function useChoreDetail(
   return {
     step: 0,
     close: props.onClose,
+    leave: (then) => then(),
     title: chore.title,
     body: (
       <Stack gap={16}>
@@ -583,13 +589,21 @@ export function ChoreSheet(
 /** The opened chore in the right column of „Alle“ on wide screens (AC-047). */
 export function ChorePanel(props: ChoreDetailProps) {
   const detail = useChoreDetail(props, { stayOpen: true });
+  // Spec 0220, REQ-007 (C15-05): ✕, Escape, Back and another chore ask while the form has changes.
+  const closeRef = useListDetailClose(detail.close, detail.leave);
   return (
     <Surface testID="chore-panel" padding={20} style={{ gap: 18 }}>
       <Row gap={12}>
         <Text variant="heading" heading style={{ flex: 1, minWidth: 0 }} testID="chore-panel-title">
           {detail.title}
         </Text>
-        <IconButton icon="x" label="Schließen" onPress={props.onClose} testID="chore-panel-close" />
+        <IconButton
+          ref={closeRef}
+          icon="x"
+          label="Schließen"
+          onPress={detail.close}
+          testID="chore-panel-close"
+        />
       </Row>
       {detail.body}
       {detail.actions ? (

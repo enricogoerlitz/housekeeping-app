@@ -435,8 +435,9 @@ describe('resolveShoppingStore', () => {
     expect(resolveShoppingStore(stores, null, rewe.id)).toBeUndefined();
   });
 
+  // Spec 0220, REQ-001: with one store left it is chosen (shopping-0220.test.ts).
   it('AC-043: the chosen store was deleted and there is no default → without store', () => {
-    expect(resolveShoppingStore([rewe], aldi.id, undefined)).toBeUndefined();
+    expect(resolveShoppingStore([rewe, store('store-dm', 'dm')], aldi.id, undefined)).toBeUndefined();
   });
 
   it('AC-043: the chosen store was deleted → the default store', () => {
@@ -444,7 +445,7 @@ describe('resolveShoppingStore', () => {
   });
 
   it('a default store that no longer exists → without store', () => {
-    expect(resolveShoppingStore([aldi], undefined, rewe.id)).toBeUndefined();
+    expect(resolveShoppingStore([aldi, store('store-dm', 'dm')], undefined, rewe.id)).toBeUndefined();
   });
 });
 
