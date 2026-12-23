@@ -4,6 +4,7 @@
 import {
   laterEditedAt,
   otherSharedTrainings,
+  readCaptureLocally,
   type Workout,
   type WorkoutSet,
 } from '@housekeeping/core';
@@ -17,13 +18,14 @@ import {
   type Call,
   type FakeEnvironment,
 } from './backend-test-helpers';
+import { enterCaptureParts } from './capture';
 import {
   addEveryoneToTraining,
   addTrainingPartner,
   copyTraining,
   sharedTrainingToOpen,
 } from './commands-together';
-import { planTraining } from './commands-training';
+import { changeTraining, planTraining } from './commands-training';
 import { createMemoryStorage, type Storage } from './storage';
 import { getData, getState } from './store';
 import { TransportError, type Transport } from './transport';
@@ -251,6 +253,32 @@ describe('REQ-001: „Gemeinsam“ opens what is there', () => {
     await vi.advanceTimersByTimeAsync(2000);
     expect((await found)?.id).toBe(E2);
     expect(getState().currentMemberId).toBe(ENRICO);
+  });
+});
+
+describe('REQ-007: the pair stands on two days', () => {
+  it('AC-025: the Mitschrift never enters for Nadja as a plan on her other day', async () => {
+    seed();
+    await fx.startAs(ENRICO);
+    const link = { planEntryId: TERMIN, seriesId: null, occurrenceDate: null };
+    const mine = planTraining({
+      date: TODAY,
+      sportKey: 'strength',
+      name: 'Push',
+      memberId: ENRICO,
+      link,
+    });
+    const hers = addTrainingPartner(mine.id, NADJA);
+    changeTraining(hers.id, (workout) => ({ ...workout, date: '2026-11-24' }));
+    const line = 'Bank 8x30';
+    const reading = readCaptureLocally([line], [], hers.exercises, {
+      form: 'exercises',
+      sportKey: 'strength',
+    }).reading;
+    const enter = (memberId: string) => enterCaptureParts(mine.id, [{ memberId, reading }], null);
+    expect(() => enter(NADJA)).toThrow('Nadjas Training ist am Di 24.11. – trag es dort ein');
+    expect(getData().workouts.find((workout) => workout.id === hers.id)?.exercises).toEqual([]);
+    expect(enter(ENRICO)?.entered).toHaveLength(1);
   });
 });
 

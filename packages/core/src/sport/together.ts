@@ -464,7 +464,6 @@ export function sharedTrainingAt<T extends Workout>(
   },
 ): T | undefined {
   const { link, known } = input;
-  if (link && !hasLink(link)) return undefined;
   return workouts
     .filter(
       (workout) =>
@@ -485,14 +484,14 @@ export function sharedTrainingAt<T extends Workout>(
  * Spec 0230, REQ-002: the other shared trainings on the same day, of the same Sportart, at the same
  * Termin that `workout`'s person is in too: hers in each, by the id of the group. Both started
  * „Gemeinsam“ without knowing of each other. Nothing is joined; the people decide. Empty for a
- * training alone or without a Termin.
+ * training alone. Without a Termin (started offline, spec 0229) the day and the Sportart count.
  */
 export function otherSharedTrainings<T extends Workout>(
   workout: Workout,
   workouts: readonly T[],
 ): T[] {
   const { memberId, date, sportKey } = workout;
-  if (memberId === null || !hasLink(workout) || groupPartners(workout, workouts).length === 0) {
+  if (memberId === null || groupPartners(workout, workouts).length === 0) {
     return [];
   }
   const own = workoutGroupKey(workout);
@@ -511,7 +510,8 @@ export function otherSharedTrainings<T extends Workout>(
     .sort((a, b) => (workoutGroupKey(a) < workoutGroupKey(b) ? -1 : 1));
 }
 
-/** Spec 0230, REQ-002: `others` beside the one shown. */
-export function sharedTwiceText(others: number): string {
-  return `Es gibt ${others === 1 ? 'zwei' : others + 1} gemeinsame Trainings an diesem Termin`;
+/** Spec 0230, REQ-002: `others` beside `workout`. */
+export function sharedTwiceText(others: number, workout: WorkoutLinkFields): string {
+  const where = hasLink(workout) ? 'an diesem Termin' : 'an diesem Tag';
+  return `Es gibt ${others === 1 ? 'zwei' : others + 1} gemeinsame Trainings ${where}`;
 }

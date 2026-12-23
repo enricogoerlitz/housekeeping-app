@@ -567,7 +567,6 @@ describe('Spec 0230: one shared training, not two', () => {
     ['another Sportart', { ...at, sportKey: 'running', link }],
     ['another day', { ...at, date: '2026-12-24', link }],
     ['another Termin', { ...at, link: { ...link, planEntryId: uuid(901) } }],
-    ['no Termin', { ...at, link: { ...link, planEntryId: null } }],
     ['someone who is not in it', { ...at, memberId: uuid(60), link }],
   ])('AC-003: not for %s, nor a training alone', (_why, input) => {
     expect(sharedTrainingAt([mine, hers], input)).toBeUndefined();
@@ -578,11 +577,19 @@ describe('Spec 0230: one shared training, not two', () => {
     expect(otherSharedTrainings(mine, both)).toEqual([mine2]);
     expect(otherSharedTrainings(mine2, both)).toEqual([mine]);
     expect(otherSharedTrainings(hers, both)).toEqual([hers2]);
-    expect(sharedTwiceText(1)).toBe('Es gibt zwei gemeinsame Trainings an diesem Termin');
-    expect(sharedTwiceText(2)).toBe('Es gibt 3 gemeinsame Trainings an diesem Termin');
+    expect(sharedTwiceText(1, mine)).toBe('Es gibt zwei gemeinsame Trainings an diesem Termin');
+    expect(sharedTwiceText(2, mine)).toBe('Es gibt 3 gemeinsame Trainings an diesem Termin');
   });
 
-  it('AC-005: silent for one pair, a training alone beside it, another Termin or none', () => {
+  it('AC-001, AC-004: started offline without a Termin (spec 0229): the day and the Sportart count', () => {
+    const none = both.map((workout) => ({ ...workout, planEntryId: null }));
+    const noLink = { ...link, planEntryId: null };
+    expect(sharedTrainingAt(none.slice(0, 2), { ...at, link: noLink })?.id).toBe(mine.id);
+    expect(otherSharedTrainings(none[0]!, none).map((workout) => workout.id)).toEqual([mine2.id]);
+    expect(sharedTwiceText(1, none[0]!)).toBe('Es gibt zwei gemeinsame Trainings an diesem Tag');
+  });
+
+  it('AC-005: silent for one pair, a training alone beside it, another Termin or Sportart', () => {
     expect(otherSharedTrainings(mine, [mine, hers])).toEqual([]);
     expect(otherSharedTrainings(mine, [mine, hers, training(805, ENRICO, day)])).toEqual([]);
     const elsewhere = (more: Partial<Workout>) => [
@@ -593,8 +600,6 @@ describe('Spec 0230: one shared training, not two', () => {
     ];
     expect(otherSharedTrainings(mine, elsewhere({ planEntryId: uuid(901) }))).toEqual([]);
     expect(otherSharedTrainings(mine, elsewhere({ sportKey: 'running' }))).toEqual([]);
-    const none = both.map((workout) => ({ ...workout, planEntryId: null }));
-    expect(otherSharedTrainings(none[0]!, none)).toEqual([]);
     expect(otherSharedTrainings({ ...mine, memberId: null }, both)).toEqual([]);
   });
 });

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   durationMinutesError,
+  partnerElsewhereText,
   workoutDeletedMessage,
   workoutExerciseNames,
   workoutMonthGroups,
@@ -189,6 +190,11 @@ describe('workoutNotSavedMessage (spec 0201, REQ-001, SA11-02)', () => {
 
 describe('Spec 0230: what the other device did', () => {
   const push = { name: 'S3Z Push', sportKey: 'strength' } as Workout;
+  it('AC-026: a partner whose training of the pair stands on another day', () => {
+    expect(partnerElsewhereText('Nadja', '2026-12-24', TODAY)).toBe(
+      'Nadjas Training ist am Do 24.12.',
+    );
+  });
   it('AC-017: who deleted the training', () => {
     expect(workoutDeletedMessage(push, { name: 'Enrico' })).toBe('Enrico hat „S3Z Push“ gelöscht');
   });

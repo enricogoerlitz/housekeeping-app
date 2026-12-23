@@ -44,7 +44,7 @@ nicht wortlos weg. Hat nur einer mitgeschrieben, lässt sich der andere am näch
   der Trainingsseite und in „Heute“ leise „Es gibt zwei gemeinsame Trainings an diesem Termin · das andere öffnen“ Und
   ein Tipp öffnet das andere
 - AC-005: Angenommen dieselben zwei · Dann ändert die App nichts von selbst: alle Sätze stehen, wo sie eingetragen wurden
-  Und die Zeile fehlt bei nur einem Paar, bei anderer Sportart, anderem Termin oder ohne Termin
+  Und die Zeile fehlt bei nur einem Paar, bei anderer Sportart oder anderem Termin
 
 ### Der Filter gilt für die ganze Seite (Fehler 4)
 
@@ -90,6 +90,18 @@ offline vollständig.
   oder einen anderen vergangenen Tag wählen
 - AC-023: Angenommen ein Ehemaliger oder jemand außerhalb des Haushalts · Dann geht beides nicht
 
+### Zwei Tage in einem Paar (aus Spec 0229)
+
+**REQ-007 — Steht das Training des anderen an einem anderen Tag, gehört es nicht auf diese Seite.** Einer hat trainiert, der
+Plan des anderen ist mit dem Termin umgezogen. Offline: offline vollständig.
+
+- AC-025: Angenommen Enricos Training vom Montag, Nadjas steht am Mittwoch · Wenn er in der Mitschrift „Nadja: …“
+  einträgt · Dann sagt die App „Nadjas Training ist am Mi 30.12. – trag es dort ein“ Und nichts ist eingetragen
+- AC-026: Angenommen dieselben zwei · Dann hat Nadja auf Enricos Seite keine Tabelle und keinen Filter Und eine Zeile
+  „Nadjas Training ist am Mi 30.12. · öffnen“ führt hin
+- AC-027: Angenommen Enrico tippt gerade einen Satz für Nadja, und ihr Plan zieht auf einen anderen Tag · Dann schließt das Blatt,
+  und ein Fenster nennt die Werte und bietet „Training öffnen“ an
+
 ## Entscheidungen
 
 1. **Kein automatisches Zusammenlegen** (Audit zu PR 569, 23.12.2026). Ein sichtbares Doppel ist besser als ein
@@ -107,9 +119,12 @@ offline vollständig.
    eigene zweite Gerät. Gespeichert wird es nur für Trainings und nur, solange die Person im Haushalt ist.
 8. „Dazunehmen“ an vergangenen Tagen steht im ⋯ der Trainingsseite, nicht als Knopf am Termin. Ersetzt Spec 0151, AC-004
    (nur der Teil „an einem Training von gestern nicht“) und Entscheidung 3.
-9. **Grenzen:** Verbinden zwei im selben Moment ihre schon vorhandenen eigenen Trainings, sind sie danach nicht verbunden; ein
-   zweites „dazunehmen“ hilft. Was in einer Strecken-Zelle gerade getippt wird, ist weg, wenn der andere das Training
-   löscht (der Hinweis kommt).
+9. **Ein Paar auf zwei Tagen** bleibt verbunden (Verlauf, „Nächstes Mal planen“), wird aber nicht gemeinsam eingetragen: Was
+   man auf der Seite vom Montag für Nadja einträgt, landete sonst als Plan am Mittwoch.
+10. Ohne Termin gestartet (Spec 0229, REQ-006) zählen Tag und Sportart; die Zeile sagt dann „an diesem Tag“.
+11. **Grenzen:** Verbinden zwei im selben Moment ihre schon vorhandenen eigenen Trainings, sind sie danach nicht verbunden; ein
+    zweites „dazunehmen“ hilft. Was in einer Strecken-Zelle gerade getippt wird, ist weg, wenn der andere das Training
+    löscht (der Hinweis kommt).
 
 ## Nicht gebaut: doppelte Trainings zusammenlegen
 
@@ -155,5 +170,6 @@ Funktion für Clients; `sync_pull` liest weiter unter RLS; Getipptes nur als Tex
 - [x] 3. Start-Blatt, „Training hinzufügen“, Zeile auf Seite und „Heute“ (AC-001 bis AC-005)
 - [x] 4. Filter, Mitschrift, Hinweise beim Löschen (AC-013 bis AC-020)
 - [x] 5. Nachtragen (AC-021 bis AC-023)
-- [x] 6. Automatisches Zusammenlegen herausgenommen
+- [x] 6. Paar auf zwei Tagen (AC-025 bis AC-027)
+- [x] 7. Automatisches Zusammenlegen herausgenommen
 - [ ] Nachweis: `pnpm format:check && pnpm check`, pgTAP, zwei Browser und Desktop

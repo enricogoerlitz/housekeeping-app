@@ -3,6 +3,7 @@
 import { monthTitle } from './calendar';
 import { choreDayLabel } from './chore-schedule';
 import { relativeDayLabel } from './dates';
+import { genitive } from './sport/progress';
 import type { ISODate } from './types';
 import { sportTypeOf, type SportType } from './sport-catalog';
 import { dayChipLabel, workoutPhase, workoutPhaseLabel } from './sport/phase';
@@ -136,6 +137,14 @@ export function workoutMergedMessage(
 
 const quotedTitle = (workout: Pick<Workout, 'name' | 'sportKey'>) =>
   `„${workout.name ?? sportTypeOf(workout.sportKey, []).name}“`;
+
+/**
+ * Spec 0230, REQ-007: the pair stands on two days (one trained, the other's plan moved along with
+ * its Termin, spec 0229): „Nadjas Training ist am Di 24.11.“
+ */
+export function partnerElsewhereText(name: string, date: ISODate, today: ISODate): string {
+  return `${genitive(name)} Training ist am ${choreDayLabel(date, today)}`;
+}
 
 /**
  * Spec 0230, REQ-005: a training that was open is gone. `by`: the first name of who deleted it,

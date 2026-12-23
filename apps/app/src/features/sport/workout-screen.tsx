@@ -70,6 +70,7 @@ import { CaptureButton, CapturePhotos } from './capture-sheet';
 import { CaptureGlowProvider } from './capture-glow';
 import { CircuitSheet } from './circuit-sheet';
 import { useGoneTraining } from './gone-training';
+import { PartnersElsewhere } from './partner-elsewhere';
 import { SharedTwice } from './shared-twice';
 import { GroupExercises } from './group-training';
 import { NextTimeButton, nextTimeAtEnd, useNextTime } from './next-time';
@@ -677,6 +678,7 @@ function TrainingBook(props: { workout: WorkoutListItem; group: TrainingGroup; s
         />
       ) : null}
       {studio ? null : <SharedTwice workout={props.workout} />}
+      <PartnersElsewhere group={group} />
       {readOnly ? (
         <Text color="muted" testID="workout-page-read-only">
           {FORMER_MEMBER} – das Training lässt sich nur noch löschen.

@@ -7,7 +7,7 @@ import {
   type Workout,
   type WorkoutListItem,
 } from '@housekeeping/api';
-import { workoutDeletedMessage, type Id } from '@housekeeping/core';
+import { genitive, workoutDeletedMessage, type Id } from '@housekeeping/core';
 import { toast } from '@housekeeping/ui';
 import { useIsFocused } from 'expo-router';
 import { useEffect, useRef } from 'react';
@@ -46,7 +46,23 @@ export function useGoneTraining(input: {
     }
     before.current = { page: workout?.id ?? last.page, shown };
     for (const [id, was] of last.shown) {
-      if (workouts.some((item) => item.id === id)) continue;
+      if (workouts.some((item) => item.id === id)) {
+        // REQ-007: hers moved to another day meanwhile; what was typed for this one is not entered
+        // there by itself.
+        const typed = last.page === workout?.id && !shown.has(id) ? takeTypedValues(id) : [];
+        if (typed.length === 0) continue;
+        const name = firstName(members.find((member) => member.id === was.memberId)?.name ?? '');
+        confirmFirst({
+          title: `${genitive(name)} Training ist nicht mehr hier`,
+          message: `Noch nicht gespeichert: ${typed.map((item) => item.text).join(', ')}`,
+          confirmLabel: 'Training öffnen',
+          cancelLabel: 'Verwerfen',
+          needsNetwork: false,
+          onConfirm: () => onRestored(id),
+          testID: 'training-moved',
+        });
+        continue;
+      }
       // Undefined: deleted on this device, whose own hint offers „Rückgängig“ (AC-020).
       const gone = workoutDeletedElsewhere(id);
       if (!gone) continue;
