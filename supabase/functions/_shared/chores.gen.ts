@@ -115,6 +115,18 @@ export function turnsSummary(
 }
 
 /**
+ * Spec 0216 (C15-04): „Enrico 2×, dann Nadja 1×“ from who is up („Als Nächstes dran“), the one line
+ * of the window and the agent.
+ */
+export function rotationSummary(
+  members: readonly Member[],
+  turns: Record<Id, number> | undefined,
+  nextId: Id | undefined,
+): string {
+  return turnsSummary(rotationFrom(members, nextId), turns);
+}
+
+/**
  * The run at the end of an alternating chore's history (spec 0206, REQ-002, decision 4): who did
  * the latest "done" entry of the rotation and how often in a row, in booking order. Skipped
  * entries and helpers outside the rotation neither count nor break the run.

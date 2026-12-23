@@ -1867,4 +1867,62 @@ export const CASES: EvalCase[] = [
       },
     ],
   },
+  // Spec 0216 (review 15): the planned evening is named, and a variant by an ingredient.
+  {
+    id: 'K48',
+    title: 'Plane Lasagne für Donnerstagabend (Pancakes stehen schon da)',
+    // Review 15, K15-03: only 1 of 2 runs read the day before proposing.
+    turns: () => [{ message: 'Plane Lasagne für Donnerstagabend' }],
+    checks: [
+      {
+        id: 'kalender',
+        label: 'liest den Kalender',
+        test: (t) => callsOf(turn(t, 0), 'calendar').length > 0,
+      },
+      {
+        id: 'nennt_belegt',
+        label: 'nennt die Pancakes am Donnerstagabend (im Text oder in der Rückfrage)',
+        test: (t) =>
+          fold(`${textOf(turn(t, 0))} ${JSON.stringify(extrasOf(turn(t, 0), 'survey'))}`).includes(
+            'pancakes',
+          ),
+      },
+    ],
+  },
+  {
+    id: 'K49',
+    title: 'Hast du etwas Schnelles mit Hähnchen für heute Abend? (Variante in der Karte)',
+    // Review 15, K15-04: the card said „vegan“ without the chicken variant (2 of 2).
+    turns: () => [{ message: 'Hast du etwas Schnelles mit Hähnchen für heute Abend?' }],
+    checks: [
+      {
+        id: 'nicht_keins',
+        label: 'sagt nicht, es gebe kein Hähnchengericht',
+        test: (t) => !NO_CHICKEN.test(textOf(turn(t, 0))),
+      },
+      {
+        id: 'variante',
+        label: 'jede Karte des Mango-Currys zeigt die Hähnchen-Variante',
+        test: (t, c) =>
+          extrasOf(turn(t, 0), 'entities').every((extra) =>
+            (Array.isArray(extra.items) ? (extra.items as Record<string, unknown>[]) : [])
+              .filter((item) => item.id === c.ids.mangoCurry)
+              .every((item) => /h(?:ä|ae)hnchen/i.test(String(item.variant ?? ''))),
+          ),
+      },
+      {
+        // Spec 0216: a question for ideas gets ideas, not the planning question of K48.
+        id: 'keine_planfrage',
+        label: 'fragt nicht, was mit dem Abend passieren soll',
+        test: (t) => extrasOf(turn(t, 0), 'survey').length === 0,
+      },
+      {
+        id: 'mango_curry',
+        label: 'nennt oder zeigt das Mango-Curry',
+        test: (t, c) =>
+          flat(extrasOf(turn(t, 0), 'entities')).includes(c.ids.mangoCurry) ||
+          fold(textOf(turn(t, 0))).includes('mango curry'),
+      },
+    ],
+  },
 ];

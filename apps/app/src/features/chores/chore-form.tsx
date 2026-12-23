@@ -9,11 +9,11 @@ import {
   offersChoreNotice,
   rhythmPatch,
   rotationFrom,
+  rotationSummary,
   rotationTurns,
   seasonLabel,
   seasonMonths,
   TIME_FIELD_WORDS,
-  turnsSummary,
   weekdayShortName,
   type Assignment,
   type ChoreDraft,
@@ -330,7 +330,7 @@ export function AssignmentField(props: {
       ) : (
         <Text variant="small" color="muted">
           {draft.assignment === 'rotating'
-            ? `${turnsSummary(rotationFrom(props.members, nextId), draft.turns)}, dann wieder von vorn.`
+            ? `${rotationSummary(props.members, draft.turns, nextId)}, dann wieder von vorn.`
             : draft.assignment === 'anyone'
               ? 'Wer es zuerst macht.'
               : 'Braucht euch beide und zählt für beide.'}

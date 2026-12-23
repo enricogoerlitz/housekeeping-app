@@ -203,6 +203,34 @@ describe('spec 0214: list_chores says what the window says', () => {
     expect(items.find((item) => item.title === 'Bad putzen')?.turn).toBeNull();
   });
 
+  // Spec 0216, C15-04: the order starts with who is up, as the window's line and steppers do.
+  it('spec 0216, AC-003/AC-004: „abwechselnd …“ starts with who is up, as in the window', () => {
+    const data = household();
+    const rows = data.rows.chores ?? [];
+    const swapped = (assignment: Record<string, unknown>) => ({
+      ...data,
+      rows: {
+        ...data.rows,
+        chores: rows.map((row) =>
+          row.id === STAIRS ? { ...row, assignment, next_assignee_id: ENRICO } : row,
+        ),
+      },
+    });
+    const assignment = (input: ToolData) =>
+      (
+        run('list_chores', { fields: ['title', 'assignment'] }, input).items as Record<
+          string,
+          unknown
+        >[]
+      ).find((item) => item.title === 'Treppe putzen')?.assignment;
+    expect(
+      assignment(swapped({ type: 'rotating', memberIds: [NADJA, ENRICO], turns: { [ENRICO]: 2 } })),
+    ).toBe('abwechselnd Enrico 2×, dann Nadja 1×');
+    expect(assignment(swapped({ type: 'rotating', memberIds: [NADJA, ENRICO] }))).toBe(
+      'abwechselnd Enrico, Nadja',
+    );
+  });
+
   it('AC-006: a date a trip moved is the day list and calendar show, also for the filters', () => {
     const data = household();
     const rows = data.rows.chores ?? [];

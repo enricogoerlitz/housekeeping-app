@@ -236,7 +236,8 @@ function RecipeDetailBody(props: {
   const commentsSection: SectionRef = useRef(null);
   const jumpToComments = useVisitsJump(commentsSection);
   // Spec 0061: whether the page opened on an unfinished recipe ("Ausgearbeitet" after saving).
-  const [openedUnfinished] = useState(() => isUnfinishedRecipe(recipe));
+  // Spec 0216 (K15-02): a draft of the agent or "Mit KI ausfüllen" is new, not worked out.
+  const [openedUnfinished] = useState(() => !props.unsaved && isUnfinishedRecipe(recipe));
   // ✨ "Mit KI ändern" is open (spec 0062, REQ-007).
   const [changing, setChanging] = useState(false);
   // While the page is edited nothing leads away without asking (AC-005).

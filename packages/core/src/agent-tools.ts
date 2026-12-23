@@ -1905,9 +1905,9 @@ const CHORE_FIELDS = {
   remind: 'Erinnern',
   overdue: 'überfällig',
   // Spec 0214: what list and window say, from the same core functions.
-  status: 'Stand wie im Fenster (nächstes Mal, fällig seit, pausiert bis)',
-  turn: 'wer dran ist, mit Durchgang („1 von 2“) und Vertretung',
-  upcoming: 'die nächsten Male mit wer, wie im Kalender (nach Reisen und Durchgängen)',
+  status: 'Stand',
+  turn: 'Durchgang',
+  upcoming: 'die nächsten Male',
 };
 const CHORE_SORTS: Record<string, Sort> = {
   next_due: {
@@ -2527,6 +2527,11 @@ export function runTool(
   };
 }
 
+/** Spec 0216 (D15-01): a line of a step fits AgentStepSchema, or the whole chat does not load. */
+const STEP_LINE = 200;
+const stepText = (text: string) =>
+  text.length <= STEP_LINE ? text : `${text.slice(0, STEP_LINE - 1)}…`;
+
 function listStep(
   tool: ListTool,
   args: Args,
@@ -2549,7 +2554,7 @@ function listStep(
     id: stepId,
     kind: 'tool',
     label: tool.label,
-    ...(detail ? { detail } : {}),
+    ...(detail ? { detail: stepText(detail) } : {}),
     details: [
       ...(long.length > 0 ? [`Filter: ${long.join(', ')}`] : []),
       `Sortiert nach ${sort.label}, ${descending ? sort.down : sort.up}`,
@@ -2557,7 +2562,7 @@ function listStep(
       counts.shown > 0
         ? `Einträge ${counts.offset + 1}–${counts.offset + counts.shown}`
         : 'keine Einträge',
-    ],
+    ].map(stepText),
     count: counts.total,
     countLabel: noun
       ? counts.total === 1

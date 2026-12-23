@@ -37,6 +37,7 @@ import {
   formSeed,
   formWrite,
   normalizeText,
+  proposedLine,
   resolveCardDrafts,
   resolveCardForms,
   type AddEntryChoice,
@@ -466,7 +467,10 @@ export function AgentDraftCard(props: { extra: DraftsExtra; loaded: boolean; tes
               <View style={{ flex: 1 }}>
                 <Text variant="rowTitle">{line.title}</Text>
                 <Text variant="small" color="muted" testID={`${rowId}-status`}>
-                  {withStatus(draftRowDetail(state, line.detail), status)}
+                  {/* Spec 0216 (K15-01): from "Verlauf" what was proposed, not today's check. */}
+                  {props.loaded
+                    ? proposedLine(line.detail)
+                    : withStatus(draftRowDetail(state, line.detail), status)}
                 </Text>
                 {line.saves ? (
                   <Text variant="small" color="muted" testID={`${rowId}-saves`}>
@@ -501,7 +505,7 @@ export function AgentDraftCard(props: { extra: DraftsExtra; loaded: boolean; tes
                   />
                 ) : null}
               </View>
-              {state.phase === 'open'
+              {state.phase === 'open' && !props.loaded
                 ? line.problems.map((problem, at) => (
                     <Text
                       key={problem}

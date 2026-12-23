@@ -652,6 +652,104 @@ describe('ai-agent: send', () => {
 });
 
 describe('ai-agent: load', () => {
+  it('spec 0216, AC-001 (D15-01): a chat in which the agent read chores loads', async () => {
+    // The call and output as the local Foundry stored them (23.12., v61), output shortened.
+    const items = [
+      {
+        type: 'message',
+        role: 'user',
+        content: [
+          { type: 'input_text', text: 'Wer ist bei Bad putzen die nächsten drei Male dran?' },
+        ],
+      },
+      {
+        type: 'function_call',
+        call_id: 'call_chores',
+        name: 'list_chores',
+        arguments: JSON.stringify({
+          query: 'Bad putzen',
+          sort: 'next_due',
+          descending: false,
+          limit: 10,
+          offset: 0,
+          fields: [
+            'id',
+            'title',
+            'next_due_on',
+            'assignee',
+            'recurrence',
+            'assignment',
+            'overdue',
+            'status',
+            'turn',
+            'upcoming',
+          ],
+          room: null,
+          assignee: null,
+          due_before: null,
+          overdue: null,
+        }),
+      },
+      {
+        type: 'function_call_output',
+        call_id: 'call_chores',
+        output: JSON.stringify({
+          total: 1,
+          offset: 0,
+          limit: 10,
+          next_offset: null,
+          items: [
+            {
+              id: '75da8c66-f05b-501d-9521-ef7d3039f680',
+              title: 'Bad putzen',
+              next_due_on: '2026-12-29',
+              status: 'Nächstes Mal Di 29.12. · nach der Reise',
+              turn: null,
+              upcoming: [
+                {
+                  date: '2026-12-29',
+                  people: ['Enrico (Test)'],
+                  approximate: false,
+                  reasons: [],
+                  weekday: 'Dienstag',
+                },
+              ],
+            },
+          ],
+        }),
+      },
+      {
+        type: 'message',
+        role: 'assistant',
+        content: [{ type: 'output_text', text: 'Am Di 29.12. bist du dran.', annotations: [] }],
+      },
+    ];
+    const { deps } = setup({
+      state: { conversations: { conv_old: { metadata: { household_id: HOUSEHOLD_ID }, items } } },
+    });
+    const response = await handler(
+      post({
+        action: 'load',
+        householdId: HOUSEHOLD_ID,
+        chatId: CHAT_ID,
+        blocks: true,
+        handover: true,
+        full: true,
+        edits: true,
+        drafts: true,
+        forms: true,
+        collections: true,
+        variants: true,
+        surveys: true,
+      }),
+      deps,
+    );
+    expect(response.status).toBe(200);
+    const reply = AgentLoadReplySchema.parse(await response.json());
+    expect(reply.messages[1]?.steps.map((step) => step.label)).toEqual(['Liest die Aufgaben']);
+    expect(reply.messages[1]?.text).toBe('Am Di 29.12. bist du dran.');
+  });
+
   it('AC-025: the messages without the context block', async () => {
     const { deps } = setup({
       state: {

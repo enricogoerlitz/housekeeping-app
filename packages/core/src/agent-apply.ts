@@ -1,5 +1,6 @@
+import { proposedLine } from './agent-card-rows';
 import { resolveChange, type ChangeCommand } from './agent-change-apply';
-import { isDeleteKind, type AgentAction } from './agent-proposals';
+import { isDeleteKind, type AgentAction, type AgentEntityRef } from './agent-proposals';
 import { findTarget } from './agent-target';
 import { parseSmartInput } from './amounts';
 import { findArticleByName } from './articles';
@@ -569,6 +570,48 @@ export function namedEntity(
     if (row) return { kind, id: row.id, title: row.name };
   }
   return undefined;
+}
+
+/** Spec 0216 (K15-01): the change of this entry is what the household has now. */
+export const standsSo = (entry: ResolvedEntry): boolean => entry.problem === 'Ist schon so';
+
+/**
+ * Spec 0216 (K15-01): the line of a card from "Verlauf". It is read against today's data and the
+ * card does not know whether it was applied: a change that stands so says that, anything else
+ * says what was proposed – never „Keine Änderung“.
+ */
+export function loadedEntryDetail(entry: ResolvedEntry): string {
+  if (standsSo(entry)) return 'Steht so in der App';
+  return proposedLine(entry.detail);
+}
+
+/** Entities a change of these kinds makes or changes, shown as its tile (agent-actions runChange). */
+const TILE_ENTITIES = new Set(['recipe', 'restaurant', 'activity', 'collection']);
+
+/**
+ * Spec 0216 (K15-01): the tiles under a card from "Verlauf" – what applying it made or changed,
+ * as the live card shows them; a moved calendar entry or a chore is no tile of a recipe.
+ */
+export function loadedEntityRefs(
+  actions: readonly AgentAction[],
+  data: ProposalData,
+): AgentEntityRef[] {
+  const refs = actions.flatMap((action): AgentEntityRef[] => {
+    if (isDeleteKind(action.kind) || action.kind === 'add_to_list' || action.kind === 'chore_done')
+      return [];
+    const entry = action.kind === 'change_entry' || action.kind === 'create_entry';
+    if (entry && !TILE_ENTITIES.has(action.entity ?? '')) return [];
+    if (action.entity === 'collection') {
+      // Spec 0165: a collection line shows the collection (by id, else by its title).
+      const collection =
+        data.recipes.find((row) => row.kind === 'collection' && row.id === action.id) ??
+        data.recipes.find((row) => row.kind === 'collection' && row.title === action.name);
+      return collection ? [{ kind: 'collection', id: collection.id }] : [];
+    }
+    const target = namedEntity(action.name, data);
+    return target ? [{ kind: target.kind, id: target.id }] : [];
+  });
+  return refs.filter((ref, index) => refs.findIndex((other) => other.id === ref.id) === index);
 }
 
 /** What "Als Foto nehmen" of an agent image goes to (REQ-011). */
