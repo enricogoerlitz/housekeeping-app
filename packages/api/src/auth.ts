@@ -317,6 +317,8 @@ export function createAuthController(options: AuthControllerOptions): AuthContro
   let unsubscribe: (() => void) | undefined;
   /** supabase-js's signOut of our last sign-out, while it still runs (spec 0093, AC-009). */
   let signingOut: Promise<void> | undefined;
+  /** Counts the clearings of this device, so only the latest one may remove the marker. */
+  let clearings = 0;
 
   function set(next: AuthState): void {
     state = next;
@@ -326,6 +328,39 @@ export function createAuthController(options: AuthControllerOptions): AuthContro
   function enqueue(step: () => Promise<void>): Promise<void> {
     chain = chain.then(step, step);
     return chain;
+  }
+
+  /** Clears this device (`options.resetData`), counted. */
+  function resetData(): Promise<void> {
+    clearings += 1;
+    return options.resetData();
+  }
+
+  /**
+   * Spec 0212, REQ-009: a clearing that waits at most RESET_PATIENCE_MS; true when it ended in
+   * time. Spec 0219, REQ-005 (C15-03): IndexedDB runs the requests in order, so one that answers
+   * later still empties the device before anything this start writes. The marker goes then, unless
+   * a newer clearing started meanwhile; before, the next start cleared again and took with it what
+   * this one had written (an offline-queue entry not sent yet).
+   */
+  async function clearPatiently(): Promise<boolean> {
+    const work = resetData();
+    const run = clearings;
+    try {
+      await withinPatience(work);
+      return true;
+    } catch (error) {
+      console.warn(`Clearing the local data failed: ${errorName(error)}`);
+      const marked = options.clearMarker?.set().catch(() => undefined);
+      void work.then(
+        async () => {
+          await marked;
+          if (run === clearings) await options.clearMarker?.unset().catch(() => undefined);
+        },
+        () => undefined,
+      );
+      return false;
+    }
   }
 
   async function enter(user: AuthUser): Promise<void> {
@@ -342,7 +377,7 @@ export function createAuthController(options: AuthControllerOptions): AuthContro
     if (active !== undefined) {
       set({ status: 'loading' });
       loaded = undefined;
-      await options.resetData();
+      await resetData();
     }
     active = user.id;
     loaded = undefined;
@@ -389,7 +424,7 @@ export function createAuthController(options: AuthControllerOptions): AuthContro
       active = undefined;
       loaded = undefined;
       set({ status: 'loading' });
-      await options.resetData();
+      await resetData();
     } else if (state.status === 'signedOut' && !error) {
       // Our own signOut already showed the login (maybe with a message); its event changes nothing.
       return;
@@ -412,7 +447,8 @@ export function createAuthController(options: AuthControllerOptions): AuthContro
     try {
       // AC-003: local data first, so nothing of it outlives the session. Spec 0212, REQ-009: out of a
       // stalled load at most RESET_PATIENCE_MS; a storage that never answers counts as not cleared.
-      await (stalled ? withinPatience(options.resetData()) : options.resetData());
+      if (stalled) cleared = await clearPatiently();
+      else await resetData();
     } catch (error) {
       cleared = false;
       console.warn(`Clearing the local data failed: ${errorName(error)}`);
@@ -438,15 +474,10 @@ export function createAuthController(options: AuthControllerOptions): AuthContro
   async function retryPendingClear(): Promise<void> {
     const marker = options.clearMarker;
     if (!marker || !(await marker.isSet().catch(() => false))) return;
-    try {
-      // Spec 0212, REQ-009: set after a storage that never answered, the retry must not hold the
-      // start (and the way out behind it) for good; the marker stays for the next start, and a
-      // cache of another user is cleared by its load anyway.
-      await withinPatience(options.resetData());
-      await marker.unset();
-    } catch (error) {
-      console.warn(`Clearing the local data failed again: ${errorName(error)}`);
-    }
+    // Spec 0212, REQ-009: set after a storage that never answered, the retry must not hold the
+    // start (and the way out behind it) for good; the marker stays until it answered (spec 0219,
+    // REQ-005), and a cache of another user is cleared by its load anyway.
+    if (await clearPatiently()) await marker.unset().catch(() => undefined);
   }
 
   function accountGone(userId: string): Promise<void> {

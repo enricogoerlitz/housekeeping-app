@@ -57,12 +57,17 @@ const ENTER_TRIES_MS = [1000, 2000, 4000];
  * may have failed or missed it (a busy server): then pulled again a few times before giving up.
  * True once it is the active one; only then may the app say "du bist jetzt dort".
  */
-export async function enterHousehold(householdId: Id): Promise<boolean> {
-  if (switchHousehold(householdId)) return true;
+export function enterHousehold(householdId: Id): Promise<boolean> {
+  return pulledUntil(() => switchHousehold(householdId));
+}
+
+/** True once `reached()` is; else pulled again after each of ENTER_TRIES_MS (spec 0215, 0219). */
+async function pulledUntil(reached: () => boolean): Promise<boolean> {
+  if (reached()) return true;
   for (const wait of ENTER_TRIES_MS) {
     await new Promise((resolve) => setTimeout(resolve, wait));
     await pullQuietly();
-    if (switchHousehold(householdId)) return true;
+    if (reached()) return true;
   }
   return false;
 }
@@ -287,9 +292,10 @@ export function renameHousehold(input: string): 'saved' | 'kept' {
  * "Endgültig löschen" (spec 0027, REQ-005, Decision 3): the household's photos first, then
  * delete_household, which refuses with media_remaining while photos are left. A failure on the
  * way leaves the household with its rows; trying again is safe (AC-023). The pull after it drops
- * the household and its photos from the device.
+ * the household and its photos from the device. Resolves with the name of the household shown
+ * now (spec 0219, REQ-002), undefined when none is left.
  */
-export async function deleteHousehold(householdId: Id): Promise<void> {
+export async function deleteHousehold(householdId: Id): Promise<string | undefined> {
   const name = getState().households[householdId]?.household.name ?? '';
   const notDone = `Löschen nicht abgeschlossen – „${name}“ ist noch da.`;
   try {
@@ -333,6 +339,32 @@ export async function deleteHousehold(householdId: Id): Promise<void> {
         : `${notDone} Bitte mit Netz noch einmal löschen.`,
     );
   }
+  return leaveDeleted(householdId);
+}
+
+/**
+ * Spec 0219, REQ-002 (L15-06): the deleted household is never the one shown, also when the pull
+ * after it failed: pulled again like a new one, then another household is shown at once; the list
+ * drops it with the next pull. The name of the one shown now.
+ */
+async function leaveDeleted(householdId: Id): Promise<string | undefined> {
+  const gone = () => !peekState()?.households[householdId];
+  if (!(await pulledUntil(gone))) {
+    // By name, so the choice does not depend on the order the server lists them in.
+    const { households } = getState();
+    const other = Object.keys(households)
+      .filter((id) => id !== householdId)
+      .sort((a, b) =>
+        (households[a]?.household.name ?? '').localeCompare(
+          households[b]?.household.name ?? '',
+          'de',
+        ),
+      )[0];
+    if (other) switchHousehold(other);
+  }
+  const state = peekState();
+  if (!state || state.activeHouseholdId === householdId) return undefined;
+  return state.households[state.activeHouseholdId]?.household.name;
 }
 
 /** Removes a person (or oneself: leaving) from the active household (AC-012). */

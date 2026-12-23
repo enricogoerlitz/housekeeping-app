@@ -223,6 +223,7 @@ Ablauf und Regeln: siehe `AGENTS.md`, Abschnitt „Workflow per feature“.
 | [0214](0214-ki-agent-review-14/spec.md)                     | KI-Agent: Befunde aus Review 14                                             | umgesetzt   |
 | [0215](0215-alltag-einkauf-fenster/spec.md)                 | Alltag, Einkauf, Fenster, Desktop (Review 14)                               | umgesetzt   |
 | [0216](0216-ki-agent-review-15/spec.md)                     | KI-Agent: Befunde aus Review 15                                             | umgesetzt   |
+| [0219](0219-haushalt-start-review-15/spec.md)               | Haushalt und Start (Review 15)                                              | umgesetzt   |
 
 ## Welle 2 (0019–0028): Bau-Reihenfolge und Regeln
 

@@ -90,8 +90,9 @@ export function AuthGate(props: { children: ReactNode }) {
 const STALLED_TEXT = {
   slow: 'Lädt noch … Die Daten auf diesem Gerät brauchen gerade länger als sonst.',
   // Spec 0212, REQ-008 (T14-08): a reload met the same hang; closing the browser or the app helped.
+  // Spec 0219, REQ-003 (A15-05): "den Browser", not "Safari": Nadja's phone runs Chrome.
   stuck:
-    'Lädt immer noch … Hilft „Neu laden“ nicht, schließe Safari bzw. die App ganz und öffne sie neu.',
+    'Lädt immer noch … Hilft „Neu laden“ nicht, schließe den Browser bzw. die App ganz und öffne sie neu.',
   failed: 'Die Daten auf diesem Gerät ließen sich nicht laden. Du bleibst angemeldet.',
 } as const;
 
@@ -132,14 +133,18 @@ function Splash(props: { stalled?: 'slow' | 'stuck' | 'failed' }) {
     >
       {bare ? null : (
         <Stack gap={16} style={{ alignItems: 'center', maxWidth: 360 }}>
-          <Text variant="heading" color="muted">
+          <Text variant="heading" color="muted" heading>
             Housekeeping
           </Text>
           {props.stalled ? (
             <>
-              <Text color="muted" align="center" testID="auth-splash-stalled">
-                {STALLED_TEXT[props.stalled]}
-              </Text>
+              {/* Spec 0219, REQ-003 (Y15-04): a screen reader hears that loading takes longer and
+                  that there is a way out now. */}
+              <View role="status" aria-live="polite">
+                <Text color="muted" align="center" testID="auth-splash-stalled">
+                  {STALLED_TEXT[props.stalled]}
+                </Text>
+              </View>
               <View style={{ alignSelf: 'center' }}>
                 <Button
                   label="Neu laden"
