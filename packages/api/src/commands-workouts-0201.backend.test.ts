@@ -82,7 +82,7 @@ describe('REQ-001: „gesendet“ only when nothing was dropped (SA11-02)', () =
     ]);
   });
 
-  it('AC-002: a change someone made newer meanwhile says so', async () => {
+  it('AC-002, as spec 0223 AC-006: a place someone changed later meanwhile is named', async () => {
     await start([{}]);
     const said = hints();
     vi.setSystemTime(new Date('2026-11-20T10:00:00Z'));
@@ -102,7 +102,7 @@ describe('REQ-001: „gesendet“ only when nothing was dropped (SA11-02)', () =
     said.stop();
     expect(fx.server.row(SPORT, 'workouts', W)).toMatchObject({ note: 'Nadja' });
     expect(said.list).toEqual([
-      '„F0201 Kraft“ wurde inzwischen anders geändert – deine Änderung ist nicht gespeichert.',
+      '„F0201 Kraft“: Notiz wurde inzwischen anders geändert – deine Änderung dort gilt nicht, alles andere ist gespeichert.',
     ]);
   });
 

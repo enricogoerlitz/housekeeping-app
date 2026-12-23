@@ -125,7 +125,8 @@ export interface EngineContext {
   // answered ones shown until the next pull.
   queue: OfflineQueueEntry[];
   inFlight: OfflineQueueEntry[];
-  settling: { entry: OfflineQueueEntry; confirmedAt: number }[];
+  /** `untaken`: the server answered, but keeps another state (spec 0223). */
+  settling: { entry: OfflineQueueEntry; confirmedAt: number; untaken?: boolean }[];
   readonly entrySeq: WeakMap<OfflineQueueEntry, number>;
   readonly knownCheckSeq: Map<string, number>;
   /** pack_seq of Packstücke as the server answered, newer than the cache until the next pull. */

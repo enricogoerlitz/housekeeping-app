@@ -267,7 +267,8 @@ export type StartRunResult = z.infer<typeof StartRunResultSchema>;
 /**
  * save_workout (spec 0111, ADR-0024, 3): created or replaced (saved), an equal or newer stored
  * state kept (stale), or deleted meanwhile without "Rückgängig" (deleted). All three complete the
- * entry; the next pull brings the valid state.
+ * entry; the next pull brings the valid state. With a base (spec 0223) `stale` means that the stored
+ * state is another one, whatever its time: the device merges and saves again.
  */
 export const WorkoutSaveResultSchema = z.enum(['saved', 'stale', 'deleted']);
 export type WorkoutSaveResult = z.infer<typeof WorkoutSaveResultSchema>;
@@ -513,10 +514,16 @@ export interface Transport {
   setItemLater(itemId: string, runId: string, later: boolean): Promise<LaterResult>;
   /**
    * Spec 0111: a training as a whole document, last edited wins, deleting wins but for `restore`
-   * ("Rückgängig"). Permanent refusals: not_member, invalid_workout, invalid_member,
+   * ("Rückgängig"). `baseEditedAt` (spec 0223): only the stored state with this `editedAt` is
+   * replaced (null: none is expected); absent: the last edited wins. Permanent refusals: not_member, invalid_workout, invalid_member,
    * workout_id_taken, workout_member_left.
    */
-  saveWorkout(householdId: string, workout: Workout, restore: boolean): Promise<WorkoutSaveResult>;
+  saveWorkout(
+    householdId: string,
+    workout: Workout,
+    restore: boolean,
+    baseEditedAt?: string | null,
+  ): Promise<WorkoutSaveResult>;
   /** Spec 0111: deletes a training (also one already gone); `not_member` for a foreign household. */
   deleteWorkout(householdId: string, id: string, editedAt: string): Promise<'deleted'>;
   clearCheckedItems(householdId: string): Promise<ClearedItems>;

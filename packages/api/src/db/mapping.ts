@@ -1422,6 +1422,14 @@ function capturePhotosOf(r: Cached<'workouts'>): Pick<Workout, 'capturePhotos'> 
   return photos.length > 0 ? { capturePhotos: photos } : {};
 }
 
+/**
+ * Spec 0223: a training to build on or to merge with; undefined when this version cannot read its
+ * exercises (`toWorkout` shows it without them, which would look like deleted ones).
+ */
+export function readableWorkout(row: Row | undefined): Workout | undefined {
+  return row && ExercisesSchema.safeParse(row.exercises).success ? toWorkout(row) : undefined;
+}
+
 function toWorkout(row: Row): Workout {
   const r = row as Cached<'workouts'>;
   return {

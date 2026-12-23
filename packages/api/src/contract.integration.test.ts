@@ -520,6 +520,15 @@ describe.skipIf(!enabled)('workouts through the delta sync (spec 0111)', () => {
       expect(await save(doc(3720, minutesAgo(5)))).toEqual({ ok: 'saved' });
       expect(await save(doc(3000, minutesAgo(8)))).toEqual({ ok: 'stale' });
       expect(await secondDevice()).toEqual({ id, duration_s: 3720 });
+      // Spec 0223: the base as sync_pull gives it (microseconds) names exactly the stored state.
+      const base = cache.households[householdId]?.tables.workouts?.[id]?.edited_at;
+      const onBase = (durationS: number) => ({
+        ...doc(durationS, minutesAgo(4)),
+        base_edited_at: base,
+      });
+      expect(await save(onBase(3660))).toEqual({ ok: 'saved' });
+      expect(await save(onBase(3600))).toEqual({ ok: 'stale' });
+      expect(await secondDevice()).toEqual({ id, duration_s: 3660 });
 
       const deleted = await call(enrico.client, 'delete_workout', {
         p_household_id: householdId,

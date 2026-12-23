@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 
 import {
   applyQueue,
+  confirmBase,
   discardRejected,
+  dispatched,
   dropRejectedOutside,
   enqueue,
   markRejected,
@@ -800,7 +802,8 @@ describe('trainings in the offline queue (spec 0111)', () => {
     entries.reduce<OfflineQueueEntry[]>((acc, entry) => enqueue(acc, entry, baseRow), []);
 
   it('AC-025: both entry kinds are read back from the stored queue', () => {
-    const stored = [save(W1), save(W2, {}, true), remove(W1), rejected(save(W3))];
+    const W4 = '00000000-0000-4000-8000-000000000014';
+    const stored = [save(W1), save(W2, {}, true), remove(W4), rejected(save(W3))];
     expect(parseStoredQueue(stored)).toEqual({ entries: stored, dropped: 0 });
   });
 
@@ -987,6 +990,114 @@ describe('trainings in the offline queue (spec 0111)', () => {
       '1 Änderung ist noch nicht gesendet. Beim Abmelden geht sie verloren.',
     );
     expect(unsentChangeCount([save(W1), remove(W2), check('i1', true)])).toBe(3);
+  });
+
+  // ---------- spec 0223: what a waiting training was built on ----------
+
+  const S1 = '00000000-0000-4000-8000-000000000031';
+  const S2 = '00000000-0000-4000-8000-000000000032';
+  const E1 = '00000000-0000-4000-8000-000000000041';
+  const sets = (first: number, second: number) => [
+    { id: E1, name: 'Bank', sets: [S1, S2].map((id, at) => ({ id, reps: at ? second : first })) },
+  ];
+  const minute = (at: number) => `2026-12-09T19:${String(at).padStart(2, '0')}:00.000Z`;
+  const base = doc(W1, { exercises: sets(1, 1) });
+  const based = (entry: WorkoutEntry, on: Workout | null = base): WorkoutEntry => ({
+    ...entry,
+    base: on,
+  });
+
+  it('spec 0223, AC-010: replacing keeps the oldest base and the time of each change', () => {
+    const first = based(save(W1, { exercises: sets(5, 1), editedAt: minute(0) }));
+    const shown = doc(W1, { exercises: sets(5, 1), editedAt: minute(0) });
+    const second = based(save(W1, { exercises: sets(5, 6), editedAt: minute(10) }), shown);
+    const [entry] = queueOf([first, second], row(W1));
+    expect(entry).toMatchObject({ base, workout: { editedAt: minute(10) } });
+    expect(entry).toMatchObject({
+      times: { [`set:${E1}:${S1}`]: minute(0), [`set:${E1}:${S2}`]: minute(10) },
+    });
+  });
+
+  it('spec 0223, AC-017: a stored entry without a base stays without one', () => {
+    const [entry] = queueOf([save(W1), based(save(W1, { note: 'neu' }))], row(W1));
+    expect(entry).toEqual(save(W1, { note: 'neu' }));
+    expect(entry).not.toHaveProperty('base');
+  });
+
+  it('spec 0223, AC-012: changed, deleted and taken back unsent: the first base is kept', () => {
+    const changed = based(save(W1, { exercises: sets(5, 1), editedAt: minute(0) }));
+    const removed = based(remove(W1, minute(1)), null);
+    const restored = based(save(W1, { exercises: sets(5, 1), editedAt: minute(2) }, true), null);
+    const [entry] = queueOf([changed, removed, restored], row(W1));
+    expect(entry).toMatchObject({ base, times: { [`set:${E1}:${S1}`]: minute(0) } });
+    expect(entry).not.toHaveProperty('restore');
+  });
+
+  it('spec 0223, AC-013: a state being sent is remembered as perhaps arrived, at most ten', () => {
+    const entry = based(save(W1, { editedAt: minute(0) }));
+    const sent = dispatched(entry);
+    expect(sent).toMatchObject({ maybeSent: [{ editedAt: minute(0) }] });
+    expect(dispatched(sent)).toEqual(sent);
+    const next = based(save(W1, { editedAt: minute(1) }), doc(W1, { editedAt: minute(0) }));
+    const [again] = requeue([sent], [next]);
+    expect(again).toMatchObject({
+      base,
+      maybeSent: [{ editedAt: minute(0) }],
+      workout: { editedAt: minute(1) },
+    });
+    let many: OfflineQueueEntry = entry;
+    for (let at = 1; at <= 15; at += 1) {
+      many = requeue([dispatched(many)], [based(save(W1, { editedAt: minute(at) }))])[0]!;
+    }
+    expect(many).toMatchObject({ base });
+    expect((many as { maybeSent?: unknown[] }).maybeSent).toHaveLength(10);
+    // Without a base (an older entry) and for a deletion there is nothing to remember.
+    expect(dispatched(save(W1))).toEqual(save(W1));
+    expect(dispatched(remove(W1))).toEqual(remove(W1));
+  });
+
+  it('spec 0223: a change on top of a refused one keeps what the refused one was built on', () => {
+    const refused = based(save(W1, { exercises: sets(5, 1), editedAt: minute(0) }));
+    const newer = based(
+      save(W1, { exercises: sets(5, 6), editedAt: minute(3) }),
+      refused.kind === 'saveWorkout' ? refused.workout : null,
+    );
+    expect(markRejected([newer], refused)).toEqual([
+      expect.objectContaining({ base, workout: expect.objectContaining({ editedAt: minute(3) }) }),
+    ]);
+  });
+
+  it('spec 0223, AC-021: a base the server never confirmed stays marked until the entry before it did', () => {
+    const first = based(save(W1, { exercises: sets(5, 1), editedAt: minute(0) }));
+    const next: WorkoutEntry = {
+      ...based(save(W1, { exercises: sets(5, 6), editedAt: minute(1) })),
+      baseUnconfirmed: true,
+    };
+    // In the place of the first one: built on what that was built on, which is confirmed.
+    expect(requeue([first], [next])[0]).not.toHaveProperty('baseUnconfirmed');
+    expect(confirmBase([next], W1)[0]).not.toHaveProperty('baseUnconfirmed');
+    expect(confirmBase([next], W2)).toEqual([next]);
+    expect(parseStoredQueue([next])).toEqual({ entries: [next], dropped: 0 });
+    // Read back after a reload, the one under way and the one waiting are one entry again.
+    const { entries, dropped } = parseStoredQueue([dispatched(first), next, check('i1', true)]);
+    expect(dropped).toBe(0);
+    expect(entries).toHaveLength(2);
+    expect(entries[0]).toMatchObject({ base, workout: { editedAt: minute(1) } });
+    expect(entries[0]).toMatchObject({ maybeSent: [{ editedAt: minute(0) }] });
+    expect(entries[0]).not.toHaveProperty('baseUnconfirmed');
+    // It may have arrived before the reload, so the deletion is sent although no row is known.
+    const under = dispatched(based(save(W1, { editedAt: minute(0) }), null));
+    expect(enqueue([under], remove(W1), undefined)).toMatchObject([{ kind: 'deleteWorkout' }]);
+  });
+
+  it('spec 0223: a base the device cannot read is no lost change; the entry goes the old way', () => {
+    const stored = { ...save(W1), base: { broken: true }, maybeSent: 3, times: { a: 'gestern' } };
+    expect(parseStoredQueue([stored])).toEqual({ entries: [save(W1)], dropped: 0 });
+    const good = dispatched(based(save(W1)));
+    expect(parseStoredQueue([good, based(remove(W2), null)])).toEqual({
+      entries: [good, based(remove(W2), null)],
+      dropped: 0,
+    });
   });
 
   it('remapping store ids leaves training entries as they are', () => {

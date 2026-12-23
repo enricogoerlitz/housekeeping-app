@@ -124,7 +124,7 @@ im Haushalt sehen alles** (entschieden) – es gibt keine privaten Zeilen, also 
 
 **Entschieden (10.12.): Ein Training ist ein Dokument.** Eine Tabelle `workouts`; Übungen und Sätze liegen als
 geprüftes JSON (`exercises`, Zod-Schema in `packages/core`) in der Zeile, mit eigener ID je Übung und je Satz. Je
-Training gewinnt der zuletzt geänderte Stand, Löschen gewinnt (ADR-0024). Kataloge (Sportarten, Übungen, Geräte,
+Training werden Änderungen mehrerer Geräte je Satz und Feld zusammengeführt, Löschen gewinnt (ADR-0024, Spec 0223). Kataloge (Sportarten, Übungen, Geräte,
 Vorlagen) bleiben Tabellen. Die Zeilen `workout_exercises` und `workout_sets` unten sind damit **keine Tabellen
 mehr**, sondern beschreiben die Felder im JSON. Jede Übung im Training trägt ihren Namen als Kopie, damit ein
 gelöschter Katalogeintrag nichts zerstört.
@@ -532,7 +532,7 @@ in welcher Phase greift:
 - **Warteschlange:** die vorhandene geordnete Warteschlange (`packages/core/src/store-queue.ts`) bekommt die
   Trainings-Einträge und heißt danach „Offline-Warteschlange“ (eigener PR ohne Verhaltensänderung).
 - **Konflikte:** ein Training gehört einer Person und wird praktisch auf einem Gerät erfasst: je **Training** gewinnt
-  der zuletzt geänderte Stand ganz, Löschen gewinnt (außer „Rückgängig“); Übungen und Sätze haben eigene IDs.
+  der zuletzt geänderte Stand ganz (seit 23.12.2026 zusammengeführt je Satz, Spec 0223), Löschen gewinnt (außer „Rückgängig“); Übungen und Sätze haben eigene IDs.
 - **Fertig mit Fortschreibung** ist damit ein Speichern des Dokuments, keine Mehrschritt-Aktion; das Einplanen fürs
   nächste Mal legt ein zweites Training an.
 - **Anzeige:** dezentes „wird gesendet“, kein Fehler-Rot; die Daten stehen sofort im lokalen Cache (ADR-0011).

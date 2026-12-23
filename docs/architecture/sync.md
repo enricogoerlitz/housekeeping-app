@@ -655,8 +655,9 @@ p_edited_at)` immer `deleted`. Beide `security invoker`, RLS prüft. Im Gerät
 - Jede Änderung an einem Training geht als ganzes Dokument mit einer Kennung vom Gerät über die
   Offline-Warteschlange (`saveWorkout`, `deleteWorkout`), auch online. Einträge desselben Trainings
   werden zusammengefasst; Löschen eines nie gesendeten Trainings entfernt beide Einträge.
-- Konflikte: Es gewinnt der zuletzt geänderte Stand (`edited_at` vom Gerät, gekappt auf `now()`);
-  ein Grabstein sperrt veraltete Speicher-Einträge, nur „Rückgängig“ (`p_restore`) legt wieder an.
+- Konflikte: Zwei Geräte werden zusammengeführt (Nachtrag Spec 0223). Nur für Einträge ohne Basis
+  gewinnt der zuletzt geänderte Stand als Ganzes (`edited_at` vom Gerät, gekappt auf `now()`). Ein
+  Grabstein sperrt veraltete Speicher-Einträge, nur „Rückgängig“ (`p_restore`) legt wieder an.
 - Ein dauerhaft abgelehnter Trainings-Eintrag wird nicht verworfen: Er bleibt markiert auf dem
   Gerät (`HouseholdData.workoutSync`, „Nicht gespeichert“), wird nicht erneut gesendet und zählt für
   die Abmelde-Warnung; eine neue Änderung ersetzt ihn, „Verwerfen“ entfernt ihn. Abgelehnte Einträge
@@ -665,12 +666,29 @@ p_edited_at)` immer `deleted`. Beide `security invoker`, RLS prüft. Im Gerät
 - Sport hat als eigene Adresse eigenen Speicher (ADR-0025): Trainings aus Sport warten in dessen
   Warteschlange.
 
+## Nachtrag Spec 0223 — Gemeinsames Training zusammenführen (ADR-0024, Nachtrag 23.12.2026)
+
+- Ein wartender Trainings-Eintrag trägt `base` (Stand vor der ersten wartenden Änderung, `null` = neu),
+  `maybeSent` (gesendete Fassungen ohne Antwort) und `times` (wann das Gerät welche Stelle geändert hat).
+  Ersetzt ein Eintrag einen anderen desselben Trainings, bleibt die älteste Basis. Eine Änderung während
+  des Sendens ist `baseUnconfirmed`: Ihre Basis wird erst genannt, wenn der Server sie genau so
+  gespeichert hat; sonst wird zuerst abgeglichen und zusammengeführt. Einträge ohne `base`
+  (ältere Version) gehen nach der alten Regel raus.
+- `save_workout` liest `base_edited_at` im Dokument: Nur der Stand mit genau diesem `edited_at` wird
+  ersetzt, sonst `stale` ohne Schreiben. Dann: Abgleich (`pullFresh`), `mergeWorkouts` (core), erneut
+  speichern, höchstens fünfmal; gelingt der Abgleich nicht, wartet der Eintrag wie ohne Netz.
+- Regeln: unabhängige Änderungen bleiben alle; derselbe Satz: der spätere ganz; geändert schlägt
+  gelöscht (Satz, Route, Übung); das ganze Training gelöscht: gelöscht. Was nicht gilt, nennt ein Hinweis
+  (`workoutMergedMessage`) auf dem Gerät, dessen Änderung ersetzt wurde. Auf dem anderen Gerät erkennt
+  ihn der Pull am Vermerk `overrode` („Person Zeitpunkt“) an Satz, Route oder Übung.
+- Cache-Form unverändert, keine neue Spalte, kein neuer Lesezugriff.
+
 ## Nachtrag Spec 0148 — Trainingsbuch
 
 - Ein Training ist nur noch `planned` oder `done`; das Gerät setzt `status` bei jeder Änderung aus
   dem Inhalt (`settleStatus` in core). `started_at` ist gelöscht, Soll-Felder und `restS` entfallen,
   Satz und Übung tragen eine `note` (1–500 Zeichen). `save_workout` und `guard_workout` prüfen das;
-  Schreiben, Konflikte und Löschen bleiben wie in Spec 0111 (ADR-0024). Cache-Version 43.
+  Schreiben, Konflikte und Löschen blieben wie in Spec 0111 (ADR-0024). Cache-Version 43.
 - Ältere Warteschlangen-Einträge mit `status: 'running'` und `startedAt` liest `WorkoutSchema`
   als Training mit Status aus dem Inhalt und ohne Startzeit; ein unbekannter Status wird abgelehnt.
 - „Für Nadja kopieren“ (`copyTraining` mit `memberId`) legt die Kopie als Dokument der anderen

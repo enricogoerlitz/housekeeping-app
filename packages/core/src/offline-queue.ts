@@ -6,6 +6,7 @@
 // changed again or discarded (ADR-0024, 5).
 import { z } from 'zod';
 
+import { changeTimes } from './sport/merge-workout';
 import type { Row, TableRows } from './sync-delta';
 import { WorkoutSchema, type Workout } from './workouts';
 
@@ -33,6 +34,28 @@ const AddEntrySchema = z
     contributions: z.array(QueuedContributionSchema),
   })
   .refine(namesOneArticle);
+
+/**
+ * Spec 0223 (ADR-0024, Nachtrag 2026-12-23): what a waiting training was built on, so a change of
+ * another device meanwhile is merged instead of replaced. Read leniently: one that does not parse
+ * makes the entry one of the old kind (the later state wins as a whole), never a lost entry.
+ */
+const MERGE_FIELDS = {
+  /** The server's state before the first waiting change; null: no such training yet. */
+  base: WorkoutSchema.nullable().optional().catch(undefined),
+  /**
+   * The base is a state this device was still sending: the server may never have had it (merged,
+   * refused), so it is pulled and merged first instead of naming that state (Entscheidung 16).
+   */
+  baseUnconfirmed: z.literal(true).optional(),
+  /** States already sent whose answer got lost: one of them may be on the server. */
+  maybeSent: z.array(WorkoutSchema).optional().catch(undefined),
+  /** When this device changed which place (`changeTimes`). */
+  times: z
+    .record(z.string(), z.iso.datetime({ offset: true }))
+    .optional()
+    .catch(undefined),
+};
 
 /**
  * One entry of the offline queue. The queue is stored on the device and read back after a reload
@@ -86,7 +109,8 @@ export const OfflineQueueEntrySchema = z.union([
     packed: z.boolean(),
     seenPackSeq: z.number().int().nonnegative(),
   }),
-  // Spec 0111, ADR-0024: a training as a whole document, last edited wins on the server.
+  // Spec 0111, ADR-0024: a training as a whole document; with a base it is merged with what another
+  // device saved meanwhile (spec 0223), without one the last edited wins on the server.
   z
     .object({
       kind: z.literal('saveWorkout'),
@@ -96,6 +120,7 @@ export const OfflineQueueEntrySchema = z.union([
       restore: z.boolean().optional(),
       /** The server refused it for good (ADR-0024, 5): kept, shown, never sent again. */
       rejected: z.literal(true).optional(),
+      ...MERGE_FIELDS,
     })
     .refine((entry) => entry.workout.householdId === entry.householdId),
   z.object({
@@ -105,6 +130,8 @@ export const OfflineQueueEntrySchema = z.union([
     /** When the device deleted it (the RPC takes it; deleting wins either way). */
     editedAt: z.iso.datetime({ offset: true }),
     rejected: z.literal(true).optional(),
+    // Only for „Rückgängig“ of a deletion that never left the device.
+    ...MERGE_FIELDS,
   }),
 ]);
 
@@ -123,6 +150,64 @@ export function workoutIdOf(entry: WorkoutEntry): string {
 }
 
 const isRejected = (entry: OfflineQueueEntry) => isWorkoutEntry(entry) && entry.rejected === true;
+
+/** So many states perhaps on the server are remembered (spec 0223, Entscheidung 8). */
+const MAYBE_SENT_LIMIT = 10;
+
+/** Spec 0223, AC-013: a training as it goes out; its state may arrive although the answer is lost. */
+export function dispatched(entry: OfflineQueueEntry): OfflineQueueEntry {
+  if (entry.kind !== 'saveWorkout' || entry.base === undefined) return entry;
+  const before = entry.maybeSent ?? [];
+  if (before.some((state) => state.editedAt === entry.workout.editedAt)) return entry;
+  return { ...entry, maybeSent: [...before, entry.workout].slice(-MAYBE_SENT_LIMIT) };
+}
+
+/**
+ * Spec 0223: `next` in the place of the training's unsent entry `previous`. It is still built on
+ * what `previous` was built on; the times of the earlier changes stay. After an entry without a
+ * base (an older app version) there is none either.
+ */
+function inPlaceOf<T extends WorkoutEntry>(previous: WorkoutEntry, next: T): T {
+  const {
+    base: _base,
+    baseUnconfirmed: _unconfirmed,
+    maybeSent: _maybeSent,
+    times: _times,
+    ...rest
+  } = next;
+  const { base, baseUnconfirmed, maybeSent } = previous;
+  if (base === undefined) return rest as T;
+  const times =
+    previous.kind === 'saveWorkout'
+      ? changeTimes({
+          base,
+          before: previous.workout,
+          times: previous.times,
+          after: next.kind === 'saveWorkout' ? next.workout : previous.workout,
+        })
+      : previous.times;
+  return {
+    ...rest,
+    base,
+    ...(baseUnconfirmed && { baseUnconfirmed }),
+    ...(maybeSent && { maybeSent }),
+    ...(times && { times }),
+  } as T;
+}
+
+/** The server took the training exactly as sent: a change waiting on top of it has its base there. */
+export function confirmBase(
+  queue: readonly OfflineQueueEntry[],
+  workoutId: string,
+): OfflineQueueEntry[] {
+  return queue.map((entry) => {
+    if (!isWorkoutEntry(entry) || workoutIdOf(entry) !== workoutId || !entry.baseUnconfirmed) {
+      return entry;
+    }
+    const { baseUnconfirmed: _confirmed, ...confirmed } = entry;
+    return confirmed;
+  });
+}
 
 /** At most this many changes go in one `set_packing_items_packed` call (ADR-0013). */
 export const PACK_BATCH_LIMIT = 200;
@@ -146,7 +231,18 @@ export function parseStoredQueue(stored: unknown): {
     const parsed = OfflineQueueEntrySchema.safeParse(candidate);
     if (parsed.success) entries.push(parsed.data);
   }
-  return { entries, dropped: stored.length - entries.length };
+  return { entries: onePerTraining(entries), dropped: stored.length - entries.length };
+}
+
+/**
+ * Spec 0223: stored while one entry of a training was under way and the next waited; read back
+ * they are one, as after a lost answer (`requeue`).
+ */
+function onePerTraining(entries: readonly OfflineQueueEntry[]): OfflineQueueEntry[] {
+  return entries.reduce<OfflineQueueEntry[]>((merged, entry) => {
+    if (!isWorkoutEntry(entry)) return [...merged, entry];
+    return enqueueWorkout(merged, entry, { id: workoutIdOf(entry) }, true);
+  }, []);
 }
 
 type ToggleEntry = Extract<
@@ -205,7 +301,7 @@ function assertOneArticle(entry: Extract<OfflineQueueEntry, { kind: 'add' }>): v
  * deletion that never left the device is a plain save: a tombstone on the server is then another
  * member's deletion, and that one wins (security check 0111). Only when the deletion may have
  * reached the server (`deleteMaybeSent`, requeue) does it keep restoring, and so does a save after
- * such an unsent "Rückgängig".
+ * such an unsent "Rückgängig". What the replaced entry was built on stays (`inPlaceOf`, spec 0223).
  */
 function enqueueWorkout(
   queue: readonly OfflineQueueEntry[],
@@ -219,10 +315,13 @@ function enqueueWorkout(
   );
   const previous = queue[index];
   if (!previous || !isWorkoutEntry(previous)) return [...queue, entry];
-  const replaced = (next: OfflineQueueEntry) =>
-    queue.map((candidate, position) => (position === index ? next : candidate));
+  const replaced = (next: WorkoutEntry) =>
+    queue.map((candidate, position) =>
+      position === index ? inPlaceOf(previous, next) : candidate,
+    );
   if (entry.kind === 'deleteWorkout') {
-    if (previous.kind === 'saveWorkout' && !baseState) {
+    // Perhaps there already (its answer got lost, or the app was closed meanwhile): it is sent.
+    if (previous.kind === 'saveWorkout' && !baseState && !previous.maybeSent) {
       return queue.filter((_, position) => position !== index);
     }
     return replaced(entry);
@@ -340,7 +439,11 @@ export function markRejected(
 ): OfflineQueueEntry[] {
   const id = workoutIdOf(entry);
   if (queue.some((candidate) => isWorkoutEntry(candidate) && workoutIdOf(candidate) === id)) {
-    return [...queue];
+    return queue.map((candidate) =>
+      isWorkoutEntry(candidate) && workoutIdOf(candidate) === id
+        ? inPlaceOf(entry, candidate)
+        : candidate,
+    );
   }
   return [...queue, { ...entry, rejected: true }];
 }
