@@ -5,6 +5,7 @@
 // control went with what the window created, the heading of the page takes it.
 
 import { isTextField } from './dom-input';
+import { lastInputWasKeyboard } from './input-modality';
 
 const MODAL = '[aria-modal="true"]';
 
@@ -121,6 +122,18 @@ export function focusPageHeading(): void {
   );
   if (!heading) return;
   if (!heading.hasAttribute('tabindex')) heading.setAttribute('tabindex', '-1');
+  // Spec 0217, REQ-004 (T15-04): Safari counts a script's focus after typing as `:focus-visible`;
+  // after a finger or a mouse the heading shows no ring ("Haushalt" after „… gibt es nicht mehr“).
+  if (!lastInputWasKeyboard()) {
+    heading.style.outlineStyle = 'none';
+    heading.addEventListener(
+      'blur',
+      () => {
+        heading.style.outlineStyle = '';
+      },
+      { once: true },
+    );
+  }
   heading.focus({ preventScroll: true });
 }
 

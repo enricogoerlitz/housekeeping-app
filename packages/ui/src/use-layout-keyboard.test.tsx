@@ -49,4 +49,54 @@ describe('useLayoutKeyboard', () => {
     expect(up()).toBe(false);
     view.unmount();
   });
+
+  /** A window's scroll area 114–428 with a field at `fieldTop` (unscrolled), its label 24 above. */
+  function windowField(fieldTop: number) {
+    const area = document.createElement('div');
+    area.style.overflowY = 'auto';
+    area.getBoundingClientRect = () => ({ top: 114, bottom: 428 }) as DOMRect;
+    const group = document.createElement('div');
+    group.dataset.fieldGroup = 'true';
+    group.getBoundingClientRect = () => {
+      const at = fieldTop - 24 - area.scrollTop;
+      return { top: at, bottom: at + 70 } as DOMRect;
+    };
+    const field = document.createElement('input');
+    field.setAttribute('aria-label', 'Zusatz');
+    group.append(field);
+    area.append(group);
+    document.body.append(area);
+    return { area, field };
+  }
+
+  it('spec 0217, AC-009 (A15-01): a field of a window below the keyboard comes into view', () => {
+    vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame'] });
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(pointer: coarse)' }));
+    setHeight(740);
+    const view = render(<Watcher />);
+    const { area, field } = windowField(500);
+    act(() => field.focus());
+    act(() => setHeight(440));
+    act(() => vi.advanceTimersByTime(50));
+    // Label and field (476–546 unscrolled) end at the window's bottom edge, 428.
+    expect(area.scrollTop).toBe(546 - 428);
+    view.unmount();
+    area.remove();
+    vi.useRealTimers();
+  });
+
+  it('spec 0217, AC-010: a field already in view stays', () => {
+    vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame'] });
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(pointer: coarse)' }));
+    setHeight(740);
+    const view = render(<Watcher />);
+    const { area, field } = windowField(200);
+    act(() => field.focus());
+    act(() => setHeight(440));
+    act(() => vi.advanceTimersByTime(50));
+    expect(area.scrollTop).toBe(0);
+    view.unmount();
+    area.remove();
+    vi.useRealTimers();
+  });
 });

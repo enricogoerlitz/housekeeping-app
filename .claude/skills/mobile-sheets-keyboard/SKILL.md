@@ -76,7 +76,14 @@ something is missing, extend `packages/ui` first (`40-ui.md`). The general skill
    keyboard only after it: the engine shifts the prediction by that task and learns the delay from
    its end; never set a glide's `startTime` to the tap (spec 0212, REQ-001). A tall window riding
    up with a foreseen keyboard shows its content down to its resting bottom until the keyboard has
-   arrived (spec 0212, REQ-004). When the app itself sends the keyboard away and then changes the screen ("Senden",
+   arrived (spec 0212, REQ-004). A Web Animation made from `keyboardMotion()`'s rise (a window
+   riding in or onto the keyboard, its content) is handed to `startsWithKeyboard(animation, hold)`:
+   reported earlier than predicted, or drawn a frame late, it is moved on by `currentTime` to where
+   the keyboard is; setting `startTime` on a running animation does nothing visible in WebKit (spec
+   0217, REQ-001). A field that rode up with a foreseen keyboard gets its caret back two frames after
+   the arrival (spec 0217, REQ-002). A menu opened while the keyboard is up opens only once it has
+   gone and the window stands (`useAnchoredPanel` through `afterKeyboardGone`, its trigger
+   `keepsField`; spec 0217, REQ-003). When the app itself sends the keyboard away and then changes the screen ("Senden",
    a menu entry, a window, "Ablehnen"), call `keyboardAwayFirst(change)`: the keyboard goes with
    the next frame and the change renders after it, so nothing stands over an empty area; mark a
    button that does this `keepsField` so a finger does not take the cursor first. The engine reveals the field with the cursor and
@@ -142,7 +149,9 @@ something is missing, extend `packages/ui` first (`40-ui.md`). The general skill
     as before. Only the tab bar and its room go while a field has the cursor (`useLayoutKeyboard`
     in the `TabBar`, attribute `data-layout-keyboard`): mark a tab bar's room under a page with
     `TAB_BAR_ROOM`, not `KEYBOARD_HIDES`. They come back only when the page is high again, not when
-    the cursor leaves for a button (spec 0207, REQ-005): the button's click would miss. Swiping in the cooking mode covers the step and the
+    the cursor leaves for a button (spec 0207, REQ-005): the button's click would miss. When the
+    page gets lower, `useLayoutKeyboard` rolls the field with the cursor (its `data-field-group`)
+    into view if it is hidden; Chrome does not always do it inside a window (spec 0217, REQ-005). Swiping in the cooking mode covers the step and the
     ingredients under it in one column (`SwipeArea` with the whole column as `neighbours`).
 
 11. **No layout switch while a window is open** (spec 0215, REQ-002). Phone and wide pages are
