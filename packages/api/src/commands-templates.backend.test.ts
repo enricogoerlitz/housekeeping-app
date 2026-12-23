@@ -9,6 +9,7 @@ import {
   changeWorkoutTemplate,
   deleteWorkoutTemplate,
   renameWorkoutTemplate,
+  replaceTemplateWithWorkout,
   saveWorkoutAsTemplate,
 } from './commands-templates';
 import { changeTraining, planTraining } from './commands-training';
@@ -112,6 +113,41 @@ describe('Als Vorlage speichern (REQ-001)', () => {
     fx.environment.setOnline(true);
     await fx.settle();
     expect(fx.server.rows(SPORT, 'workout_templates')).toEqual([]);
+  });
+});
+
+describe('Spec 0231, REQ-002: die gleichnamige Vorlage ersetzen', () => {
+  it('AC-010, AC-011: the Vorlage takes the training, stays one, and „Rückgängig“ brings it back', async () => {
+    await start();
+    const id = saveWorkoutAsTemplate(finishedTraining(), 'Oberkörper A');
+    changeWorkoutTemplate(id, () => [bench([{ reps: 12, weightKg: 50 }])]);
+    await fx.settle();
+    const undo = replaceTemplateWithWorkout(id, finishedTraining(), 'Oberkörper A');
+    await fx.settle();
+    const rows = () => fx.server.rows(SPORT, 'workout_templates');
+    expect(rows()).toHaveLength(1);
+    expect(rows()[0]).toMatchObject({ id, name: 'Oberkörper A', created_by: ENRICO });
+    expect(rows()[0]!.exercises).toMatchObject([{ sets: [{ weightKg: 75 }, { reps: 8 }] }]);
+    undo();
+    await fx.settle();
+    expect(rows()[0]!.exercises).toMatchObject([{ sets: [{ reps: 12, weightKg: 50 }] }]);
+  });
+
+  it('AC-012: offline or gone meanwhile it is refused and nothing changes', async () => {
+    await start();
+    const workoutId = finishedTraining();
+    const id = saveWorkoutAsTemplate(workoutId, 'Oberkörper A');
+    await fx.settle();
+    const before = templates();
+    fx.environment.setOnline(false);
+    expect(() => replaceTemplateWithWorkout(id, workoutId, 'Oberkörper A')).toThrow(OfflineError);
+    expect(templates()).toEqual(before);
+    fx.environment.setOnline(true);
+    await fx.settle();
+    deleteWorkoutTemplate(id);
+    expect(() => replaceTemplateWithWorkout(id, workoutId, 'Oberkörper A')).toThrow(
+      'Diese Vorlage gibt es nicht mehr.',
+    );
   });
 });
 

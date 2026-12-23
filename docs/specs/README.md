@@ -233,6 +233,7 @@ Ablauf und Regeln: siehe `AGENTS.md`, Abschnitt „Workflow per feature“.
 | [0224](0224-getipptes-bleibt/spec.md)                       | Getipptes bleibt (Fehler aus den E2E-Tests)                                 | umgesetzt   |
 | [0225](0225-rueckgaengig-vollstaendig/spec.md)              | „Rückgängig“ bringt alles zurück                                            | umgesetzt   |
 | [0226](0226-fensterfahrt/spec.md)                           | Fensterfahrt ohne Rücksprung                                                | umgesetzt   |
+| [0231](0231-krafttraining-eintragen/spec.md)                | Sport: Krafttraining schneller eintragen                                    | umgesetzt   |
 
 ## Welle 2 (0019–0028): Bau-Reihenfolge und Regeln
 

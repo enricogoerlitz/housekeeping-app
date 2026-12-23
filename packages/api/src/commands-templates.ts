@@ -4,10 +4,12 @@
 import {
   canSaveAsTemplate,
   isSportKey,
+  replacedTemplate,
   templateFromWorkout,
   templateNameProblem,
   WorkoutTemplateSchema,
   type Id,
+  type Workout,
   type WorkoutExercise,
   type WorkoutTemplate,
 } from '@housekeeping/core';
@@ -41,13 +43,18 @@ function replace(next: WorkoutTemplate): void {
   );
 }
 
+function savable(workoutId: Id): Workout {
+  const workout = getData().workouts.find((candidate) => candidate.id === workoutId);
+  if (!workout || !canSaveAsTemplate(workout)) throw new Error(NOT_SAVABLE);
+  return workout;
+}
+
 /**
  * „Als Vorlage speichern“ (REQ-001): a template of a finished or planned training with exercises,
  * its ticked sets' Ist and its open sets' Soll as Soll (Entscheidung 4). Returns its id.
  */
 export function saveWorkoutAsTemplate(workoutId: Id, name: string): Id {
-  const workout = getData().workouts.find((candidate) => candidate.id === workoutId);
-  if (!workout || !canSaveAsTemplate(workout)) throw new Error(NOT_SAVABLE);
+  const workout = savable(workoutId);
   const template = WorkoutTemplateSchema.parse(
     templateFromWorkout(workout, {
       id: newId(),
@@ -61,6 +68,17 @@ export function saveWorkoutAsTemplate(workoutId: Id, name: string): Id {
     updateData((data) => ({ ...data, workoutTemplates: [...data.workoutTemplates, template] }));
     return template.id;
   });
+}
+
+/**
+ * Spec 0231, REQ-002: „Vorlage ersetzen“: the Vorlage of that name takes the exercises of the
+ * training. Returns „Rückgängig“, which brings the old ones back unless someone changed it since.
+ */
+export function replaceTemplateWithWorkout(id: Id, workoutId: Id, name: string): () => boolean {
+  const next = replacedTemplate(found(id), savable(workoutId), { name: checkedName(name), newId });
+  const undo = snapshot();
+  replace(next);
+  return undo;
 }
 
 /**

@@ -7,7 +7,9 @@ import {
   lastTimeOf,
   lastTimeSet,
   putBackSet,
+  removeSet,
   removeSetWithUndo,
+  repeatForNextSet,
   restoreSet,
   saveSetSheet,
   setCellView,
@@ -15,6 +17,7 @@ import {
   setFieldText,
   setSheetLastReference,
   setSheetReference,
+  setSheetRepeat,
   setSheetTexts,
   setValuesOf,
   setValuesText,
@@ -143,6 +146,8 @@ export function SetCells(props: {
     // Spec 0201, REQ-011 (SA11-03): „Zuletzt … übernehmen“ beside the plan.
     const lastReference =
       mode === 'plan' ? undefined : setSheetLastReference(exercise, set, logType, before);
+    // Spec 0231, REQ-003: the set done last, entered with one tap; a line that says the same goes.
+    const repeat = mode === 'plan' ? undefined : setSheetRepeat(exercise, set, logType, before);
     const fields = tableFields(exercise);
     // Spec 0170, AC-001 (SP-01): the number pad at once, not the letters first.
     openKeyboardNow({ inputMode: fields[0]?.keyboard === 'number' ? 'numeric' : 'decimal' });
@@ -154,8 +159,9 @@ export function SetCells(props: {
         title: `${mode === 'plan' ? 'Plan · ' : ''}${props.person ? `${props.person}: ` : ''}${exercise.name} · Satz ${index + 1}`,
         fields,
         texts: setSheetTexts(exercise, set, mode, reference?.values),
-        reference: shown,
-        lastReference,
+        reference: repeat && !set ? undefined : shown,
+        lastReference: lastReference?.text === repeat?.text ? undefined : lastReference,
+        repeat,
         note: set?.note ?? '',
         existing: set !== undefined,
         reopens: mode === 'training' && set?.doneAt !== undefined,
@@ -186,6 +192,36 @@ export function SetCells(props: {
       place: 'bottom',
       actionLabel: 'Rückgängig',
       onAction: () => props.onChange((current) => putBackSet(current, exercise.id, set)),
+    });
+  };
+
+  /** Spec 0231, REQ-003: „Wie Satz 1“, from the sheet or below the cells; saved at once. */
+  const enterRepeat = (
+    target: { setId: string; isNew: boolean },
+    values: SetValues,
+    note: string | null,
+  ) => {
+    const set = exercise.sets.find((item) => item.id === target.setId);
+    const index = set ? exercise.sets.indexOf(set) : exercise.sets.length;
+    haptic('check');
+    props.onChange((current) =>
+      saveSetSheet(
+        current,
+        exercise.id,
+        { ...target, values, note },
+        { mode: 'training', now: new Date().toISOString() },
+      ),
+    );
+    toast.show({
+      message: `${nameOf(index)}: ${setValuesText(values, logType)} eingetragen`,
+      place: 'bottom',
+      actionLabel: 'Rückgängig',
+      onAction: () =>
+        props.onChange((current) =>
+          set
+            ? putBackSet(current, exercise.id, set)
+            : removeSet(current, exercise.id, target.setId),
+        ),
     });
   };
 
@@ -230,6 +266,8 @@ export function SetCells(props: {
     });
   };
 
+  const next =
+    mode === 'training' && !props.readOnly ? repeatForNextSet(exercise, lastTime) : undefined;
   const full = exercise.sets.length >= WORKOUT_SETS_MAX;
   const cells: ReactNode[] = exercise.sets.map((set, index) => {
     const countdown = counting ? setCountdownView(timer.run, set.id, now) : undefined;
@@ -300,6 +338,18 @@ export function SetCells(props: {
       ) : (
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap }}>{cells}</View>
       )}
+      {next ? (
+        // Spec 0231, AC-016: heavier than planned: the next set takes one tap too, no long press.
+        <Button
+          label={next.label}
+          variant="secondary"
+          accessibilityLabel={`${who}${exercise.name} ${next.label} eintragen`}
+          onPress={() =>
+            enterRepeat({ setId: next.set.id, isNew: false }, next.values, next.set.note ?? null)
+          }
+          testID={`set-repeat-${exercise.id}`}
+        />
+      ) : null}
       {planning ? (
         <Row gap={8}>
           <Text variant="small" color="muted" style={{ flex: 1 }}>
@@ -325,6 +375,10 @@ export function SetCells(props: {
           onDelete={() => {
             setSheetVisible(false);
             removeWithUndo(sheet.setId);
+          }}
+          onRepeat={(values, note) => {
+            setSheetVisible(false);
+            enterRepeat({ setId: sheet.setId, isNew: sheet.isNew }, values, note);
           }}
           onSave={(values, note) => {
             setSheetVisible(false);
