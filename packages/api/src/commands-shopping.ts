@@ -557,6 +557,12 @@ export interface PantryRecipe {
   portions: number;
   /** Portions per variant, like a plan entry; empty or missing = the default variant. */
   variants?: PlanEntryVariant[];
+  /**
+   * Spec 0218, REQ-001 (L15-01): from the window of this plan entry. Its contributions belong to
+   * the entry ("Nudeln (Mi)"), with the portions and variants given here; an entry not in the
+   * cache counts as none.
+   */
+  entryId?: Id;
 }
 
 /**
@@ -566,6 +572,7 @@ export interface PantryRecipe {
 export function pantryRecipeFor(recipe: PantryRecipe, portions: number): PantryRecipe {
   const to = Math.max(1, Math.round(portions));
   const next: PantryRecipe = { recipeId: recipe.recipeId, portions: to };
+  if (recipe.entryId !== undefined) next.entryId = recipe.entryId;
   if (recipe.variants) {
     next.variants = recipe.variants.map((variant) => ({
       ...variant,
@@ -593,7 +600,15 @@ function collectionPlanned(
   });
 }
 
-/** What a chosen recipe brings, with the title alone as Herkunft ("Mango-Curry", no day). */
+/** The day of an entry in its Herkunft: "Mi", or "vorgemerkt" without a day. */
+function entryDayLabel(entry: MealPlanEntry): string {
+  return entry.date ? weekdayShort(entry.date) : 'vorgemerkt';
+}
+
+/**
+ * What a chosen recipe brings, with the title alone as Herkunft ("Mango-Curry", no day); from an
+ * entry's window as the entry's, with its day (spec 0218, REQ-001).
+ */
 function recipeContributions(
   chosen: PantryRecipe,
   data: ReturnType<typeof getData>,
@@ -602,6 +617,20 @@ function recipeContributions(
   const recipe = book.recipesById[chosen.recipeId];
   if (!recipe) return [];
   const articlesById = indexById(data.articles);
+  const planned = chosen.entryId
+    ? data.planEntries.find((candidate) => candidate.id === chosen.entryId)
+    : undefined;
+  if (planned) {
+    const entry: MealPlanEntry = {
+      ...planned,
+      portions: chosen.portions,
+      variants: chosen.variants ?? [],
+    };
+    if (recipe.kind === 'collection') {
+      return collectionPlanned(recipe, book, articlesById, chosen.portions, entry);
+    }
+    return contributionsFromEntry(entry, recipe, articlesById, entryDayLabel(entry));
+  }
   if (recipe.kind === 'collection') {
     return collectionPlanned(recipe, book, articlesById, chosen.portions);
   }
@@ -649,8 +678,7 @@ export function pantryCheckRows(
       planned.push(...collectionPlanned(recipe, book, articlesById, entry.portions, entry));
       continue;
     }
-    const dayLabel = entry.date ? weekdayShort(entry.date) : 'vorgemerkt';
-    planned.push(...contributionsFromEntry(entry, recipe, articlesById, dayLabel));
+    planned.push(...contributionsFromEntry(entry, recipe, articlesById, entryDayLabel(entry)));
   }
   for (const chosen of recipes) planned.push(...recipeContributions(chosen, data, book));
   // Spec 0060, AC-024: chosen under "Regelmäßig"; kept like what is needed, never "Vorrat".

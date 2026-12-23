@@ -59,6 +59,8 @@ export function NewRecipeFields(props: {
               label: 'Eine Portion mehr',
               onPress: () => servings.onChange(servings.value + 1),
             }}
+            // Spec 0218, REQ-009 (Y15-03): the new value is said, the buttons keep their names.
+            valueText={servings.value === 1 ? '1 Portion' : `${servings.value} Portionen`}
             testID="new-recipe-servings"
           >
             <Text

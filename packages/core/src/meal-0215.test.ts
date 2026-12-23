@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { addEntryReducer, initialAddEntryState } from './add-entry';
-import { choresStandInBy, tripSavedText } from './chore-reasons';
+import { tripSavedText } from './chore-reasons';
 import type { ChoreAway } from './chore-schedule';
 import {
   freeSlotFor,
@@ -12,6 +12,7 @@ import {
   mealClashHint,
   tripCooks,
 } from './plan-consequences';
+import { tripStandIns } from './household-row';
 import { recipeDeletionCounts, recipeDeletionQuestion } from './recipe-deletion';
 import { originLine, withOriginDates } from './shopping-list';
 import { enrico, nadja, trip } from './test-fixtures';
@@ -238,9 +239,24 @@ describe('L14-08: a trip of one person names what it changes', () => {
   };
 
   it('spec 0215, AC-028 (L14-08): the chores somebody else takes over on the trip days', () => {
-    const standIns = choresStandInBy([muell, fixed], today, away(), away(ostsee));
-    expect(standIns).toEqual([{ title: 'Müll rausbringen', name: 'Nadja' }]);
-    expect(choresStandInBy([muell], today, away(ostsee), away(ostsee))).toEqual([]);
+    // Spec 0218, REQ-006: with the day of each time.
+    const standIns = tripStandIns({
+      chores: [muell, fixed],
+      events: [],
+      today,
+      before: away(),
+      after: away(ostsee),
+    });
+    expect(standIns).toEqual([{ title: 'Müll rausbringen (Mi 30.12.)', name: 'Nadja' }]);
+    expect(
+      tripStandIns({
+        chores: [muell],
+        events: [],
+        today,
+        before: away(ostsee),
+        after: away(ostsee),
+      }),
+    ).toEqual([]);
   });
 
   it('spec 0215, AC-028: the meals the traveller cooks on the trip days', () => {

@@ -253,7 +253,9 @@ function place(element: HTMLElement, seen: GlideMemory, now: KeyboardState, redu
   seen.motion = {
     from: track.from,
     target,
-    startedAt: track.start,
+    get startedAt() {
+      return track.start;
+    },
     duration: track.duration,
     ease: cubicBezier(...track.curve),
     going,
@@ -313,7 +315,9 @@ function glideAhead(
   seen.motion = {
     from: track.from,
     target,
-    startedAt: track.start,
+    get startedAt() {
+      return track.start;
+    },
     duration: track.duration,
     ease: cubicBezier(...track.curve),
     going: false,

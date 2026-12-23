@@ -299,11 +299,14 @@ describe('spec 0018, REQ-006: "Abwechselnd" shows whose turn it is', () => {
     );
   });
 
-  it('AC-017: "Fenster putzen" together keeps both avatars and no turn label', () => {
+  it('AC-017: "Fenster putzen" together keeps both avatars; its label names both (spec 0218, AC-020)', () => {
     const windows = chore({ title: 'Fenster putzen', assignment: { type: 'together' } });
     expect(choreMemberIds(windows, today, withoutTrips(members))).toEqual([enrico.id, nadja.id]);
-    expect(choreTurnLabel(windows, today, withoutTrips(members))).toBeUndefined();
-    expect(choreTurnLabel(chore(), today, withoutTrips(members))).toBeUndefined();
+    expect(choreTurnLabel(windows, today, withoutTrips(members))).toBe(
+      `${enrico.name} und ${nadja.name}`,
+    );
+    // Fixed: the name (spec 0218, AC-019).
+    expect(choreTurnLabel(chore(), today, withoutTrips(members))).toBe(enrico.name);
   });
 
   it('AC-016: an empty rotation shows nobody', () => {

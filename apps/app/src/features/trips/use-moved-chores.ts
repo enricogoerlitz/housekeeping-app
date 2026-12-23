@@ -2,6 +2,7 @@ import {
   useActivitiesById,
   useActivitySeries,
   useActivitySeriesExceptions,
+  useChoreEvents,
   useChores,
   useMembers,
   usePlanEntries,
@@ -13,10 +14,10 @@ import {
 } from '@housekeeping/api';
 import {
   choresMovedBy,
-  choresStandInBy,
   seriesPlanEntries,
   tripCooks,
   tripSavedText,
+  tripStandIns,
   type Trip,
 } from '@housekeeping/core';
 
@@ -34,6 +35,7 @@ export function useMovedChoresText(): (
   after: Trip,
 ) => string | undefined {
   const chores = useChores();
+  const events = useChoreEvents();
   const members = useMembers();
   const trips = useTrips();
   const today = useToday();
@@ -50,7 +52,8 @@ export function useMovedChoresText(): (
     const now = { members, trips: [...others, after] };
     const moved = choresMovedBy(chores, today, was, now);
     // Spec 0215, REQ-017 (L14-08): who takes over, and who still cooks by the plan while away.
-    const standIns = choresStandInBy(chores, today, was, now);
+    // Spec 0218, REQ-006 (L15-05): every time on the trip days, with its day.
+    const standIns = tripStandIns({ chores, events, today, before: was, after: now });
     const plan = [
       ...entries,
       ...seriesPlanEntries(series, exceptions, after.from, after.to, notes),

@@ -889,7 +889,15 @@ function rideFrom(area: HTMLElement, by: number, engine: KeyboardMotion) {
   const { keyframes, options, track } = motionAnimation(from, 0, engine, now);
   // Not kept at its end: a later glide sets the content's own transform.
   const animation = content.animate(keyframes, { ...options, fill: 'none' });
-  const along: KeyboardMotion = { rising: true, ...track };
+  // Spec 0218, REQ-012: the start as `track` reads it now, not copied (a spread would copy it).
+  const along: KeyboardMotion = {
+    rising: true,
+    get start() {
+      return track.start;
+    },
+    duration: track.duration,
+    curve: track.curve,
+  };
   const current: ContentGlide = {
     area,
     shift: () => motionShift(track.from, 0, along, performance.now()),

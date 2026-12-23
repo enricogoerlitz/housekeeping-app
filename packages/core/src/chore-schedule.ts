@@ -316,8 +316,11 @@ export function choreNextLabel(
     const since = overdueText(daysOverdue(chore, today, away));
     return `${since.charAt(0).toUpperCase()}${since.slice(1)} (${day})`;
   }
+  const afterTrip = sayAfterTrip && next.afterTrip ? ' · nach der Reise' : '';
+  // Spec 0218, REQ-008 (L15-09): due today is said as such, like the list's "heute".
+  if (choreDueState(chore, today, away) === 'today') return `Fällig heute${afterTrip}`;
   const about = chore.recurrence.type === 'flexible' ? 'etwa ' : '';
-  return `Nächstes Mal ${about}${day}${sayAfterTrip && next.afterTrip ? ' · nach der Reise' : ''}`;
+  return `Nächstes Mal ${about}${day}${afterTrip}`;
 }
 
 /** "fällig seit gestern", "fällig seit 3 Tagen" (REQ-009; never "überfällig"). */
@@ -442,8 +445,9 @@ function positionSuffix(
 }
 
 /**
- * What the screen reader says for the avatar of an alternating chore: "dran: Nadja" (AC-016), with
- * the history "dran: Enrico (1 von 2)" (spec 0206, AC-015).
+ * What the screen reader says for the avatars of a chore: alternating "dran: Nadja" (AC-016), with
+ * the history "dran: Enrico (1 von 2)" (spec 0206, AC-015); fixed the name, together everyone,
+ * "Enrico und Nadja" (spec 0218, REQ-010, Y15-05); "egal wer" nothing.
  */
 export function choreTurnLabel(
   chore: Chore,
@@ -451,6 +455,13 @@ export function choreTurnLabel(
   away: ChoreAway,
   events?: readonly ChoreEvent[],
 ): string | undefined {
+  if (chore.assignment.type === 'fixed' || chore.assignment.type === 'together') {
+    const names = choreMemberIds(chore, today, away).flatMap((id) => nameOf(away, id) ?? []);
+    if (names.length === 0) return undefined;
+    return names.length === 1
+      ? names[0]
+      : `${names.slice(0, -1).join(', ')} und ${names[names.length - 1] ?? ''}`;
+  }
   if (chore.assignment.type !== 'rotating') return undefined;
   const name = nameOf(away, choreTurn(chore, today, away).actingId);
   return name ? `dran: ${name}${positionSuffix(chore, today, away, events)}` : undefined;
@@ -578,7 +589,8 @@ export function duePoints(chores: readonly Chore[], today: ISODate, away: ChoreA
 
 /**
  * "Zu tun heute": "3 Aufgaben · mittlerer Aufwand" (spec 0196, REQ-009, replaces "ca. 5 Punkte"):
- * the efforts added up, up to 3 little, from 7 a lot. Undefined when nothing is due.
+ * the efforts added up, up to 3 little, from 7 a lot; nearly due flexible ones apart, "2 Aufgaben,
+ * 1 flexibel · …" (spec 0218, REQ-007). Undefined when nothing is due.
  */
 export function dueLoadLabel(
   chores: readonly Chore[],
@@ -589,7 +601,14 @@ export function dueLoadLabel(
   if (due.length === 0) return undefined;
   const points = duePoints(chores, today, away);
   const load = points <= 3 ? 'wenig' : points <= 6 ? 'mittlerer' : 'viel';
-  return `${due.length} ${due.length === 1 ? 'Aufgabe' : 'Aufgaben'} · ${load} Aufwand`;
+  // Spec 0218, REQ-007 (L15-08): flexible ones stand under „Flexibel“, so they are named apart.
+  const flexible = due.filter((chore) => chore.recurrence.type === 'flexible').length;
+  const dated = due.length - flexible;
+  const parts = [
+    dated > 0 ? `${dated} ${dated === 1 ? 'Aufgabe' : 'Aufgaben'}` : undefined,
+    flexible > 0 ? `${flexible} flexibel` : undefined,
+  ].filter(Boolean);
+  return `${parts.join(', ')} · ${load} Aufwand`;
 }
 
 export interface PostponeOption {

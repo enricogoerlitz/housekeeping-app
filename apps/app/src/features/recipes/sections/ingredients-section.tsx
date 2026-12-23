@@ -16,6 +16,7 @@ import {
   groupPath,
   groupProblem,
   ingredientArticleName,
+  parseAmount,
   ingredientLine,
   ingredientSections,
   ingredientsForVariant,
@@ -492,7 +493,10 @@ function householdArticleId(draft: IngredientsDraft, key: string): Id | undefine
 }
 
 function rowName(row: IngredientRow, articlesById: Record<Id, Article>): string {
-  return [row.amountText.trim(), rowArticleName(row, articlesById)].filter(Boolean).join(' ');
+  // Spec 0218, REQ-005 (L15-12): "1 Zwiebel" as on the recipe page.
+  const amount = row.amountText.trim();
+  const name = ingredientArticleName(rowArticleName(row, articlesById), parseAmount(amount));
+  return [amount, name].filter(Boolean).join(' ');
 }
 
 type FieldsSheet =
