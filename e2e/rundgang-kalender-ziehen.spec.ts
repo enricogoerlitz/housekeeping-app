@@ -709,7 +709,7 @@ test.describe('desktop', () => {
     await expect(tid(page, 'trip-sheet')).toContainText('Reise eintragen');
     await expect(tid(page, 'trip-from-value')).toHaveText(formatPickerDate(monday));
     await expect(tid(page, 'trip-to-value')).toHaveText(formatPickerDate(friday));
-    await expect(tid(page, `trip-member-${ENRICO}`)).toHaveAttribute('aria-selected', 'true');
+    await expect(tid(page, `trip-member-${ENRICO}`)).toHaveAttribute('aria-pressed', 'true');
     await expect(tid(page, 'trip-note')).toBeFocused();
     await tid(page, 'trip-note').fill('Kiel');
     await tid(page, 'trip-save').click();

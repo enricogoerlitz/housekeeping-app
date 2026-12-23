@@ -94,7 +94,7 @@ test.describe('phone', () => {
     await expect(tid(page, 'month-day-list')).toHaveCount(0);
     await tid(page, `month-day-${TODAY}`).click();
     await expect(tid(page, 'calendar-view-month')).toHaveAttribute('aria-selected', 'true');
-    await expect(tid(page, `month-day-${TODAY}`)).toHaveAttribute('aria-selected', 'true');
+    await expect(tid(page, `month-day-${TODAY}`)).toHaveAttribute('aria-pressed', 'true');
     const panel = tid(page, 'day-panel');
     await expect(panel).toBeVisible();
     // Half height from the bottom: the grid above stays in view.
@@ -106,7 +106,7 @@ test.describe('phone', () => {
     const strip = weekDates(TODAY);
     await expect(tidPrefix(page, 'day-panel-day-')).toHaveCount(7);
     for (const date of strip) await expect(tid(page, `day-panel-day-${date}`)).toBeVisible();
-    await expect(tid(page, `day-panel-day-${TODAY}`)).toHaveAttribute('aria-selected', 'true');
+    await expect(tid(page, `day-panel-day-${TODAY}`)).toHaveAttribute('aria-pressed', 'true');
 
     await expect(tid(page, `day-panel-slot-${SLOT_MORNING}`)).toContainText('Eislaufen');
     await expect(
@@ -123,7 +123,7 @@ test.describe('phone', () => {
 
     await tid(page, `month-day-${NEIGHBOUR}`).click();
     await expectPanelDay(page, NEIGHBOUR);
-    await expect(tid(page, `month-day-${TODAY}`)).toHaveAttribute('aria-selected', 'false');
+    await expect(tid(page, `month-day-${TODAY}`)).toHaveAttribute('aria-pressed', 'false');
   });
 
   test('AC-022: a swipe sideways changes the day; a trip stripe leads to its page and back', async ({
@@ -163,7 +163,7 @@ test.describe('phone', () => {
 
     await tid(page, `day-panel-day-${NEIGHBOUR}`).click();
     await expectPanelDay(page, NEIGHBOUR);
-    await expect(tid(page, `year-day-${NEIGHBOUR}`)).toHaveAttribute('aria-selected', 'true');
+    await expect(tid(page, `year-day-${NEIGHBOUR}`)).toHaveAttribute('aria-pressed', 'true');
 
     await tid(page, 'day-panel-close').click();
     await expect(tid(page, 'day-panel')).toBeHidden();
@@ -231,7 +231,7 @@ test.describe('phone', () => {
 
     await tid(page, 'calendar-view-month').click();
     await expect(tid(page, 'calendar-title')).toHaveText(monthTitle(chosen));
-    await expect(tid(page, `month-day-${chosen}`)).toHaveAttribute('aria-selected', 'true');
+    await expect(tid(page, `month-day-${chosen}`)).toHaveAttribute('aria-pressed', 'true');
     await expectPanelDay(page, chosen);
     // Paging keeps the window open and chooses the new period's first day (calendar-screen `show`).
     const first = startOfMonth(chosen);

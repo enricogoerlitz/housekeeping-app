@@ -25,7 +25,10 @@ import {
 const SYNC = { timeout: 30_000 };
 /** Words that fit the card: two lines, never cut to one. */
 const SERIES_NOTE = 'Fitnessstudio Prenzlauer Berg mit Krafttraining';
-/** "(Schwimmsportleistungszentrum" is wider than a card's line: cut to one line with "…". */
+/**
+ * "(Schwimmsportleistungszentrum" is wider than a card's line: "Sport" on line 1, the rest cut
+ * with "…" on line 2 (spec 0205, REQ-014).
+ */
 const SINGLE_NOTE = 'Schwimmsportleistungszentrum Friedrichshain';
 const SERIES_TITLE = `Sport (${SERIES_NOTE})`;
 const SINGLE_TITLE = `Sport (${SINGLE_NOTE})`;
@@ -181,6 +184,8 @@ test.describe('desktop', () => {
 
 interface Frame {
   title: string;
+  /** The title as drawn, "\n" where the app breaks it itself. */
+  drawn: string;
   preview: boolean;
   lines: string;
   height: number;
@@ -201,11 +206,13 @@ async function swipeWatched(page: Page, direction: -1 | 1, to: string) {
       const tick = () => {
         if (!store.__recording) return;
         for (const node of document.querySelectorAll('div')) {
-          const title = node.textContent ?? '';
+          const drawn = node.textContent ?? '';
+          const title = drawn.replace(/\s+/g, ' ');
           if (node.childElementCount > 0 || !titles.includes(title)) continue;
           const style = getComputedStyle(node);
           frames.push({
             title,
+            drawn,
             preview: node.closest('[data-testid^="tab-swipe-preview"]') !== null,
             lines: `${style.whiteSpace} ${style.getPropertyValue('-webkit-line-clamp')}`,
             height: Math.round(node.getBoundingClientRect().height),
@@ -248,9 +255,11 @@ async function swipeWatched(page: Page, direction: -1 | 1, to: string) {
       new Set([`${seen[0]?.lines} ${seen[0]?.height}`]),
     );
   }
-  // The long word cuts the single Termin to one line; the series keeps its two.
+  // The long word goes to the second, cut line of the single Termin; the series breaks by itself.
   const single = frames.find((frame) => frame.title === SINGLE_TITLE);
-  expect(single?.lines.startsWith('nowrap')).toBe(true);
+  expect(single?.drawn).toBe(SINGLE_TITLE.replace(' ', '\n'));
+  expect(single?.lines).toMatch(/ 2$/);
   const both = frames.find((frame) => frame.title === SERIES_TITLE);
-  expect(both?.lines.startsWith('nowrap')).toBe(false);
+  expect(both?.drawn).toBe(SERIES_TITLE);
+  expect(both?.lines).toMatch(/ 2$/);
 }

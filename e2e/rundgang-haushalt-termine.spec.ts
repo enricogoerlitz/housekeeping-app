@@ -46,7 +46,7 @@ test.describe('Haushalt: dates and trips at phone width', () => {
     await tid(page, 'rec-asNeeded').click();
     await expect(tid(page, 'next-due-pick')).toHaveCount(0);
     await expect(tid(page, 'last-done-pick')).toHaveCount(0);
-    await expect(tid(page, 'as-anyone')).toHaveAttribute('aria-selected', 'true');
+    await expect(tid(page, 'as-anyone')).toHaveAttribute('aria-pressed', 'true');
   });
 
   test('AC-012: the buttons follow the rhythm', async ({ page }) => {

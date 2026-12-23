@@ -200,8 +200,8 @@ test('REQ-005 to REQ-007: marks, the switch, ⊕', async ({ page, context }) => 
   await signIn(page);
   const phone = isPhone(page);
   const marked = phone
-    ? page.locator('[data-testid^="tab-"][aria-selected="true"]:visible')
-    : page.locator('[data-testid^="nav-"][aria-selected="true"]:visible');
+    ? page.locator('[data-testid^="tab-"][aria-current="page"]:visible')
+    : page.locator('[data-testid^="nav-"][aria-current="page"]:visible');
 
   // AC-015: a plus, not ▶.
   if (phone) {
@@ -221,19 +221,19 @@ test('REQ-005 to REQ-007: marks, the switch, ⊕', async ({ page, context }) => 
     await expect(tid(page, 'sport-progress')).toBeVisible({ timeout: 60_000 });
     await tid(page, 'progress-all-exercises').click();
     await expect(tid(page, 'sport-exercises')).toBeVisible();
-    await expect(tid(page, 'tab-fortschritt')).toHaveAttribute('aria-selected', 'true');
+    await expect(tid(page, 'tab-fortschritt')).toHaveAttribute('aria-current', 'page');
     await tid(page, 'sport-exercises')
       .locator('[data-testid^="sport-exercises-row-"]')
       .first()
       .click();
     await expect(tid(page, 'exercise-page')).toBeVisible();
-    await expect(tid(page, 'tab-fortschritt')).toHaveAttribute('aria-selected', 'true');
+    await expect(tid(page, 'tab-fortschritt')).toHaveAttribute('aria-current', 'page');
     await shot(page, 'uebung-tab');
     // AC-012: opened directly.
     const url = page.url();
     await page.goto(url);
     await expect(tid(page, 'exercise-page')).toBeVisible({ timeout: 60_000 });
-    await expect(tid(page, 'tab-fortschritt')).toHaveAttribute('aria-selected', 'true');
+    await expect(tid(page, 'tab-fortschritt')).toHaveAttribute('aria-current', 'page');
   }
 
   // AC-013 (spec 0157): „Zu Zuhause“ is only in the settings, not in the head or the sidebar.

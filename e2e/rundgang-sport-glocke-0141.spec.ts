@@ -116,7 +116,7 @@ test('AC-003, AC-006, AC-009, AC-014: Sport’s notices at its bell', async ({ p
     `Erreicht am ${formatShortDate(addDays(TODAY, -1))}`,
   );
   await expect(tid(page, 'notice-goalEnding')).toContainText(
-    `Läuft bald ab · noch kein Wert · bis ${formatShortDate(ENDS_ON)}`,
+    `bis ${formatShortDate(ENDS_ON)}Läuft bald ab · noch kein Wert`,
   );
 });
 

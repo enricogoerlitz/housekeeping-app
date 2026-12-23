@@ -76,7 +76,7 @@ test.describe('Artikel and Märkte at phone width', () => {
     await tid(page, 'articles-filter-needsReview').click();
     await expect(tid(page, 'articles-filter-empty')).toBeVisible();
     await tid(page, 'articles-filter-empty-all').click();
-    await expect(tid(page, 'articles-filter-all')).toHaveAttribute('aria-selected', 'true');
+    await expect(tid(page, 'articles-filter-all')).toHaveAttribute('aria-pressed', 'true');
 
     await tid(page, 'articles-sort').click();
     await tid(page, 'articles-sort-new').click();
@@ -253,7 +253,7 @@ test.describe('Artikel and Märkte at phone width', () => {
     await expect(tid(page, 'areas-new')).toBeVisible();
     await tid(page, 'areas-without').click();
     await expect(tid(page, 'articles-screen')).toBeVisible();
-    await expect(tid(page, 'articles-filter-noArea')).toHaveAttribute('aria-selected', 'true');
+    await expect(tid(page, 'articles-filter-noArea')).toHaveAttribute('aria-pressed', 'true');
     await expect(tidPrefix(page, 'article-').filter({ hasText: 'Geschenkpapier' })).toHaveCount(1);
   });
 

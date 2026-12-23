@@ -43,7 +43,7 @@ async function expectEntryAt(page: Page, date: ISODate, title: string, slotId: s
   const row = dayBlock(page, date).locator(PLAN_ENTRY).filter({ hasText: title });
   await expect(row).toHaveCount(1);
   await row.click();
-  await expect(tid(page, `entry-slot-${slotId}`)).toHaveAttribute('aria-selected', 'true');
+  await expect(tid(page, `entry-slot-${slotId}`)).toHaveAttribute('aria-pressed', 'true');
   await tid(page, 'entry-done').click();
 }
 
@@ -56,7 +56,7 @@ test('AC-019: "Anderes Datum …" moves Lasagne two months on and keeps "Abend"'
   await expect(tid(page, 'entry-sheet')).toBeVisible();
   await tid(page, 'entry-move-other').click();
   await expect(tid(page, 'entry-move-date-title')).toHaveText(monthTitle(TODAY));
-  await expect(tid(page, `entry-move-date-day-${TODAY}`)).toHaveAttribute('aria-selected', 'true');
+  await expect(tid(page, `entry-move-date-day-${TODAY}`)).toHaveAttribute('aria-pressed', 'true');
 
   await tid(page, 'entry-move-date-next').click();
   await tid(page, 'entry-move-date-next').click();

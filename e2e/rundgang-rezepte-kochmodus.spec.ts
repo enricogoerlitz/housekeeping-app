@@ -241,7 +241,11 @@ test('Decision 15: deleting asks about the ingredients of the entries that go an
   await expect(tid(page, 'recipe-delete-dialog')).toContainText('Halloumi-Pfanne löschen?');
   // Earlier tests of this file may have planned Halloumi-Pfanne next week too: one or more entries go.
   await expect(tid(page, 'recipe-delete-message')).toContainText(
-    /^Für (1 geplanten Eintrag|\d+ geplante Einträge) (steht 1 Zutat|stehen \d+ Zutaten) auf der Einkaufsliste\.$/,
+    /^Für (1 geplanten Eintrag|\d+ geplante Einträge) (steht 1 Zutat|stehen \d+ Zutaten) auf der Einkaufsliste\. /,
+  );
+  // Spec 0215, REQ-013: and what else goes.
+  await expect(tid(page, 'recipe-delete-message')).toContainText(
+    /(1 geplanter Eintrag entfällt|\d+ geplante Einträge entfallen)\./,
   );
   await tid(page, 'recipe-delete-with-list').click();
   await expect(toastMessage(page)).toContainText(

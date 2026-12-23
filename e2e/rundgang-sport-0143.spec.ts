@@ -254,16 +254,18 @@ test('AC-012, AC-020, AC-023 to AC-025, AC-029, AC-032, AC-033: gemeinsam traini
   await expect(page.getByText(/ · mit Nadja/).first()).toBeVisible();
   await expect(tid(page, `workout-page-people-${NADJA_ID}`)).toBeVisible();
   await tid(page, 'workout-page-more').click();
+  await expect(tid(page, 'workout-page-more-delete')).toBeVisible();
   await expect(tid(page, `workout-page-more-copy:${ENRICO_ID}`)).toHaveCount(0);
   await expect(tid(page, `workout-page-more-copy:${NADJA_ID}`)).toHaveCount(0);
+  // Closed first: its step back in the history would take the next page's place (spec 0190).
   await page.keyboard.press('Escape');
+  await expect(tid(page, 'workout-page-more-delete')).toHaveCount(0);
   await page.goto(termin);
-  await expect(tid(page, `entry-training-${mine}`)).toContainText('heute · gemeinsam', {
+  // Spec 0201, REQ-008: one row for both.
+  await expect(tid(page, `entry-training-${mine}`)).toContainText(/^Enrico.* \+ Nadja.* · heute$/, {
     timeout: 30_000,
   });
-  await expect(tid(page, `entry-training-${hers}`)).toContainText('heute · gemeinsam', {
-    timeout: 30_000,
-  });
+  await expect(tid(page, `entry-training-${hers}`)).toHaveCount(0);
   await nadja.context.close();
 });
 

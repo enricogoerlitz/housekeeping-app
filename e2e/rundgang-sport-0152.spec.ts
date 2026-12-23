@@ -49,9 +49,7 @@ test('REQ-001 to REQ-004, REQ-006, REQ-007: navigation, tabs, old addresses, set
 
   if (phone) {
     // AC-002: Heute · Trainings · ⊕ · Kalender · Fortschritt.
-    const labels = await page
-      .locator('[role="tablist"] [role="tab"], [data-testid^="tab-"]')
-      .allInnerTexts();
+    const labels = await page.locator('[data-testid^="tab-"]').allInnerTexts();
     expect(labels.join('|')).toContain('Kalender');
     await expect(tid(page, 'tab-kalender')).toBeVisible();
     const kalender = await tid(page, 'tab-kalender').boundingBox();
@@ -70,7 +68,7 @@ test('REQ-001 to REQ-004, REQ-006, REQ-007: navigation, tabs, old addresses, set
     // AC-004: „Übungen“ marked while it is open.
     await tid(page, 'nav-uebungen').click();
     await expect(tid(page, 'sport-exercises')).toBeVisible();
-    await expect(tid(page, 'nav-uebungen')).toHaveAttribute('aria-selected', 'true');
+    await expect(tid(page, 'nav-uebungen')).toHaveAttribute('aria-current', 'page');
   }
 
   // AC-005: from „Fortschritt“ two taps to „Gewicht eintragen“.
@@ -115,29 +113,26 @@ test('REQ-001 to REQ-004, REQ-006, REQ-007: navigation, tabs, old addresses, set
   await tid(page, 'sport-equipment-new').click();
   await expect(tid(page, 'equipment-photo')).toBeVisible();
   await page.keyboard.press('Escape');
+  await expect(tid(page, 'equipment-photo')).toHaveCount(0);
   await shot(page, `${phone ? 'phone' : 'desk'}-geraete`);
 
   // AC-003, AC-017, AC-018, AC-019: the settings mark nothing and hold only what is personal.
   await page.goto(`${SPORT}/sport/einstellungen`);
   await expect(tid(page, 'settings')).toBeVisible({ timeout: 60_000 });
   if (phone) {
-    await expect(page.locator('[data-testid^="tab-"][aria-selected="true"]')).toHaveCount(0);
+    await expect(page.locator('[data-testid^="tab-"][aria-current="page"]')).toHaveCount(0);
     await expect(tid(page, 'settings-sport-manage')).toHaveCount(0);
     await expect(tid(page, 'settings-ai')).toHaveCount(0);
     await expect(tid(page, 'settings-sport-reminder')).toBeVisible();
   } else {
-    await expect(tid(page, 'nav-index')).toHaveAttribute('aria-selected', 'false');
+    await expect(tid(page, 'nav-index')).not.toHaveAttribute('aria-current', 'page');
     await expect(tid(page, 'settings-nav-ai')).toHaveCount(0);
     await expect(tid(page, 'settings-nav-reminder')).toBeVisible();
   }
   await expect(tid(page, 'profile-current')).not.toContainText('Ernährung');
   if (!phone) await tid(page, 'settings-nav-appearance').click();
   await expect(tid(page, 'sport-color-standard')).toHaveCount(0);
-  await expect(
-    page.locator(
-      '[data-testid^="sport-color-"][aria-checked="true"], [data-testid^="sport-color-"][aria-selected="true"]',
-    ),
-  ).toHaveCount(1);
+  await expect(page.locator('[data-testid^="sport-color-"][aria-pressed="true"]')).toHaveCount(1);
   await shot(page, `${phone ? 'phone' : 'desk'}-einstellungen`);
 });
 
@@ -195,7 +190,9 @@ test("REQ-005, REQ-003, REQ-012: an exercise's page with its history", async ({ 
   // ✎ edits.
   await tid(page, 'exercise-page-edit').click();
   await expect(tid(page, 'exercise-sheet')).toBeVisible();
+  // Closed first: its step back in the history would stop the next page from loading (spec 0190).
   await page.keyboard.press('Escape');
+  await expect(tid(page, 'exercise-sheet')).toHaveCount(0);
 
   // AC-015: an unknown id.
   await page.goto(`${SPORT}/sport/uebungen/00000000-0000-4000-8000-000000000999`);

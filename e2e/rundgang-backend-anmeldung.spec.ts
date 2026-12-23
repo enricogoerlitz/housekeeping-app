@@ -258,7 +258,7 @@ test('AC-008: Enrico invites Nadja; she shows as "Eingeladen", accepts and sees 
   await tid(page, 'household-create-input').fill(name);
   await tid(page, 'household-create-submit').click();
   await expect(
-    tid(page, 'household-list').locator('[aria-label$=", aktiv"]').filter({ hasText: name }),
+    tid(page, 'household-list').locator('[aria-label*=", aktiv"]').filter({ hasText: name }),
   ).toBeVisible();
 
   await tid(page, 'household-invite-input').fill('nadja.test@example.com');
@@ -278,7 +278,7 @@ test('AC-008: Enrico invites Nadja; she shows as "Eingeladen", accepts and sees 
   const offer = tidPrefix(nadja.page, 'my-invitation-').filter({ hasText: name });
   await offer.locator('[data-testid^="invitation-accept-"]').click();
   await expect(
-    tid(nadja.page, 'household-list').locator('[aria-label$=", aktiv"]').filter({ hasText: name }),
+    tid(nadja.page, 'household-list').locator('[aria-label*=", aktiv"]').filter({ hasText: name }),
   ).toBeVisible();
   await leaveManaged(nadja.page);
   await nav(nadja.page, 'liste');
@@ -345,7 +345,7 @@ test('AC-010: a new household "WG Köln" has only Enrico, the starter data, a de
   await tid(page, 'household-create-input').fill(name);
   await tid(page, 'household-create-submit').click();
   await expect(
-    tid(page, 'household-list').locator('[aria-label$=", aktiv"]').filter({ hasText: name }),
+    tid(page, 'household-list').locator('[aria-label*=", aktiv"]').filter({ hasText: name }),
   ).toBeVisible();
   const members = tid(page, 'household-members').locator(
     '[data-testid^="household-member-"]:not([data-testid^="household-member-remove-"])',

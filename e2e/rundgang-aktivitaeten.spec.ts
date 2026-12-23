@@ -592,7 +592,8 @@ test('AC-019: "Heute geplant" shows Eislaufen, Lasagne and Trattoria Da Enzo in 
   await expect(meals).toContainText('Heute geplant');
   const cards = meals.locator(`[data-testid^="today-meal-"]${ACTIVE}`);
   await expect(cards.filter({ hasText: 'Trattoria Da Enzo' })).toHaveCount(1);
-  const titles = await cards.allInnerTexts();
+  // A title with a word too wide for its line breaks before it (spec 0208).
+  const titles = (await cards.allInnerTexts()).map((text) => text.replace(/\s+/g, ' '));
   const at = (text: string) => titles.findIndex((title) => title.includes(text));
   const order = [at('Eislaufen (Hohenschönhausen)'), at('Lasagne'), at('Trattoria Da Enzo')];
   expect(order.every((index) => index >= 0)).toBe(true);

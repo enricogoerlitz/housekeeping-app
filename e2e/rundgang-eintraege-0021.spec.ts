@@ -88,17 +88,17 @@ test('AC-015, AC-018: a person more is a portion more, "−" stops at 1', async 
   await expect(tid(page, 'entry-portions-value')).toHaveText(String(before + 1));
 });
 
-test('AC-049: closing a window with a stale draft keeps what Nadja changed meanwhile', async ({
+test('AC-049, spec 0191 REQ-004: an open window follows what Nadja changed meanwhile and closing keeps it', async ({
   page,
 }) => {
   await open(page, `/kalender?eintrag=${LASAGNE}`);
   await expect(tid(page, 'entry-sheet')).toBeVisible();
   const before = Number(await tid(page, 'entry-portions-value').textContent());
 
-  // The window shows the state from opening; Nadja's change arrives by the delta sync.
+  // Nadja's change arrives by the delta sync; the fields not touched here show it (spec 0191).
   await nadjaChanges(LASAGNE, { portions: before + 2, note: 'von Nadja' });
   await expect.poll(() => cacheHolds(page, 'von Nadja'), SYNC).toBe(true);
-  await expect(tid(page, 'entry-portions-value')).toHaveText(String(before));
+  await expect(tid(page, 'entry-portions-value')).toHaveText(String(before + 2));
   await tid(page, 'entry-done').click();
   await expect(tid(page, 'entry-sheet')).toBeHidden();
   await open(page, `/kalender?eintrag=${LASAGNE}`);

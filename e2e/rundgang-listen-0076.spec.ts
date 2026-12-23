@@ -101,7 +101,7 @@ test('AC-007 / AC-008: the window button opens a tile beside the tiles, then eve
   await tid(page, 'recipe-view-tiles').click();
   await tid(page, `${lasagne}-beside`).click();
   await expect(tid(page, 'recipe-title')).toHaveText('Lasagne');
-  await expect(tid(page, lasagne)).toHaveAttribute('aria-selected', 'true');
+  await expect(tid(page, lasagne)).toHaveAttribute('aria-current', 'true');
   await expect(tid(page, lasagne)).toBeInViewport();
   await expect(page.locator(`[data-testid$="-beside"]${ACTIVE}`)).toHaveCount(0);
 

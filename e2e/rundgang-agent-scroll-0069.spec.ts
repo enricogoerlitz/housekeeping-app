@@ -89,6 +89,13 @@ test('AC-030, REQ-015: the question goes to the top, the answer below; "Nach unt
   await tid(page, 'agent-messages').hover();
   await page.mouse.wheel(0, -2000);
   await expect(tid(page, 'agent-to-bottom')).toBeVisible();
+  // It steps aside over a button of the chat ("Kopieren") until the chat has scrolled on.
+  await expect(async () => {
+    if ((await page.getByTestId('agent-to-bottom-aside').count()) > 0) {
+      await page.mouse.wheel(0, -40);
+    }
+    await expect(page.getByTestId('agent-to-bottom-aside')).toHaveCount(0, { timeout: 500 });
+  }).toPass();
   await tid(page, 'agent-to-bottom').click();
   await expect(tid(page, 'agent-to-bottom')).toHaveCount(0);
 });

@@ -67,15 +67,15 @@ test('AC-006 / AC-007 / AC-008: "Mehrere einfügen" saves the sure rows, the ope
   await expect(tid(page, 'recipe-read-add-ingredient')).toBeVisible();
   await tid(page, 'recipe-read-paste-ingredients').click();
   // „Zwiebeln“ is in the Lasagne already (it would be a duplicate): „Spinat“ is not.
-  await tid(page, 'ingredients-paste').fill('200 g Spinat\n1 Paniermehlxy');
+  await tid(page, 'ingredients-paste').fill('200 g Spinat\n1 Paniermehlx');
   await tid(page, 'ingredients-paste-save').click();
   await expect(toastMessage(page)).toHaveText('1 Zutat gespeichert · 1 braucht noch einen Artikel');
   await expect(tid(page, 'recipe-edit-save')).toBeVisible();
-  await expect(tid(page, 'recipe-ingredients')).toContainText('Paniermehlxy');
+  await expect(tid(page, 'recipe-ingredients')).toContainText('Paniermehlx');
   await tid(page, 'recipe-edit-cancel').click();
   await tid(page, 'confirm-discard-confirm').click();
   await expect(tid(page, 'recipe-ingredients')).toContainText('Spinat');
-  await expect(tid(page, 'recipe-ingredients')).not.toContainText('Paniermehlxy');
+  await expect(tid(page, 'recipe-ingredients')).not.toContainText('Paniermehlx');
 });
 
 test('AC-009: offline "+ Zutat", "Mehrere einfügen" and "+ Link" are greyed out', async ({
@@ -114,18 +114,17 @@ test('spec 0070, AC-046 (replaces AC-017): without photo and video the placehold
   baseExpect(frame && title && frame.y < title.y).toBe(true);
 });
 
-test('AC-019 / AC-021: a changed draft survives browser back; "Verwerfen" removes it', async ({
+test('AC-021, spec 0190 AC-008 (replaces AC-019): browser back asks and keeps the draft; "Verwerfen" removes it', async ({
   page,
 }) => {
   await open(page, `/rezept/${LASAGNE}`);
   await tid(page, 'recipe-edit').click();
   await tid(page, 'recipe-head-title').fill('Omas Lasagne');
   await page.goBack();
-  await page.goForward();
-  await expect(tid(page, 'recipe-draft-backup')).toContainText('Ungespeicherte Änderungen von');
-  await tid(page, 'recipe-draft-resume').click();
+  await expect(tid(page, 'confirm-discard')).toContainText('Änderungen verwerfen?');
+  await tid(page, 'confirm-discard-cancel').click();
   await expect(tid(page, 'recipe-head-title')).toHaveValue('Omas Lasagne');
-  await tid(page, 'recipe-edit-cancel').click();
+  await page.goBack();
   await tid(page, 'confirm-discard-confirm').click();
   await page.reload();
   await expect(tid(page, 'recipe-title')).toHaveText('Lasagne');

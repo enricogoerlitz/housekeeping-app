@@ -111,8 +111,9 @@ test('REQ-001 to REQ-006, REQ-009: one calendar, a training at a new activity, t
     .getByText(new RegExp(`^Enrico.* · ${PREFIX} Push`))
     .click();
 
-  // REQ-009, AC-026: „Termin ändern“ to today at a new Termin of the same activity.
-  await tid(page, 'workout-calendar-change').click();
+  // REQ-009, AC-026: to today at a new Termin of the same activity. Spec 0200, REQ-015: with a
+  // Termin linked the day chip in the head opens the window.
+  await tid(page, 'workout-page-day').click();
   await expect(tid(page, 'workout-calendar-sheet')).toBeVisible();
   await page.getByText('Heute', { exact: true }).last().click();
   await tid(page, 'workout-calendar-entry-new').click();
