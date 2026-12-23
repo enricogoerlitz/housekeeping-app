@@ -15,6 +15,7 @@ import {
   startsWithKeyboard,
   useKeyboard,
 } from './keyboard';
+import { KEYBOARD_RISE, motionShift } from './keyboard-motion';
 
 /** The keyboard going and the field gliding along (simulator, 10.12.). */
 const KEYBOARD_GOING_MS = 200;
@@ -1622,6 +1623,106 @@ describe('spec 0179: moving with the keyboard instead of waiting for WebKit', ()
     expect(rides).toEqual([['translateY(292px)', 'translateY(292px)', 'translateY(0px)']]);
     act(() => vi.advanceTimersByTime(16));
     expect(glides).toEqual([]);
+  });
+
+  /** A tall window with a field in its content; the content's rides on the compositor are recorded. */
+  function tallWindow() {
+    const panel = document.createElement('div');
+    panel.dataset.sheetPart = 'panel';
+    panel.dataset.keyboardTopGap = '12';
+    panel.getBoundingClientRect = () => ({ top: 100, bottom: 844 }) as DOMRect;
+    document.body.append(panel);
+    const { area, field } = scrollArea(160, 0, panel);
+    const content = document.createElement('div');
+    area.prepend(content);
+    const rides: { from: number; hold: number; duration: number; animation: Animation }[] = [];
+    content.animate = ((keyframes: Keyframe[], options: KeyframeAnimationOptions) => {
+      const duration = Number(options.duration);
+      const animation = {
+        currentTime: 0,
+        playState: 'running',
+        cancel: () => undefined,
+        onfinish: null,
+      } as unknown as Animation;
+      rides.push({
+        from: Number(/-?[\d.]+/.exec(String(keyframes[0]?.transform))?.[0]),
+        hold: keyframes.length === 3 ? Number(keyframes[1]?.offset) * duration : 0,
+        duration,
+        animation,
+      });
+      return animation;
+    }) as HTMLElement['animate'];
+    const place = { at: 1500 };
+    /** The field as the screen shows it: scrolled, and shifted by the ride where it is now. */
+    field.getBoundingClientRect = () => {
+      const ride = rides.at(-1);
+      const shift = ride
+        ? motionShift(
+            ride.from,
+            0,
+            {
+              rising: true,
+              start: ride.hold,
+              ...KEYBOARD_RISE,
+              duration: ride.duration - ride.hold,
+            },
+            Number(ride.animation.currentTime),
+          )
+        : 0;
+      const top = place.at - area.scrollTop + shift;
+      return { top, bottom: top + 44 } as DOMRect;
+    };
+    /** `ms` pass; a running animation goes on. */
+    const pass = (ms: number) => {
+      clock += ms;
+      const ride = rides.at(-1)?.animation;
+      if (ride) ride.currentTime = Number(ride.currentTime) + ms;
+      act(() => vi.advanceTimersByTime(ms));
+    };
+    return { area, field, rides, place, pass };
+  }
+
+  it('spec 0226, AC-001 (T16-01): the keyboard reported before its prediction, the content of a tall window keeps its place when its field is looked at again', () => {
+    asIPhone();
+    render(<Listener />);
+    const warm = document.createElement('input');
+    document.body.append(warm);
+    learn(warm, 250);
+    const { area, field, rides, pass } = tallWindow();
+    area.scrollTop = 1000;
+    clock = 5000;
+    act(() => field.focus());
+    const placed = area.scrollTop;
+    expect(rides).toHaveLength(1);
+    expect(placed).toBeGreaterThan(1000);
+    pass(110);
+    keyboardTo(464);
+    // 280 ms after the tap the field is revealed once more; the ride is nearly there, while the
+    // first prediction (5270) has it still at its start: the content jumped back by up to 165 pt.
+    pass(190);
+    expect(area.scrollTop).toBe(placed);
+    expect(rides).toHaveLength(1);
+  });
+
+  it('spec 0226, AC-002 (C16-05): a ride made while the keyboard already rises starts from its own beginning', () => {
+    asIPhone();
+    render(<Listener />);
+    const warm = document.createElement('input');
+    document.body.append(warm);
+    learn(warm, 110);
+    const { area, field, rides, place, pass } = tallWindow();
+    area.scrollTop = 1000;
+    clock = 5000;
+    act(() => field.focus());
+    pass(110);
+    keyboardTo(464);
+    // The content grew meanwhile: revealed once more, the field rides on from here.
+    place.at += 400;
+    pass(175);
+    expect(rides).toHaveLength(2);
+    pass(16);
+    // Counted from the keyboard's start it jumped ahead by the 150 ms gone since.
+    expect(rides[1]?.animation.currentTime).toBeLessThan(50);
   });
 
   it('spec 0187, AC-022 (C10-10): the last listener gone, nothing of the engine runs on and no movement carries into the next test', () => {

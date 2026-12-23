@@ -601,7 +601,7 @@ export function Sheet(given: SheetProps) {
           const ride = motionAnimation(from, 0, engine, now);
           const rideIn = node.animate(ride.keyframes, { ...ride.options, fill: 'none' });
           // Spec 0217, REQ-001 (T15-01): a keyboard reported before its prediction starts earlier.
-          startsWithKeyboard(rideIn, ride.track.start - now);
+          startsWithKeyboard(rideIn, engine.start - now);
           entrance.current = rideIn;
           rideIn.onfinish = () => {
             if (entrance.current === rideIn) entrance.current = null;
@@ -1041,7 +1041,7 @@ export function Sheet(given: SheetProps) {
         resize.set(0);
         node.style.transform = `translateY(${entering}px)`;
         const animation = node.animate(motion.keyframes, { ...motion.options, fill: 'none' });
-        if (engine.rising) startsWithKeyboard(animation, motion.track.start - now);
+        if (engine.rising) startsWithKeyboard(animation, engine.start - now);
         ride.current = animation;
         const done = () => {
           if (ride.current === animation) ride.current = null;

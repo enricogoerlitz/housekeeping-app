@@ -312,7 +312,10 @@ export function onKeyboardRetimed(listener: () => void): () => void {
   };
 }
 
-/** A ride made from the predicted rise, held `hold` ms from its start until the keyboard starts. */
+/**
+ * A ride made from the predicted rise, held `hold` ms from its start until the keyboard starts;
+ * negative when it was made that long after the keyboard started (spec 0226, C16-05).
+ */
 interface Ride {
   animation: Animation;
   hold: number;
@@ -353,8 +356,9 @@ function alignRides(lead = 0) {
  * ("Bereich anlegen") waited for the prediction, and its field stood behind the rising keyboard for
  * 130–170 ms (simulator, with a delay learnt on a loaded phone). And WebKit starts an animation
  * made in the tap only with its next drawn frame, up to 120 ms later ("Haushalt umbenennen", 3
- * frames behind): at that frame it is moved on to where the motion has it. Returns the end of the
- * watch; it ends by itself with the animation.
+ * frames behind): at that frame it is moved on to where the motion has it. Made while the keyboard
+ * already rises, `hold` is negative: it starts from its own beginning (spec 0226, C16-05). Returns
+ * the end of the watch; it ends by itself with the animation.
  *
  * @public `overlay.tsx` hands its rides over.
  */
@@ -992,19 +996,20 @@ function rideFrom(area: HTMLElement, by: number, engine: KeyboardMotion) {
   const { keyframes, options, track } = motionAnimation(from, 0, engine, now);
   // Not kept at its end: a later glide sets the content's own transform.
   const animation = content.animate(keyframes, { ...options, fill: 'none' });
-  startsWithKeyboard(animation, track.start - now);
-  // Spec 0218, REQ-012: the start as `track` reads it now, not copied (a spread would copy it).
+  const hold = Math.round(engine.start - now);
+  startsWithKeyboard(animation, hold);
+  // Spec 0226, REQ-001 (T16-01): where the content is drawn comes from the animation's own time.
+  // Counted from the predicted start it stayed behind a ride moved on to an earlier keyboard
+  // (`alignRides`), and the next reveal scrolled the content back by up to 165 pt.
   const along: KeyboardMotion = {
     rising: true,
-    get start() {
-      return track.start;
-    },
+    start: Math.max(0, hold),
     duration: track.duration,
     curve: track.curve,
   };
   const current: ContentGlide = {
     area,
-    shift: () => motionShift(track.from, 0, along, performance.now()),
+    shift: () => motionShift(track.from, 0, along, Number(animation.currentTime) || 0),
     stop: () => animation.cancel(),
   };
   contentGlide = current;
