@@ -231,7 +231,7 @@ export function useDaysPlan(input: {
       }),
       time: date in timeOf ? timeOf[date] : termin.timeTouched ? termin.time : usual(date),
       others: onDay
-        .filter((entry) => entry.id !== used?.id)
+        .filter((entry) => entry !== used && !(day.kind === 'choose' && candidates.includes(entry)))
         .map((entry) => withTime(nameOf(entry), entry.startsAt)),
     };
   });
@@ -543,7 +543,7 @@ export function DaysTermine(props: {
                   testID={id}
                 />
                 <Unfold open={open}>
-                  <Stack gap={12} style={{ paddingHorizontal: 16, paddingBottom: 16 }}>
+                  <Stack gap={12} style={{ paddingHorizontal: 16, paddingTop: 8, paddingBottom: 16 }}>
                     {row.planned || row.candidates.length === 0 ? null : (
                       <ChoiceChips
                         label={`Termin am ${planDayLabel(row.date)}`}
@@ -630,7 +630,7 @@ export function DaysTermine(props: {
               title={fresh.length === 1 ? 'Der neue Termin' : `Die ${fresh.length} neuen Termine`}
               subtitle={`${withTime(termin.newEntryName, days.commonTime)}${
                 days.timesDiffer
-                  ? ' · Uhrzeit wie zuletzt'
+                  ? ' · Uhrzeit je Tag verschieden'
                   : days.commonTime === undefined
                     ? ' · ohne Uhrzeit'
                     : ''
@@ -643,7 +643,7 @@ export function DaysTermine(props: {
               testID={`${testIDPrefix}-days-new`}
             />
             <Unfold open={editNew || termin.newEntryProblem !== undefined}>
-              <View style={{ paddingHorizontal: 16, paddingBottom: 16 }}>
+              <View style={{ paddingHorizontal: 16, paddingTop: 8, paddingBottom: 16 }}>
                 <NewEntryFields
                   choice={termin}
                   time={days.commonTime}
