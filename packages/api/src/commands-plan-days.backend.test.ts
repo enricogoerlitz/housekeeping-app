@@ -281,6 +281,33 @@ describe('REQ-004: one „Rückgängig“', () => {
     expect(termine().map(({ id }) => id)).toEqual([entryId]);
   });
 
+  it.each([20, 21, 40])(
+    'AC-017: all %i new Termine go, past what one change may delete',
+    async (count) => {
+      await start();
+      const offsets = Array.from({ length: count }, (_, index) => index + 1);
+      const result = await during(planOnDays(newDays(offsets), push(), AT_GYM));
+      await fx.settle();
+      expect([plans().length, termine().length]).toEqual([count, count]);
+      expect(await during(undoPlannedDays(result.planned))).toBe(0);
+      await fx.settle();
+      expect([plans().length, termine().length]).toEqual([0, 0]);
+    },
+  );
+
+  it('AC-017: refused Termine reject, and a second try takes them', async () => {
+    await start();
+    const result = await during(planOnDays(newDays([2, 6]), push(), AT_GYM));
+    await fx.settle();
+    fx.server.failNext('apply_changes', new TransportError('permanent', '23503', 409));
+    await expect(during(undoPlannedDays(result.planned))).rejects.toThrow();
+    await fx.settle();
+    expect(termine()).toHaveLength(2);
+    expect(await during(undoPlannedDays(result.planned))).toBe(0);
+    await fx.settle();
+    expect([plans().length, termine().length]).toEqual([0, 0]);
+  });
+
   it('AC-018: what Nadja trained, changed or moved meanwhile stays with its Termin', async () => {
     await start({ nadja: true });
     const result = await during(planOnDays(newDays([0, 6, 9, 13]), push([ENRICO, NADJA]), AT_GYM));
