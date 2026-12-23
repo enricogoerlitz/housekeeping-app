@@ -10,7 +10,6 @@ import {
   overriddenLabels,
   pullRequestFor,
   settledRows,
-  workoutMergedMessage,
   type HouseholdCache,
   type SmallRow,
   type SyncCache,
@@ -25,6 +24,7 @@ import {
   WRITE_REJECTED_MESSAGE,
   type EngineContext,
 } from './engine-context';
+import { tellLost } from './engine-offline-queue';
 import { persistCache } from './engine-persistence';
 import { isNetworkFailure, isTransient, TransportError } from './transport';
 
@@ -177,7 +177,7 @@ function tellOverridden(ctx: EngineContext, before: SyncCache, after: SyncCache)
       if (!was || !is) continue;
       const mine = overriddenLabels(ctx.userId, own.get(id) ?? was, is);
       const labels = overriddenLabels(ctx.userId, was, is).filter((label) => mine.includes(label));
-      if (labels.length > 0) ctx.options.onWriteRejected?.(workoutMergedMessage(is, labels));
+      if (labels.length > 0) tellLost(ctx, is, labels);
     }
   }
 }

@@ -273,6 +273,12 @@ describe('REQ-002: the same set', () => {
     expect(lost).toEqual(['Bankdrücken, Satz 1']);
   });
 
+  it('Entscheidung 14: a training of someone else is named with its person', () => {
+    expect(workoutMergedMessage(base, ['Kniebeuge, Satz 1'], 'Nadja (Test)')).toMatch(
+      /^„F0223 Kraft“ von Nadja: Kniebeuge, Satz 1 wurde/,
+    );
+  });
+
   it('several lost places are named, many are counted', () => {
     const two = workoutMergedMessage(base, ['Kniebeuge, Satz 1', 'Notiz']);
     expect(two).toBe(

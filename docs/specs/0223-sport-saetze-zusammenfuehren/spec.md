@@ -1,5 +1,5 @@
 ---
-status: freigegeben
+status: umgesetzt
 datum: 2026-12-23
 ---
 
@@ -54,7 +54,7 @@ Offline: offline vollständig (zusammengeführt wird beim Senden).
   alles andere ist gespeichert.“
 - AC-007: Angenommen Enrico hat Satz 1 um 10:00 geändert, Nadja denselben ohne Netz um 10:05 · Wenn
   Nadja sendet · Dann gilt Nadjas Satz Und Enricos Gerät sagt denselben Hinweis beim nächsten Abgleich,
-  Nadjas Gerät sagt nichts
+  mit „„F0223 Kraft“ von Nadja: …“, Nadjas Gerät sagt nichts
 - AC-008: Angenommen beide haben denselben Satz gleich geändert (auch: beide abgehakt) · Wenn
   gesendet wird · Dann erscheint kein Hinweis
 - AC-009: Angenommen Enrico löscht einen Satz, den Nadja ohne Netz geändert hat (oder umgekehrt) ·
@@ -137,6 +137,11 @@ SA11-12).** Offline: offline vollständig.
 13. Ersetzt Spec 0111, AC-018 und AC-019 (Entscheidung „Je Training gewinnt der letzte Stand“) und
     Spec 0201, AC-002 für Einträge mit Basis; für Einträge ohne Basis gelten sie weiter.
 
+14. Der Hinweis nennt die Person, wenn es nicht das eigene Training ist („… von Nadja“): Im gemeinsamen
+    Training haben beide dieselben Übungen.
+15. „Training bearbeiten“ vergleicht mit dem Stand beim Öffnen; unberührte Felder behalten den
+    aktuellen Wert, auch die Sekunden einer Dauer, die das Feld nur in Minuten zeigt.
+
 ## Daten
 
 Migration `20261223061000`: `save_workout` ersetzt (gleiche Signatur, `security invoker`, gleiche
@@ -158,13 +163,32 @@ Rechte), keine Spalte, keine Policy. Der wartende Eintrag auf dem Gerät trägt 
 | Gelöschtes Training kommt zurück                       | Grabstein-Regel unverändert                                         | pgTAP AC-011, `commands-workouts-0223` AC-011              |
 | Kaputte gespeicherte Basis verwirft den ganzen Eintrag | `base`, `maybeSent`, `times` werden nachsichtig gelesen             | `offline-queue.test.ts`                                    |
 
+**Sicherheits-Check (`/security-check`, 23.12.2026):** eigener Diff gegen Grundregeln und
+Zugriffsschutz geprüft, keine Befunde. Geprüft: Mitgliedschaft vor allem anderen, `security invoker` und
+RLS unverändert, Rechte der Funktion unverändert (nur `authenticated`), `stale` verrät nur Mitgliedern
+etwas, Basis als Zeitstempel geprüft, Protokoll nur mit Fehlercodes, `overrode` nur Vergleich und nie
+als HTML, neue Felder der Warteschlange gehen mit dem Abmelden. Hinweis: Ein Mitglied kann den Vermerk
+`overrode` selbst setzen und so einen falschen Hinweis auslösen; es kann die Werte ohnehin ändern
+(Vertrauensmodell ADR-0011).
+
 ## Umsetzung
 
-- [ ] 1. Zusammenführen in core mit Zufallstests (AC-001 bis AC-010)
-- [ ] 2. Warteschlange: `base`, `maybeSent`, `times` (AC-010, AC-012 bis AC-014)
-- [ ] 3. Migration und pgTAP (AC-011, AC-017, AC-020)
-- [ ] 4. Engine, Fake-Server, Hinweise (AC-006, AC-007, AC-011 bis AC-020)
-- [ ] 5. „Training bearbeiten“ (AC-016)
-- [ ] 6. ADR-0024 Nachtrag, `sync.md`, `31-sync.md`, Glossar
-- [ ] Nachweis: `pnpm format:check && pnpm check`, `pnpm exec supabase test db`, zwei Browser vorher
+- [x] 1. Zusammenführen in core mit Zufallstests (AC-001 bis AC-010)
+- [x] 2. Warteschlange: `base`, `maybeSent`, `times` (AC-010, AC-012 bis AC-014)
+- [x] 3. Migration und pgTAP (AC-011, AC-017, AC-020)
+- [x] 4. Engine, Fake-Server, Hinweise (AC-006, AC-007, AC-011 bis AC-020)
+- [x] 5. „Training bearbeiten“ (AC-016)
+- [x] 6. ADR-0024 Nachtrag, `sync.md`, `31-sync.md`, Glossar
+- [x] Nachweis: `pnpm format:check && pnpm check`, `pnpm exec supabase test db`, zwei Browser vorher
       und nachher
+
+## Nachweis
+
+- Rot zuerst: core 1 Datei/6 Tests, Engine 20 von 25, pgTAP 14 von 30 rot; danach alle grün.
+- Zufallsfolgen: 1500 Paare, 400 Wiederholungen, 500 Folgen mit drei Geräten, ohne Verlust.
+- Zwei Browser (Nadja ohne Netz, Enrico online), SA11-01: vorher 0/2 am Desktop und 0/2 am Telefon,
+  nachher 2/2 und 2/2. Sieben Konfliktfälle: 7/7 am Desktop, 7/7 am Telefon; hell und dunkel angesehen.
+  „Training bearbeiten“ (AC-016): Desktop 1/1, Telefon 1/1.
+- pgTAP: alle `workouts*`-Dateien grün. Die Migration wurde lokal einzeln eingespielt (geteilte
+  Datenbank); von null an beweist sie CI.
+- Nicht im Browser geprüft: alte App-Version gegen neue Datenbank (AC-017, nur Tests).

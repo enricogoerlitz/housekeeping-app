@@ -142,8 +142,9 @@ function sets(): Record<number, number | undefined> {
   return onServer;
 }
 const saves = (on: Device) => on.calls.filter((call) => call.fn === 'saveWorkout');
-const LOST = (place: string) =>
-  `„F0223 Kraft“: ${place} wurde inzwischen anders geändert – deine Änderung dort gilt nicht, alles andere ist gespeichert.`;
+/** On Nadja's own device, and on Enrico's (`of`), where her training is named with her. */
+const LOST = (place: string, of = '') =>
+  `„F0223 Kraft“${of}: ${place} wurde inzwischen anders geändert – deine Änderung dort gilt nicht, alles andere ist gespeichert.`;
 
 describe('REQ-001: independent changes all stay (SA11-01)', () => {
   it('AC-001: Nadja offline at one set, Enrico later online at another: both are there', async () => {
@@ -247,7 +248,7 @@ describe('REQ-002: the same set', () => {
     await online(nadja);
     expect(sets()).toEqual({ 11: 10, 12: 10, 21: 8 });
     expect(nadja.said).toEqual([]);
-    expect(enrico.said).toEqual([LOST('Kniebeuge, Satz 1')]);
+    expect(enrico.said).toEqual([LOST('Kniebeuge, Satz 1', ' von Nadja')]);
     // Later changes and pulls do not repeat it; a new device does not hear of old ones.
     change(nadja, reps(11, 5));
     await all();

@@ -173,7 +173,7 @@ export async function sendEntry(
       const { result, workout, lost } = await sendTraining(ctx, entry);
       if (workout !== entry.workout) done = [{ ...entry, workout }];
       if (entry.restore === true && result !== 'deleted') await restorePhotos(ctx, entry);
-      if (lost.length > 0) ctx.options.onWriteRejected?.(workoutMergedMessage(workout, lost));
+      if (lost.length > 0) tellLost(ctx, workout, lost);
       // Spec 0201, REQ-001 (SA11-02): a change that was not taken is said, so nothing claims
       // „gesendet“; a „Rückgängig“ the server already has is the wanted state (AC-006).
       if (result !== 'saved' && entry.restore !== true) {
@@ -259,6 +259,14 @@ export async function sendEntry(
     ctx.rebuild();
     return true;
   }
+}
+
+/** Spec 0223, REQ-002: names the places where this device's change does not count. */
+export function tellLost(ctx: EngineContext, workout: Workout, lost: readonly string[]): void {
+  const other = ctx.appState?.members.find(
+    (member) => member.id === workout.memberId && member.id !== ctx.userId,
+  );
+  ctx.options.onWriteRejected?.(workoutMergedMessage(workout, lost, other?.name));
 }
 
 /** Spec 0223, Entscheidung 9: so often a training is merged and saved again in one go. */
