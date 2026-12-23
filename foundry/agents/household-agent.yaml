@@ -610,8 +610,8 @@ definition:
       name: calendar
       description:
         'Liest den Kalender eines Zeitraums (höchstens 62 Tage): Einträge je Tag und Tageszeit
-        (Rezepte, Restaurants, Aktivitäten auch aus Serien, Freitext, Reste), dazu fällige Aufgaben,
-        Urlaub und Reisen.'
+        (Rezepte, Restaurants, Aktivitäten auch aus Serien, Freitext, Reste), dazu die Aufgaben je Tag
+        wie im Haushalt-Streifen, Überfälliges, Urlaub und Reisen.'
       strict: true
       parameters:
         type: object
@@ -853,7 +853,7 @@ definition:
             description: pausiert; null = egal
     - type: function
       name: list_chores
-      description: 'Liest die Aufgaben im Haushalt: fällig am, wer dran ist, Rhythmus, zuletzt erledigt.'
+      description: 'Liest die Aufgaben im Haushalt: fällig am, Stand wie im Fenster, wer dran ist (mit Durchgang), die nächsten Male, Rhythmus, zuletzt erledigt.'
       strict: true
       parameters:
         type: object
@@ -926,6 +926,9 @@ definition:
                 - notice_days
                 - remind
                 - overdue
+                - status
+                - turn
+                - upcoming
             description: Felder der Antwort; nur anfragen, was gebraucht wird
           room:
             type:

@@ -93,6 +93,12 @@ export function isoWeekNumber(iso: ISODate): number {
   const firstOfYear = `${thursday.slice(0, 4)}-01-01`;
   return Math.floor(daysBetween(firstOfYear, thursday) / 7) + 1;
 }
+
+/** "Januar" … "Dezember" for a month index 0…11; "" otherwise. */
+export function monthName(index: number): string {
+  return MONTHS[index] ?? '';
+}
+
 /** Short name of an ISO weekday: 1 → "Mo" … 7 → "So"; "" for any other number. */
 export function weekdayShortName(weekday: number): string {
   return WEEKDAYS_SHORT[weekday - 1] ?? '';

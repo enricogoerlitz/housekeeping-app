@@ -148,6 +148,7 @@ export async function sendAgentMessage(
             drafts: true,
             forms: true,
             collections: true,
+            variants: true,
           },
           signal,
         );

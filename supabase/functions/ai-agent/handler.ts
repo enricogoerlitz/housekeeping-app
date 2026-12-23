@@ -312,7 +312,7 @@ interface LogEntry {
  * Decision 13: the private log of deleted chats. Entries of chats deleted another way (the RPC
  * called directly) are cleaned in Foundry — answers of that conversation only, the conversation
  * only when it names this household — then forgotten; of those `cleaned` just now only answers that
- * delete did not know. A failure of Foundry keeps the entries for the next time.
+ * delete did not know. An entry Foundry fails on stays for the next time, and only it.
  */
 async function drainDeletions(
   foundry: () => Foundry,
@@ -331,28 +331,46 @@ async function drainDeletions(
       Array.isArray((raw as LogEntry).response_ids),
   );
   if (entries.length === 0) return;
+  // Spec 0214, REQ-008 (C14-02): each entry on its own. One Foundry cannot clean now stays for the
+  // next time; the others are forgotten all the same, and the household waits only for that one.
+  const done: string[] = [];
+  let kept = 0;
   for (const entry of entries) {
-    const known = cleaned.get(entry.conversation_id);
-    const responseIds = entry.response_ids.filter((id) => !known?.has(id));
-    if (known && responseIds.length === 0) continue;
-    const api = foundry();
-    const metadata = await api.conversationMetadata(entry.conversation_id);
-    if (metadata !== undefined && !sameOwner(metadata, householdId, api.env)) {
-      console.error('ai_agent_foreign_log_entry');
-      continue;
+    try {
+      await cleanLogEntry(foundry(), householdId, entry, cleaned);
+      done.push(entry.id);
+    } catch {
+      // Neither ids nor contents: the household only waits, and the log says how often.
+      console.error('ai_agent_log_entry_kept');
+      kept += 1;
     }
-    for (const responseId of responseIds) {
-      if (typeof responseId !== 'string' || !/^resp_[A-Za-z0-9_-]{1,200}$/.test(responseId))
-        continue;
-      if ((await api.responseConversation(responseId)) !== entry.conversation_id) continue;
-      await api.deleteResponse(responseId);
-    }
-    if (metadata !== undefined) await api.deleteConversation(entry.conversation_id);
   }
-  await rpc(client, 'forget_ai_chat_deletions', {
-    household_id: householdId,
-    ids: entries.map((entry) => entry.id),
-  });
+  if (done.length > 0)
+    await rpc(client, 'forget_ai_chat_deletions', { household_id: householdId, ids: done });
+  if (kept > 0) throw new HttpError('ai_unavailable');
+}
+
+/** One entry of the log: its answers, then the conversation when it names this household. */
+async function cleanLogEntry(
+  api: Foundry,
+  householdId: string,
+  entry: LogEntry,
+  cleaned: Cleaned,
+): Promise<void> {
+  const known = cleaned.get(entry.conversation_id);
+  const responseIds = entry.response_ids.filter((id) => !known?.has(id));
+  if (known && responseIds.length === 0) return;
+  const metadata = await api.conversationMetadata(entry.conversation_id);
+  if (metadata !== undefined && !sameOwner(metadata, householdId, api.env)) {
+    console.error('ai_agent_foreign_log_entry');
+    return;
+  }
+  for (const responseId of responseIds) {
+    if (typeof responseId !== 'string' || !/^resp_[A-Za-z0-9_-]{1,200}$/.test(responseId)) continue;
+    if ((await api.responseConversation(responseId)) !== entry.conversation_id) continue;
+    await api.deleteResponse(responseId);
+  }
+  if (metadata !== undefined) await api.deleteConversation(entry.conversation_id);
 }
 
 async function purge(
@@ -433,7 +451,15 @@ async function truncateFrom(
 
 type Shows = Pick<
   Extract<AgentRequest, { action: 'load' }>,
-  'blocks' | 'surveys' | 'full' | 'edits' | 'drafts' | 'forms' | 'collections' | 'handover'
+  | 'blocks'
+  | 'surveys'
+  | 'full'
+  | 'edits'
+  | 'drafts'
+  | 'forms'
+  | 'collections'
+  | 'variants'
+  | 'handover'
 >;
 
 /** What the app that asks can show. */
@@ -446,6 +472,7 @@ const messageOptions = (shows: Shows) => ({
   ...(shows.drafts ? { drafts: true } : {}),
   ...(shows.forms ? { forms: true } : {}),
   ...(shows.collections ? { collections: true } : {}),
+  ...(shows.variants ? { variants: true } : {}),
   ...(shows.blocks ? { blocks: true } : {}),
   ...(shows.surveys ? { surveys: true } : {}),
   ...(shows.handover ? { handover: true } : {}),
@@ -709,6 +736,8 @@ interface PreparedTurn {
   created?: { title: string };
   /** The lease of this answer (AC-024), given back when it ends. */
   token: string;
+  /** Spec 0214, REQ-006: who writes, named in the context. */
+  userId?: string;
 }
 
 /**
@@ -837,6 +866,7 @@ async function streamTurn(
                 searches: input.searches,
                 householdTimeZone: base.timeZone,
                 householdName: base.name,
+                writerName: base.members.find((member) => member.id === prepared.userId)?.name,
                 mealSlots: [...base.mealSlots]
                   .sort((a, b) => a.sort - b.sort)
                   .map((slot) => slot.name),
@@ -1225,8 +1255,9 @@ async function streamed(
   client: UserClient,
   input: AgentSendRequest,
   request: Request,
+  userId: string,
 ): Promise<Response> {
-  const prepared = await prepareTurn(foundry, client, input);
+  const prepared = { ...(await prepareTurn(foundry, client, input)), userId };
   const { chat, token } = prepared;
   const encoder = new TextEncoder();
   const controller = new AbortController();
@@ -1293,7 +1324,13 @@ async function streamed(
   });
 }
 
-async function run(deps: Deps, client: UserClient, input: AgentRequest, request: Request) {
+async function run(
+  deps: Deps,
+  client: UserClient,
+  input: AgentRequest,
+  request: Request,
+  userId: string,
+) {
   await requireMember(client, input.householdId);
   // Deleting a household without chats must not depend on the agent settings (REQ-010): only
   // the purge reaches here without needing Foundry when there is nothing to delete.
@@ -1314,7 +1351,7 @@ async function run(deps: Deps, client: UserClient, input: AgentRequest, request:
   const foundry = foundryClient(deps, agentConfig(deps.env));
   switch (input.action) {
     case 'send':
-      return streamed(deps, foundry, client, input, request);
+      return streamed(deps, foundry, client, input, request, userId);
     case 'load': {
       const chat = await loadChat(client, input.householdId, input.chatId);
       if ((await verifyConversation(foundry, chat)) === 'gone') return { messages: [] };
@@ -1367,6 +1404,6 @@ export function handler(request: Request, deps: Deps): Promise<Response> {
   return handleRequest(request, deps, {
     schema: AgentRequestSchema,
     maxBodyBytes: MAX_SEND_BODY_BYTES,
-    run: ({ input, client }) => run(deps, client, input, request),
+    run: ({ input, client, userId }) => run(deps, client, input, request, userId),
   });
 }

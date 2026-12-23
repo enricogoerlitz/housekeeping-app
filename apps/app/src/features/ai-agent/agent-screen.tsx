@@ -9,6 +9,7 @@ import {
   addBadge,
   AGENT_LIMITS,
   agentSearchOf,
+  answerToAnnounce,
   chatTitle,
   imageAddress,
   imageLink,
@@ -83,7 +84,6 @@ import { AgentInput } from './agent-input';
 import { AgentOpenHost } from './agent-open';
 import type { OpenTarget } from './agent-open-context';
 import { AgentMessages } from './agent-messages';
-import { answerToAnnounce } from './live-announce';
 import { AgentSearchResult } from './agent-search-result';
 import { AgentSearchStart, AgentStart } from './agent-start';
 import { useAttachmentPreview, useLocalCopies } from './attachment-preview';

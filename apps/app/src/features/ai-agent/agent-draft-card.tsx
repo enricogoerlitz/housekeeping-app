@@ -25,10 +25,13 @@ import {
 import {
   applyLabel,
   calendarDraftSeed,
+  declinedSubject,
   draftEntryWrite,
   draftPlaceChoice,
   draftProblemLine,
   draftRow,
+  draftRowDetail,
+  draftSavedOtherDay,
   formProblemLine,
   formRow,
   formSeed,
@@ -39,6 +42,7 @@ import {
   type AddEntryChoice,
   type AgentExtra,
   type CalendarDraftSeed,
+  type DraftRowState,
   type DraftSeedData,
   type FormSeed,
   type FormSeedData,
@@ -47,6 +51,7 @@ import {
   type ResolvedDraft,
   type ResolvedForm,
   undoAll,
+  undoneDraftRows,
 } from '@housekeeping/core';
 import {
   Button,
@@ -81,13 +86,7 @@ import { AgentFormWindow } from './agent-form-window';
 // opens its own real window (agent-form-window.tsx) and "n übernehmen" writes what its "Anlegen"
 // would (agent-form-seed.ts).
 
-type RowState =
-  | { phase: 'open'; selected: boolean }
-  /** `detail`: the day the dialog saved, when it differs from the draft's (spec 0193, AC-016). */
-  | { phase: 'done'; detail?: string }
-  | { phase: 'failed'; reason: string }
-  /** Spec 0210, AC-010 (K13-03): the day the dialog saved stays the day taken back. */
-  | { phase: 'undone'; detail?: string };
+type RowState = DraftRowState;
 
 type Item =
   | { kind: 'calendar'; line: number; row: ResolvedDraft }
@@ -213,7 +212,13 @@ export function AgentDraftCard(props: { extra: DraftsExtra; loaded: boolean; tes
   const [busy, setBusy] = useState(false);
   const calendarOnly = items.every((item) => item.kind === 'calendar');
   const single = items.length === 1;
-  const decline = useDecline(extra.title ?? (calendarOnly ? 'Termine' : 'Vorschläge'), testID);
+  const decline = useDecline(
+    declinedSubject(
+      extra.title ?? (calendarOnly ? 'Termine' : 'Vorschläge'),
+      items.map((item) => itemLine(item)),
+    ),
+    testID,
+  );
 
   const setState = (index: number, next: RowState) =>
     setStates((current) => current.map((state, at) => (at === index ? next : state)));
@@ -373,11 +378,7 @@ export function AgentDraftCard(props: { extra: DraftsExtra; loaded: boolean; tes
       // Spec 0204, AC-005 (C12-01): someone changed a row meanwhile – nothing was taken back, the
       // toast says so, the card stays as it is.
       undoAll(restore, () => {
-        setStates((current) =>
-          current.map((state) =>
-            state.phase === 'done' ? { phase: 'undone', detail: state.detail } : state,
-          ),
-        );
+        setStates((current) => undoneDraftRows(current));
         setRestore(undefined);
       });
     } catch (error) {
@@ -389,15 +390,10 @@ export function AgentDraftCard(props: { extra: DraftsExtra; loaded: boolean; tes
   const openRows = states.some((state) => state.phase === 'open');
   // Spec 0204, AC-009 (K12-05): the agent's head names the drafted day („Lasagne am Donnerstag“);
   // once the dialog saved another day it would contradict the row.
-  const movedDay = states.some((state, index) => {
-    const item = items[index];
-    return (
-      (state.phase === 'done' || state.phase === 'undone') &&
-      item &&
-      state.detail &&
-      state.detail !== itemLine(item).detail
-    );
-  });
+  const movedDay = draftSavedOtherDay(
+    states,
+    items.map((item) => itemLine(item).detail),
+  );
   const first = items[0];
   const firstLine = first ? itemLine(first) : undefined;
 
@@ -470,12 +466,7 @@ export function AgentDraftCard(props: { extra: DraftsExtra; loaded: boolean; tes
               <View style={{ flex: 1 }}>
                 <Text variant="rowTitle">{line.title}</Text>
                 <Text variant="small" color="muted" testID={`${rowId}-status`}>
-                  {withStatus(
-                    (state.phase === 'done' || state.phase === 'undone') && state.detail
-                      ? state.detail
-                      : line.detail,
-                    status,
-                  )}
+                  {withStatus(draftRowDetail(state, line.detail), status)}
                 </Text>
                 {line.saves ? (
                   <Text variant="small" color="muted" testID={`${rowId}-saves`}>

@@ -1,5 +1,5 @@
-import { dateRangeLabel, monthName, monthShortName, monthTitle } from './calendar';
-import { weekdayShort } from './dates';
+import { dateRangeLabel, monthShortName, monthTitle } from './calendar';
+import { monthName, weekdayShort } from './dates';
 import { tripDays } from './packing';
 import { splitUpcomingPast, type TripStripe } from './trips';
 import type { ISODate } from './types';

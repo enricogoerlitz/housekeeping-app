@@ -61,6 +61,8 @@ describe('sendAgentMessage', () => {
         forms: true,
         // Spec 0165, AC-023: the app shows collection lines.
         collections: true,
+        // Spec 0214, AC-012: the app shows recipe cards in a variant.
+        variants: true,
       }),
     ]);
     expect((sent[0] as { timeZone: string }).timeZone).toMatch(/\w/);

@@ -6,6 +6,7 @@ import {
   formatLongDate,
   formatShortDate,
   isoWeekNumber,
+  monthName,
   parseISODate,
   startOfWeek,
   toISODate,
@@ -20,20 +21,6 @@ import type { Id, ISODate, MealPlanEntry, MealSlot, Recipe } from './types';
 
 export type CalendarView = 'week' | 'month' | 'year';
 
-const MONTHS = [
-  'Januar',
-  'Februar',
-  'März',
-  'April',
-  'Mai',
-  'Juni',
-  'Juli',
-  'August',
-  'September',
-  'Oktober',
-  'November',
-  'Dezember',
-];
 const MONTHS_SHORT = [
   'Jan',
   'Feb',
@@ -52,10 +39,6 @@ const MONTHS_SHORT = [
 const day = (iso: ISODate) => parseISODate(iso).getDate();
 const monthIndex = (iso: ISODate) => parseISODate(iso).getMonth();
 
-/** "Januar" … "Dezember" for a month index 0…11; "" otherwise. */
-export function monthName(index: number): string {
-  return MONTHS[index] ?? '';
-}
 /** "Jan" … "Dez" for a month index 0…11; "" otherwise. */
 export function monthShortName(index: number): string {
   return MONTHS_SHORT[index] ?? '';

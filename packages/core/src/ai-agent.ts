@@ -262,6 +262,8 @@ export function contextBlock(input: {
   mealSlots?: readonly string[];
   /** Spec 0193, REQ-001: the chat's household, the only one the agent sees. */
   householdName?: string;
+  /** Spec 0214, REQ-006: the member who writes this message, for „ich“ and „du“. */
+  writerName?: string;
 }): string {
   const { place } = input;
   const time = localTime(input.now, input.timeZone);
@@ -292,6 +294,11 @@ export function contextBlock(input: {
     `Lokale Zeit: ${time.text} (${time.zone})`,
     ...(input.householdName && contextText(input.householdName)
       ? [`Haushalt: ${contextText(input.householdName)} (nur diesen siehst du)`]
+      : []),
+    ...(input.writerName && contextText(input.writerName)
+      ? [
+          `Es schreibt: ${contextText(input.writerName)} (die Person, mit der du sprichst: „ich“ ist sie, sprich sie mit „du“ an)`,
+        ]
       : []),
     ...(input.householdTimeZone !== undefined
       ? [householdDayLine(input.now, input.householdTimeZone)]
@@ -399,6 +406,11 @@ const FormsSchema = z.literal(true).optional();
  * Without it the function leaves them out of a card.
  */
 const CollectionsSchema = z.literal(true).optional();
+/**
+ * Spec 0214, REQ-007 (C14-01): the app shows a recipe card in a variant (spec 0210). Without it
+ * the function leaves `variant` out, because an app from before reads the cards strictly.
+ */
+const VariantsSchema = z.literal(true).optional();
 
 export const AgentSendRequestSchema = z
   .strictObject({
@@ -446,6 +458,7 @@ export const AgentSendRequestSchema = z
     drafts: DraftsSchema,
     forms: FormsSchema,
     collections: CollectionsSchema,
+    variants: VariantsSchema,
     /** Spec 0069, REQ-027: the app shows surveys; without it their questions come as text. */
     surveys: z.literal(true).optional(),
   })
@@ -485,6 +498,7 @@ export const AgentRequestSchema = z.discriminatedUnion('action', [
     drafts: DraftsSchema,
     forms: FormsSchema,
     collections: CollectionsSchema,
+    variants: VariantsSchema,
   }),
   z.strictObject({ action: z.literal('delete'), householdId: Uuid, chatId: Uuid }),
   /** "Haushalt endgültig löschen" (REQ-010): every chat of the household. */
@@ -989,8 +1003,18 @@ const isCollectionLine = (action: { kind: string; entity?: string }) =>
  */
 export function extraForApp(
   extra: AgentExtra,
-  app: { full?: boolean; edits?: boolean; drafts?: boolean; collections?: boolean },
+  app: {
+    full?: boolean;
+    edits?: boolean;
+    drafts?: boolean;
+    collections?: boolean;
+    variants?: boolean;
+  },
 ): AgentExtra | undefined {
+  if (extra.kind === 'entities' && !app.variants && extra.items.some((item) => item.variant)) {
+    const items = extra.items.map(({ variant: _variant, ...item }) => item);
+    return extraForApp({ ...extra, items }, app);
+  }
   if (
     extra.kind === 'proposal' &&
     !app.collections &&
@@ -1029,6 +1053,7 @@ export function extrasForApp(
     drafts?: boolean;
     forms?: boolean;
     collections?: boolean;
+    variants?: boolean;
   },
 ): AgentExtra[] {
   if (extra.kind === 'drafts' && app.drafts && !app.forms) {
@@ -1620,6 +1645,8 @@ export function messagesFromItems(
     forms?: boolean;
     /** Spec 0165: see CollectionsSchema. */
     collections?: boolean;
+    /** Spec 0214: see VariantsSchema. */
+    variants?: boolean;
     /** Spec 0069, AC-012: calls with the same key are one step row (agent-tools agentStepKey). */
     stepKey?: (name: string, args: string) => string | undefined;
     /** Spec 0069, REQ-027: the app shows surveys; else their questions are text (AC-075). */

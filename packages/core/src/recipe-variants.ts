@@ -19,8 +19,9 @@ export function ingredientsForVariant(recipe: Recipe, variantId?: Id): RecipeIng
 
 /**
  * Spec 0210, REQ-004 (K13-06): the recipe as a card of the agent shows it in the variant it meant
- * („Mango-Curry · mit Hähnchen“): that variant as the standard, so the diet badge is its own. The
- * standard variant, an unknown name or none leave the recipe as it is.
+ * („Mango-Curry · mit Hähnchen“). Spec 0214, AC-024 (K14-05): only that variant, so the diet badge
+ * is its own and no „vegan möglich“ of another variant. The standard variant, an unknown name or
+ * none leave the recipe as it is.
  */
 export function recipeInVariant(recipe: Recipe, variantName: string | undefined): Recipe {
   if (!variantName) return recipe;
@@ -30,7 +31,8 @@ export function recipeInVariant(recipe: Recipe, variantName: string | undefined)
   return {
     ...recipe,
     title: `${recipe.title} · ${variant.name}`,
-    variants: recipe.variants.map((entry) => ({ ...entry, isDefault: entry.id === variant.id })),
+    variants: [{ ...variant, isDefault: true }],
+    ingredients: ingredientsForVariant(recipe, variant.id),
   };
 }
 

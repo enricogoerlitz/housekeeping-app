@@ -62,6 +62,31 @@ function failed(step: string, status?: number): never {
   throw new HttpError(status === 429 ? 'ai_overloaded' : 'ai_unavailable');
 }
 
+/**
+ * Spec 0214, REQ-008 (C14-02): Foundry answers an id that cannot exist (`conv_f0190_probe`) with
+ * 400 „Malformed identifier“ instead of 404. Nothing can be stored under it, so it counts as gone,
+ * but only for the two lookups of the deletion log and only when Foundry names exactly that id
+ * (`param: "conversationId{conv_f0190_probe}"`); every other 400 stays an error.
+ */
+function malformedId(status: number, text: string, id: string): boolean {
+  if (status !== 400) return false;
+  try {
+    const error = (
+      JSON.parse(text) as { error?: { code?: unknown; message?: unknown; param?: unknown } }
+    ).error;
+    const gone =
+      error?.code === 'invalid_parameters' &&
+      typeof error.message === 'string' &&
+      error.message.startsWith('Malformed identifier') &&
+      typeof error.param === 'string' &&
+      error.param.endsWith(`{${id}}`);
+    if (gone) console.warn('foundry_agent_malformed_id');
+    return gone;
+  } catch {
+    return false;
+  }
+}
+
 export function foundryClient(deps: Pick<Deps, 'fetch'>, config: AgentConfig): Foundry {
   const headers = { 'api-key': config.apiKey, 'Content-Type': 'application/json' };
   async function call(
@@ -70,6 +95,8 @@ export function foundryClient(deps: Pick<Deps, 'fetch'>, config: AgentConfig): F
     path: string,
     body?: unknown,
     allow404 = false,
+    /** The id a lookup asks for, when „Malformed identifier“ for it means gone (REQ-008). */
+    malformedGone?: string,
   ): Promise<{ status: number; json: unknown }> {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), CALL_MS);
@@ -81,7 +108,10 @@ export function foundryClient(deps: Pick<Deps, 'fetch'>, config: AgentConfig): F
         signal: controller.signal,
       });
       const text = await response.text();
-      if (response.status === 404 && allow404) return { status: 404, json: undefined };
+      const gone =
+        response.status === 404 ||
+        (malformedGone !== undefined && malformedId(response.status, text, malformedGone));
+      if (allow404 && gone) return { status: 404, json: undefined };
       if (!response.ok) failed(step, response.status);
       try {
         return { status: response.status, json: text ? (JSON.parse(text) as unknown) : undefined };
@@ -129,6 +159,7 @@ export function foundryClient(deps: Pick<Deps, 'fetch'>, config: AgentConfig): F
         `/conversations/${id}`,
         undefined,
         true,
+        id,
       );
       if (status === 404) return undefined;
       const metadata = field(json, 'metadata');
@@ -169,6 +200,7 @@ export function foundryClient(deps: Pick<Deps, 'fetch'>, config: AgentConfig): F
         `/responses/${id}`,
         undefined,
         true,
+        id,
       );
       if (status === 404) return undefined;
       const conversation = field(field(json, 'conversation'), 'id') ?? field(json, 'conversation');

@@ -270,9 +270,10 @@ function useChoreDetail(
     setErrors(found);
     if (found.title || found.weekdays) return;
     try {
-      // No time removes it (✕, AC-025).
+      // No time removes it (✕, AC-025). Untouched parts keep what the window opened with: an
+      // agent's proposal its proposed row, so „Speichern“ saves the proposal (spec 0214, K14-02).
       updateChore(chore.id, {
-        ...choreFieldsOf(draft, members, chore),
+        ...choreFieldsOf(draft, members, shown),
         dueTime: time.value ?? null,
         remindAtDueTime: time.remind,
         noticeDaysBefore: time.notice,

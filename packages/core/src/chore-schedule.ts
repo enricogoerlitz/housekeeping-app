@@ -3,11 +3,11 @@ import {
   daysBetween,
   formatShortDate,
   isoWeekday,
+  monthName,
   parseISODate,
   startOfWeek,
   weekdayShort,
 } from './dates';
-import { monthName } from './calendar';
 import { choreDoneRun, rotationTurns } from './chores';
 import { isOnTrip } from './trips';
 import type { Chore, ChoreEvent, Id, ISODate, Member, Trip } from './types';

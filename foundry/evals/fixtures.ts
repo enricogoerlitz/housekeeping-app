@@ -27,10 +27,14 @@ type ChangeFixture =
   | 'grundmann'
   | 'burgermeister'
   | 'silvester'
-  | PlanFixture;
+  | PlanFixture
+  | ChoreFixture;
+
+/** Spec 0214: K44, K46 and K47. */
+type ChoreFixture = 'treppe';
 
 /** Spec 0210: Termine of K40 and K42. */
-type PlanFixture = 'kaiserbadTermin' | 'pancakesThursday' | 'pancakesSaturday';
+type PlanFixture = 'kaiserbadTermin' | 'pancakesThursday' | 'pancakesSaturday' | 'kochtHeute';
 
 const RESTAURANTS: Record<'kaiserbad' | 'grundmann' | 'burgermeister', [string, string]> = {
   kaiserbad: ['Kaiserbad', 'Karl-Heine-Str. 93, 04229 Leipzg'],
@@ -169,7 +173,7 @@ const ARTICLES = [
 ];
 
 export interface Created {
-  table: 'recipes' | 'activities' | 'restaurants' | 'meal_plan_entries';
+  table: 'recipes' | 'activities' | 'restaurants' | 'meal_plan_entries' | 'chores';
   id: string;
 }
 
@@ -258,7 +262,7 @@ async function ensureChangeFixtures(
   local: Local,
   record: (created: Created) => void,
   today: string,
-): Promise<Record<Exclude<ChangeFixture, 'silvester' | PlanFixture>, string>> {
+): Promise<Record<Exclude<ChangeFixture, 'silvester' | PlanFixture | ChoreFixture>, string>> {
   let zahnarzt = await activityId(local, 'Zahnarzt');
   if (!zahnarzt) {
     zahnarzt = randomUUID();
@@ -321,14 +325,15 @@ async function ensurePlanFixtures(
   local: Local,
   record: (created: Created) => void,
   today: string,
-  ids: { kaiserbad: string; pancakes: string },
+  ids: { kaiserbad: string; pancakes: string; enrico: string },
 ): Promise<Record<PlanFixture, string>> {
   const [own] = await get<{ meal_slots: { id: string; name: string }[] }>(
     local,
     `households?id=eq.${local.householdId}&select=meal_slots`,
   );
   const evening = (own?.meal_slots ?? []).find((entry) => /abend/i.test(entry.name));
-  if (!evening) throw new Error('Testhaushalt ohne Abend');
+  const noon = (own?.meal_slots ?? []).find((entry) => /mittag/i.test(entry.name));
+  if (!evening || !noon) throw new Error('Testhaushalt ohne Mittag und Abend');
   const days = daysFrom(today);
   const entry = async (date: string, fields: Record<string, unknown>) => {
     const id = randomUUID();
@@ -350,7 +355,48 @@ async function ensurePlanFixtures(
     }),
     pancakesThursday: await entry(days.thursday, { kind: 'recipe', recipe_id: ids.pancakes }),
     pancakesSaturday: await entry(days.saturday, { kind: 'recipe', recipe_id: ids.pancakes }),
+    // Spec 0214, K47: today at noon the person who writes cooks.
+    kochtHeute: await entry(today, {
+      kind: 'recipe',
+      recipe_id: ids.pancakes,
+      slot_id: noon.id,
+      cook_id: ids.enrico,
+    }),
   };
+}
+
+/**
+ * Spec 0214: „F0214 Treppe putzen“ weekly on Monday from next week, alternating Enrico 2×, then
+ * Nadja 1× (spec 0206), Enrico up, no history (K44, K46). Also gives Enrico's member id.
+ */
+async function ensureChoreFixtures(
+  local: Local,
+  record: (created: Created) => void,
+  today: string,
+): Promise<Record<ChoreFixture | 'enrico', string>> {
+  const people = await get<{ profile_id: string }>(
+    local,
+    `household_members?${household(local)}&select=profile_id`,
+  );
+  const profiles = await get<{ id: string; name: string }>(
+    local,
+    `profiles?id=in.(${people.map((row) => row.profile_id).join(',')})&select=id,name`,
+  );
+  const enrico = profiles.find((profile) => /enrico/i.test(profile.name))?.id;
+  const nadja = profiles.find((profile) => /nadja/i.test(profile.name))?.id;
+  if (!enrico || !nadja) throw new Error('Testhaushalt ohne Enrico und Nadja');
+  const treppe = randomUUID();
+  record({ table: 'chores', id: treppe });
+  await insert(local, 'chores', {
+    id: treppe,
+    household_id: local.householdId,
+    title: 'F0214 Treppe putzen',
+    recurrence: { type: 'weekly', every: 1, weekdays: [1] },
+    assignment: { type: 'rotating', memberIds: [enrico, nadja], turns: { [enrico]: 2 } },
+    next_due_on: daysFrom(today).nextMonday,
+    next_assignee_id: enrico,
+  });
+  return { treppe, enrico };
 }
 
 /** Spec 0165: the empty collection „Silvester“ of K25–K28. */
@@ -389,6 +435,8 @@ export async function ensureFixtures(
     ...(await ensureChangeFixtures(local, record, today)),
     silvester: await ensureSilvester(local, record),
   };
+  const { enrico, ...chores } = await ensureChoreFixtures(local, record, today);
+  Object.assign(ids, chores);
   for (const [key, recipe] of Object.entries(RECIPES) as [keyof typeof RECIPES, RecipeFixture][]) {
     const existing = await recipeId(local, recipe.title);
     if (existing) {
@@ -418,6 +466,7 @@ export async function ensureFixtures(
     await ensurePlanFixtures(local, record, today, {
       kaiserbad: ids.kaiserbad!,
       pancakes: ids.pancakes!,
+      enrico,
     }),
   );
   return ids as Record<FixtureKey, string>;

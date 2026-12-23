@@ -8,6 +8,7 @@ import {
 import {
   applyLabel,
   changeSeed,
+  declinedSubject,
   DESTRUCTIVE_HINT,
   isDeleteKind,
   namedEntity,
@@ -401,7 +402,7 @@ export function AgentProposalCard(props: {
     (ref, index) => shown.findIndex((other) => other.id === ref.id) === index,
   );
   const openRows = states.some((state) => state.phase === 'open');
-  const decline = useDecline(proposal.title ?? 'Vorschlag', testID);
+  const decline = useDecline(declinedSubject(proposal.title ?? 'Vorschlag', entries), testID);
   if (decline.line) return decline.line;
 
   return (

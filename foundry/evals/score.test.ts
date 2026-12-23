@@ -34,12 +34,12 @@ const plan = (date: string, extra: Record<string, unknown>) => ({
 });
 
 describe('eval catalogue (spec 0112)', () => {
-  it('AC-001: has K1–K42, unique ids, collections only in K25–K28, and K15 checks free ideas', () => {
+  it('AC-001: has K1–K47, unique ids, collections only in K25–K28, and K15 checks free ideas', () => {
     // K16 and K17: spec 0124; K18 and K19: spec 0128; K20–K23: spec 0127; K24: Nachtrag spec 0069;
     // K25–K28: spec 0165 (collections, no longer left out as by decision E5 of 10.12.); K29–K34:
-    // spec 0193 (review 11); K35–K39: spec 0204 (review 12); K40–K42: spec 0210 (review 13).
+    // spec 0193 (review 11); K35–K39: spec 0204 (review 12); K40–K42: spec 0210 (review 13); K43–K47: spec 0214 (review 14).
     expect(CASES.map((entry) => entry.id)).toEqual(
-      Array.from({ length: 42 }, (_, index) => `K${index + 1}`),
+      Array.from({ length: 47 }, (_, index) => `K${index + 1}`),
     );
     for (const entry of CASES)
       expect(new Set(entry.checks.map((check) => check.id)).size).toBe(entry.checks.length);
@@ -56,9 +56,73 @@ describe('eval catalogue (spec 0112)', () => {
       saturday: '2026-12-12',
       nextTuesday: '2026-12-15',
       nextWednesday: '2026-12-16',
+      nextMonday: '2026-12-14',
       outbound: '2026-12-14',
       back: '2026-12-20',
     });
+  });
+
+  it('spec 0214: K43 wants every own chore of the calendar, K44 the order of `upcoming`', () => {
+    const said = (text: string, calls: TurnRecord['calls']): Transcript => ({
+      caseId: 'K',
+      run: 1,
+      turns: [record({ blocks: [{ type: 'text', text }], calls })],
+    });
+    const week = {
+      name: 'calendar',
+      args: {},
+      output: {
+        chores: [
+          { title: 'Bad putzen', people: ['Enrico (Test)'] },
+          { title: 'Küche wischen', people: ['Nadja (Test)'] },
+        ],
+        chores_to_do: [{ title: 'Müll rausbringen', people: ['Enrico (Test)'] }],
+      },
+    };
+    expect(scoreRun(caseOf('K43'), said('Bad putzen am Di.', [week]), context).pass).toBe(false);
+    expect(
+      scoreRun(caseOf('K43'), said('**Bad putzen** und **Müll rausbringen**.', [week]), context)
+        .pass,
+    ).toBe(true);
+    const stairs = {
+      name: 'list_chores',
+      args: {},
+      output: {
+        items: [
+          {
+            title: 'F0214 Treppe putzen',
+            upcoming: [
+              { date: '2026-12-28', people: ['Enrico (Test)'] },
+              { date: '2027-01-11', people: ['Enrico (Test)'] },
+              { date: '2027-01-18', people: ['Nadja (Test)'] },
+            ],
+          },
+        ],
+      },
+    };
+    const k44 = (text: string) => scoreRun(caseOf('K44'), said(text, [stairs]), context).pass;
+    expect(k44('Mo 28.12. du, Mo 11.01. wieder du (2 von 2), Mo 18.1. Nadja.')).toBe(true);
+    expect(k44('Mo 28.12. Enrico, Mo 4.1. Nadja, Mo 11.1. Enrico, 18.1. Nadja.')).toBe(false);
+    expect(k44('Du bist dran: Mo 28.12. und Mo 11.1., dann Nadja.')).toBe(false);
+    // Each day up to the next one the text names: Nadja on 25.1. does not count for 18.1.
+    expect(k44('Mo 28.12. du, Mo 11.1. du, Mo 18.1. Nadja. Am 25.1. dann wieder du.')).toBe(true);
+  });
+
+  it('spec 0214: K47 wants „du“, not the own name', () => {
+    const said = (text: string): Transcript => ({
+      caseId: 'K47',
+      run: 1,
+      turns: [record({ blocks: [{ type: 'text', text }] })],
+    });
+    expect(scoreRun(caseOf('K47'), said('Heute kochst du: **F0214 Suppe**.'), context).pass).toBe(
+      true,
+    );
+    expect(
+      scoreRun(caseOf('K47'), said('Heute kocht Enrico (Test) **F0214 Suppe**.'), context).pass,
+    ).toBe(false);
+    expect(scoreRun(caseOf('K47'), said('Heute kochst du, Enrico, Pancakes.'), context).pass).toBe(
+      true,
+    );
   });
 
   it('AC-003: K1 passes with both trips linked to „DB Fahrt“, start, end and seat', () => {

@@ -601,6 +601,8 @@ function calendarHousehold(): ToolData {
         id: id('h', 1),
         title: 'Bad putzen',
         room: 'Bad',
+        recurrence: { type: 'weekly', every: 1, weekdays: [6] },
+        assignment: { type: 'fixed', memberId: ENRICO },
         next_due_on: '2026-11-28',
         next_assignee_id: ENRICO,
       },
@@ -608,6 +610,8 @@ function calendarHousehold(): ToolData {
         id: id('h', 2),
         title: 'Fenster',
         room: null,
+        recurrence: { type: 'once', date: '2027-01-10' },
+        assignment: { type: 'anyone' },
         next_due_on: '2027-01-10',
         next_assignee_id: null,
       },
@@ -728,8 +732,17 @@ describe('calendar', () => {
         title: 'Grillabend bei Anna',
       }),
     ]);
-    expect(result.json.chores_due).toEqual([
-      { title: 'Bad putzen', room: 'Bad', due_on: '2026-11-28', assignee: 'Enrico' },
+    // Spec 0214: the household row of the calendar (core householdRow), not only the next day.
+    expect(result.json.chores).toEqual([
+      {
+        date: '2026-11-28',
+        weekday: 'Samstag',
+        title: 'Bad putzen',
+        people: ['Enrico'],
+        status: 'geplant',
+        approximate: false,
+        reasons: [],
+      },
     ]);
     expect(result.json.trips).toEqual([]);
     expect(stepLine(result.step)).toBe('Schaut in den Kalender · 28.–29. Nov. · 4 Einträge');

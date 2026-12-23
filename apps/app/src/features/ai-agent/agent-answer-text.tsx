@@ -7,6 +7,7 @@ import {
   space,
   Text,
   TextDetails,
+  TextList,
   TextTable,
   useTextZoom,
   useTheme,
@@ -164,22 +165,15 @@ export function AnswerText(props: {
         );
       }
       case 'list':
+        // Spec 0214, REQ-009 (Y14-07): a list and its items for screen readers, nested ones too.
         return (
-          <View style={{ gap: space.s }}>
-            {block.items.map((item, at) => (
-              <View key={at} style={{ flexDirection: 'row', gap: space.s }}>
-                <Text
-                  variant={body}
-                  color={item.marker ? 'muted' : 'text'}
-                  align={item.marker ? 'right' : 'center'}
-                  style={{ minWidth: space.xl, fontVariant: ['tabular-nums'] }}
-                >
-                  {item.marker ?? '•'}
-                </Text>
-                <View style={{ flex: 1 }}>{renderAll(item.blocks, `${id}-${at}`, true)}</View>
-              </View>
-            ))}
-          </View>
+          <TextList
+            variant={body}
+            items={block.items.map((item, at) => ({
+              marker: item.marker,
+              content: renderAll(item.blocks, `${id}-${at}`, true),
+            }))}
+          />
         );
       case 'quote':
         return (
