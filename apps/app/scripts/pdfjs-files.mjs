@@ -7,13 +7,16 @@ import { copyFileSync, mkdirSync, readdirSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 
-const manifest = createRequire(import.meta.url).resolve('pdfjs-dist/package.json');
-const root = path.dirname(manifest);
-
-export const PDFJS_URL = `/pdfjs/${JSON.parse(readFileSync(manifest, 'utf8')).version}/`;
+// The pinned version, not the installed package: the delivery jobs check the export and its
+// address without packages (scripts/release/no-packages.test.mjs).
+const { dependencies } = JSON.parse(
+  readFileSync(new URL('../package.json', import.meta.url), 'utf8'),
+);
+export const PDFJS_URL = `/pdfjs/${dependencies['pdfjs-dist']}/`;
 
 /** Every served file (path below PDFJS_URL) with its source. */
 export function pdfJsFiles() {
+  const root = path.dirname(createRequire(import.meta.url).resolve('pdfjs-dist/package.json'));
   const folder = (name, wanted = () => true) =>
     readdirSync(path.join(root, name))
       .filter(wanted)
