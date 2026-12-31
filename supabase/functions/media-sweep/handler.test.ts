@@ -90,6 +90,19 @@ describe('media-sweep (spec 0039, REQ-005)', () => {
     expect(onlyVideos.remove.mock.calls).toEqual([['household-videos', [VIDEO]]]);
   });
 
+  it('spec 0238, AC-015: deletes unused PDFs from household-documents, and only such names', async () => {
+    const document = `${HOUSEHOLD}/entries/${ROW}/dddddddd-0000-4000-8000-000000000009.pdf`;
+    const d = deps();
+    const response = await handler(await request({ names: [], documents: [document] }), d);
+    expect(await response.json()).toEqual({ removed: 1 });
+    expect(d.remove.mock.calls).toEqual([['household-documents', [document]]]);
+    for (const body of [{ names: [document] }, { names: [], documents: [ORPHAN] }]) {
+      const wrong = deps();
+      expect((await handler(await request(body), wrong)).status).toBe(400);
+      expect(wrong.remove).not.toHaveBeenCalled();
+    }
+  });
+
   it('spec 0071, decision 4: deletes orphan previews (<uuid>.thumb.jpg) with the photos', async () => {
     const d = deps();
     const preview = ORPHAN.replace(/\.jpg$/, '.thumb.jpg');

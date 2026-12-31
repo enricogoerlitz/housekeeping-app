@@ -1557,6 +1557,52 @@ export type Database = {
           },
         ];
       };
+      meal_plan_entry_files: {
+        Row: {
+          created_at: string;
+          entry_id: string;
+          household_id: string;
+          id: string;
+          name: string;
+          size_bytes: number;
+          updated_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          entry_id: string;
+          household_id: string;
+          id: string;
+          name: string;
+          size_bytes: number;
+          updated_at?: string;
+        };
+        Update: {
+          created_at?: string;
+          entry_id?: string;
+          household_id?: string;
+          id?: string;
+          name?: string;
+          size_bytes?: number;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'meal_plan_entry_files_entry_fkey';
+            columns: ['household_id', 'entry_id'];
+            isOneToOne: false;
+            referencedRelation: 'meal_plan_entries';
+            referencedColumns: ['household_id', 'id'];
+          },
+          {
+            foreignKeyName: 'meal_plan_entry_files_household_id_fkey';
+            columns: ['household_id'];
+            isOneToOne: false;
+            referencedRelation: 'households';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
       notification_settings: {
         Row: {
           acknowledged_notices: string[];
@@ -3234,6 +3280,10 @@ export type Database = {
       ai_chat_answering: { Args: { chat_id: string }; Returns: boolean };
       apply_changes: { Args: { p_household_id: string; p_ops: Json }; Returns: Json };
       assign_article_area: { Args: { p_area_id: string; p_article_id: string }; Returns: Json };
+      attach_entry_file: {
+        Args: { entry_id: string; household_id: string; id: string; name: string };
+        Returns: undefined;
+      };
       begin_ai_chat_answer: { Args: { chat_id: string; token: string }; Returns: boolean };
       begin_household_deletion: { Args: { household_id: string }; Returns: string[] };
       claim_search_embeddings: {
@@ -3259,15 +3309,12 @@ export type Database = {
       delete_article: { Args: { p_article_id: string }; Returns: Json };
       delete_chore: { Args: { chore_id: string }; Returns: undefined };
       delete_household: { Args: { household_id: string }; Returns: undefined };
+      delete_planned_workout: { Args: { p_household_id: string; p_id: string }; Returns: string };
       delete_recipe: {
         Args: { recipe_id: string; today: string; with_list?: boolean };
         Returns: Json;
       };
       delete_restaurant: { Args: { restaurant_id: string; today: string }; Returns: Json };
-      delete_planned_workout: {
-        Args: { p_household_id: string; p_id: string };
-        Returns: string;
-      };
       delete_workout: {
         Args: { p_edited_at: string; p_household_id: string; p_id: string };
         Returns: string;
@@ -3319,6 +3366,7 @@ export type Database = {
         Returns: undefined;
       };
       remove_contributions: { Args: { p_ids: string[] }; Returns: number };
+      remove_entry_file: { Args: { household_id: string; id: string }; Returns: boolean };
       remove_item_contributions: { Args: { p_ids: string[]; p_item_id: string }; Returns: Json };
       remove_member: { Args: { household_id: string; profile_id: string }; Returns: undefined };
       remove_recipe_photo: {

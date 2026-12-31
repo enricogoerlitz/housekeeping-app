@@ -666,6 +666,13 @@ export interface Transport {
    */
   setVisitComment(entryId: string, comment: string | null): Promise<void>;
   /**
+   * Spec 0238: puts an uploaded PDF at the entry; fine when it is there already. `too_many_files`
+   * with ten, `entry_not_found`, `file_not_found` without its file.
+   */
+  attachEntryFile(householdId: string, entryId: string, id: string, name: string): Promise<void>;
+  /** Takes the PDF off its entry; false when it was not there. The file stays for "Rückgängig". */
+  removeEntryFile(householdId: string, id: string): Promise<boolean>;
+  /**
    * Spec 0099, REQ-001: the caller's stars and comment of a trip; null stars take both back.
    * `trip_not_ratable` before its end or for a draft, `not_there` when she was not on it.
    */
@@ -833,6 +840,12 @@ export interface Transport {
   downloadVideo(path: string, signal?: AbortSignal): Promise<Blob>;
   /** Deletes what the caller may delete; missing or foreign paths are left alone. */
   removeVideos(paths: readonly string[]): Promise<void>;
+  // PDFs of calendar entries (spec 0238): the private bucket household-documents, entryFilePath
+  /** Stores a PDF under a new name; `already_exists` when it is there. */
+  uploadDocument(path: string, pdf: Blob): Promise<void>;
+  /** The stored PDF, never into the HTTP cache; `not_found` for a missing or foreign one. */
+  downloadDocument(path: string, signal?: AbortSignal): Promise<Blob>;
+  removeDocuments(paths: readonly string[]): Promise<void>;
   // Sync
   syncPull(request: PullRequest): Promise<PullResult>;
   /** Realtime: calls `onSignal` when the household changed. Only a signal, never data. */
@@ -885,6 +898,8 @@ export function switchable(inner: Transport): SwitchableTransport {
     clearSelection: guard(inner.clearSelection.bind(inner)),
     setVisitRating: guard(inner.setVisitRating.bind(inner)),
     setVisitComment: guard(inner.setVisitComment.bind(inner)),
+    attachEntryFile: guard(inner.attachEntryFile.bind(inner)),
+    removeEntryFile: guard(inner.removeEntryFile.bind(inner)),
     setTripRating: guard(inner.setTripRating.bind(inner)),
     setSavedPromptPin: guard(inner.setSavedPromptPin.bind(inner)),
     rateOccurrence: guard(inner.rateOccurrence.bind(inner)),
@@ -942,6 +957,9 @@ export function switchable(inner: Transport): SwitchableTransport {
     removeMedia: guard(inner.removeMedia.bind(inner)),
     downloadVideo: guard(inner.downloadVideo.bind(inner)),
     removeVideos: guard(inner.removeVideos.bind(inner)),
+    uploadDocument: guard(inner.uploadDocument.bind(inner)),
+    downloadDocument: guard(inner.downloadDocument.bind(inner)),
+    removeDocuments: guard(inner.removeDocuments.bind(inner)),
     syncPull: guard(inner.syncPull.bind(inner)),
     subscribe: (householdId, onSignal) =>
       inner.subscribe(householdId, () => {

@@ -73,6 +73,9 @@ insert into lint_private_functions_for_authenticated values
   ('private.search_by_meaning(uuid,text,text)'),
   ('private.media_household_id(text)'), -- used by the storage.objects policies (spec 0004)
   ('private.video_household_id(text)'), -- the same for household-videos (spec 0043)
+  ('private.document_household_id(text)'), -- the same for household-documents (spec 0238)
+  ('private.attach_entry_file(uuid,uuid,uuid,text)'), -- checks the membership itself (spec 0238)
+  ('private.remove_entry_file(uuid,uuid)'), -- the same
   ('private.set_feedback_vote(uuid,boolean)'),
   -- Spec 0108: the shared Einkaufsgang, each checks the membership.
   ('private.start_shopping_run(uuid,uuid)'),

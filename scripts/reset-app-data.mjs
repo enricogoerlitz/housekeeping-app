@@ -23,8 +23,8 @@ import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const REF = /^[a-z]{20}$/;
-/** The buckets of the app, emptied in this order (spec 0043, decision 8: videos too). */
-export const BUCKETS = ['household-media', 'household-videos'];
+/** The buckets of the app, emptied in this order (spec 0043, decision 8: videos; spec 0238: PDFs). */
+export const BUCKETS = ['household-media', 'household-videos', 'household-documents'];
 
 /** `{ project, dataOnly }` from the arguments; throws with the reason. */
 export function parseArgs(argv) {

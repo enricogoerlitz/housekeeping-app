@@ -41,6 +41,7 @@ const TABLE_ORDER = [
   // Spec 0162: a Notiz after its series.
   'activity_series_notes',
   'meal_plan_entries',
+  'meal_plan_entry_files',
   // Spec 0098: a comment after its recipe, restaurant or activity.
   'item_comments',
   // Spec 0060: a Dauerposten after its article.
@@ -91,6 +92,8 @@ const RPC_ONLY = new Set([
   'shopping_runs',
   // Spec 0111: save_workout, delete_workout through the offline queue (ADR-0024).
   'workouts',
+  // Spec 0238: attach_entry_file, remove_entry_file; with its entry they come back by themselves.
+  'meal_plan_entry_files',
   // Spec 0130, Entscheidung 1: Sportarten are seeded by the server and never written by members.
   'sport_types',
 ]);

@@ -83,7 +83,7 @@ select is(
   array['activities', 'activity_favorites', 'activity_kinds', 'activity_ratings', 'activity_series',
         'activity_series_exceptions', 'activity_series_notes', 'ai_chats', 'areas', 'articles', 'body_profiles', 'chore_events', 'chores', 'circuit_templates',
         'collection_recipes', 'equipment', 'exercises', 'feedback', 'feedback_votes', 'item_comments',
-        'meal_plan_entries',
+        'meal_plan_entries', 'meal_plan_entry_files',
         'notification_settings', 'packing_bag_items', 'packing_bags', 'packing_items', 'packing_list_bags',
         'recipe_favorites', 'recipe_ratings', 'recipes', 'recurring_items', 'restaurant_favorites',
         'restaurant_ratings', 'restaurants', 'saved_prompt_pins', 'saved_prompts', 'selection_items', 'shopping_contributions', 'shopping_items', 'shopping_runs', 'sport_goals', 'sport_types', 'stores', 'trip_members', 'trip_ratings', 'trips', 'visit_ratings', 'weight_entries', 'workout_templates', 'workouts'],
