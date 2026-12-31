@@ -1,12 +1,12 @@
 import { expect, nextWeekDay, open, test, tid, toastMessage } from './helpers';
 import { seedIds } from './seed-ids';
 
-// Spec 0071, REQ-007: a recipe planned every week like an activity series; "Übernehmen" makes one
-// Termin a normal entry (it then opens the entry window, not the Termin of the series).
+// Spec 0071, REQ-007: a recipe planned every week like an activity series. Spec 0237: its Termin goes
+// on the shopping list like any entry and becomes one on the way (it then opens the entry window).
 
 const SYNC = { timeout: 30_000 };
 
-test('REQ-007: "Shakshuka" every Friday stands in the calendar; "Übernehmen" makes one Termin a normal entry', async ({
+test('REQ-007, 0237 AC-006: "Shakshuka" every Friday stands in the calendar; "Auf die Liste" makes one Termin a normal entry', async ({
   page,
 }) => {
   const friday = nextWeekDay(5);
@@ -27,8 +27,10 @@ test('REQ-007: "Shakshuka" every Friday stands in the calendar; "Übernehmen" ma
   await termin.click();
   await expect(tid(page, 'occurrence-sheet')).toBeVisible();
   await expect(tid(page, 'occurrence-open-recipe')).toBeVisible();
-  await tid(page, 'occurrence-adopt').click();
-  await expect(toastMessage(page)).toContainText('übernommen');
+  await tid(page, 'occurrence-to-list').click();
+  await expect(tid(page, 'pantry-check-sheet')).toBeVisible();
+  await tid(page, 'pc-apply').click();
+  await expect(toastMessage(page)).toContainText('auf der Liste');
 
   const entry = page
     .locator('[data-testid^="entry-"]:not([data-testid*=":"])')

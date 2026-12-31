@@ -63,7 +63,8 @@ describe('routeLinks', () => {
       location: { lat: 50.9271, lng: 6.958 },
     });
     expect(routeLinks(enzo)).toEqual({
-      apple: 'https://maps.apple.com/?daddr=50.9271,6.958&q=Trattoria%20Da%20Enzo&saddr=Current%20Location',
+      apple:
+        'https://maps.apple.com/?daddr=50.9271,6.958&q=Trattoria%20Da%20Enzo&saddr=Current%20Location',
       google: 'https://www.google.com/maps/dir/?api=1&destination=50.9271,6.958',
     });
   });
@@ -85,7 +86,9 @@ describe('routeLinks', () => {
 
   it('URL-encodes the name next to coordinates', () => {
     const links = routeLinks({ name: 'A&B?x=1', location: { lat: 1, lng: 2 } });
-    expect(links.apple).toBe('https://maps.apple.com/?daddr=1,2&q=A%26B%3Fx%3D1&saddr=Current%20Location');
+    expect(links.apple).toBe(
+      'https://maps.apple.com/?daddr=1,2&q=A%26B%3Fx%3D1&saddr=Current%20Location',
+    );
   });
 
   it('AC-014 (0004): routes an activity to its place, labelled with the place name', () => {
@@ -100,7 +103,8 @@ describe('routeLinks', () => {
       remembered: true,
     };
     expect(routeLinks(eislaufen)).toEqual({
-      apple: 'https://maps.apple.com/?daddr=52.55,13.5&q=Eisstadion%20Hohensch%C3%B6nhausen&saddr=Current%20Location',
+      apple:
+        'https://maps.apple.com/?daddr=52.55,13.5&q=Eisstadion%20Hohensch%C3%B6nhausen&saddr=Current%20Location',
       google: 'https://www.google.com/maps/dir/?api=1&destination=52.55,13.5',
     });
   });

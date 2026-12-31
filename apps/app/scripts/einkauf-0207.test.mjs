@@ -61,7 +61,7 @@ test('AC-015 (A13-02): amount and buttons of a row in „Einkaufen“ stand clos
 test('AC-016 (L13-04): pantry check and the question on removing a dish date it like the list', () => {
   assert.match(
     source('features/shopping/pantry-check-sheet.tsx'),
-    /datedOriginLabel\(contribution\.label/,
+    /datedOriginLabel\(\s*contribution\.label/,
   );
   assert.match(
     source('features/meal-plan/entry-sheet.tsx'),

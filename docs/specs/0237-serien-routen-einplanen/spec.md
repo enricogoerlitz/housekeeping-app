@@ -115,14 +115,24 @@ Entfällt: `mapsOpening`, `routeOpening`, `openMaps` und die Wartezeit auf Googl
 
 ## Umsetzung
 
-- [ ] 1. Routen: Links mit Start, nur noch angetippter Link (AC-001 bis AC-004)
-- [ ] 2. Liste: Vorratsprüfung und „Auf die Liste“ nehmen Serientermine, in einem Aufruf (AC-006 bis AC-011)
-- [ ] 3. Fenster des Serientermins: ohne „Übernehmen“, mit „Auf die Liste“ und „Route“ (AC-005, AC-009)
-- [ ] 4. Verlauf, Zuletzt, Vorschläge, Reste, Vorbereitung, KI-Agent (AC-012 bis AC-016)
-- [ ] 5. „Anlegen und einplanen“ (AC-017 bis AC-020)
-- [ ] 6. Desktop im Browser, iPhone im Simulator, hell und dunkel
-- [ ] Nachweis: `pnpm format:check && pnpm check && pnpm build:web` grün
+- [x] 1. Routen: Links mit Start, nur noch angetippter Link (AC-001 bis AC-004)
+- [x] 2. Liste: Vorratsprüfung und „Auf die Liste“ nehmen Serientermine, in einem Aufruf (AC-006 bis AC-011)
+- [x] 3. Fenster des Serientermins: ohne „Übernehmen“, mit „Auf die Liste“ und „Route“ (AC-005, AC-009)
+- [x] 4. Verlauf, Zuletzt, Vorschläge, Reste, Vorbereitung, KI-Agent (AC-012 bis AC-016)
+- [x] 5. „Anlegen und einplanen“ (AC-017 bis AC-020)
+- [x] 6. Desktop im Browser, iPhone im Simulator, hell und dunkel
+- [x] Nachweis: `pnpm format:check && pnpm check && pnpm build:web` grün
 
 ## Nachweis
 
-Folgt.
+- **Ursache Route:** `maps://` und das Schließen des Fensters (`history.go(-1)`) kamen sich in der installierten App in die
+  Quere, der Sprung wurde abgebrochen. Jetzt öffnet ein echter, angetippter https-Link die Karten.
+- **iPhone-Simulator (iOS 27.2, installierte App):** Route öffnet Apple Karten mit „Mein Standort“ → Ziel, zurück ohne
+  leeres Fenster; Google Maps öffnet ohne installierte App die Webseite. „Anlegen und einplanen“ klappt mit einem Tipp bei
+  offener Tastatur. Termin-Fenster hell und dunkel.
+- **Desktop (1440×900) und Handy-Breite (390×844), hell und dunkel:** Serie von „Enzo“ mit fünf Besuchen unter „Besuche“,
+  Termin „Shakshuka“ → „Auf die Liste“ → normaler Eintrag, „Rückgängig“ stellt den Termin wieder her. Keine Konsolenfehler.
+- **Tests:** `series-like-entries.test.ts`, `commands-series-list.backend.test.ts`, `agent-tools.test.ts`,
+  `serien-0237.test.mjs`; vorher rot gesehen. `rundgang-serie-0071.spec.ts` angepasst, läuft mit der e2e-Suite vor dem
+  Release.
+- **Gefunden und behoben:** „Nicht gemacht“ an einem Termin mit Notiz brach ab (AC-021).
