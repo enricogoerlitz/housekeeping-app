@@ -5,6 +5,7 @@ import { pointer } from '../test/setup';
 import { Menu } from './choice';
 import { IconButton } from './controls';
 import { KindLine } from './display';
+import { Sheet } from './overlay';
 import { TOOLTIP_DELAY } from './tooltip';
 
 const LONG = 'Bouldern (Power vs. Balance) · 18:00';
@@ -23,6 +24,29 @@ function hover(testID: string) {
 
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
+
+describe('Tooltip in a window', () => {
+  it('spec 0238: the name of a symbol stands before the window, not behind it', () => {
+    pointer.fine = true;
+    render(
+      <Sheet visible size="m" title="Eintrag" onClose={() => undefined}>
+        <IconButton icon="paperclip" label="PDF hinzufügen" testID="clip" />
+      </Sheet>,
+    );
+    hover('clip');
+    act(() => vi.advanceTimersByTime(TOOLTIP_DELAY));
+    // The window's layer: the outermost element beside the tooltip that holds the button.
+    let layer: Element = screen.getByTestId('clip');
+    const heights: number[] = [];
+    while (layer.parentElement && layer !== document.body) {
+      heights.push(Number(getComputedStyle(layer).zIndex) || 0);
+      layer = layer.parentElement;
+    }
+    const tooltip = Number(getComputedStyle(screen.getByTestId('clip-tooltip')).zIndex);
+    expect(Math.max(...heights)).toBeGreaterThan(1000);
+    expect(tooltip).toBeGreaterThan(Math.max(...heights));
+  });
+});
 
 describe('Tooltip on a calendar line (spec 0035, REQ-005)', () => {
   it('AC-011: a cut off line shows the whole text after the mouse rests 500 ms', () => {

@@ -10,12 +10,28 @@ const source = (file) => readFileSync(new URL(file, src), 'utf8');
 const section = () => source('features/documents/entry-files-section.tsx');
 
 test('spec 0238, AC-001, AC-005: the window of an entry and of a Termin take PDFs', () => {
-  assert.match(source('features/meal-plan/entry-sheet.tsx'), /<EntryFilesSection/);
+  const entry = source('features/meal-plan/entry-sheet.tsx');
+  assert.match(entry, /useEntryFiles\(/);
   const termin = source('features/activities/series-occurrence-sheet.tsx');
-  assert.match(termin, /<EntryFilesSection/);
+  assert.match(termin, /useEntryFiles\(/);
   // A typed Notiz of the Termin goes with it onto its entry, and the window goes on as that entry's.
-  assert.match(termin, /saveFirst=\{notesFirst\}/);
+  assert.match(termin, /saveFirst=\{notesFirst\}|saveFirst: notesFirst/);
   assert.match(termin, /<EntrySheet\s+entryId=\{entryId\}/);
+});
+
+test('spec 0238, AC-001, decision 11: a small paperclip beside „Notiz“, no button with a text', () => {
+  assert.match(section(), /<IconButton\s+icon="paperclip"\s+label="PDF hinzufügen"/);
+  assert.doesNotMatch(section(), /<Button[^>]*paperclip/);
+  // Beside the label of the Notiz in both windows; the PDFs themselves near the top.
+  const entry = source('features/meal-plan/entry-sheet.tsx');
+  assert.match(entry, /label="Notiz"\s+labelRight=\{[^}]*<EntryFilesButton/);
+  assert.ok(entry.indexOf('<EntryFilesList') < entry.indexOf('label="Notiz"'));
+  const notes = source('features/activities/occurrence-notes.tsx');
+  assert.equal(notes.match(/props\.beside/g)?.length, 3);
+  assert.match(
+    source('features/activities/series-occurrence-sheet.tsx'),
+    /beside=\{[^}]*<EntryFilesButton/,
+  );
 });
 
 test('spec 0238, AC-001: the picker offers PDFs, several at once, in the tap itself', () => {

@@ -1117,6 +1117,8 @@ export interface TextFieldProps extends Pick<
 > {
   /** Visible label above the field; also the accessible name. */
   label?: string;
+  /** A small button at the right end of the label's line, e.g. the paperclip (spec 0238). */
+  labelRight?: ReactNode;
   /** Accessible name when there is no visible label. */
   accessibilityLabel?: string;
   /** Message below the field (orange, never red). */
@@ -1610,7 +1612,16 @@ export function TextField(props: TextFieldProps) {
   return (
     // Label and field are revealed together above the keyboard (spec 0091, U-17).
     <View style={[{ gap: 6 }, fill ? { flexGrow: 1 } : null, style]} {...FIELD_GROUP}>
-      {label ? <Text variant="smallStrong">{words(label)}</Text> : null}
+      {label && props.labelRight ? (
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+          <Text variant="smallStrong" style={{ flex: 1 }}>
+            {words(label)}
+          </Text>
+          {props.labelRight}
+        </View>
+      ) : label ? (
+        <Text variant="smallStrong">{words(label)}</Text>
+      ) : null}
       <View
         style={{
           flexDirection: framed ? 'column' : 'row',

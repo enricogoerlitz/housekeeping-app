@@ -1,7 +1,7 @@
 import { setOccurrenceNotes } from '@housekeeping/api';
 import { MAX_ENTRY_NOTES, type Id, type ISODate } from '@housekeeping/core';
 import { Button, focusAfterChange, Row, Text, TextField } from '@housekeeping/ui';
-import { useRef, useState, type ComponentRef } from 'react';
+import { useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import { View, type TextInput } from 'react-native';
 
 import { AnswerText } from '@/features/ai-agent/agent-answer-text';
@@ -22,6 +22,8 @@ export function OccurrenceNotes(props: {
   disabled: boolean;
   /** Why it cannot be changed (offline). */
   hint: string | undefined;
+  /** Beside the label: the paperclip for a PDF (spec 0238). */
+  beside?: ReactNode;
 }) {
   const { draft, onDraft } = props;
   const [error, setError] = useState<string>();
@@ -65,6 +67,7 @@ export function OccurrenceNotes(props: {
       <View style={{ gap: 10 }} testID="occurrence-notes">
         <TextField
           label="Notiz"
+          labelRight={props.beside}
           value={draft}
           onChangeText={(value) => {
             onDraft(value);
@@ -106,7 +109,7 @@ export function OccurrenceNotes(props: {
   }
   if (!props.notes) {
     return (
-      <Row>
+      <Row justify="space-between" align="center">
         <Button
           label="Notiz hinzufügen"
           icon="plus"
@@ -116,14 +119,16 @@ export function OccurrenceNotes(props: {
           hint={props.hint}
           testID="occurrence-notes-add"
         />
+        {props.beside}
       </Row>
     );
   }
   return (
     <View testID="occurrence-notes">
-      <Text variant="smallStrong" style={{ marginBottom: 6 }}>
-        Notiz
-      </Text>
+      <Row justify="space-between" align="center" style={{ marginBottom: 6 }}>
+        <Text variant="smallStrong">Notiz</Text>
+        {props.beside}
+      </Row>
       {/* AC-016: in the size of the text, not small. */}
       <AnswerText text={props.notes} streaming={false} note testID="occurrence-notes-text" />
       <Row>
