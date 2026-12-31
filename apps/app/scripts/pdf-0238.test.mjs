@@ -2,6 +2,7 @@
 // is served, and that nothing in a PDF can run or open.
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { test } from 'node:test';
 
 import {
@@ -163,6 +164,9 @@ test('REQ-002: every file the viewer asks for exists in the installed pdf.js', (
     assert.ok(files.has(name), name);
   assert.ok(![...files.keys()].some((name) => name.endsWith('.wasm') || name.includes('quickjs')));
   assert.match(PDFJS_URL, /^\/pdfjs\/\d+\.\d+\.\d+\/$/);
+  // The app asks for the installed version (pdfjs.ts), the export serves the pinned one.
+  const installed = createRequire(import.meta.url)('pdfjs-dist/package.json').version;
+  assert.equal(PDFJS_URL, `/pdfjs/${installed}/`);
 });
 
 test('REQ-002: the build fails without pdf.js, and when the service worker fetches it for all', () => {
