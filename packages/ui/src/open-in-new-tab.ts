@@ -33,9 +33,11 @@ export interface LinkDocument {
  * Opens a page through a tapped link (spec 0034, REQ-011): in the installed iOS web app
  * `window.open` leaves an empty window with ✕ behind (WebKit bug 199029); a real link with
  * `target=_blank` opens the page in the system's browser view and comes back to the app. Same
- * protection as openInNewTab: no opener, no referrer.
+ * protection as openInNewTab: no opener, no referrer. Only a web address: a link would run
+ * `javascript:` in the app itself (spec 0237, AC-004).
  */
 export function openByLink(url: string, document: LinkDocument): void {
+  if (!/^https?:\/\//i.test(url.trim())) return;
   const link = document.create();
   link.href = url;
   link.target = '_blank';

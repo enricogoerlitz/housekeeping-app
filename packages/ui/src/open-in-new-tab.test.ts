@@ -40,3 +40,22 @@ describe('openByLink in the installed iOS app (spec 0034, REQ-011)', () => {
     expect(removed).toEqual([link]);
   });
 });
+
+describe('openByLink opens web addresses only (spec 0237, AC-004; security check G3)', () => {
+  it.each([
+    'javascript:alert(1)//https://www.google.com/maps?cid=42',
+    'Schau mal https://www.google.com/maps?cid=42',
+    '',
+  ])('AC-004: "%s" opens nothing', (url) => {
+    let created = 0;
+    openByLink(url, {
+      create: () => {
+        created += 1;
+        return { href: '', target: '', rel: '', click: () => undefined };
+      },
+      append: () => undefined,
+      remove: () => undefined,
+    });
+    expect(created).toBe(0);
+  });
+});

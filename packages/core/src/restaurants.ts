@@ -1,7 +1,12 @@
-import { isMapsLink, parseMapsLink } from './maps-link';
 import { visitsOf, type Visits } from './meal-plan';
 import { normalizeText } from './text';
 import type { Activity, GeoPoint, ISODate, MealPlanEntry, Restaurant } from './types';
+
+/**
+ * Spec 0237, AC-003: without a start Apple Maps adds the place as a further stop to a route still
+ * open there; with one it replaces that route.
+ */
+const APPLE_START = 'saddr=Current%20Location';
 
 /**
  * Route links for both map apps. Coordinates win over the name when known. An activity's place
@@ -20,27 +25,15 @@ export function routeLinks(
   if (place.location) {
     const ll = `${place.location.lat},${place.location.lng}`;
     return {
-      apple: `https://maps.apple.com/?daddr=${ll}&q=${encodeURIComponent(name)}`,
+      apple: `https://maps.apple.com/?daddr=${ll}&q=${encodeURIComponent(name)}&${APPLE_START}`,
       google: `https://www.google.com/maps/dir/?api=1&destination=${ll}`,
     };
   }
   return {
-    apple: `https://maps.apple.com/?daddr=${q}`,
+    apple: `https://maps.apple.com/?daddr=${q}&${APPLE_START}`,
     google: `https://www.google.com/maps/dir/?api=1&destination=${q}`,
   };
 }
-
-export type MapsApp = 'apple' | 'google';
-
-/** How "Route" opens a map app (spec 0029, REQ-004). */
-export type RouteOpening =
-  /** As a link in a new tab: browser tabs, Android, desktop. */
-  | { kind: 'new-tab'; url: string }
-  /**
-   * By the app's scheme in the same window, so no empty in-app browser stays behind in the
-   * installed iPhone web app; `fallback` opens when the app is not installed.
-   */
-  | { kind: 'app-scheme'; url: string; fallback?: string };
 
 /**
  * "Route" shows only where a map link is stored (spec 0036, REQ-011): at a restaurant, an
@@ -48,44 +41,6 @@ export type RouteOpening =
  */
 export function showsRoute(place: { mapsUrl?: string }): boolean {
   return (place.mapsUrl ?? '').trim() !== '';
-}
-
-/**
- * The opening for a map app. In the installed web app on iPhone and iPad a new window becomes an
- * in-app browser that stays empty once a universal link has jumped to the app (WebKit bug 199029),
- * so the app is opened by its scheme instead: `maps:` with the parameters of `maps.apple.com`,
- * `comgooglemaps:` with `daddr` (Google "Maps URL Scheme for iOS").
- */
-export function routeOpening(
-  app: MapsApp,
-  place: Parameters<typeof routeLinks>[0],
-  environment: { installedIosApp: boolean },
-): RouteOpening {
-  const links = routeLinks(place);
-  const url = links[app];
-  if (!environment.installedIosApp) return { kind: 'new-tab', url };
-  if (app === 'apple') {
-    return { kind: 'app-scheme', url: url.replace('https://maps.apple.com/', 'maps://') };
-  }
-  // The same destination as the website link: coordinates, else the encoded name and address.
-  const destination = url.slice(url.indexOf('destination=') + 'destination='.length);
-  return { kind: 'app-scheme', url: `comgooglemaps://?daddr=${destination}`, fallback: url };
-}
-
-/**
- * The opening for a stored or found map link, the place itself and no route (spec 0069, REQ-014):
- * like `routeOpening` only the map app opens in the installed iPhone app. `comgooglemapsurl:` takes
- * a Google Maps address as it is. Anything that is no map link opens in a new tab.
- */
-export function mapsOpening(url: string, environment: { installedIosApp: boolean }): RouteOpening {
-  const provider =
-    environment.installedIosApp && isMapsLink(url) ? parseMapsLink(url)?.provider : undefined;
-  const address = url.trim().replace(/^https?:\/\//i, '');
-  if (provider === 'google')
-    return { kind: 'app-scheme', url: `comgooglemapsurl://${address}`, fallback: url };
-  if (provider === 'apple')
-    return { kind: 'app-scheme', url: `maps://${address.replace(/^[^/?#]+\/?/, '')}` };
-  return { kind: 'new-tab', url };
 }
 
 /**
