@@ -123,19 +123,17 @@ test.describe('route without an empty window (REQ-004)', () => {
         'Mozilla/5.0 (iPhone; CPU iPhone OS 26_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148',
     });
 
-    test('AC-015: "Apple Karten" opens no new window and the page stays', async ({ page }) => {
+    test('spec 0237, AC-001: "Apple Karten" opens the ordinary link, and the page stays', async ({
+      page,
+    }) => {
       await page.addInitScript(() => {
         Object.defineProperty(navigator, 'standalone', { value: true });
       });
       await open(page, `/restaurant/${ENZO}`);
       await tid(page, 'restaurant-route').click();
-      let popups = 0;
-      page.on('popup', () => {
-        popups += 1;
-      });
-      await tid(page, 'route-apple').click();
-      await page.waitForTimeout(500);
-      expect(popups).toBe(0);
+      expect(await routeUrl(page, 'route-apple')).toMatch(
+        /^https:\/\/maps\.apple\.com\/\?.*daddr=/,
+      );
       await expect(page).toHaveURL(new RegExp(`/restaurant/${ENZO}`));
       await expect(page.locator('[data-testid="route-sheet"]')).toHaveCount(0);
     });
