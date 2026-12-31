@@ -7,6 +7,7 @@ import {
   type PageParams,
 } from '@housekeeping/core';
 import {
+  afterSheetLeaves,
   GroupLabel,
   Icon,
   IconButton,
@@ -28,6 +29,7 @@ import { useOpenActivity } from '@/features/activities/navigation';
 import { NewArticleSheet } from '@/features/articles/new-article-sheet';
 import { NewChoreSheet } from '@/features/chores/new-chore-sheet';
 import { AddEntrySheet } from '@/features/meal-plan/add-entry-sheet';
+import { PlanPlaceSheet } from '@/features/meal-plan/plan-place-sheet';
 import { BagNameSheet } from '@/features/packing/packing-bag-sheets';
 import { unsavedRecipe } from '@/features/recipes/ai-draft';
 import { useOpenRecipe } from '@/features/recipes/navigation';
@@ -204,6 +206,8 @@ export function NewWindows(props: { shown: ISODate }) {
   const openActivity = useOpenActivity();
   // "Für Cola gibt es schon einen Dauerposten · Öffnen": that one in the same window.
   const [recurringId, setRecurringId] = useState<Id>();
+  // Spec 0237, REQ-005: the activity just created with "Anlegen und einplanen".
+  const [planning, setPlanning] = useState<{ id: Id; name: string }>();
   const close = () => {
     setRecurringId(undefined);
     address.close({ fenster: undefined });
@@ -215,6 +219,10 @@ export function NewWindows(props: { shown: ISODate }) {
     afterWindowClosed(() => router.navigate(href));
   };
 
+  if (planning)
+    return (
+      <PlanPlaceSheet kind="activity" place={planning} onClose={() => setPlanning(undefined)} />
+    );
   if (fenster === 'neu-rezept')
     return (
       <NewRecipeSheet
@@ -245,6 +253,11 @@ export function NewWindows(props: { shown: ISODate }) {
       <ActivityFormSheet
         onClose={close}
         onSaved={(id) => created('Aktivität angelegt', () => openActivity(id))}
+        onPlan={
+          household.mealSlots.length > 0
+            ? (activity) => afterWindowClosed(() => afterSheetLeaves(() => setPlanning(activity)))
+            : undefined
+        }
         onOpenExisting={(id) => afterWindowClosed(() => openActivity(id))}
       />
     );

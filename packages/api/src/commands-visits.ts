@@ -27,8 +27,12 @@ const VISIT_CHANGED =
 const rejectedMessage = (error: unknown) =>
   error instanceof TransportError && error.code === 'visit_changed' ? VISIT_CHANGED : undefined;
 
-/** The tables "Übernehmen" of a Termin writes; the rest of the change is set_visit_rating's. */
-const ADOPT_TABLES = new Set(['meal_plan_entries', 'activity_series_exceptions']);
+/** The tables adoptOccurrence writes; the rest of the change is set_visit_rating's. */
+const ADOPT_TABLES = new Set([
+  'meal_plan_entries',
+  'activity_series_exceptions',
+  'activity_series_notes',
+]);
 
 /** Shows the stars at the entry and, when they are taken over, at its recipe or place. */
 function applyVisitRating(entryId: Id, stars: number | null): void {
@@ -193,7 +197,8 @@ export function markVisitNotDone(entry: MealPlanEntry): () => void {
     return () => updatePlanEntry(entry.id, { notDone: false });
   }
   const undo = snapshot();
-  commit({ path: 'diff' }, () => {
+  // The Notiz of the Termin goes over to the entry (spec 0162, AC-004).
+  commit({ path: 'diff', maxDeletes: { activity_series_notes: 1 } }, () => {
     updatePlanEntry(adoptOccurrence(series.seriesId, series.on), { notDone: true });
   });
   return undo;

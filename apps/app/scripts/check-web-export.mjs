@@ -21,6 +21,7 @@
 // - spec 0195 (P11-03, P11-04): the entry bundle stays under its budget; the Housekeeping bundle
 //   has no Sport route, a build without the test accounts no showroom, and no bundle zod's
 //   language packs;
+// - spec 0238: pdf.js is complete in pdfjs/<version>/, cached for good, and not in the precache;
 // - the bundle contains no Supabase secret key, no service_role JWT, not the names of the
 //   server secrets, and not the values of the server secrets set in this process (AC-046,
 //   AC-061). Problems name the file and the variable, never the value.
@@ -36,6 +37,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { appVariant, variantProblems } from './app-variant.mjs';
+import { PDFJS_URL, pdfJsFiles } from './pdfjs-files.mjs';
 
 /** The CSP directives of the export's <meta>, or undefined when there is none. */
 export function readCsp(html) {
@@ -160,6 +162,8 @@ export function staticWebAppConfigProblems(config) {
     ['/_expo/static/js/web/entry-0123456789abcdef.js', IMMUTABLE, {}],
     // Spec 0195: every file Expo puts under /assets/ has its content hash in the name.
     ['/assets/x/Font.0123456789abcdef0123456789abcdef.ttf', IMMUTABLE, {}],
+    // Spec 0238: the version is in the path.
+    [`${PDFJS_URL}pdf.min.js`, IMMUTABLE, {}],
   ];
   for (const [requestPath, value, options] of cacheRules) {
     if (effectiveHeaders(config, requestPath, options).get('cache-control') !== value) {
@@ -169,8 +173,12 @@ export function staticWebAppConfigProblems(config) {
   const fallback = config.navigationFallback;
   if (fallback?.rewrite !== '/index.html') {
     problems.push('navigationFallback does not rewrite to /index.html');
-  } else if (!Array.isArray(fallback.exclude) || !fallback.exclude.includes('/_expo/*')) {
-    problems.push('navigationFallback does not exclude /_expo/*');
+  } else {
+    for (const rule of ['/_expo/*', '/pdfjs/*']) {
+      if (!Array.isArray(fallback.exclude) || !fallback.exclude.includes(rule)) {
+        problems.push(`navigationFallback does not exclude ${rule}`);
+      }
+    }
   }
   return problems;
 }
@@ -346,6 +354,10 @@ export function checkExport({
     for (const name of NEVER_PRECACHED) {
       if (precached.includes(name)) problems.push(`sw.js precaches ${name}`);
     }
+    // Spec 0238: over 1 MB that only an opened PDF needs.
+    for (const url of precached.filter((name) => name.startsWith('pdfjs/'))) {
+      problems.push(`sw.js precaches ${url}`);
+    }
     // Spec 0031, AC-062: the seed's photos belong to the preview and local builds only.
     if (!localBuild && versionOf(versionFile) !== 'vorschau') {
       for (const url of precached.filter((name) => SAMPLE_PHOTO.test(name))) {
@@ -401,6 +413,15 @@ export function bundleProblems({ variant, devLogin, entry }) {
     problems.push("the bundle contains zod's language packs (zod/v4/locales)");
   }
   return problems;
+}
+
+/** Spec 0238: the files of pdf.js the export (`files`: {path}) does not have. */
+export function pdfJsProblems(files) {
+  const exported = new Set(files.map((file) => file.path));
+  return [...pdfJsFiles().keys()]
+    .map((name) => `${PDFJS_URL.slice(1)}${name}`)
+    .filter((name) => !exported.has(name))
+    .map((name) => `${name} is missing`);
 }
 
 /** Every file below `dir`, as {path, content}. */
@@ -484,6 +505,8 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
         entry: readFileSync(path.join(jsDir, entryName), 'utf8'),
       }),
     );
+    const files = readTree(dist);
+    report(pdfJsProblems(files));
     report(
       checkExport({
         html,
@@ -492,7 +515,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
         devLogin: process.env.EXPO_PUBLIC_DEV_LOGIN?.trim(),
         swaConfig: readIfExists(path.join(dist, 'staticwebapp.config.json')),
         versionFile: readIfExists(path.join(dist, 'version.json')),
-        files: readTree(dist),
+        files,
       }),
     );
     console.log(

@@ -1,10 +1,4 @@
-import {
-  NOTE_MAX_LENGTH,
-  splitForEaters,
-  useMembers,
-  useMembersById,
-  usePlanEntries,
-} from '@housekeeping/api';
+import { NOTE_MAX_LENGTH, splitForEaters, useMembers, useMembersById } from '@housekeeping/api';
 import {
   untilHint,
   addDays,
@@ -47,6 +41,7 @@ import { KindIcon, recipeRole } from './add-entry-search';
 import { dayLabel, ENTRY_EXAMPLES } from './labels';
 import { CookPicker, EaterPicker, FieldLabel, PortionFields } from './plan-fields';
 import { ReminderBlock, type ReminderForm } from './reminder-block';
+import { usePlanHistory } from './series-entries';
 
 // Step two of "+ Hinzufügen": day, Tageszeit, who eats, portions, time, Zusatz and "Erinnern"
 // for what was chosen in step one.
@@ -197,11 +192,11 @@ export function AddEntryDetails(props: {
   repeat?: { value: RepeatDraft; onChange: (next: RepeatDraft) => void };
 }) {
   const { state, dispatch, context, slots, reminder } = props;
-  const entries = usePlanEntries();
   const members = useMembers();
   const membersById = useMembersById();
   const titleOf = useEntryTitle();
   const { choice, day, later, slotId, portions } = state;
+  const entries = usePlanHistory(day ?? undefined);
   if (!choice) return null;
 
   const recipe = choice.kind === 'recipe' ? choice.recipe : undefined;

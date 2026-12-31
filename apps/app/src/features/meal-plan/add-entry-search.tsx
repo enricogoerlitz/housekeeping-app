@@ -3,7 +3,6 @@ import {
   useActivities,
   useActivitiesById,
   useArticlesById,
-  usePlanEntries,
   useRecipeBook,
   useRecipes,
   useRecipesById,
@@ -61,6 +60,7 @@ import { RecipeDescription } from '@/features/recipes/recipe-meta';
 import { AddEntryParked } from './add-entry-parked';
 import { AddEntrySelection } from './add-entry-selection';
 import { SlotSuggestionsBlock } from './plan-suggestions';
+import { usePlanHistory } from './series-entries';
 
 // Step one of "+ Hinzufügen" (spec 0010, REQ-007): the search "Was steht an?", the tabs, the
 // hits of every kind, "Neu" and "Reste" (spec 0021, REQ-011, REQ-012).
@@ -224,7 +224,8 @@ export function AddEntrySearch(props: {
   const activities = useActivities();
   const activitiesById = useActivitiesById();
   const articlesById = useArticlesById();
-  const entries = usePlanEntries();
+  // With the Termine of series: they leave "Reste" too (spec 0237, REQ-004).
+  const entries = usePlanHistory(state.target.date ?? undefined);
   const trimmed = query.trim();
   const slotOrder = slots.map((slot) => slot.id);
   // Spec 0063, REQ-005: the Planvorschläge of the day's Tageszeit while nothing is typed.

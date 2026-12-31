@@ -70,20 +70,22 @@ interface WebFileShare {
 /** What became of sharing a file (spec 0164, REQ-006). */
 export type FileShareResult = 'shared' | 'cancelled' | 'unsupported' | 'refused';
 
+/** Whether the device has a share menu that takes this file. */
+export function canShareFile(file: File): boolean {
+  if (Platform.OS !== 'web') return false;
+  const navigator = (globalThis as { navigator?: WebFileShare }).navigator;
+  return typeof navigator?.share === 'function' && navigator.canShare?.({ files: [file] }) === true;
+}
+
 /**
  * A file to the share menu of the device (spec 0164, REQ-006). `unsupported` where the device
  * cannot share files (most desktops); `refused` when the browser refuses because the tap is too
  * long ago (NotAllowedError) — a new tap can try again.
  */
 export async function shareFile(file: File, title: string): Promise<FileShareResult> {
-  if (Platform.OS !== 'web') return 'unsupported';
-  const navigator = (globalThis as { navigator?: WebFileShare }).navigator;
-  if (typeof navigator?.share !== 'function' || typeof navigator.canShare !== 'function') {
-    return 'unsupported';
-  }
-  if (!navigator.canShare({ files: [file] })) return 'unsupported';
+  if (!canShareFile(file)) return 'unsupported';
   try {
-    await navigator.share({ files: [file], title });
+    await (globalThis as { navigator?: WebFileShare }).navigator?.share?.({ files: [file], title });
     return 'shared';
   } catch (error) {
     const name = (error as { name?: string } | undefined)?.name;

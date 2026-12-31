@@ -8,7 +8,6 @@ import {
   useCurrentMember,
   useHousehold,
   useMembers,
-  usePlanEntries,
   useToday,
 } from '@housekeeping/api';
 import {
@@ -37,6 +36,7 @@ import { useRouter } from 'expo-router';
 import { useRef, useState } from 'react';
 import { Platform, View } from 'react-native';
 
+import { usePlanHistory } from '@/features/meal-plan/series-entries';
 import { PlanPlaceSheet } from '@/features/meal-plan/plan-place-sheet';
 import { RouteSheet } from '@/features/restaurants/route-sheet';
 import { useClosedByWindow } from '@/features/shell/closed-by-window';
@@ -137,7 +137,7 @@ function ActivityDetailBody(props: ActivityDetailProps & { activity: Activity })
   const me = useCurrentMember();
   const members = useMembers();
   const household = useHousehold();
-  const entries = usePlanEntries();
+  const entries = usePlanHistory();
   const today = useToday();
   const [routeOpen, setRouteOpen] = useState(false);
   const historySection: SectionRef = useRef(null);

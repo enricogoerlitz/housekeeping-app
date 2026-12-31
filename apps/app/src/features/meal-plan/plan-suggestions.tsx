@@ -4,12 +4,12 @@ import {
   useHousehold,
   useHouseholdClock,
   useMembers,
-  usePlanEntries,
   useRecipeBook,
   useRecipes,
   useToday,
 } from '@housekeeping/api';
 import {
+  addDays,
   cookingHistory,
   slotSuggestions,
   suggestionsHeading,
@@ -25,6 +25,8 @@ import { View } from 'react-native';
 
 import { RecipeCover } from '@/features/recipes/recipe-cover';
 
+import { usePlanHistory } from './series-entries';
+
 // Planvorschläge (spec 0063): what the add window (A) and "Was kochen wir?" (C) read. Computed on
 // the device from the cache; nothing about them is stored.
 
@@ -38,12 +40,14 @@ export const PLAN_ONLINE_HINT = 'Einplanen geht nur online';
  */
 export function useSuggestionInput(): SuggestionInput {
   const recipes = useRecipes();
-  const entries = usePlanEntries();
   const members = useMembers();
   const articlesById = useArticlesById();
   const book = useRecipeBook();
   const household = useHousehold();
   const today = useToday();
+  // Spec 0237, REQ-004: with the Termine of series, cooked and planned; "Was kochen wir?" looks
+  // at a week, at most two months ahead.
+  const entries = usePlanHistory(addDays(today, 62));
   const clock = useHouseholdClock();
   const householdId = useActiveHouseholdId();
   const [now] = useState(() => clock().time.slice(0, 5));

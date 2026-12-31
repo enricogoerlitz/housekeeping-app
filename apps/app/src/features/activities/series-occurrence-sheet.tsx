@@ -1,9 +1,9 @@
 import {
-  adoptOccurrence,
   cancelOccurrence,
   deleteActivitySeries,
   editActivitySeries,
   moveOccurrence,
+  plannedEntryOf,
   removeWithTrainings,
   restoreOccurrence,
   setOccurrenceNotes,
@@ -32,6 +32,7 @@ import {
   planEntryCalendarEvent,
   planEntryPhoto,
   calendarSlotIndex,
+  canPutRecipeOnList,
   canRateVisit,
   MAX_ENTRY_NOTE,
   isPastVisit,
@@ -44,6 +45,7 @@ import {
   seriesReminderDraft,
   seriesReminderSave,
   seriesRuleLabel,
+  showsRoute,
   slotForTime,
   TIME_FIELD_WORDS,
   visitRatedMessage,
@@ -54,10 +56,14 @@ import {
   type ISODate,
   type MealSlot,
   type Id,
+  type MealPlanEntry,
   type RepeatDraft,
   type TimeOfDay,
+  weekDates,
 } from '@housekeeping/core';
 import {
+  afterSheetLeaves,
+  handOverWindow,
   Button,
   ChoiceChips,
   Icon,
@@ -75,13 +81,23 @@ import { useState } from 'react';
 import { View } from 'react-native';
 
 import { AddToCalendar, appLink } from '@/features/calendar/add-to-calendar';
+import {
+  EntryFilesButton,
+  EntryFilesList,
+  EntryFilesProblem,
+  useEntryFiles,
+  type EntryFilesProps,
+} from '@/features/documents/entry-files-section';
 import { EntryPhoto } from '@/features/meal-plan/entry-photo';
+import { EntrySheet } from '@/features/meal-plan/entry-sheet';
 import { ENTRY_EXAMPLES } from '@/features/meal-plan/labels';
 import { EaterPicker } from '@/features/meal-plan/plan-fields';
 import { discardFirst } from '@/features/shell/confirm-dialog';
 import { errorMessage, FAILED_MESSAGE } from '@/features/shell/error-message';
 import { undoAction, useOnlineOnly } from '@/features/shell/offline';
 import { VisitStars } from '@/features/shell/visit-stars';
+import { RouteSheet } from '@/features/restaurants/route-sheet';
+import { PantryCheckSheet } from '@/features/shopping/pantry-check-sheet';
 import { useOpenRecipe } from '@/features/recipes/navigation';
 import { useOpenRestaurant } from '@/features/restaurants/navigation';
 import { EntryTrainingSection } from '@/features/sport/entry-trainings';
@@ -241,6 +257,14 @@ export function SeriesOccurrenceSheet(props: {
   const workouts = useWorkouts();
   const confirmRemoval = useConfirmTerminRemoval();
   const [mode, setMode] = useState<Mode>('view');
+  // Spec 0237, REQ-002: "Route" and the pantry check in place of the window, as at an entry.
+  const [routeOpen, setRouteOpen] = useState(false);
+  const [toList, setToList] = useState(false);
+  // Spec 0238, AC-005: the Termin while its PDFs are sent (it leaves the series on the way), then
+  // the entry it became; the window goes on as that entry's.
+  const [attaching, setAttaching] = useState<MealPlanEntry>();
+  const [entryId, setEntryId] = useState<Id>();
+  const files = useEntryFiles();
   // "Serie bearbeiten": what is typed, kept until "Speichern" or "Zurück" (spec 0126, REQ-002).
   const [draft, setDraft] = useState<SeriesDraft>();
   const [errors, setErrors] = useState<SeriesErrors>({});
@@ -257,6 +281,17 @@ export function SeriesOccurrenceSheet(props: {
       )
     : undefined;
   const trainings = useWorkoutsAtEntry(termin);
+  if (entryId) {
+    return (
+      <EntrySheet
+        entryId={entryId}
+        weekDates={weekDates(shownOn)}
+        onClose={props.onClose}
+        suspended={props.suspended}
+        over={props.over}
+      />
+    );
+  }
   if (!series) return null;
   const exception = exceptions.find(
     (candidate) => candidate.seriesId === series.id && candidate.on === props.on,
@@ -271,8 +306,35 @@ export function SeriesOccurrenceSheet(props: {
     targetName ?? (series.recipeId ? 'Rezept' : series.restaurantId ? 'Restaurant' : 'Aktivität'),
     series.note ?? '',
   );
-  // "Übernehmen": a Termin of a recipe or restaurant becomes a real entry (shopping list, history).
-  const adoptable = series.recipeId !== undefined || series.restaurantId !== undefined;
+  const routeTarget = [activity, restaurant].find((place) => place && showsRoute(place));
+  if (routeOpen && routeTarget) {
+    return <RouteSheet restaurant={routeTarget} visible onClose={() => setRouteOpen(false)} />;
+  }
+  // With the portions and variants of its people, as the entry it becomes (spec 0237, AC-006).
+  const planned = termin && recipe?.kind === 'recipe' ? plannedEntryOf(termin.id) : undefined;
+  const canGoOnList =
+    planned !== undefined &&
+    recipe !== undefined &&
+    canPutRecipeOnList(recipe, planned.portions, planned.variants);
+  if (toList && planned?.recipeId) {
+    return (
+      <PantryCheckSheet
+        recipes={[
+          {
+            recipeId: planned.recipeId,
+            portions: planned.portions,
+            variants: planned.variants,
+            entryId: planned.id,
+          },
+        ]}
+        // On the list the Termin is an entry of its own, and this window is over; closed without,
+        // it comes back once the other one is out of sight (spec 0116, REQ-008).
+        onClose={() =>
+          plannedEntryOf(planned.id) ? afterSheetLeaves(() => setToList(false)) : props.onClose()
+        }
+      />
+    );
+  }
   const people = peopleLabel(series.eaterIds, series.guests, membersById);
   const rhythm = `${seriesRuleLabel(series.rule, series.startsOn)}, ${
     series.endsOn ? `bis ${formatPickerDate(series.endsOn)}` : 'dauerhaft'
@@ -285,6 +347,9 @@ export function SeriesOccurrenceSheet(props: {
         activitiesById: activity ? { [activity.id]: activity } : {},
       })
     : undefined;
+  const filesAt = termin ?? attaching;
+  // Spec 0238: while PDFs are sent the Termin becomes an entry; nothing else acts on it meanwhile.
+  const locked = online.disabled || attaching !== undefined;
   const notesDirty = occurrenceNotesChanged(notesDraft, termin?.notes);
   // Spec 0171, REQ-004 (TF-10): "Serie bearbeiten" asks before dropping what was changed.
   const editDirty =
@@ -318,6 +383,27 @@ export function SeriesOccurrenceSheet(props: {
         throw caught;
       },
     );
+  };
+  // Spec 0237: a typed Notiz goes with the Termin onto its entry; refused, the window stays.
+  const filesProps: EntryFilesProps | undefined = filesAt && {
+    entry: filesAt,
+    files,
+    saveFirst: notesFirst,
+    onSending: (sending) => setAttaching(sending ? termin : undefined),
+    onOwnEntry: (id) => {
+      handOverWindow();
+      setEntryId(id);
+    },
+  };
+
+  const openList = () => {
+    const saving = notesFirst();
+    if (saving)
+      saving.then(
+        () => setToList(true),
+        () => undefined,
+      );
+    else setToList(true);
   };
 
   const run = (action: () => void, message: string) => {
@@ -523,14 +609,17 @@ export function SeriesOccurrenceSheet(props: {
               </Row>
             ) : null}
           </Stack>
+          {filesAt ? <EntryFilesList entry={filesAt} files={files} /> : null}
+          {filesProps ? <EntryFilesProblem {...filesProps} /> : null}
           {/* Spec 0162, REQ-001: the Notiz of this Termin, as on a plan entry (Markdown). */}
           <OccurrenceNotes
             seriesId={series.id}
             on={props.on}
             notes={termin?.notes}
             draft={notesDraft}
+            beside={filesProps ? <EntryFilesButton {...filesProps} /> : undefined}
             onDraft={setNotesDraft}
-            disabled={online.disabled}
+            disabled={locked}
             hint={online.hint}
           />
           {/* Spec 0136, REQ-006; spec 0158, REQ-004: the trainings at a Termin of an activity with a Sportart. */}
@@ -538,7 +627,7 @@ export function SeriesOccurrenceSheet(props: {
             <EntryTrainingSection entry={termin} title={name} onClose={props.onClose} />
           ) : null}
           {termin && isPastVisit(termin, today) ? (
-            <View testID="occurrence-visit">
+            <View testID="occurrence-visit" pointerEvents={attaching ? 'none' : 'auto'}>
               <Text variant="smallStrong" style={{ marginBottom: 6 }}>
                 Wie war’s?
               </Text>
@@ -557,23 +646,33 @@ export function SeriesOccurrenceSheet(props: {
             </View>
           ) : null}
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
-            {adoptable ? (
+            {/* Spec 0237, REQ-002: as in the window of any entry; the Termin becomes one on the way. */}
+            {canGoOnList ? (
               <Button
-                label="Übernehmen"
-                icon="check"
-                disabled={online.disabled}
-                hint={online.hint ?? 'Macht diesen Termin zu einem normalen Eintrag.'}
-                onPress={() =>
-                  run(() => adoptOccurrence(series.id, props.on), `„${name}“ übernommen`)
-                }
-                testID="occurrence-adopt"
+                label="Auf die Liste"
+                icon="shopping-basket"
+                variant="secondary"
+                disabled={locked}
+                hint={online.hint}
+                onPress={openList}
+                testID="occurrence-to-list"
+              />
+            ) : null}
+            {routeTarget ? (
+              <Button
+                label="Route"
+                icon="map-pin"
+                variant="secondary"
+                disabled={locked}
+                onPress={() => setRouteOpen(true)}
+                testID="occurrence-route"
               />
             ) : null}
             <Button
               label="Termin verschieben"
               icon="calendar-days"
               variant="secondary"
-              disabled={online.disabled}
+              disabled={locked}
               hint={online.hint}
               onPress={() => setMode('move')}
               testID="occurrence-move"
@@ -582,7 +681,7 @@ export function SeriesOccurrenceSheet(props: {
               label="Termin absagen"
               icon="calendar-off"
               variant="secondary"
-              disabled={online.disabled}
+              disabled={locked}
               hint={online.hint}
               onPress={cancel}
               testID="occurrence-cancel"
@@ -591,7 +690,7 @@ export function SeriesOccurrenceSheet(props: {
               label="Serie bearbeiten"
               icon="pencil"
               variant="secondary"
-              disabled={online.disabled}
+              disabled={locked}
               hint={online.hint}
               onPress={startEdit}
               testID="series-edit"
@@ -603,7 +702,7 @@ export function SeriesOccurrenceSheet(props: {
                 label="Verschieben zurücknehmen"
                 icon="undo"
                 variant="link"
-                disabled={online.disabled}
+                disabled={locked}
                 onPress={() =>
                   run(() => restoreOccurrence(series.id, props.on), 'Termin wieder am alten Tag')
                 }
@@ -650,7 +749,7 @@ export function SeriesOccurrenceSheet(props: {
               label="Serie löschen"
               icon="trash"
               variant="link"
-              disabled={online.disabled}
+              disabled={locked}
               hint={online.hint}
               onPress={remove}
               testID="series-delete"

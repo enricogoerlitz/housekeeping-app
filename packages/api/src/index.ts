@@ -61,6 +61,7 @@ export {
 } from './photos-remote';
 export { checkImageFile, loadPhotoFromAddress } from './photo-sources';
 export { addRecipePhoto, makeRecipeCover, removeRecipeExtraPhoto } from './recipe-photos';
+export * from './entry-files';
 export {
   loadRecipeVideo,
   removeRecipeVideo,

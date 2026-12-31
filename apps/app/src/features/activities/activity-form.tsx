@@ -482,6 +482,8 @@ export function ActivityFormSheet(props: {
   onClose: () => void;
   /** Called with the activity's id after saving. */
   onSaved?: (activityId: Id) => void;
+  /** "Anlegen und einplanen" below a new one (spec 0237, REQ-005), instead of `onSaved`. */
+  onPlan?: (activity: { id: Id; name: string }) => void;
   onOpenExisting: (activityId: Id) => void;
   /**
    * Spec 0128, REQ-003: a change of the AI Agent; `activity` is the stored one with its values put
@@ -502,7 +504,7 @@ export function ActivityFormSheet(props: {
     if (draft.description) form.setDescription(draft.description);
   }
 
-  const save = async () => {
+  const save = async (plan = false) => {
     if (online.disabled) return;
     const values = await form.submit();
     if (!values) return;
@@ -515,14 +517,14 @@ export function ActivityFormSheet(props: {
       kind: 'activity',
       name: values.draft.name,
       websiteUrl: values.draft.websiteUrl,
-      onCreate: () => store(values),
+      onCreate: () => store(values, plan),
       onOpen: (id) => {
         props.onClose();
         props.onOpenExisting(id);
       },
     });
   };
-  const store = (values: ActivityFormValues) => {
+  const store = (values: ActivityFormValues, plan = false) => {
     let id: Id;
     try {
       if (editing) {
@@ -553,7 +555,8 @@ export function ActivityFormSheet(props: {
     // Review 0004, N-09: the toast says what happened, like the window's "Anlegen". Before
     // onSaved: the Übersicht says it with "Öffnen" instead (spec 0076, REQ-001).
     props.proposal?.onSaved();
-    props.onSaved?.(id);
+    if (plan) props.onPlan?.({ id, name: values.draft.name });
+    else props.onSaved?.(id);
     savePhotoChoice(id, values.photo);
   };
 
@@ -569,6 +572,9 @@ export function ActivityFormSheet(props: {
     taken: props.taken,
     testID: 'activity-web',
   });
+  const saveDisabled = online.disabled || !!form.duplicate || form.saving;
+  const saveHint =
+    online.hint ?? (form.duplicate ? `Gibt es schon: ${form.duplicate.name}` : undefined);
   return (
     <Sheet
       visible
@@ -588,9 +594,8 @@ export function ActivityFormSheet(props: {
           // Spec 0062, REQ-006: a new one is created with "Anlegen" in the window's head.
           label: editing ? 'Speichern' : 'Anlegen',
           icon: 'check',
-          disabled: online.disabled || !!form.duplicate || form.saving,
-          hint:
-            online.hint ?? (form.duplicate ? `Gibt es schon: ${form.duplicate.name}` : undefined),
+          disabled: saveDisabled,
+          hint: saveHint,
           onPress: () => void save(),
           testID: 'activity-save',
         },
@@ -626,6 +631,18 @@ export function ActivityFormSheet(props: {
             props.onOpenExisting(existing.id);
           }}
         />
+        {!editing && props.onPlan ? (
+          <Button
+            label="Anlegen und einplanen"
+            icon="calendar-days"
+            variant="secondary"
+            full
+            disabled={saveDisabled}
+            hint={saveHint}
+            onPress={() => void save(true)}
+            testID="activity-save-and-plan"
+          />
+        ) : null}
         {web.windows}
       </Stack>
     </Sheet>

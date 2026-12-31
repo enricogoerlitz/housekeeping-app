@@ -965,6 +965,56 @@ function shoppingHousehold(): ToolData {
   });
 }
 
+describe('Termine of series count as done (spec 0237, REQ-004)', () => {
+  // Saturdays from 1 November 2026, the last one up to TODAY as in the calendar.
+  const withSeries = (target: Record<string, unknown>): ToolData => {
+    const household = calendarHousehold();
+    const [series] = household.rows.activity_series ?? [];
+    if (!series) throw new Error('fixture');
+    household.rows.activity_series = [{ ...series, activity_id: null, ...target }];
+    household.rows.meal_plan_entries = [];
+    return household;
+  };
+  const saturdays = ['2026-11-07', '2026-11-14', '2026-11-21', '2026-11-28'].filter(
+    (date) => date <= TODAY,
+  );
+
+  it('AC-015: "zuletzt gekocht" and the count of a recipe', () => {
+    const result = run(
+      'list_recipes',
+      { fields: ['title', 'last_cooked_on', 'cooked_count'] },
+      withSeries({ recipe_id: id('r', 1) }),
+    );
+    expect(result.json.items).toContainEqual(
+      expect.objectContaining({
+        last_cooked_on: saturdays.at(-1),
+        cooked_count: saturdays.length,
+      }),
+    );
+  });
+
+  it('AC-014: a first Termin moved to before the start of its series counts', () => {
+    const household = withSeries({ recipe_id: id('r', 1), starts_on: saturdays[0] });
+    household.rows.activity_series_exceptions = [
+      { id: id('x', 1), series_id: SERIES, on_date: saturdays[0], moved_to: '2026-11-06' },
+    ];
+    const result = run('list_recipes', { fields: ['title', 'cooked_count'] }, household);
+    expect(result.json.items).toContainEqual(
+      expect.objectContaining({ cooked_count: saturdays.length }),
+    );
+  });
+
+  it('AC-014, AC-015: visits of an activity, without the cancelled Termin', () => {
+    const household = withSeries({ activity_id: id('q', 1) });
+    household.rows.activity_series_exceptions = [
+      { id: id('x', 1), series_id: SERIES, on_date: saturdays.at(-1), moved_to: null },
+    ];
+    const result = run('list_activities', {}, household);
+    expect(JSON.stringify(result.json.items)).toContain(saturdays.at(-2));
+    expect(JSON.stringify(result.json.items)).not.toContain(saturdays.at(-1));
+  });
+});
+
 describe('shopping_list, Dauerposten, chores, trips, articles', () => {
   it('open items of the list in store order with their amounts', () => {
     const result = run('shopping_list', {}, shoppingHousehold());

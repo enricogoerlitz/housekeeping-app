@@ -94,6 +94,7 @@ import Package from 'lucide-react-native/icons/package';
 import Palette from 'lucide-react-native/icons/palette';
 import PanelRight from 'lucide-react-native/icons/panel-right';
 import PartyPopper from 'lucide-react-native/icons/party-popper';
+import Paperclip from 'lucide-react-native/icons/paperclip';
 import Pause from 'lucide-react-native/icons/pause';
 import Pencil from 'lucide-react-native/icons/pencil';
 import PersonStanding from 'lucide-react-native/icons/person-standing';
@@ -239,6 +240,7 @@ export const icons = {
   music: Music,
   package: Package,
   palette: Palette,
+  paperclip: Paperclip,
   'party-popper': PartyPopper,
   'panel-right': PanelRight,
   pencil: Pencil,

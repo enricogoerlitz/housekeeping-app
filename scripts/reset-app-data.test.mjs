@@ -132,7 +132,7 @@ describe('the photos and videos (storage)', () => {
   });
 
   test('spec 0043, decision 8: the photo and the video bucket are emptied, in this order', () => {
-    assert.deepEqual(BUCKETS, ['household-media', 'household-videos']);
+    assert.deepEqual(BUCKETS, ['household-media', 'household-videos', 'household-documents']);
     assert.deepEqual(mediaTargets({ paths: ['hh1/'] }, 'household-videos'), [
       'ss:///household-videos/hh1',
     ]);

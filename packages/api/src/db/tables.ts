@@ -26,6 +26,8 @@ export const ID_TABLES = [
   'chores',
   'chore_events',
   'meal_plan_entries',
+  // Spec 0238: its PDFs, written only through attach_entry_file and remove_entry_file.
+  'meal_plan_entry_files',
   // Spec 0060: Dauerposten.
   'recurring_items',
   // Spec 0070: the selection.
@@ -335,6 +337,8 @@ export const WRITABLE_COLUMNS = {
   // Spec 0098: author_id is only accepted on insert, and the server overwrites it with auth.uid();
   // a comment keeps its item and its author (see PATCH_COLUMNS).
   item_comments: ['recipe_id', 'restaurant_id', 'activity_id', 'text', 'author_id'],
+  // Spec 0238: attach_entry_file and remove_entry_file write it, never apply_changes.
+  meal_plan_entry_files: [],
 } as const satisfies Record<IdTable | 'households', readonly string[]>;
 
 export type WritableTable = keyof typeof WRITABLE_COLUMNS;
@@ -452,7 +456,11 @@ export const CASCADE_CHILDREN: Partial<Record<WritableTable, readonly ChildRefer
     { table: 'activity_series_notes', column: 'series_id' },
   ],
   // Spec 0079: an entry takes its stars along; the server brings them back with "Rückgängig".
-  meal_plan_entries: [{ table: 'visit_ratings', column: 'entry_id' }],
+  // Spec 0238: and its PDFs, the same way.
+  meal_plan_entries: [
+    { table: 'visit_ratings', column: 'entry_id' },
+    { table: 'meal_plan_entry_files', column: 'entry_id' },
+  ],
   // Spec 0146: a prompt takes its pins along.
   saved_prompts: [{ table: 'saved_prompt_pins', column: 'prompt_id' }],
 };

@@ -742,6 +742,17 @@ describe('KindLine (spec 0010, D19)', () => {
     expect(screen.getByText('Bad putzen').style.textDecorationLine).toBe('line-through');
   });
 
+  it('spec 0238, AC-017: a line with a PDF carries a paperclip, one without none', () => {
+    render(
+      <>
+        <KindLine testID="with" kind="activity" title="Konzert" files />
+        <KindLine testID="without" kind="activity" title="Wandern" />
+      </>,
+    );
+    expect(screen.getByTestId('with-files').querySelector('svg')).toBeTruthy();
+    expect(screen.queryByTestId('without-files')).toBeNull();
+  });
+
   it('spec 0194, AC-019: a check box beside the line is no part of its button', () => {
     const open = vi.fn();
     const toggle = vi.fn();

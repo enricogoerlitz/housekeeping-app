@@ -399,6 +399,16 @@ Wochenplans abgeleitet („Zuletzt: vor 12 Tagen · 3 Besuche“); gespeichert w
 - **Abgrenzung:** Eine _Reservierung_ ist die Uhrzeit an einem Restaurant-Eintrag (Spec 0021), kein
   Besuch und kein Ersatz dafür.
 
+### PDF am Eintrag
+
+Eine PDF-Datei an genau einem Kalendereintrag, etwa ein Ticket oder eine Buchung (Spec 0238): bis zu
+zehn je Eintrag, je höchstens 10 MB. Der Name ist offline sichtbar, geöffnet wird nur online. Eine
+Büroklammer am Eintrag zeigt, dass er PDFs hat.
+
+- **Im Code:** `EntryFile`, `MealPlanEntry.files`, `meal_plan_entry_files`, Bucket
+  `household-documents`, `attachEntryFiles`, `removeEntryFile`
+- **Nicht verwenden:** Dokument, Anhang (das ist die Datei an einer Nachricht an den KI-Agenten)
+
 ### Geplant
 
 Der Abschnitt über den [Besuchen](#besuch) eines Rezepts, Restaurants oder einer Aktivität mit den
@@ -486,12 +496,15 @@ werden für den sichtbaren Zeitraum berechnet, nicht als Einträge gespeichert. 
 Termin kann man absagen oder verschieben (eine Ausnahme); „Serie bearbeiten“ ändert nur die Termine
 ab heute, die vergangenen bleiben (Spec 0041). Jeder Termin hat seine eigene, optionale
 [Notiz](#notiz), gespeichert zu Serie und dem eigenen Tag des Termins; ein verschobener Termin
-behält sie (Spec 0162). Die Serie selbst hat keine Notiz.
+behält sie (Spec 0162). Die Serie selbst hat keine Notiz. Ein Termin zählt überall wie ein
+Eintrag: Er kommt auf die Einkaufsliste, lässt sich bewerten und steht unter „Gekocht“ und
+„Besuche“. Sobald etwas mit ihm geschieht (Sterne, „Nicht gemacht“, Einkaufsliste, Reste), wird er
+unsichtbar zu einem eigenen Eintrag und ändert sich nicht mehr mit der Serie (Spec 0237).
 
 - **Im Code:** `ActivitySeries`, `activity_series`; Termin `SeriesOccurrence` bzw. ein berechneter
   `MealPlanEntry` mit `series`; Ausnahme `ActivitySeriesException`, `activity_series_exceptions`;
   Notiz eines Termins `SeriesNote`, `activity_series_notes`
-- **Nicht verwenden:** Wiederholung, Serientermin (für die Serie), Abo
+- **Nicht verwenden:** Wiederholung, Serientermin (für die Serie), Abo, einen Termin „übernehmen“
 - **Abgrenzung:** Ein Eintrag im Wochenplan (`meal_plan_entries`) steht an genau einem Tag; eine
   Serie hat keinen eigenen Eintrag. Der Rhythmus einer _Aufgabe_ ist keine Serie.
 

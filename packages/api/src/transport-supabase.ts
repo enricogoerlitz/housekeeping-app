@@ -84,6 +84,8 @@ interface StorageBucketLike {
 const MEDIA_BUCKET = 'household-media';
 /** The private bucket of the recipe videos (spec 0043, …_recipe_video.sql). */
 const VIDEO_BUCKET = 'household-videos';
+/** The private bucket of the PDFs of calendar entries (spec 0238, …_entry_pdfs.sql). */
+const DOCUMENT_BUCKET = 'household-documents';
 
 /** Storage status (from the answer's body: the HTTP status is 400 for most refusals) → code. */
 const STORAGE_CODES: Record<number, string> = {
@@ -185,6 +187,8 @@ const AGENT_DELETE_TIMEOUT_MS = 90_000;
 /** Spec 0075, REQ-018: one model run over the whole chat, up to 90 s. */
 const AGENT_HANDOVER_TIMEOUT_MS = 120_000;
 const VIDEO_DOWNLOAD_TIMEOUT_MS = 120_000;
+/** 10 MB over a slow phone connection. */
+const DOCUMENT_TIMEOUT_MS = 120_000;
 
 export function createSupabaseTransport(
   client: SupabaseLike,
@@ -502,6 +506,10 @@ export function createSupabaseTransport(
           }),
     setVisitComment: (entryId, comment) =>
       nothing('set_visit_comment', { entry_id: entryId, comment }),
+    attachEntryFile: (householdId, entryId, id, name) =>
+      nothing('attach_entry_file', { household_id: householdId, entry_id: entryId, id, name }),
+    removeEntryFile: (householdId, id) =>
+      parsed(z.boolean(), 'remove_entry_file', { household_id: householdId, id }),
     setTripRating: (tripId, stars, comment) =>
       nothing('set_trip_rating', { trip_id: tripId, stars, comment }),
     setSavedPromptPin: (promptId, pinned) =>
@@ -768,6 +776,35 @@ export function createSupabaseTransport(
     },
     removeVideos: async (paths) => {
       await media((bucket) => bucket.remove([...paths]), undefined, VIDEO_BUCKET);
+    },
+    uploadDocument: async (path, pdf) => {
+      // An upload that lands after the timeout stays: trying again finds it (already_exists), else
+      // the nightly sweep takes it.
+      await media(
+        (bucket) =>
+          bucket.upload(path, pdf, {
+            contentType: 'application/pdf',
+            upsert: false,
+            cacheControl: '0',
+          }),
+        undefined,
+        DOCUMENT_BUCKET,
+        DOCUMENT_TIMEOUT_MS,
+      );
+    },
+    downloadDocument: async (path, signal) => {
+      // no-store: like the photos, nothing of the PDF stays in the browser's HTTP cache.
+      const data = await media(
+        (bucket, stop) => bucket.download(path, {}, { cache: 'no-store', signal: stop }),
+        signal,
+        DOCUMENT_BUCKET,
+        DOCUMENT_TIMEOUT_MS,
+      );
+      if (!(data instanceof Blob)) throw new TransportError('permanent', 'invalid_response');
+      return data;
+    },
+    removeDocuments: async (paths) => {
+      await media((bucket) => bucket.remove([...paths]), undefined, DOCUMENT_BUCKET);
     },
     syncPull: async (request): Promise<PullResult> => {
       const raw = await parsed(RawPullResultSchema, 'sync_pull', { p_request: request });

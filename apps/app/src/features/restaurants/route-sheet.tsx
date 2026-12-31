@@ -1,7 +1,7 @@
-import type { Activity, MapsApp, Restaurant } from '@housekeeping/core';
+import { routeLinks, type Activity, type Restaurant } from '@housekeeping/core';
 import { Button, Sheet, Stack, Text } from '@housekeeping/ui';
 
-import { openRoute } from '@/lib/open-route';
+import { openLink } from '@/lib/open-link';
 
 /** Where a route goes: a restaurant, or an activity with its place name (spec 0004). */
 export type RouteTarget = Pick<Restaurant, 'name' | 'address' | 'location'> &
@@ -14,10 +14,9 @@ export function RouteSheet(props: {
   onClose: () => void;
 }) {
   const target = props.restaurant;
-  // Spec 0029, REQ-004: no empty browser window stays behind in the installed iPhone app.
-  const open = (app: MapsApp) => {
+  const open = (app: 'apple' | 'google') => {
     props.onClose();
-    openRoute(app, target);
+    openLink(routeLinks(target)[app]);
   };
   return (
     <Sheet

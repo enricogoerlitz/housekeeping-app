@@ -220,6 +220,7 @@ export function EntryLine(props: {
     ? entryReminderLabels(entry, title, data.household.timeZone)
     : undefined;
   const spoken = reminder?.accessibilityLabel ?? title;
+  const files = entry.files?.length ?? 0;
   // Spec 0158, REQ-003: who trains here; the month shows only the dots behind the name.
   const trainings = data.trainingsOf(entry);
   const trainingLines =
@@ -292,6 +293,7 @@ export function EntryLine(props: {
           stars === undefined ? undefined : formatAverage(stars),
           trainings.map((training) => training.label),
           props.place,
+          files,
         )}
         accessibilityAction={{
           label: 'Verschieben',
@@ -300,6 +302,7 @@ export function EntryLine(props: {
         tooltip={lineTooltip(entryCountRole(entry, data.recipesById), title)}
         // Spec 0071, REQ-011: the Notiz as a symbol and in the tooltip; spec 0096: as Markdown.
         note={entry.notes}
+        files={files > 0}
         noteView={
           entry.notes ? (
             <AnswerText
@@ -328,6 +331,7 @@ function withPeople(
   stars?: string,
   trainings: string[] = [],
   place?: string,
+  files = 0,
 ): string {
   return [
     label,
@@ -336,6 +340,7 @@ function withPeople(
     stars ? `${stars} Sterne` : undefined,
     trainings.length > 0 ? `Training: ${trainings.join(', ')}` : undefined,
     place,
+    files > 0 ? (files === 1 ? 'mit PDF' : `mit ${files} PDFs`) : undefined,
     notes ? `Notiz: ${notes}` : undefined,
   ]
     .filter(Boolean)

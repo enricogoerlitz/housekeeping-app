@@ -5,14 +5,16 @@
 // has to go through the Storage API (a direct delete in storage.objects leaves the file in the
 // storage backend), and only a server key may delete across households: this is the one function
 // that reads it. It deletes only names of the photo folders in household-media and, since spec
-// 0043, names of the video folders in household-videos ("videos"), nothing else.
+// 0043, names of the video folders in household-videos ("videos"), and since spec 0238 the unused
+// PDFs of calendar entries in household-documents ("documents"), nothing else.
 import { z } from 'zod';
 
 import { readLimitedBody } from '../_shared/body.ts';
 import { ConfigError, jsonResponse, requireEnv } from '../_shared/errors.ts';
 import { freshTimestamp, validSignature } from '../_shared/signature.ts';
 
-const MAX_BODY_BYTES = 128 * 1024;
+/** Three full lists of 500 names each take about 190 KB. */
+const MAX_BODY_BYTES = 256 * 1024;
 /** The database sends at most this many names per run. */
 const MAX_NAMES = 500;
 const CHUNK = 100;
@@ -27,15 +29,20 @@ const MEDIA_NAME = new RegExp(
 );
 /** The object names the video policies allow (private.video_household_id, spec 0043). */
 const VIDEO_NAME = new RegExp(`^${UUID}/recipes/${UUID}/${UUID}\\.mp4$`);
+/** The object names the PDF policies allow (private.document_household_id, spec 0238). */
+const DOCUMENT_NAME = new RegExp(`^${UUID}/entries/${UUID}/${UUID}\\.pdf$`);
 
 const RequestSchema = z
   .strictObject({
     names: z.array(z.string().regex(MEDIA_NAME)).max(MAX_NAMES),
     videos: z.array(z.string().regex(VIDEO_NAME)).max(MAX_NAMES).optional(),
+    documents: z.array(z.string().regex(DOCUMENT_NAME)).max(MAX_NAMES).optional(),
   })
-  .refine((body) => body.names.length + (body.videos?.length ?? 0) > 0);
+  .refine(
+    (body) => body.names.length + (body.videos?.length ?? 0) + (body.documents?.length ?? 0) > 0,
+  );
 
-export type SweptBucket = 'household-media' | 'household-videos';
+export type SweptBucket = 'household-media' | 'household-videos' | 'household-documents';
 
 /** Removes the names from the bucket; resolves with how many the Storage API removed. */
 export type Remover = (bucket: SweptBucket, names: string[]) => Promise<{ removed: number }>;
@@ -98,6 +105,7 @@ export async function handler(request: Request, deps: MediaSweepDeps): Promise<R
     const batches: [SweptBucket, string[]][] = [
       ['household-media', parsed.data.names],
       ['household-videos', parsed.data.videos ?? []],
+      ['household-documents', parsed.data.documents ?? []],
     ];
     for (const [bucket, names] of batches) {
       for (let start = 0; start < names.length; start += CHUNK) {

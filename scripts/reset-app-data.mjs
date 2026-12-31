@@ -23,8 +23,8 @@ import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const REF = /^[a-z]{20}$/;
-/** The buckets of the app, emptied in this order (spec 0043, decision 8: videos too). */
-export const BUCKETS = ['household-media', 'household-videos'];
+/** The buckets of the app, emptied in this order (spec 0043, decision 8: videos; spec 0238: PDFs). */
+export const BUCKETS = ['household-media', 'household-videos', 'household-documents'];
 
 /** `{ project, dataOnly }` from the arguments; throws with the reason. */
 export function parseArgs(argv) {
@@ -192,8 +192,8 @@ async function main(argv) {
   const name = projectName(project);
   const prompt = createInterface({ input: process.stdin, output: process.stdout });
   const what = dataOnly
-    ? 'Alle Haushaltsdaten, die Fotos und die Videos'
-    : 'Alle App-Daten, Aufträge, die Migrationshistorie, die Fotos und die Videos';
+    ? 'Alle Haushaltsdaten, die Fotos, die Videos und die PDFs'
+    : 'Alle App-Daten, Aufträge, die Migrationshistorie, die Fotos, die Videos und die PDFs';
   const typed = await prompt.question(
     `${what} von „${name}“ (${project}) werden gelöscht. Zum Bestätigen den Projektnamen eintippen: `,
   );

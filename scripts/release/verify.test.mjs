@@ -24,6 +24,7 @@ import {
   checkSecurityHeaders,
   checkSeedData,
   checkVersionFile,
+  checkDocumentBucket,
   checkVideoBucket,
   projectRef,
   repoFunctions,
@@ -404,6 +405,28 @@ describe('spec 0043, decision 8: video bucket', () => {
   });
 });
 
+describe('spec 0238: bucket of the PDFs at calendar entries', () => {
+  const bucket = {
+    public: false,
+    file_size_limit: 10485760,
+    allowed_mime_types: ['application/pdf'],
+  };
+
+  test('private, 10 MiB, only application/pdf: ok', () => {
+    assert.equal(checkDocumentBucket(bucket).ok, true);
+  });
+
+  test('missing, public (tickets!), larger, another type: FEHLER', () => {
+    assert.match(checkDocumentBucket(null).detail, /household-documents fehlt/);
+    assert.match(checkDocumentBucket({ ...bucket, public: true }).detail, /öffentlich/);
+    assert.match(checkDocumentBucket({ ...bucket, file_size_limit: 52428800 }).detail, /10 MiB/);
+    assert.match(
+      checkDocumentBucket({ ...bucket, allowed_mime_types: ['text/html'] }).detail,
+      /application\/pdf/,
+    );
+  });
+});
+
 describe('AC-046: photo bucket', () => {
   const bucket = { public: false, file_size_limit: 2097152, allowed_mime_types: ['image/jpeg'] };
 
@@ -578,6 +601,11 @@ describe('wiring', () => {
               allowed_mime_types: ['image/jpeg'],
             },
             sample_photo: 'c1437b0b/recipes/x.jpg',
+            document_bucket: {
+              public: false,
+              file_size_limit: 10485760,
+              allowed_mime_types: ['application/pdf'],
+            },
             video_bucket: {
               public: false,
               file_size_limit: 52428800,
@@ -658,6 +686,7 @@ describe('wiring', () => {
       'Keine Seed-Daten',
       'Foto-Bucket',
       'Video-Bucket',
+      'PDF-Bucket',
       'GraphQL ohne net (authenticated)',
     ]) {
       assert.equal(results.find((r) => r.name === name)?.ok, true, name);

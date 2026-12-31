@@ -315,6 +315,9 @@ values (tests.fx('event'), tests.fx('wg'), tests.fx('chore'), 'Bad putzen', 'don
 insert into public.meal_plan_entries (id, household_id, date, slot_id, kind, recipe_id, cook_id)
 values (tests.fx('entry'), tests.fx('wg'), current_date + 1, tests.fx('slot'), 'recipe', tests.fx('recipe'), tests.fx('enrico'));
 insert into public.visit_ratings (household_id, entry_id, member_id, stars) values (tests.fx('wg'), tests.fx('entry'), tests.fx('enrico'), 4);
+-- Spec 0238: the PDFs of an entry go with it.
+insert into public.meal_plan_entry_files (id, household_id, entry_id, name, size_bytes)
+values (gen_random_uuid(), tests.fx('wg'), tests.fx('entry'), 'Ticket.pdf', 1000);
 insert into public.recurring_items (household_id, article_id, rule, starts_on)
 values (tests.fx('wg'), tests.fx('article'), '{"type": "monthly", "day": 1}', '2026-12-01');
 insert into public.shopping_runs (id, household_id) values (tests.fx('run'), tests.fx('wg'));

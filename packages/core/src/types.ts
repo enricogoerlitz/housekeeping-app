@@ -218,6 +218,14 @@ export interface PlanEntryVariant {
   portions: number;
 }
 
+/** A PDF at a calendar entry (spec 0238). */
+export interface EntryFile {
+  id: Id;
+  /** With its ending; shown without (fileTitle). */
+  name: string;
+  sizeBytes: number;
+}
+
 export interface MealPlanEntry {
   id: Id;
   /** null = "vorgemerkt" (planned without a day). */
@@ -263,6 +271,8 @@ export interface MealPlanEntry {
   ratings?: Record<Id, number>;
   /** Spec 0098, REQ-001: a member's comment beside her stars; goes with them. */
   comments?: Record<Id, string>;
+  /** Spec 0238: its PDFs, sorted by name; undefined without any. */
+  files?: EntryFile[];
   /** Spec 0191: the server's created_at (read only); undefined until a pull brought it. */
   createdAt?: string;
   /** Spec 0191: who planned or changed it last (server-set); undefined when unknown or gone. */

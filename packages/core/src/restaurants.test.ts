@@ -7,8 +7,6 @@ import {
   priceLabel,
   restaurantVisits,
   routeLinks,
-  mapsOpening,
-  routeOpening,
   showsRoute,
 } from './restaurants';
 import type { Activity, MealPlanEntry, Restaurant } from './types';
@@ -23,72 +21,7 @@ function restaurant(partial: Partial<Restaurant> & Pick<Restaurant, 'id' | 'name
   };
 }
 
-describe('routeOpening (spec 0029, REQ-004)', () => {
-  const enzo = {
-    name: 'Trattoria Da Enzo',
-    address: 'Severinstraße 12, Köln',
-    location: { lat: 50.9271, lng: 6.958 },
-  };
-  const installed = { installedIosApp: true };
-  const browser = { installedIosApp: false };
-
-  it('AC-015: the installed iPhone app opens Apple Maps by its scheme in the same window', () => {
-    expect(routeOpening('apple', enzo, installed)).toEqual({
-      kind: 'app-scheme',
-      url: 'maps://?daddr=50.9271,6.958&q=Trattoria%20Da%20Enzo',
-    });
-  });
-
-  it('AC-016: Google Maps by its scheme, with the website as fallback (AC-017)', () => {
-    const eisstadion = { name: 'Eislaufen', placeName: 'Eisstadion Hohenschönhausen' };
-    const encoded = 'Eisstadion%20Hohensch%C3%B6nhausen';
-    expect(routeOpening('google', eisstadion, installed)).toEqual({
-      kind: 'app-scheme',
-      url: `comgooglemaps://?daddr=${encoded}`,
-      fallback: `https://www.google.com/maps/dir/?api=1&destination=${encoded}`,
-    });
-  });
-
-  it('AC-018: in a browser tab, on Android and on the desktop a new tab as before', () => {
-    expect(routeOpening('apple', enzo, browser)).toEqual({
-      kind: 'new-tab',
-      url: 'https://maps.apple.com/?daddr=50.9271,6.958&q=Trattoria%20Da%20Enzo',
-    });
-    expect(routeOpening('google', enzo, browser)).toEqual({
-      kind: 'new-tab',
-      url: 'https://www.google.com/maps/dir/?api=1&destination=50.9271,6.958',
-    });
-  });
-
-  it('spec 0069, AC-072: a place in Google Maps opens the app itself in the installed iPhone app', () => {
-    expect(mapsOpening('https://www.google.com/maps?cid=42', installed)).toEqual({
-      kind: 'app-scheme',
-      url: 'comgooglemapsurl://www.google.com/maps?cid=42',
-      fallback: 'https://www.google.com/maps?cid=42',
-    });
-    expect(mapsOpening('https://maps.app.goo.gl/abc', installed).kind).toBe('app-scheme');
-    expect(mapsOpening('https://maps.apple.com/?q=Enzo', installed)).toEqual({
-      kind: 'app-scheme',
-      url: 'maps://?q=Enzo',
-    });
-  });
-
-  it('security check G3 (finding 4): text that merely contains a map link is no map link', () => {
-    const sneaky = 'javascript:alert(1)//https://www.google.com/maps?cid=42';
-    expect(mapsOpening(sneaky, installed)).toEqual({ kind: 'new-tab', url: sneaky });
-  });
-
-  it('spec 0069, AC-072: elsewhere, and for a link that is no map, a new tab', () => {
-    expect(mapsOpening('https://www.google.com/maps?cid=42', browser)).toEqual({
-      kind: 'new-tab',
-      url: 'https://www.google.com/maps?cid=42',
-    });
-    expect(mapsOpening('https://maps.google.com.evil.example/x', installed)).toEqual({
-      kind: 'new-tab',
-      url: 'https://maps.google.com.evil.example/x',
-    });
-  });
-
+describe('Apple devices (spec 0029, REQ-004)', () => {
   it('spec 0198, AC-004: an Apple touch device is an iPhone or an iPad, never a Mac or Android', () => {
     expect(isAppleTouchDevice({ userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 26_1)' })).toBe(
       true,
@@ -130,23 +63,32 @@ describe('routeLinks', () => {
       location: { lat: 50.9271, lng: 6.958 },
     });
     expect(routeLinks(enzo)).toEqual({
-      apple: 'https://maps.apple.com/?daddr=50.9271,6.958&q=Trattoria%20Da%20Enzo',
+      apple:
+        'https://maps.apple.com/?daddr=50.9271,6.958&q=Trattoria%20Da%20Enzo&saddr=Current%20Location',
       google: 'https://www.google.com/maps/dir/?api=1&destination=50.9271,6.958',
     });
+  });
+
+  it('spec 0237, AC-003: Apple Maps starts at the current location, so an open route is replaced', () => {
+    const links = routeLinks({ name: 'Enzo', location: { lat: 1, lng: 2 } });
+    expect(new URL(links.apple).searchParams.get('saddr')).toBe('Current Location');
+    expect(new URL(links.apple).searchParams.get('daddr')).toBe('1,2');
   });
 
   it('routes to the encoded name and address without coordinates', () => {
     const links = routeLinks({ name: 'Bar & Grill #1', address: 'Ring 1, Köln' });
     const encoded = 'Bar%20%26%20Grill%20%231%2C%20Ring%201%2C%20K%C3%B6ln';
     expect(links).toEqual({
-      apple: `https://maps.apple.com/?daddr=${encoded}`,
+      apple: `https://maps.apple.com/?daddr=${encoded}&saddr=Current%20Location`,
       google: `https://www.google.com/maps/dir/?api=1&destination=${encoded}`,
     });
   });
 
   it('URL-encodes the name next to coordinates', () => {
     const links = routeLinks({ name: 'A&B?x=1', location: { lat: 1, lng: 2 } });
-    expect(links.apple).toBe('https://maps.apple.com/?daddr=1,2&q=A%26B%3Fx%3D1');
+    expect(links.apple).toBe(
+      'https://maps.apple.com/?daddr=1,2&q=A%26B%3Fx%3D1&saddr=Current%20Location',
+    );
   });
 
   it('AC-014 (0004): routes an activity to its place, labelled with the place name', () => {
@@ -161,7 +103,8 @@ describe('routeLinks', () => {
       remembered: true,
     };
     expect(routeLinks(eislaufen)).toEqual({
-      apple: 'https://maps.apple.com/?daddr=52.55,13.5&q=Eisstadion%20Hohensch%C3%B6nhausen',
+      apple:
+        'https://maps.apple.com/?daddr=52.55,13.5&q=Eisstadion%20Hohensch%C3%B6nhausen&saddr=Current%20Location',
       google: 'https://www.google.com/maps/dir/?api=1&destination=52.55,13.5',
     });
   });
@@ -174,7 +117,7 @@ describe('routeLinks', () => {
     });
     const encoded = 'Eisstadion%2C%20Konrad-Wolf-Stra%C3%9Fe%202%2C%20Berlin';
     expect(links).toEqual({
-      apple: `https://maps.apple.com/?daddr=${encoded}`,
+      apple: `https://maps.apple.com/?daddr=${encoded}&saddr=Current%20Location`,
       google: `https://www.google.com/maps/dir/?api=1&destination=${encoded}`,
     });
   });

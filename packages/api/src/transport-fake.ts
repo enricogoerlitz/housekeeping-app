@@ -90,6 +90,10 @@ import {
   type Workout,
   WorkoutSchema,
   MAX_ENTRY_NOTES,
+  ENTRY_FILE_MAX_BYTES,
+  ENTRY_FILES_MAX,
+  entryFilePath,
+  isEntryFilePath,
 } from '@housekeeping/core';
 
 import {
@@ -187,6 +191,8 @@ type RpcName =
   | 'clear_selection'
   | 'set_visit_rating'
   | 'set_visit_comment'
+  | 'attach_entry_file'
+  | 'remove_entry_file'
   | 'set_trip_rating'
   | 'set_saved_prompt_pin'
   | 'rate_occurrence'
@@ -284,6 +290,8 @@ export interface FakeServer {
   ): void;
   /** A stored video (bucket household-videos). */
   video(path: string): Blob | undefined;
+  /** A stored PDF (bucket household-documents, spec 0238). */
+  document(path: string): Blob | undefined;
   calls: { userId: string; fn: string }[];
 }
 
@@ -1417,6 +1425,7 @@ export function createFakeServer(): FakeServer {
   const imageAddresses = new Map<string, Blob>();
   const media = new Map<string, Blob>();
   const videos = new Map<string, Blob>();
+  const documents = new Map<string, Blob>();
   const videoAddresses = new Map<
     string,
     { video: Blob | 'video_unavailable' | 'video_too_large'; coverUrl?: string }
@@ -2903,6 +2912,7 @@ export function createFakeServer(): FakeServer {
           if (op.table === 'meal_plan_entries') {
             tables = restoreVisitRatings(userId, householdId, tables, op.row.id);
             tables = restoreTrainings(userId, householdId, tables, op.row.id);
+            tables = restoreEntryFiles(userId, householdId, tables, op.row.id);
           }
           if (op.table === 'activity_series_exceptions') {
             tables = movePlans(tables, atOccurrence(inserted));
@@ -2994,6 +3004,7 @@ export function createFakeServer(): FakeServer {
           if (op.table === 'meal_plan_entries') {
             keepVisitRatings(userId, householdId, tables, op.id);
             keepTrainings(userId, householdId, tables, op.id);
+            keepEntryFiles(userId, householdId, tables, op.id);
           }
           if (op.table === 'trips') keepTripRatings(userId, householdId, tables, op.id);
           // item_comments_delete (spec 0098, AC-011): RLS hides a foreign comment from the delete;
@@ -3211,6 +3222,69 @@ export function createFakeServer(): FakeServer {
       tables = withRow(tables, target.ratings, { ...now, from_entry_id: entryId });
     }
     return tables;
+  }
+
+  /** meal_plan_entries_keep_files (spec 0238, AC-014). */
+  const keptFiles = new Map<string, { by: string; at: number; files: Row[] }>();
+  function keepEntryFiles(
+    userId: string,
+    householdId: string,
+    tables: TableRows,
+    id: string,
+  ): void {
+    const files = Object.values(tables.meal_plan_entry_files ?? {}).filter(
+      (row) => row.entry_id === id,
+    );
+    if (files.length === 0) keptFiles.delete(`${householdId}:${id}`);
+    else keptFiles.set(`${householdId}:${id}`, { by: userId, at: Date.now(), files });
+  }
+
+  /** meal_plan_entries_restore_files. */
+  function restoreEntryFiles(
+    userId: string,
+    householdId: string,
+    tables: TableRows,
+    id: string,
+  ): TableRows {
+    const key = `${householdId}:${id}`;
+    const kept = keptFiles.get(key);
+    if (!kept || kept.by !== userId || kept.at <= Date.now() - RESTORABLE_MS) return tables;
+    keptFiles.delete(key);
+    return withRows(tables, 'meal_plan_entry_files', kept.files.map(withoutTimestamps));
+  }
+
+  /** private.attach_entry_file (spec 0238). */
+  function attachEntryFile(
+    userId: string,
+    householdId: string,
+    entryId: string,
+    id: string,
+    name: string,
+  ): void {
+    if (!isMember(userId, householdId)) throw new TransportError('permanent', 'not_member', 403);
+    transaction(householdId, (tables) => {
+      if (!tables.meal_plan_entries?.[entryId]) {
+        throw new TransportError('permanent', 'entry_not_found', 404);
+      }
+      const files = Object.values(tables.meal_plan_entry_files ?? {}).filter(
+        (row) => row.entry_id === entryId,
+      );
+      if (files.some((row) => row.id === id)) return [tables, undefined];
+      const pdf = documents.get(entryFilePath(householdId, entryId, id));
+      if (!pdf) throw new TransportError('permanent', 'file_not_found', 404);
+      if (files.length >= ENTRY_FILES_MAX) throw reject('too_many_files');
+      const row = { id, household_id: householdId, entry_id: entryId, name, size_bytes: pdf.size };
+      return [withRow(tables, 'meal_plan_entry_files', row), undefined];
+    });
+  }
+
+  /** private.remove_entry_file (spec 0238). */
+  function removeEntryFile(userId: string, householdId: string, id: string): boolean {
+    if (!isMember(userId, householdId)) throw new TransportError('permanent', 'not_member', 403);
+    return transaction(householdId, (tables) => {
+      if (!tables.meal_plan_entry_files?.[id]) return [tables, false];
+      return [withoutRows(tables, 'meal_plan_entry_files', [id]), true];
+    });
   }
 
   /** The kept ratings of persons who are still members, as the restoring triggers insert them. */
@@ -3929,6 +4003,11 @@ export function createFakeServer(): FakeServer {
   function videoHousehold(userId: string, path: string): string | undefined {
     const [, householdId] = VIDEO_PATH.exec(path) ?? [];
     return householdId && isMember(userId, householdId) ? householdId : undefined;
+  }
+
+  function documentHousehold(userId: string, path: string): string | undefined {
+    const householdId = path.split('/')[0] ?? '';
+    return isEntryFilePath(path) && isMember(userId, householdId) ? householdId : undefined;
   }
 
   type VideoEntry = { path: string; url?: string; poster?: string };
@@ -4908,6 +4987,9 @@ export function createFakeServer(): FakeServer {
           return [
             ...[...media.keys()].filter((path) => mediaHousehold(userId, path) === householdId),
             ...[...videos.keys()].filter((path) => videoHousehold(userId, path) === householdId),
+            ...[...documents.keys()].filter(
+              (path) => documentHousehold(userId, path) === householdId,
+            ),
           ].sort();
         }),
 
@@ -4919,7 +5001,9 @@ export function createFakeServer(): FakeServer {
           }
           if (memberIdsOf(householdId).length > 1) throw reject('not_last_member');
           if (
-            [...media.keys(), ...videos.keys()].some((path) => path.startsWith(`${householdId}/`))
+            [...media.keys(), ...videos.keys(), ...documents.keys()].some((path) =>
+              path.startsWith(`${householdId}/`),
+            )
           ) {
             throw reject('media_remaining');
           }
@@ -5037,6 +5121,12 @@ export function createFakeServer(): FakeServer {
         ),
       setVisitComment: (entryId, comment) =>
         run(userId, 'set_visit_comment', () => setVisitComment(userId, entryId, comment)),
+      attachEntryFile: (householdId, entryId, id, name) =>
+        run(userId, 'attach_entry_file', () =>
+          attachEntryFile(userId, householdId, entryId, id, name),
+        ),
+      removeEntryFile: (householdId, id) =>
+        run(userId, 'remove_entry_file', () => removeEntryFile(userId, householdId, id)),
       setTripRating: (tripId, stars, comment) =>
         run(userId, 'set_trip_rating', () => setTripRating(userId, tripId, stars, comment)),
       setSavedPromptPin: (promptId, pinned) =>
@@ -5294,6 +5384,28 @@ export function createFakeServer(): FakeServer {
         run(userId, 'storage_remove', () => {
           for (const path of paths) if (videoHousehold(userId, path)) videos.delete(path);
         }),
+      uploadDocument: (path, pdf) =>
+        run(userId, 'storage_upload', () => {
+          if (pdf.size > ENTRY_FILE_MAX_BYTES) {
+            throw new TransportError('permanent', 'too_large', 413);
+          }
+          if (!documentHousehold(userId, path)) {
+            throw new TransportError('permanent', 'access_denied', 403);
+          }
+          if (documents.has(path)) throw new TransportError('permanent', 'already_exists', 409);
+          documents.set(path, pdf);
+        }),
+      downloadDocument: (path, signal) =>
+        run(userId, 'storage_download', () => {
+          if (signal?.aborted) throw new TransportError('transient', 'aborted', 0);
+          const pdf = documentHousehold(userId, path) ? documents.get(path) : undefined;
+          if (!pdf) throw new TransportError('permanent', 'not_found', 404);
+          return pdf;
+        }),
+      removeDocuments: (paths) =>
+        run(userId, 'storage_remove', () => {
+          for (const path of paths) if (documentHousehold(userId, path)) documents.delete(path);
+        }),
 
       syncPull: (request) =>
         run(userId, 'sync_pull', () => withCompositeIds(syncPull(userId, request))),
@@ -5392,6 +5504,7 @@ export function createFakeServer(): FakeServer {
       ai = next;
     },
     media: (path) => media.get(path),
+    document: (path) => documents.get(path),
     setVideoAddress: (url, video, coverUrl) => {
       videoAddresses.set(url, coverUrl ? { video, coverUrl } : { video });
     },

@@ -700,6 +700,21 @@ describe('Stars (spec 0011, REQ-004)', () => {
 });
 
 describe('TextField', () => {
+  it('spec 0238: takes a button beside its label, and the label stays the name of the field alone', () => {
+    const onPress = vi.fn();
+    render(
+      <TextField
+        label="Notiz"
+        value=""
+        labelRight={<IconButton icon="paperclip" label="PDF hinzufügen" onPress={onPress} />}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'PDF hinzufügen' }));
+    expect(onPress).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('textbox', { name: 'Notiz' })).toBeTruthy();
+    expect(document.activeElement?.tagName).not.toBe('INPUT');
+  });
+
   const scrollIntoView = vi.fn();
   afterEach(() => {
     scrollIntoView.mockReset();
