@@ -103,6 +103,9 @@ Bereichsfarbe. Bereichsfarben hell: Essen `#F5E3DB`, Plan `#F3EACB`, Liste `#DCE
 die App hell ist: Bühne in dessen `bg` (fast schwarz), ✕ als `soft`-Knopf mit hellem Zeichen. So
 wirkt das Foto wie in der Fotos-App und nichts Helles lenkt ab.
 
+**Dokument im Vollbild (`ViewerFrame`, Spec 0238):** folgt dem Modus der App: Leiste auf `surface` mit Titel, Knöpfen und ✕,
+Umfeld auf `surfaceSunken`. Die Seiten einer PDF sind immer weiß, auch im dunklen Modus, damit QR-Codes lesbar bleiben.
+
 Mitgliederfarben (Avatare) kommen aus den Daten, nicht aus dem Theme, und sind dunkel genug für
 weiße Initialen.
 

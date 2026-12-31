@@ -11,7 +11,7 @@
     "build:web": "node scripts/build-web.mjs",
     "lint": "eslint . --max-warnings=0",
     "typecheck": "tsc --noEmit",
-    "test": "node --test scripts/app-config.test.mjs scripts/app-variant.test.mjs scripts/check-web-export.test.mjs scripts/theme-boot.test.mjs scripts/url-params-usage.test.mjs scripts/list-state.test.mjs scripts/stack-options.test.mjs scripts/startup-images.test.mjs scripts/sw.test.mjs scripts/font-preload.test.mjs scripts/speech-device.test.mjs scripts/text-inputs.test.mjs scripts/kept-drafts.test.mjs scripts/page-css.test.mjs scripts/keyboard-traits.test.mjs scripts/a11y-0194.test.mjs scripts/shared-helpers.test.mjs scripts/sport-0200.test.mjs scripts/a11y-0205.test.mjs scripts/agent-0204.test.mjs scripts/agent-0210.test.mjs scripts/fix-0208.test.mjs scripts/einkauf-0207.test.mjs scripts/tastatur-0212.test.mjs scripts/einkauf-0215.test.mjs scripts/meal-0215.test.mjs scripts/fix-0215.test.mjs scripts/agent-0216.test.mjs scripts/kalender-0218.test.mjs scripts/einkauf-0220.test.mjs scripts/fix-0221.test.mjs scripts/getipptes-0224.test.mjs scripts/serien-0237.test.mjs"
+    "test": "node --test scripts/app-config.test.mjs scripts/app-variant.test.mjs scripts/check-web-export.test.mjs scripts/theme-boot.test.mjs scripts/url-params-usage.test.mjs scripts/list-state.test.mjs scripts/stack-options.test.mjs scripts/startup-images.test.mjs scripts/sw.test.mjs scripts/font-preload.test.mjs scripts/speech-device.test.mjs scripts/text-inputs.test.mjs scripts/kept-drafts.test.mjs scripts/page-css.test.mjs scripts/keyboard-traits.test.mjs scripts/a11y-0194.test.mjs scripts/shared-helpers.test.mjs scripts/sport-0200.test.mjs scripts/a11y-0205.test.mjs scripts/agent-0204.test.mjs scripts/agent-0210.test.mjs scripts/fix-0208.test.mjs scripts/einkauf-0207.test.mjs scripts/tastatur-0212.test.mjs scripts/einkauf-0215.test.mjs scripts/meal-0215.test.mjs scripts/fix-0215.test.mjs scripts/agent-0216.test.mjs scripts/kalender-0218.test.mjs scripts/einkauf-0220.test.mjs scripts/fix-0221.test.mjs scripts/getipptes-0224.test.mjs scripts/serien-0237.test.mjs scripts/pdf-0238.test.mjs scripts/pdf-am-eintrag-0238.test.mjs"
   },
   "dependencies": {
     "@housekeeping/api": "workspace:*",
@@ -29,6 +29,7 @@
     "expo-splash-screen": "~58.0.14",
     "expo-system-ui": "~58.0.7",
     "jspdf": "4.2.1",
+    "pdfjs-dist": "6.5.438",
     "react": "19.3.0",
     "react-dom": "19.3.0",
     "react-native": "0.88.1",

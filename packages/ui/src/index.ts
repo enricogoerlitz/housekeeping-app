@@ -139,6 +139,7 @@ export { InfoHint } from './info-hint';
 export { createRequestSlot } from './request-slot';
 export { openBackLayers, subscribeBackLayers, useBackLayer, type BackLayer } from './back-layer';
 export { PhotoViewer, ViewerPhoto } from './photo-viewer';
+export { ViewerFrame } from './viewer-frame';
 export { MediaGallery } from './media-gallery';
 export { InfiniteList } from './infinite-list';
 export {

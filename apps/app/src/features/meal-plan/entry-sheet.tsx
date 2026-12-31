@@ -96,6 +96,7 @@ import { AddToCalendar, appLink } from '@/features/calendar/add-to-calendar';
 import { useMoveEntry } from '@/features/calendar/move-entry';
 import { PlanDateCalendar } from '@/lib/plan-date-calendar';
 import { useOpenActivity } from '@/features/activities/navigation';
+import { EntryFilesSection } from '@/features/documents/entry-files-section';
 import { ingredientCountLabel } from '@/features/recipes/ingredient-group-tree';
 import { useOpenRecipe } from '@/features/recipes/navigation';
 import { useOpenRestaurant } from '@/features/restaurants/navigation';
@@ -960,6 +961,8 @@ export function EntrySheet(props: {
             ) : null}
           </Row>
         ) : null}
+        {/* Spec 0238: tickets near the top, to be shown quickly. A proposal only shows its change. */}
+        {proposal || gone ? null : <EntryFilesSection entry={entry} />}
         {/* Spec 0136, REQ-006; spec 0158, REQ-004: the trainings at an activity with a Sportart. */}
         {activity ? (
           <EntryTrainingSection entry={entry} title={title} onClose={props.onClose} />
@@ -1119,7 +1122,7 @@ export function EntrySheet(props: {
               <Text variant="small" color="muted" testID="entry-repeat-hint">
                 {ratedVisit
                   ? 'Ein bewerteter Termin bleibt einmalig.'
-                  : 'Wird beim Schließen zur Serie ab diesem Tag.'}
+                  : `Wird beim Schließen zur Serie ab diesem Tag.${entry.files ? ' Die PDFs bleiben nur an diesem.' : ''}`}
               </Text>
             ) : null}
           </View>

@@ -13,6 +13,7 @@ import {
   plannedAllLabel,
   withTime,
   type Activity,
+  type EntryFile,
   type ISODate,
   type MealPlanEntry,
   type Recipe,
@@ -39,6 +40,7 @@ import { Pressable, ScrollView, View } from 'react-native';
 
 import { useOpenActivity } from '@/features/activities/navigation';
 import { SeriesOccurrenceSheet } from '@/features/activities/series-occurrence-sheet';
+import { EntryFileViewer } from '@/features/documents/entry-files-section';
 import { EntryPicture } from '@/features/meal-plan/entry-picture';
 import { EntrySheet } from '@/features/meal-plan/entry-sheet';
 import { kindBadge } from '@/features/meal-plan/kind-badges';
@@ -361,6 +363,8 @@ function PlannedCard(props: {
   const hover = useHover();
   const badge = badgeFor(props.entry, props.collection === true);
   const [noteOpen, setNoteOpen] = useState(false);
+  const [fileOpen, setFileOpen] = useState<EntryFile>();
+  const files = props.entry.files ?? [];
   const note = props.entry.notes;
   const content = (hovered: boolean) => (
     <Surface
@@ -453,6 +457,37 @@ function PlannedCard(props: {
             />
           ) : null}
         </View>
+      ) : null}
+      {/* Spec 0238, AC-017: the PDFs in the photo's free corner. A single one opens at once (the
+          ticket at the door), several are chosen in the entry's window. */}
+      {files.length > 0 ? (
+        <View
+          pointerEvents="box-none"
+          style={{
+            position: 'absolute',
+            top: 0,
+            left: 0,
+            right: 0,
+            aspectRatio: PHOTO_RATIO,
+            alignItems: 'flex-end',
+            justifyContent: 'flex-end',
+            padding: 4,
+          }}
+        >
+          <CircleButton
+            icon="paperclip"
+            label={files.length === 1 ? 'PDF öffnen' : `${files.length} PDFs`}
+            onPress={() => (files.length === 1 ? setFileOpen(files[0]) : props.onEntry?.())}
+            testID={`today-files-${props.entry.id}`}
+          />
+        </View>
+      ) : null}
+      {fileOpen ? (
+        <EntryFileViewer
+          entryId={props.entry.id}
+          file={fileOpen}
+          onClose={() => setFileOpen(undefined)}
+        />
       ) : null}
       {note && noteOpen ? (
         <TodayNoteSheet

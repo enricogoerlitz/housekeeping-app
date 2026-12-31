@@ -56,11 +56,14 @@ import {
   type ISODate,
   type MealSlot,
   type Id,
+  type MealPlanEntry,
   type RepeatDraft,
   type TimeOfDay,
+  weekDates,
 } from '@housekeeping/core';
 import {
   afterSheetLeaves,
+  handOverWindow,
   Button,
   ChoiceChips,
   Icon,
@@ -78,7 +81,9 @@ import { useState } from 'react';
 import { View } from 'react-native';
 
 import { AddToCalendar, appLink } from '@/features/calendar/add-to-calendar';
+import { EntryFilesSection } from '@/features/documents/entry-files-section';
 import { EntryPhoto } from '@/features/meal-plan/entry-photo';
+import { EntrySheet } from '@/features/meal-plan/entry-sheet';
 import { ENTRY_EXAMPLES } from '@/features/meal-plan/labels';
 import { EaterPicker } from '@/features/meal-plan/plan-fields';
 import { discardFirst } from '@/features/shell/confirm-dialog';
@@ -249,6 +254,10 @@ export function SeriesOccurrenceSheet(props: {
   // Spec 0237, REQ-002: "Route" and the pantry check in place of the window, as at an entry.
   const [routeOpen, setRouteOpen] = useState(false);
   const [toList, setToList] = useState(false);
+  // Spec 0238, AC-005: the Termin while its PDFs are sent (it leaves the series on the way), then
+  // the entry it became; the window goes on as that entry's.
+  const [attaching, setAttaching] = useState<MealPlanEntry>();
+  const [entryId, setEntryId] = useState<Id>();
   // "Serie bearbeiten": what is typed, kept until "Speichern" or "Zurück" (spec 0126, REQ-002).
   const [draft, setDraft] = useState<SeriesDraft>();
   const [errors, setErrors] = useState<SeriesErrors>({});
@@ -265,6 +274,17 @@ export function SeriesOccurrenceSheet(props: {
       )
     : undefined;
   const trainings = useWorkoutsAtEntry(termin);
+  if (entryId) {
+    return (
+      <EntrySheet
+        entryId={entryId}
+        weekDates={weekDates(shownOn)}
+        onClose={props.onClose}
+        suspended={props.suspended}
+        over={props.over}
+      />
+    );
+  }
   if (!series) return null;
   const exception = exceptions.find(
     (candidate) => candidate.seriesId === series.id && candidate.on === props.on,
@@ -320,6 +340,7 @@ export function SeriesOccurrenceSheet(props: {
         activitiesById: activity ? { [activity.id]: activity } : {},
       })
     : undefined;
+  const filesAt = termin ?? attaching;
   const notesDirty = occurrenceNotesChanged(notesDraft, termin?.notes);
   // Spec 0171, REQ-004 (TF-10): "Serie bearbeiten" asks before dropping what was changed.
   const editDirty =
@@ -568,6 +589,17 @@ export function SeriesOccurrenceSheet(props: {
               </Row>
             ) : null}
           </Stack>
+          {filesAt ? (
+            <EntryFilesSection
+              entry={filesAt}
+              saveFirst={notesFirst}
+              onAttach={() => setAttaching(termin)}
+              onOwnEntry={(id) => {
+                handOverWindow();
+                setEntryId(id);
+              }}
+            />
+          ) : null}
           {/* Spec 0162, REQ-001: the Notiz of this Termin, as on a plan entry (Markdown). */}
           <OccurrenceNotes
             seriesId={series.id}
