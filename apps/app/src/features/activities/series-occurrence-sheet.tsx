@@ -81,7 +81,13 @@ import { useState } from 'react';
 import { View } from 'react-native';
 
 import { AddToCalendar, appLink } from '@/features/calendar/add-to-calendar';
-import { EntryFilesSection } from '@/features/documents/entry-files-section';
+import {
+  EntryFilesButton,
+  EntryFilesList,
+  EntryFilesProblem,
+  useEntryFiles,
+  type EntryFilesProps,
+} from '@/features/documents/entry-files-section';
 import { EntryPhoto } from '@/features/meal-plan/entry-photo';
 import { EntrySheet } from '@/features/meal-plan/entry-sheet';
 import { ENTRY_EXAMPLES } from '@/features/meal-plan/labels';
@@ -258,6 +264,7 @@ export function SeriesOccurrenceSheet(props: {
   // the entry it became; the window goes on as that entry's.
   const [attaching, setAttaching] = useState<MealPlanEntry>();
   const [entryId, setEntryId] = useState<Id>();
+  const files = useEntryFiles();
   // "Serie bearbeiten": what is typed, kept until "Speichern" or "Zurück" (spec 0126, REQ-002).
   const [draft, setDraft] = useState<SeriesDraft>();
   const [errors, setErrors] = useState<SeriesErrors>({});
@@ -378,6 +385,17 @@ export function SeriesOccurrenceSheet(props: {
     );
   };
   // Spec 0237: a typed Notiz goes with the Termin onto its entry; refused, the window stays.
+  const filesProps: EntryFilesProps | undefined = filesAt && {
+    entry: filesAt,
+    files,
+    saveFirst: notesFirst,
+    onSending: (sending) => setAttaching(sending ? termin : undefined),
+    onOwnEntry: (id) => {
+      handOverWindow();
+      setEntryId(id);
+    },
+  };
+
   const openList = () => {
     const saving = notesFirst();
     if (saving)
@@ -591,23 +609,15 @@ export function SeriesOccurrenceSheet(props: {
               </Row>
             ) : null}
           </Stack>
-          {filesAt ? (
-            <EntryFilesSection
-              entry={filesAt}
-              saveFirst={notesFirst}
-              onSending={(sending) => setAttaching(sending ? termin : undefined)}
-              onOwnEntry={(id) => {
-                handOverWindow();
-                setEntryId(id);
-              }}
-            />
-          ) : null}
+          {filesAt ? <EntryFilesList entry={filesAt} files={files} /> : null}
+          {filesProps ? <EntryFilesProblem {...filesProps} /> : null}
           {/* Spec 0162, REQ-001: the Notiz of this Termin, as on a plan entry (Markdown). */}
           <OccurrenceNotes
             seriesId={series.id}
             on={props.on}
             notes={termin?.notes}
             draft={notesDraft}
+            beside={filesProps ? <EntryFilesButton {...filesProps} /> : undefined}
             onDraft={setNotesDraft}
             disabled={locked}
             hint={online.hint}

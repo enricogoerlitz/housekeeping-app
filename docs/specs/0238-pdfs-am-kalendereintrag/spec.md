@@ -24,8 +24,8 @@ ohne Mail-Suche und ohne die App zu verlassen.
 **REQ-001 — PDFs anhängen.** An jedem Kalendereintrag (Rezept, Restaurant, Aktivität, Text, Reste, vorgemerkt) stehen bis zu
 10 PDFs. Offline lesend: die Namen sind sichtbar, anhängen geht nur online (die Datei muss hochgeladen werden).
 
-- AC-001: Angenommen ein Eintrag im Kalender · Wenn ich „PDF hinzufügen“ tippe und eine oder mehrere Dateien wähle · Dann stehen
-  sie mit Namen am Eintrag, auch beim anderen Mitglied
+- AC-001: Angenommen ein Eintrag im Kalender · Wenn ich die Büroklammer neben „Notiz“ tippe und eine oder mehrere Dateien wähle ·
+  Dann stehen sie mit Namen oben am Eintrag, auch beim anderen Mitglied
 - AC-002: Angenommen am Eintrag hängen 9 PDFs · Wenn ich drei wähle · Dann wird keine angehängt und „Höchstens 10 PDFs je
   Eintrag“ erscheint; der Server lehnt die elfte auch ab, wenn zwei Geräte zugleich anhängen
 - AC-003: Angenommen eine Datei über 10 MB oder eine, deren Inhalt keine PDF ist · Wenn ich sie mit anderen wähle · Dann nennt
@@ -80,6 +80,9 @@ ohne Mail-Suche und ohne die App zu verlassen.
 8. PDFs am Eintrag stehen nach Namen sortiert; angezeigt wird der Name ohne „.pdf“.
 9. In der Übersicht öffnet die Büroklammer eine einzelne PDF sofort (Ticket am Einlass); bei mehreren öffnet sie den Eintrag.
 10. Ein Termin einer Serie wird beim Anhängen im offenen Fenster zum Eintrag; eine getippte Notiz wird vorher gespeichert.
+11. Anhängen ist selten: im Fenster nur eine kleine Büroklammer rechts neben „Notiz“, kein Knopf mit Text (Enrico, Preview
+    31.12.2026: „viel zu groß“). Die angehängten PDFs stehen oben, wo man ein Ticket ohne Scrollen findet; Meldungen und
+    „Erneut versuchen“ stehen bei der Büroklammer.
 
 ## Daten
 
@@ -120,5 +123,8 @@ persönliche Daten enthalten (Namen, Buchungsnummern); nur Mitglieder des Hausha
   versuchen“, entfernen und „Rückgängig“, Obergrenze, offline, Serie, Termin, präparierte und beschädigte Dateien.
 - **iPhone-Simulator, installierte App** (hell und dunkel): zwei PDFs aus „Dateien“ anhängen, mit einem Tipp von der Übersicht
   öffnen, mit zwei Fingern zoomen, teilen, mit der Rand-Geste zurück.
+- **Rückmeldung Preview 31.12.:** Büroklammer neben „Notiz“ statt Knopf mit Text (Entscheidung 11). Tests zuerst rot,
+  Klicktest 390 px hell und Desktop dunkel, iPhone-Simulator hell. Dabei gefunden: Hinweise an Symbolen lagen in jedem
+  Fenster dahinter, behoben (`tooltip.test.tsx`).
 - **Nicht geprüft:** echtes iPhone und Android-Gerät; die Header auf Azure (kommt mit der Preview). Die e2e-Datei
   `rundgang-pdf-0238.spec.ts` läuft erst mit der vollen Suite vor dem Release.

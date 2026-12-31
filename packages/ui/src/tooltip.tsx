@@ -193,7 +193,8 @@ function TooltipBox(props: {
           left: place?.left ?? 0,
           top: place?.top ?? 0,
           opacity: place ? 1 : 0,
-          zIndex: 1000,
+          // Above an open window (react-native-web's Modal: 9999), like a toast.
+          zIndex: 10000,
           maxWidth: MAX_WIDTH,
           paddingVertical: 6,
           paddingHorizontal: 10,

@@ -98,66 +98,145 @@ export function EntryFileViewer(props: { entryId: Id; file: EntryFile; onClose: 
   );
 }
 
-/**
- * Spec 0238, REQ-001, REQ-003: the PDFs of an entry in its window: names to open, "PDF
- * hinzufügen", ✕ with "Rückgängig". Everything happens at once, nothing waits for "Fertig".
- */
-export function EntryFilesSection(props: {
+interface EntryFilesState {
+  sending: boolean;
+  setSending: (sending: boolean) => void;
+  outcome: Outcome | undefined;
+  setOutcome: (outcome: Outcome | undefined) => void;
+  /** False once the window has gone. */
+  shown: { readonly current: boolean };
+}
+
+/** What is on its way in a window; held by it, since list, paperclip and message stand apart. */
+export function useEntryFiles(): EntryFilesState {
+  const [sending, setSending] = useState(false);
+  const [outcome, setOutcome] = useState<Outcome>();
+  const shown = useRef(true);
+  useEffect(() => {
+    shown.current = true;
+    return () => {
+      shown.current = false;
+    };
+  }, []);
+  return { sending, setSending, outcome, setOutcome, shown };
+}
+
+export interface EntryFilesProps {
   entry: MealPlanEntry;
+  files: EntryFilesState;
   /** A typed text to save before a Termin becomes an entry of its own; rejected, nothing is sent. */
   saveFirst?: () => Promise<void> | undefined;
   /** While PDFs are on their way the window holds back what would act on another state of it. */
   onSending?: (sending: boolean) => void;
   /** AC-005: the Termin is an entry of its own now. */
   onOwnEntry?: (entryId: Id) => void;
-}) {
-  const { entry } = props;
-  const online = useOnlineOnly();
-  const [sending, setSending] = useState(false);
-  const [outcome, setOutcome] = useState<Outcome>();
-  const [open, setOpen] = useState<EntryFile>();
-  const mounted = useRef(true);
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
-  const files = entry.files ?? [];
-  const full = files.length >= ENTRY_FILES_MAX;
+}
 
+async function attach(props: EntryFilesProps, picked: readonly PickedPdf[]): Promise<void> {
+  const { entry, files } = props;
   const busy = (now: boolean) => {
-    setSending(now);
+    files.setSending(now);
     props.onSending?.(now);
   };
-
-  const attach = async (picked: readonly PickedPdf[]) => {
-    setOutcome(undefined);
-    busy(true);
-    try {
-      await props.saveFirst?.();
-    } catch {
-      // The window has said why.
-      busy(false);
-      return;
-    }
-    const next = await send(entry, picked);
+  files.setOutcome(undefined);
+  busy(true);
+  try {
+    await props.saveFirst?.();
+  } catch {
+    // The window has said why.
     busy(false);
-    if (!mounted.current) {
-      toastOutcome(next);
-      return;
-    }
-    if (next.entryId !== entry.id && props.onOwnEntry) {
-      toastOutcome(next);
-      props.onOwnEntry(next.entryId);
-      return;
-    }
-    if (next.messages.length > 0) setOutcome(next);
-  };
+    return;
+  }
+  const next = await send(entry, picked);
+  busy(false);
+  if (!files.shown.current) {
+    toastOutcome(next);
+    return;
+  }
+  // The PDFs stand at the top of the window, the paperclip further down: say that they are there.
+  if (next.messages.length === 0) {
+    toast.show({ message: picked.length === 1 ? 'PDF angehängt' : 'PDFs angehängt' });
+  }
+  if (next.entryId !== entry.id && props.onOwnEntry) {
+    toastOutcome(next);
+    props.onOwnEntry(next.entryId);
+    return;
+  }
+  if (next.messages.length > 0) files.setOutcome(next);
+}
+
+/** Spec 0238, decision 11: attaching is rare, so it is a small paperclip beside "Notiz". */
+export function EntryFilesButton(props: EntryFilesProps) {
+  const online = useOnlineOnly();
+  const { sending } = props.files;
+  if ((props.entry.files ?? []).length >= ENTRY_FILES_MAX) return null;
   const pick = () =>
-    pickImageFiles((chosen) => void attach(chosen.map((file) => pickedPdf(file.name, file))), {
-      accept: 'application/pdf,.pdf',
-    });
+    pickImageFiles(
+      (chosen) =>
+        void attach(
+          props,
+          chosen.map((file) => pickedPdf(file.name, file)),
+        ),
+      { accept: 'application/pdf,.pdf' },
+    );
+  return (
+    <Row gap={8} align="center">
+      {sending ? (
+        <Text variant="small" color="muted" testID="entry-files-sending">
+          Wird angehängt …
+        </Text>
+      ) : null}
+      <IconButton
+        icon="paperclip"
+        label="PDF hinzufügen"
+        size={32}
+        touchFrame
+        disabled={online.disabled || sending}
+        hint={online.hint}
+        onPress={pick}
+        testID="entry-files-add"
+      />
+    </Row>
+  );
+}
+
+/** What did not arrive and why, right above the paperclip (AC-002 to AC-004). */
+export function EntryFilesProblem(props: EntryFilesProps) {
+  const online = useOnlineOnly();
+  const { outcome, sending } = props.files;
+  if (!outcome) return null;
+  return (
+    <View role="alert" testID="entry-files-problem" style={{ gap: 6 }}>
+      {outcome.messages.map((message) => (
+        <Text key={message} variant="small" color="warn">
+          {message}
+        </Text>
+      ))}
+      {outcome.unsent.length > 0 ? (
+        <Button
+          label="Erneut versuchen"
+          icon="refresh-cw"
+          variant="link"
+          disabled={online.disabled || sending}
+          hint={online.hint}
+          onPress={() => void attach(props, outcome.unsent)}
+          testID="entry-files-retry"
+        />
+      ) : null}
+    </View>
+  );
+}
+
+/**
+ * Spec 0238, REQ-001, REQ-003: the PDFs of an entry near the top of its window: names to open, ✕
+ * with "Rückgängig". Everything happens at once, nothing waits for "Fertig".
+ */
+export function EntryFilesList(props: Pick<EntryFilesProps, 'entry' | 'files'>) {
+  const { entry } = props;
+  const { sending, setOutcome } = props.files;
+  const online = useOnlineOnly();
+  const [open, setOpen] = useState<EntryFile>();
+  const files = entry.files ?? [];
 
   const remove = (file: EntryFile) => {
     try {
@@ -174,9 +253,9 @@ export function EntryFilesSection(props: {
   };
 
   return (
-    <View testID="entry-files">
-      <Stack gap={8}>
-        {files.length > 0 ? (
+    <>
+      {files.length > 0 ? (
+        <Stack gap={8}>
           <List testID="entry-files-list">
             {files.map((file) => (
               <ListRow
@@ -199,50 +278,16 @@ export function EntryFilesSection(props: {
               />
             ))}
           </List>
-        ) : null}
-        {outcome ? (
-          <View role="alert" testID="entry-files-problem" style={{ gap: 6 }}>
-            {outcome.messages.map((message) => (
-              <Text key={message} variant="small" color="warn">
-                {message}
-              </Text>
-            ))}
-          </View>
-        ) : null}
-        {full ? (
-          outcome ? null : (
+          {files.length >= ENTRY_FILES_MAX ? (
             <Text variant="small" color="muted" testID="entry-files-full">
               {ENTRY_FILES_FULL_MESSAGE}
             </Text>
-          )
-        ) : (
-          <Row gap={10} wrap>
-            {outcome && outcome.unsent.length > 0 ? (
-              <Button
-                label="Erneut versuchen"
-                icon="refresh-cw"
-                variant="secondary"
-                disabled={online.disabled || sending}
-                hint={online.hint}
-                onPress={() => void attach(outcome.unsent)}
-                testID="entry-files-retry"
-              />
-            ) : null}
-            <Button
-              label={sending ? 'Wird angehängt …' : 'PDF hinzufügen'}
-              icon="paperclip"
-              variant="secondary"
-              disabled={online.disabled || sending}
-              hint={online.hint}
-              onPress={pick}
-              testID="entry-files-add"
-            />
-          </Row>
-        )}
-      </Stack>
+          ) : null}
+        </Stack>
+      ) : null}
       {open ? (
         <EntryFileViewer entryId={entry.id} file={open} onClose={() => setOpen(undefined)} />
       ) : null}
-    </View>
+    </>
   );
 }

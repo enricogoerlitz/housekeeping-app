@@ -96,7 +96,13 @@ import { AddToCalendar, appLink } from '@/features/calendar/add-to-calendar';
 import { useMoveEntry } from '@/features/calendar/move-entry';
 import { PlanDateCalendar } from '@/lib/plan-date-calendar';
 import { useOpenActivity } from '@/features/activities/navigation';
-import { EntryFilesSection } from '@/features/documents/entry-files-section';
+import {
+  EntryFilesButton,
+  EntryFilesList,
+  EntryFilesProblem,
+  useEntryFiles,
+  type EntryFilesProps,
+} from '@/features/documents/entry-files-section';
 import { ingredientCountLabel } from '@/features/recipes/ingredient-group-tree';
 import { useOpenRecipe } from '@/features/recipes/navigation';
 import { useOpenRestaurant } from '@/features/restaurants/navigation';
@@ -277,7 +283,7 @@ export function EntrySheet(props: {
   const [refused, setRefused] = useState<string>();
   const [saving, setSaving] = useState(false);
   // Spec 0238, AC-006: a series is made only once it is known which PDFs keep the entry on its day.
-  const [sendingFiles, setSendingFiles] = useState(false);
+  const files = useEntryFiles();
   // A second ✕ after a hint closes with what is valid (REQ-009, AC-026).
   const hinted = useRef(false);
   // Spec 0119, REQ-003: a comment typed below the stars and not yet saved; closing saves it.
@@ -357,6 +363,7 @@ export function EntrySheet(props: {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when the entry goes
   }, [gone]);
   if (!entry) return null;
+  const filesProps: EntryFilesProps = { entry, files, onSending: () => setRefused(undefined) };
   const title = entryTitle(entry, recipesById, entries, restaurantsById, activitiesById);
   const activity =
     entry.kind === 'activity' && entry.activityId ? activitiesById[entry.activityId] : undefined;
@@ -573,7 +580,7 @@ export function EntrySheet(props: {
       props.onClose();
       return;
     }
-    if (repeatAs && sendingFiles) {
+    if (repeatAs && files.sending) {
       setRefused('Die PDFs werden noch angehängt. Danach wird es eine Serie.');
       return;
     }
@@ -968,15 +975,7 @@ export function EntrySheet(props: {
           </Row>
         ) : null}
         {/* Spec 0238: tickets near the top, to be shown quickly. A proposal only shows its change. */}
-        {proposal || gone ? null : (
-          <EntryFilesSection
-            entry={entry}
-            onSending={(sending) => {
-              setSendingFiles(sending);
-              setRefused(undefined);
-            }}
-          />
-        )}
+        {proposal || gone ? null : <EntryFilesList entry={entry} files={files} />}
         {/* Spec 0136, REQ-006; spec 0158, REQ-004: the trainings at an activity with a Sportart. */}
         {activity ? (
           <EntryTrainingSection entry={entry} title={title} onClose={props.onClose} />
@@ -1089,8 +1088,10 @@ export function EntrySheet(props: {
           onSubmitEditing={() => saveField('note')}
           testID="entry-note-input"
         />
+        {proposal ? null : <EntryFilesProblem {...filesProps} />}
         <TextField
           label="Notiz"
+          labelRight={proposal || gone ? undefined : <EntryFilesButton {...filesProps} />}
           value={notes}
           onChangeText={(value) => setField('notes', value)}
           maxLength={MAX_ENTRY_NOTES}
