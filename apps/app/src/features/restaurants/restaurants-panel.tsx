@@ -1,6 +1,5 @@
 import {
   useCurrentMember,
-  usePlanEntries,
   useRestaurants,
   useToday,
   useSelectionItems,
@@ -59,6 +58,7 @@ import { View, type TextInput } from 'react-native';
 
 import { rememberBrowseOrder } from '@/lib/browse-order';
 import { afterWindowClosed, useOriginBack, usePageParams } from '@/lib/url-state';
+import { usePlanHistory } from '@/features/meal-plan/series-entries';
 import { FilterWordHelp, useFilterWordSearch } from '@/features/shell/filter-word-search';
 import { StartPageActions } from '@/features/shell/profile-button';
 import { useOnlineOnly } from '@/features/shell/offline';
@@ -102,7 +102,7 @@ export function RestaurantsPanel(props: { switcher: ReactNode; swipe: TabSwipe }
   const { isPhone, split: wide } = useBreakpoint();
   const online = useOnlineOnly();
   const restaurants = useRestaurants();
-  const entries = usePlanEntries();
+  const entries = usePlanHistory();
   const today = useToday();
   const me = useCurrentMember();
   const list = useRestaurantListState();

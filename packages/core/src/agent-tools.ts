@@ -304,13 +304,39 @@ function favoritesOf(rows: readonly ToolRow[], key: string, id: string, data: To
   ).sort((a, b) => a.localeCompare(b, 'de'));
 }
 
-/** Plan entries of `kind` up to today that were done (core visitsOf, cookingHistory). */
+/**
+ * Plan entries of `kind` up to today that were done (core visitsOf, cookingHistory), with the Termine
+ * of series up to today, as in the app's own lists (spec 0237, REQ-004).
+ */
 function doneEntries(data: ToolData, kind: string): ToolRow[] {
-  return (data.rows.meal_plan_entries ?? []).filter((row) => {
+  const entries = (data.rows.meal_plan_entries ?? []).filter((row) => {
     const date = str(row.date);
     return row.kind === kind && date !== undefined && date <= data.today && row.not_done !== true;
   });
+  const exceptions = data.rows.activity_series_exceptions ?? [];
+  const termine = (data.rows.activity_series ?? []).flatMap((series): ToolRow[] => {
+    const target = str(series[`${kind}_id`]);
+    if (target === undefined) return [];
+    const from = str(series.starts_on) ?? data.today;
+    return seriesOccurrences(series, exceptions, from, data.today).map(({ date }) => ({
+      id: `${String(series.id)}:${date}`,
+      kind,
+      [`${kind}_id`]: target,
+      date,
+      eater_ids: series.eater_ids,
+    }));
+  });
+  return [...entries, ...termine];
 }
+
+/** What doneEntries needs of the series. */
+const seriesReads = (): ToolRead[] => [
+  read(
+    'activity_series',
+    'id,activity_id,recipe_id,restaurant_id,rule,starts_on,ends_on,slot_id,starts_at,eater_ids,guests,note',
+  ),
+  read('activity_series_exceptions', 'id,series_id,on_date,moved_to,slot_id,starts_at'),
+];
 
 function visits(entries: readonly ToolRow[], key: string, id: string) {
   const dates = entries.flatMap((row) => (row[key] === id ? [String(row.date)] : []));
@@ -948,6 +974,7 @@ const listRecipes: ListTool = {
       { op: 'eq', column: 'kind', value: 'recipe' },
       { op: 'lte', column: 'date', value: today },
     ]),
+    ...seriesReads(),
   ],
   items: (data, args) => {
     const articles = data.rows.articles ?? [];
@@ -1234,6 +1261,7 @@ const listRestaurants: ListTool = {
       { op: 'eq', column: 'kind', value: 'restaurant' },
       { op: 'lte', column: 'date', value: today },
     ]),
+    ...seriesReads(),
   ],
   items: (data) => {
     const done = doneEntries(data, 'restaurant');
@@ -1345,6 +1373,7 @@ const listActivities: ListTool = {
       { op: 'eq', column: 'kind', value: 'activity' },
       { op: 'lte', column: 'date', value: today },
     ]),
+    ...seriesReads(),
   ],
   items: (data) => {
     const done = doneEntries(data, 'activity');
@@ -1546,11 +1575,7 @@ const calendar: ListTool = {
     read('restaurants', 'id,name'),
     read('activities', 'id,name'),
     read('visit_ratings', 'entry_id,member_id,stars'),
-    read(
-      'activity_series',
-      'id,activity_id,recipe_id,restaurant_id,rule,starts_on,ends_on,slot_id,starts_at,eater_ids,guests,note',
-    ),
-    read('activity_series_exceptions', 'id,series_id,on_date,moved_to,slot_id,starts_at'),
+    ...seriesReads(),
     ...choreReads(),
   ],
   items: (data, args) => {

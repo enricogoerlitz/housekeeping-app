@@ -2,7 +2,7 @@ import { householdAwayOn, type ChoreAway } from './chore-schedule';
 import { contentsInBook, dishFitsPreference, type RecipeBook } from './collections';
 import { addDays, daysBetween, isoWeekday, startOfWeek, weekdayLong, weekdayShort } from './dates';
 import { deriveRecipeDiet, dietFitsPreference, dietLabel, recipeDietChip } from './diet';
-import { prepStart, slotStartTime } from './prep';
+import { MAX_PREP_HOURS, prepStart, slotStartTime } from './prep';
 import { RARELY_COOKED_DAYS } from './recipe-list';
 import { defaultVariantId, ingredientsForVariant } from './recipe-variants';
 import { formatStars } from './ratings';
@@ -100,7 +100,6 @@ const LONG_MINUTES = 45;
 const TAU = 1.5;
 /** "Am Vorabend" counts until then (Entscheidung 4). */
 const EVENING_BEFORE: TimeOfDay = '20:00';
-const MAX_PREP_HOURS = 168;
 const FOOD_KINDS = new Set<MealPlanEntry['kind']>(['recipe', 'restaurant', 'text', 'leftovers']);
 
 const EMPTY_SLOT: SlotSuggestions = { suggestions: [], more: false, fresh: false };

@@ -114,6 +114,27 @@ export function isSeriesDay(series: ActivitySeries, date: ISODate): boolean {
 }
 
 /**
+ * The days matchesRule has to look at: once a year for a yearly series, whose history may reach back
+ * many years ("Besuche", spec 0237), else every day.
+ */
+function* candidateDays(
+  series: Pick<ActivitySeries, 'rule' | 'startsOn'>,
+  first: ISODate,
+  last: ISODate,
+): Generator<ISODate> {
+  if (series.rule.type !== 'yearly') {
+    for (let date = first; date <= last; date = addDays(date, 1)) yield date;
+    return;
+  }
+  const monthDay = series.startsOn.slice(4);
+  for (let year = Number(first.slice(0, 4)); year <= Number(last.slice(0, 4)); year++) {
+    // AC-010: the 29th of February falls on the 28th in other years.
+    const date = `${year}${monthDay === '-02-29' && !isLeapYear(year) ? '-02-28' : monthDay}`;
+    if (date >= first && date <= last) yield date;
+  }
+}
+
+/**
  * The Termine of a series from…to (both inclusive), by date: the rule's days without the
  * cancelled ones, a moved one on its new day (also when its own day lies outside the range).
  * Exceptions of other series and of days the rule does not give are ignored.
@@ -130,7 +151,7 @@ export function seriesOccurrences(
   const result: SeriesOccurrence[] = [];
   const first = from > series.startsOn ? from : series.startsOn;
   const last = series.endsOn !== undefined && series.endsOn < to ? series.endsOn : to;
-  for (let date = first; date <= last; date = addDays(date, 1)) {
+  for (const date of candidateDays(series, first, last)) {
     if (changed.has(date) || !matchesRule(series, date)) continue;
     result.push({
       seriesId: series.id,
@@ -162,6 +183,12 @@ export function seriesOccurrences(
 /** The id a Termin carries as a plan entry: series and its own day. */
 export function seriesEntryId(seriesId: Id, on: ISODate): string {
   return `${seriesId}:${on}`;
+}
+
+/** Series and day of a Termin's id; undefined for the id of a stored entry (spec 0237). */
+export function parseSeriesEntryId(id: Id): { seriesId: Id; on: ISODate } | undefined {
+  const match = /^(.+):(\d{4}-\d{2}-\d{2})$/.exec(id);
+  return match?.[1] && match[2] ? { seriesId: match[1], on: match[2] } : undefined;
 }
 
 /** A plan entry computed from a series (it has no row of its own). */

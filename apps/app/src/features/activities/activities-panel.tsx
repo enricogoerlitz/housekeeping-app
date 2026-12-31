@@ -3,9 +3,9 @@ import {
   useActivityKinds,
   useSelectionItems,
   useCurrentMember,
-  usePlanEntries,
   useToday,
   useRatingAverages,
+  useHousehold,
 } from '@housekeeping/api';
 import {
   ACTIVITY_SORTS,
@@ -60,6 +60,8 @@ import { useIsFocused, usePathname, useRouter } from 'expo-router';
 import { type ComponentRef, type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { View, type TextInput } from 'react-native';
 
+import { usePlanHistory } from '@/features/meal-plan/series-entries';
+import { PlanPlaceSheet } from '@/features/meal-plan/plan-place-sheet';
 import { ListViewSwitch, useListView } from '@/features/shell/list-view';
 import { useOnlineOnly } from '@/features/shell/offline';
 import { ScrollColumn } from '@/features/shell/scroll-column';
@@ -109,7 +111,7 @@ export function ActivitiesScreen(props: { switcher: ReactNode; swipe: TabSwipe }
   const router = useRouter();
   const online = useOnlineOnly();
   const activities = useActivities();
-  const entries = usePlanEntries();
+  const entries = usePlanHistory();
   const today = useToday();
   const me = useCurrentMember();
   // Search, favourites, sort and "Neue Aktivität" stand in the address (spec 0019, REQ-011), the
@@ -166,6 +168,9 @@ export function ActivitiesScreen(props: { switcher: ReactNode; swipe: TabSwipe }
   const kindsOpen = params.fenster === 'arten' && focused;
   // Spec 0076, REQ-007: what an empty search looks for on the web; a reload does not search again.
   const [webSearch, setWebSearch] = useState<string>();
+  // Spec 0237, REQ-005: the activity just created with "Anlegen und einplanen".
+  const [planning, setPlanning] = useState<{ id: Id; name: string }>();
+  const hasSlot = useHousehold().mealSlots.length > 0;
   const setQuery = list.setQuery;
   const setCreating = (open: boolean) =>
     open ? address.open({ fenster: 'neu-aktivitaet' }) : address.close({ fenster: undefined });
@@ -266,10 +271,17 @@ export function ActivitiesScreen(props: { switcher: ReactNode; swipe: TabSwipe }
     </Text>
   ) : null;
 
-  const sheet = creating ? (
+  const sheet = planning ? (
+    <PlanPlaceSheet kind="activity" place={planning} onClose={() => setPlanning(undefined)} />
+  ) : creating ? (
     <ActivityFormSheet
       webSearch={webSearch}
       onClose={() => setCreating(false)}
+      onPlan={
+        hasSlot
+          ? (activity) => afterWindowClosed(() => afterSheetLeaves(() => setPlanning(activity)))
+          : undefined
+      }
       // Spec 0178, REQ-007 (F7-09): the page comes once the window is out of sight.
       onSaved={(activityId) => afterWindowClosed(() => afterSheetLeaves(() => open(activityId)))}
       onOpenExisting={(activityId) =>

@@ -4,7 +4,6 @@ import {
   useCurrentMemberId,
   useHousehold,
   useMembers,
-  usePlanEntries,
   useRecipe,
   useRecipeBook,
   useToday,
@@ -75,6 +74,7 @@ import {
 } from 'react';
 import { Platform, Pressable, View } from 'react-native';
 
+import { usePlanHistory } from '@/features/meal-plan/series-entries';
 import { ConfirmDialog, confirmFirst } from '@/features/shell/confirm-dialog';
 import { errorMessage, FAILED_MESSAGE } from '@/features/shell/error-message';
 import { useOnlineOnly } from '@/features/shell/offline';
@@ -538,7 +538,7 @@ function useCookedToday(
   onLeave: () => void,
 ): { finish: () => void; dialog: ReactNode } {
   const online = useOnlineOnly();
-  const entries = usePlanEntries();
+  const entries = usePlanHistory();
   const book = useRecipeBook();
   const today = useToday();
   const household = useHousehold();

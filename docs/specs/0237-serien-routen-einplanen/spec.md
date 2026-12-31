@@ -76,6 +76,8 @@ Vorbereitung und beim KI-Agenten. Offline: offline vollständig (Lesen).
 - AC-014: Angenommen ein abgesagter und ein verschobener Termin · Dann fehlt der abgesagte, der verschobene steht am
   neuen Tag; morgen und später zählen nicht
 - AC-015: Angenommen „Lasagne“ als Serie, zuletzt vor drei Tagen · Dann sagen Rezeptliste und KI-Agent „vor 3 Tagen“
+- AC-021: Angenommen ein vergangener Termin mit Notiz · Wenn ich „Nicht gemacht“ tippe oder Sterne gebe · Dann klappt es,
+  und die Notiz steht am Eintrag (bisher brach „Nicht gemacht“ ab)
 - AC-016: Angenommen „Reste“ einer Lasagne aus einer Serie · Wenn ich sie einplane · Dann entsteht der Eintrag „Reste“
   und der Termin steht weiter genau einmal im Kalender
 

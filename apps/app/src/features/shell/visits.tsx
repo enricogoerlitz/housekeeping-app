@@ -22,6 +22,7 @@ import { useIsFocused } from 'expo-router';
 import { createContext, useContext, type ComponentRef, type Ref, type RefObject } from 'react';
 import { Platform, Pressable, View } from 'react-native';
 
+import { usePlanHistory } from '@/features/meal-plan/series-entries';
 import { daysAgoLabel, daysAheadLabel } from '@/features/activities/labels';
 import { SeriesOccurrenceSheet } from '@/features/activities/series-occurrence-sheet';
 import { EntrySheet } from '@/features/meal-plan/entry-sheet';
@@ -178,7 +179,7 @@ function VisitHistory({ ref, ...props }: VisitListProps) {
   const address = usePlannedWindowAddress();
   const theme = useTheme();
   const today = useToday();
-  const entries = usePlanEntries();
+  const entries = usePlanHistory();
   const collectionRecipes = useCollectionRecipes();
   const recipesById = useRecipesById();
   const all = visitHistory(props.kind, props.itemId, entries, collectionRecipes, today);
@@ -222,7 +223,13 @@ function VisitHistory({ ref, ...props }: VisitListProps) {
                     trailing={<Icon name="chevron-right" size={18} color="muted" />}
                     // Spec 0187, REQ-009 (B10-10): like "Geplant", the entry's window over the
                     // page; Back closes it and the page stays.
-                    onPress={() => address.open({ eintrag: entry.id })}
+                    onPress={() =>
+                      address.open(
+                        entry.series
+                          ? { serie: entry.series.seriesId, termin: entry.series.on }
+                          : { eintrag: entry.id },
+                      )
+                    }
                   />
                   {own ? (
                     <VisitStars

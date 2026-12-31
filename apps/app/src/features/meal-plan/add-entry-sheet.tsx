@@ -1,5 +1,5 @@
 import {
-  addPlanEntry,
+  addPlanEntryOf,
   createActivitySeries,
   defaultEaterIds,
   OfflineError,
@@ -10,7 +10,6 @@ import {
   useArticlesById,
   useHousehold,
   useMembers,
-  usePlanEntries,
   useRecipesById,
   useRestaurantsById,
   useToday,
@@ -81,6 +80,7 @@ import { AddEntrySearch, AddEntrySearchHeader, addEntryTabs } from './add-entry-
 import { addSheetTitle, draftSheetTitle } from './labels';
 import { PLAN_ONLINE_HINT } from './plan-suggestions';
 import { useReminderForm } from './reminder-block';
+import { usePlanHistory } from './series-entries';
 
 export type AddTarget = AddEntryTarget;
 
@@ -136,7 +136,7 @@ export function AddEntrySheet(props: {
   };
   const activities = useActivities();
   const members = useMembers();
-  const planEntries = usePlanEntries();
+  const planEntries = usePlanHistory(props.target.date ?? undefined);
   const articlesById = useArticlesById();
   const recipesById = useRecipesById();
   const restaurantsById = useRestaurantsById();
@@ -304,7 +304,7 @@ export function AddEntrySheet(props: {
       if (decision.action === 'set') checked = decision.reminder;
     }
     try {
-      addPlanEntry({ ...request.input, ...(checked ? { reminder: checked } : {}) });
+      addPlanEntryOf({ ...request.input, ...(checked ? { reminder: checked } : {}) });
     } catch (caught) {
       const error = errorMessage(caught, FAILED_MESSAGE);
       // An activity's refusal concerns its Zusatz (spec 0021, REQ-008).
@@ -358,7 +358,7 @@ export function AddEntrySheet(props: {
     if (!request) return;
     const restore = snapshot();
     try {
-      addPlanEntry(request.input);
+      addPlanEntryOf(request.input);
     } catch (caught) {
       toast.show({ message: errorMessage(caught, FAILED_MESSAGE) });
       return;

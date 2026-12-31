@@ -1,9 +1,9 @@
 import {
-  adoptOccurrence,
   cancelOccurrence,
   deleteActivitySeries,
   editActivitySeries,
   moveOccurrence,
+  plannedEntryOf,
   removeWithTrainings,
   restoreOccurrence,
   setOccurrenceNotes,
@@ -32,6 +32,7 @@ import {
   planEntryCalendarEvent,
   planEntryPhoto,
   calendarSlotIndex,
+  canPutRecipeOnList,
   canRateVisit,
   MAX_ENTRY_NOTE,
   isPastVisit,
@@ -44,6 +45,7 @@ import {
   seriesReminderDraft,
   seriesReminderSave,
   seriesRuleLabel,
+  showsRoute,
   slotForTime,
   TIME_FIELD_WORDS,
   visitRatedMessage,
@@ -58,6 +60,7 @@ import {
   type TimeOfDay,
 } from '@housekeeping/core';
 import {
+  afterSheetLeaves,
   Button,
   ChoiceChips,
   Icon,
@@ -82,6 +85,8 @@ import { discardFirst } from '@/features/shell/confirm-dialog';
 import { errorMessage, FAILED_MESSAGE } from '@/features/shell/error-message';
 import { undoAction, useOnlineOnly } from '@/features/shell/offline';
 import { VisitStars } from '@/features/shell/visit-stars';
+import { RouteSheet } from '@/features/restaurants/route-sheet';
+import { PantryCheckSheet } from '@/features/shopping/pantry-check-sheet';
 import { useOpenRecipe } from '@/features/recipes/navigation';
 import { useOpenRestaurant } from '@/features/restaurants/navigation';
 import { EntryTrainingSection } from '@/features/sport/entry-trainings';
@@ -241,6 +246,9 @@ export function SeriesOccurrenceSheet(props: {
   const workouts = useWorkouts();
   const confirmRemoval = useConfirmTerminRemoval();
   const [mode, setMode] = useState<Mode>('view');
+  // Spec 0237, REQ-002: "Route" and the pantry check in place of the window, as at an entry.
+  const [routeOpen, setRouteOpen] = useState(false);
+  const [toList, setToList] = useState(false);
   // "Serie bearbeiten": what is typed, kept until "Speichern" or "Zurück" (spec 0126, REQ-002).
   const [draft, setDraft] = useState<SeriesDraft>();
   const [errors, setErrors] = useState<SeriesErrors>({});
@@ -271,8 +279,35 @@ export function SeriesOccurrenceSheet(props: {
     targetName ?? (series.recipeId ? 'Rezept' : series.restaurantId ? 'Restaurant' : 'Aktivität'),
     series.note ?? '',
   );
-  // "Übernehmen": a Termin of a recipe or restaurant becomes a real entry (shopping list, history).
-  const adoptable = series.recipeId !== undefined || series.restaurantId !== undefined;
+  const routeTarget = [activity, restaurant].find((place) => place && showsRoute(place));
+  if (routeOpen && routeTarget) {
+    return <RouteSheet restaurant={routeTarget} visible onClose={() => setRouteOpen(false)} />;
+  }
+  // With the portions and variants of its people, as the entry it becomes (spec 0237, AC-006).
+  const planned = termin && recipe?.kind === 'recipe' ? plannedEntryOf(termin.id) : undefined;
+  const canGoOnList =
+    planned !== undefined &&
+    recipe !== undefined &&
+    canPutRecipeOnList(recipe, planned.portions, planned.variants);
+  if (toList && planned?.recipeId) {
+    return (
+      <PantryCheckSheet
+        recipes={[
+          {
+            recipeId: planned.recipeId,
+            portions: planned.portions,
+            variants: planned.variants,
+            entryId: planned.id,
+          },
+        ]}
+        // On the list the Termin is an entry of its own, and this window is over; closed without,
+        // it comes back once the other one is out of sight (spec 0116, REQ-008).
+        onClose={() =>
+          plannedEntryOf(planned.id) ? afterSheetLeaves(() => setToList(false)) : props.onClose()
+        }
+      />
+    );
+  }
   const people = peopleLabel(series.eaterIds, series.guests, membersById);
   const rhythm = `${seriesRuleLabel(series.rule, series.startsOn)}, ${
     series.endsOn ? `bis ${formatPickerDate(series.endsOn)}` : 'dauerhaft'
@@ -557,16 +592,25 @@ export function SeriesOccurrenceSheet(props: {
             </View>
           ) : null}
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
-            {adoptable ? (
+            {/* Spec 0237, REQ-002: as in the window of any entry; the Termin becomes one on the way. */}
+            {canGoOnList ? (
               <Button
-                label="Übernehmen"
-                icon="check"
+                label="Auf die Liste"
+                icon="shopping-basket"
+                variant="secondary"
                 disabled={online.disabled}
-                hint={online.hint ?? 'Macht diesen Termin zu einem normalen Eintrag.'}
-                onPress={() =>
-                  run(() => adoptOccurrence(series.id, props.on), `„${name}“ übernommen`)
-                }
-                testID="occurrence-adopt"
+                hint={online.hint}
+                onPress={() => setToList(true)}
+                testID="occurrence-to-list"
+              />
+            ) : null}
+            {routeTarget ? (
+              <Button
+                label="Route"
+                icon="map-pin"
+                variant="secondary"
+                onPress={() => setRouteOpen(true)}
+                testID="occurrence-route"
               />
             ) : null}
             <Button
