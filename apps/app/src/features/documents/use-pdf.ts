@@ -1,7 +1,7 @@
-import type { PDFDocumentLoadingTask, PDFPageProxy } from 'pdfjs-dist';
+import type { PDFDocumentLoadingTask, PDFPageProxy, PDFWorker } from 'pdfjs-dist';
 import { useEffect, useRef, useState } from 'react';
 
-import { pdfFileName, pdfOptions } from './pdf-view';
+import { MAX_PAGES, pdfFileName, pdfOptions } from './pdf-view';
 import { loadPdfJs, PDFJS_BASE } from './pdfjs';
 
 export interface OpenedPdf {
@@ -24,6 +24,7 @@ export function usePdf(
   useEffect(() => {
     const stop = new AbortController();
     let task: PDFDocumentLoadingTask | undefined;
+    let worker: PDFWorker | undefined;
     const show = (next: OpenedPdf) => {
       if (!stop.signal.aborted) setOpened((now) => ({ ...now, ...next }));
     };
@@ -51,9 +52,11 @@ export function usePdf(
       try {
         const data = new Uint8Array(await blob.arrayBuffer());
         if (stop.signal.aborted) return;
-        const opening = pdfjs.getDocument({ data, ...pdfOptions(PDFJS_BASE) });
+        worker = new pdfjs.PDFWorker();
+        const opening = pdfjs.getDocument({ data, worker, ...pdfOptions(PDFJS_BASE) });
         task = opening;
         const document = await opening.promise;
+        if (document.numPages > MAX_PAGES) throw new Error('too many pages');
         const list = await Promise.all(
           Array.from({ length: document.numPages }, (_, index) =>
             document.getPage(index + 1).catch(() => undefined),
@@ -74,6 +77,8 @@ export function usePdf(
     return () => {
       stop.abort();
       task?.destroy().catch(() => undefined);
+      // At once, also while it still computes: the task alone waits for the worker's answer.
+      worker?.destroy();
     };
   }, [attempt]);
 

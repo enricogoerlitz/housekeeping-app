@@ -1,10 +1,15 @@
 // Spec 0238: PDFs at a calendar entry — attaching (upload, then attach_entry_file), removing,
 // "Rückgängig", a Termin of a series, "Wiederholen" and opening — against the in-memory server.
-import { entryFilePath } from '@housekeeping/core';
+import { entryFilePath, seriesEntryId, type MealPlanEntry } from '@housekeeping/core';
 import { describe, expect, it } from 'vitest';
 
 import { H, withBackend } from './backend-test-helpers';
-import { adoptOccurrence, createActivitySeries, repeatPlanEntry } from './commands-activity-series';
+import {
+  adoptOccurrence,
+  createActivitySeries,
+  plannedEntryOf,
+  repeatPlanEntry,
+} from './commands-activity-series';
 import { deleteHouseholdOnServer } from './commands-household';
 import { addPlanEntry, removePlanEntry } from './commands-plan';
 import {
@@ -45,10 +50,29 @@ const entryOf = (id: string) => {
   return entry;
 };
 
-async function attach(entryId: string, files: PickedPdf[]): Promise<AttachResult> {
-  const done = attachEntryFiles(entryOf(entryId), files);
+async function attachTo(entry: MealPlanEntry, files: PickedPdf[]): Promise<AttachResult> {
+  const done = attachEntryFiles(entry, files);
   await fx.settle();
   return done;
+}
+const attach = (entryId: string, files: PickedPdf[]) => attachTo(entryOf(entryId), files);
+
+/** The Termin of 7 January 2027 of a weekly activity. */
+async function startedSeries(): Promise<MealPlanEntry & { series: { seriesId: string } }> {
+  await fx.startEnrico();
+  const { household, activities } = getData();
+  const seriesId = createActivitySeries({
+    activityId: activities[0]?.id ?? '',
+    rule: { type: 'weekly', every: 1, weekdays: [4] },
+    startsOn: '2026-12-31',
+    slotId: household.mealSlots[0]?.id ?? '',
+    eaterIds: [],
+    guests: 0,
+  });
+  await fx.settle();
+  const termin = plannedEntryOf(seriesEntryId(seriesId, '2027-01-07'));
+  if (!termin?.series) throw new Error('no Termin');
+  return { ...termin, series: termin.series };
 }
 
 async function started(): Promise<string> {
@@ -166,6 +190,33 @@ describe('PDF anhängen (spec 0238, REQ-001)', () => {
     expect(fx.server.document(entryFilePath(H, id, file.id))).toBeTruthy();
   });
 
+  it('AC-004, AC-005: the connection breaks while the Termin becomes an entry: trying again works', async () => {
+    const termin = await startedSeries();
+    fx.server.failNext('apply_changes', new TransportError('transient', 'network'));
+    const picked = [pdf('Kurs.pdf')];
+    const first = await attachTo(termin, picked);
+    expect(first).toEqual({ entryId: termin.id, refused: [], unsent: picked });
+    const second = await attachTo(termin, first.unsent);
+    expect(second.unsent).toEqual([]);
+    expect(names(second.entryId)).toEqual(['Kurs.pdf']);
+  });
+
+  it('AC-005: the answer got lost: trying again uses the entry the Termin became', async () => {
+    const termin = await startedSeries();
+    fx.server.failNext('apply_changes', new TransportError('transient', 'network'), {
+      afterApply: true,
+    });
+    const picked = [pdf('Kurs.pdf')];
+    const before = getData().planEntries.length;
+    const first = await attachTo(termin, picked);
+    expect(first.unsent).toEqual(picked);
+    await fx.settle();
+    const second = await attachTo(termin, first.unsent);
+    expect(second.refused).toEqual([]);
+    expect(names(second.entryId)).toEqual(['Kurs.pdf']);
+    expect(getData().planEntries).toHaveLength(before + 1);
+  });
+
   it('REQ-001: offline nothing is sent', async () => {
     const id = await started();
     fx.environment.setOnline(false);
@@ -176,26 +227,9 @@ describe('PDF anhängen (spec 0238, REQ-001)', () => {
   });
 
   it('AC-005: at a Termin of a series the PDF hangs only at this Termin', async () => {
-    await fx.startEnrico();
-    const { household, activities } = getData();
-    const seriesId = createActivitySeries({
-      activityId: activities[0]?.id ?? '',
-      rule: { type: 'weekly', every: 1, weekdays: [4] },
-      startsOn: '2026-12-31',
-      slotId: household.mealSlots[0]?.id ?? '',
-      eaterIds: [],
-      guests: 0,
-    });
-    await fx.settle();
-    const termin = {
-      ...entryOf(newEntry()),
-      id: 'termin',
-      series: { seriesId, on: '2027-01-07' },
-    };
-    await fx.settle();
-    const done = attachEntryFiles(termin, [pdf('Ticket.pdf')]);
-    await fx.settle();
-    const { entryId } = await done;
+    const termin = await startedSeries();
+    const { seriesId } = termin.series;
+    const { entryId } = await attachTo(termin, [pdf('Ticket.pdf')]);
     expect(entryOf(entryId).date).toBe('2027-01-07');
     expect(entryOf(entryId).series).toBeUndefined();
     expect(names(entryId)).toEqual(['Ticket.pdf']);
@@ -294,6 +328,8 @@ describe('PDF öffnen (spec 0238, REQ-002)', () => {
     if (!file) throw new Error('no file');
     expect(await (await downloadEntryFile(id, file.id)).text()).toBe('%PDF-1.7 ticket');
     await expect(downloadEntryFile(id, 'weg')).rejects.toThrow('Diese PDF gibt es nicht mehr.');
+    fx.server.failNext('storage_download', new TransportError('transient', 'network'));
+    await expect(downloadEntryFile(id, file.id)).rejects.toThrow(OPEN_NEEDS_NETWORK_MESSAGE);
     fx.environment.setOnline(false);
     await expect(downloadEntryFile(id, file.id)).rejects.toThrow(OPEN_NEEDS_NETWORK_MESSAGE);
   });

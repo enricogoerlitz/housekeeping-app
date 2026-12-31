@@ -20,7 +20,7 @@ import { adoptOccurrence } from './commands-activity-series';
 import {
   commit,
   commitConfirmed,
-  commitWatched,
+  commitHeld,
   getData,
   getState,
   isOffline,
@@ -29,7 +29,7 @@ import {
   OfflineError,
   updateData,
 } from './store';
-import { isTransient, TransportError } from './transport';
+import { isNetworkFailure, isTransient, TransportError } from './transport';
 
 export const ENTRY_FILES_FULL_MESSAGE = `Höchstens ${ENTRY_FILES_MAX} PDFs je Eintrag`;
 export const OPEN_NEEDS_NETWORK_MESSAGE = 'Zum Öffnen brauchst du Internet';
@@ -127,15 +127,16 @@ export async function attachEntryFiles(
   picked: readonly PickedPdf[],
 ): Promise<AttachResult> {
   if (isOffline()) throw new OfflineError();
-  const known = new Set(filesOf(entry.id).map(({ id }) => id));
+  const { series } = entry;
+  const entryId = series ? ownEntryId(entry.id) : entry.id;
+  const known = new Set(filesOf(entryId).map(({ id }) => id));
   const waiting = picked.filter(({ id }) => !known.has(id));
   if (known.size + waiting.length > ENTRY_FILES_MAX) throw new Error(ENTRY_FILES_FULL_MESSAGE);
 
   const householdId = getState().activeHouseholdId;
-  const { series } = entry;
-  const entryId = series ? newId() : entry.id;
-  let adopted = false;
-  const result: AttachResult = { entryId: entry.id, refused: [], unsent: [] };
+  // True for a Termin whose change arrived although its answer got lost.
+  let adopted = getData().planEntries.some(({ id }) => id === entryId);
+  const result: AttachResult = { entryId: adopted ? entryId : entry.id, refused: [], unsent: [] };
   for (const [index, file] of waiting.entries()) {
     const problem = await fileProblem(file);
     if (problem) {
@@ -147,8 +148,9 @@ export async function attachEntryFiles(
     try {
       uploaded = await upload(path, file.blob);
       if (series && !adopted) {
-        await commitWatched(() => adoptOccurrence(series.seriesId, series.on, entryId));
+        await commitHeld(() => adoptOccurrence(series.seriesId, series.on, entryId));
         adopted = true;
+        ownEntryIds.delete(entry.id);
         result.entryId = entryId;
       }
       await commitConfirmed(
@@ -171,6 +173,17 @@ export async function attachEntryFiles(
     }
   }
   return result;
+}
+
+/**
+ * The entry a Termin becomes, by the Termin's id: trying again after a lost answer goes on with the
+ * same one instead of making a second (AC-005).
+ */
+const ownEntryIds = new Map<Id, Id>();
+function ownEntryId(terminId: Id): Id {
+  const id = ownEntryIds.get(terminId) ?? newId();
+  ownEntryIds.set(terminId, id);
+  return id;
 }
 
 /** Takes a PDF off its entry; returns "Rückgängig" (AC-013). Throws OfflineError. */
@@ -203,7 +216,7 @@ export async function downloadEntryFile(
   try {
     return await onlineCall((transport) => transport.downloadDocument(path, signal));
   } catch (error) {
-    if (error instanceof OfflineError)
+    if (error instanceof OfflineError || isNetworkFailure(error))
       throw new Error(OPEN_NEEDS_NETWORK_MESSAGE, { cause: error });
     const gone = error instanceof TransportError && error.code === 'not_found';
     throw new Error(gone ? FILE_GONE : LOAD_FAILED, { cause: error });

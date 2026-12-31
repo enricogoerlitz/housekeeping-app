@@ -4,7 +4,7 @@
 -- household, signed out, foreign entry, no file, an eleventh file, invalid names.
 begin;
 \ir _helpers.psql
-select plan(66);
+select plan(74);
 
 create temp table fx (key text primary key, id uuid not null default gen_random_uuid()) on commit drop;
 grant select on fx to anon, authenticated;
@@ -40,7 +40,8 @@ insert into fx (key, id) values
 insert into fx (key, id) values
   ('home', tests.create_household('Enrico & Nadja', array[tests.fx('enrico'), tests.fx('nadja')])),
   ('wg', tests.create_household('WG', array[tests.fx('ben')]));
-insert into fx (key) values ('slot'), ('wg_slot'), ('kino'), ('voll'), ('wg_entry'), ('lasagne'), ('kochen'), ('gone');
+insert into fx (key) values ('slot'), ('wg_slot'), ('kino'), ('voll'), ('wg_entry'), ('lasagne'), ('kochen'), ('gone'),
+  ('enzo'), ('essen'), ('bouldern'), ('klettern');
 update public.households
 set meal_slots = jsonb_build_array(jsonb_build_object('id', tests.fx('slot'), 'name', 'Abend', 'sort', 0))
 where id = tests.fx('home');
@@ -54,6 +55,12 @@ insert into public.meal_plan_entries (id, household_id, date, slot_id, kind, tex
   (tests.fx('wg_entry'), tests.fx('wg'), current_date + 1, tests.fx('wg_slot'), 'text', 'Konzert');
 insert into public.meal_plan_entries (id, household_id, date, slot_id, kind, recipe_id)
 values (tests.fx('kochen'), tests.fx('home'), current_date + 1, tests.fx('slot'), 'recipe', tests.fx('lasagne'));
+insert into public.restaurants (id, household_id, name) values (tests.fx('enzo'), tests.fx('home'), 'Enzo');
+insert into public.activities (id, household_id, name) values (tests.fx('bouldern'), tests.fx('home'), 'Bouldern');
+insert into public.meal_plan_entries (id, household_id, date, slot_id, kind, restaurant_id)
+values (tests.fx('essen'), tests.fx('home'), current_date + 1, tests.fx('slot'), 'restaurant', tests.fx('enzo'));
+insert into public.meal_plan_entries (id, household_id, date, slot_id, kind, activity_id)
+values (tests.fx('klettern'), tests.fx('home'), current_date + 1, tests.fx('slot'), 'activity', tests.fx('bouldern'));
 
 -- ===================== The bucket =====================
 select results_eq(
@@ -174,6 +181,18 @@ select lives_ok(tests.attach_sql('home', 'kochen', 'rezept', 'Kochkurs.pdf'), 'A
 select lives_ok(format('select public.delete_recipe(%L, current_date)', tests.fx('lasagne')), 'AC-014: the recipe goes with its entry');
 select lives_ok(format('select public.restore_recipe(%L)', tests.fx('lasagne')), 'AC-014: "Rückgängig" brings the recipe back');
 select is(tests.names('kochen'), array['Kochkurs.pdf'], 'AC-014: … the entry and its PDF too');
+select tests.clear_authentication();
+select tests.store(tests.pdf('home', 'essen', 'tisch'));
+select tests.store(tests.pdf('home', 'klettern', 'halle'));
+select tests.authenticate_as(tests.fx('enrico'));
+select lives_ok(tests.attach_sql('home', 'essen', 'tisch', 'Tisch.pdf'), 'AC-014: a PDF at a restaurant entry');
+select lives_ok(format('select public.delete_restaurant(%L, current_date)', tests.fx('enzo')), 'AC-014: the restaurant goes');
+select lives_ok(format('select public.restore_restaurant(%L)', tests.fx('enzo')), 'AC-014: … and comes back');
+select is(tests.names('essen'), array['Tisch.pdf'], 'AC-014: … with the PDF of its entry');
+select lives_ok(tests.attach_sql('home', 'klettern', 'halle', 'Halle.pdf'), 'AC-014: a PDF at an activity entry');
+select lives_ok(format('select public.delete_activity(%L, current_date)', tests.fx('bouldern')), 'AC-014: the activity goes');
+select lives_ok(format('select public.restore_activity(%L)', tests.fx('bouldern')), 'AC-014: … and comes back');
+select is(tests.names('klettern'), array['Halle.pdf'], 'AC-014: … with the PDF of its entry');
 select tests.clear_authentication();
 
 -- ===================== The nightly sweep (AC-015) =====================

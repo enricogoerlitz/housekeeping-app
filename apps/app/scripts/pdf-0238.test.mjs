@@ -10,6 +10,7 @@ import {
   layoutPages,
   MAX_CANVAS_PIXELS,
   MAX_COLUMN,
+  MAX_PAGES,
   pagesAt,
   pdfFileName,
   pdfOptions,
@@ -125,6 +126,26 @@ test('REQ-002: pdf.js runs without WebAssembly, forms scripts and other addresse
       appFile(`src/features/documents/${file}`),
       /AnnotationLayer|XfaLayer|sandbox|window\.open|<iframe|<embed/,
     );
+});
+
+test('Risiken: a PDF that claims countless pages or a giant picture does not take the app down', () => {
+  assert.equal(MAX_PAGES, 2000);
+  assert.equal(pdfOptions('/pdfjs/').maxImageSize, 50_000_000);
+  const opening = appFile('src/features/documents/use-pdf.ts');
+  // Checked before anything is made per page.
+  assert.ok(opening.indexOf('numPages > MAX_PAGES') > 0);
+  assert.ok(opening.indexOf('numPages > MAX_PAGES') < opening.indexOf('Array.from'));
+  // Closing ends the worker at once; the task alone waits for its answer.
+  assert.match(opening, /worker\?\.destroy\(\)/);
+});
+
+test('Risiken: the worker, which has no CSP from index.html, gets one with its file', () => {
+  const config = JSON.parse(appFile('public/staticwebapp.config.json'));
+  const rule = config.routes.find(({ route }) => route === '/pdfjs/*');
+  assert.equal(
+    rule.headers['Content-Security-Policy'],
+    "default-src 'none'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'",
+  );
 });
 
 test('REQ-002: every file the viewer asks for exists in the installed pdf.js', () => {

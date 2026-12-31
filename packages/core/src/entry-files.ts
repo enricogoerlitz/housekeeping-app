@@ -1,7 +1,7 @@
 // PDFs at a calendar entry (spec 0238): up to ten per entry, 10 MB each. The row holds only the
 // name and the size; the path of the file in the private bucket household-documents follows from
 // household, entry and file id (Decision 2), the same rule as private.entry_file_path.
-import type { EntryFile, Id } from './types';
+import type { Id } from './types';
 
 export const ENTRY_FILES_MAX = 10;
 export const ENTRY_FILE_MAX_BYTES = 10 * 1024 * 1024;
@@ -9,7 +9,6 @@ const NAME_MAX = 200;
 
 /** The characters meal_plan_entry_files_name_valid refuses: control, direction, invisible. */
 const REFUSED =
-  // eslint-disable-next-line no-control-regex
   /[\u0000-\u001f\u007f-\u009f\u00ad\u061c\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/g;
 const ENDING = /\.pdf$/i;
 

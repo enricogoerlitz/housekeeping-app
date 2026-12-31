@@ -78,6 +78,7 @@ function toastOutcome({ entryId, messages, unsent }: Outcome): void {
   const again = () => {
     const entry = plannedEntryOf(entryId);
     if (entry) void send(entry, unsent).then(toastOutcome);
+    else toast.show({ message: 'Den Eintrag gibt es nicht mehr.' });
   };
   toast.show({
     message: messages.join(' '),
@@ -105,8 +106,8 @@ export function EntryFilesSection(props: {
   entry: MealPlanEntry;
   /** A typed text to save before a Termin becomes an entry of its own; rejected, nothing is sent. */
   saveFirst?: () => Promise<void> | undefined;
-  /** The PDFs are on their way: from here on the Termin may leave its series. */
-  onAttach?: () => void;
+  /** While PDFs are on their way the window holds back what would act on another state of it. */
+  onSending?: (sending: boolean) => void;
   /** AC-005: the Termin is an entry of its own now. */
   onOwnEntry?: (entryId: Id) => void;
 }) {
@@ -125,23 +126,27 @@ export function EntryFilesSection(props: {
   const files = entry.files ?? [];
   const full = files.length >= ENTRY_FILES_MAX;
 
+  const busy = (now: boolean) => {
+    setSending(now);
+    props.onSending?.(now);
+  };
+
   const attach = async (picked: readonly PickedPdf[]) => {
     setOutcome(undefined);
-    setSending(true);
+    busy(true);
     try {
       await props.saveFirst?.();
     } catch {
       // The window has said why.
-      setSending(false);
+      busy(false);
       return;
     }
-    props.onAttach?.();
     const next = await send(entry, picked);
+    busy(false);
     if (!mounted.current) {
       toastOutcome(next);
       return;
     }
-    setSending(false);
     if (next.entryId !== entry.id && props.onOwnEntry) {
       toastOutcome(next);
       props.onOwnEntry(next.entryId);

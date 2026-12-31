@@ -2,6 +2,8 @@
 
 /** The widest a page gets on a big window, CSS px. */
 export const MAX_COLUMN = 900;
+/** A few hundred bytes can claim billions of pages, and each costs memory before one is drawn. */
+export const MAX_PAGES = 2000;
 const MAX_ZOOM = 4;
 export const DOUBLE_TAP_ZOOM = 2.5;
 /** iOS draws nothing on a canvas with a larger area or a longer side. */
@@ -135,5 +137,7 @@ export function pdfOptions(base: string) {
     wasmUrl: `${base}wasm/`,
     useWasm: false,
     enableXfa: false,
+    // Pixels of one picture; an A4 scan at 600 dpi has 35 million. pdf.js leaves out larger ones.
+    maxImageSize: 50_000_000,
   };
 }

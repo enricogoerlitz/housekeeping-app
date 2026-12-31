@@ -341,6 +341,8 @@ export function SeriesOccurrenceSheet(props: {
       })
     : undefined;
   const filesAt = termin ?? attaching;
+  // Spec 0238: while PDFs are sent the Termin becomes an entry; nothing else acts on it meanwhile.
+  const locked = online.disabled || attaching !== undefined;
   const notesDirty = occurrenceNotesChanged(notesDraft, termin?.notes);
   // Spec 0171, REQ-004 (TF-10): "Serie bearbeiten" asks before dropping what was changed.
   const editDirty =
@@ -593,7 +595,7 @@ export function SeriesOccurrenceSheet(props: {
             <EntryFilesSection
               entry={filesAt}
               saveFirst={notesFirst}
-              onAttach={() => setAttaching(termin)}
+              onSending={(sending) => setAttaching(sending ? termin : undefined)}
               onOwnEntry={(id) => {
                 handOverWindow();
                 setEntryId(id);
@@ -607,7 +609,7 @@ export function SeriesOccurrenceSheet(props: {
             notes={termin?.notes}
             draft={notesDraft}
             onDraft={setNotesDraft}
-            disabled={online.disabled}
+            disabled={locked}
             hint={online.hint}
           />
           {/* Spec 0136, REQ-006; spec 0158, REQ-004: the trainings at a Termin of an activity with a Sportart. */}
@@ -615,7 +617,7 @@ export function SeriesOccurrenceSheet(props: {
             <EntryTrainingSection entry={termin} title={name} onClose={props.onClose} />
           ) : null}
           {termin && isPastVisit(termin, today) ? (
-            <View testID="occurrence-visit">
+            <View testID="occurrence-visit" pointerEvents={attaching ? 'none' : 'auto'}>
               <Text variant="smallStrong" style={{ marginBottom: 6 }}>
                 Wie war’s?
               </Text>
@@ -640,7 +642,7 @@ export function SeriesOccurrenceSheet(props: {
                 label="Auf die Liste"
                 icon="shopping-basket"
                 variant="secondary"
-                disabled={online.disabled}
+                disabled={locked}
                 hint={online.hint}
                 onPress={openList}
                 testID="occurrence-to-list"
@@ -651,6 +653,7 @@ export function SeriesOccurrenceSheet(props: {
                 label="Route"
                 icon="map-pin"
                 variant="secondary"
+                disabled={locked}
                 onPress={() => setRouteOpen(true)}
                 testID="occurrence-route"
               />
@@ -659,7 +662,7 @@ export function SeriesOccurrenceSheet(props: {
               label="Termin verschieben"
               icon="calendar-days"
               variant="secondary"
-              disabled={online.disabled}
+              disabled={locked}
               hint={online.hint}
               onPress={() => setMode('move')}
               testID="occurrence-move"
@@ -668,7 +671,7 @@ export function SeriesOccurrenceSheet(props: {
               label="Termin absagen"
               icon="calendar-off"
               variant="secondary"
-              disabled={online.disabled}
+              disabled={locked}
               hint={online.hint}
               onPress={cancel}
               testID="occurrence-cancel"
@@ -677,7 +680,7 @@ export function SeriesOccurrenceSheet(props: {
               label="Serie bearbeiten"
               icon="pencil"
               variant="secondary"
-              disabled={online.disabled}
+              disabled={locked}
               hint={online.hint}
               onPress={startEdit}
               testID="series-edit"
@@ -689,7 +692,7 @@ export function SeriesOccurrenceSheet(props: {
                 label="Verschieben zurücknehmen"
                 icon="undo"
                 variant="link"
-                disabled={online.disabled}
+                disabled={locked}
                 onPress={() =>
                   run(() => restoreOccurrence(series.id, props.on), 'Termin wieder am alten Tag')
                 }
@@ -736,7 +739,7 @@ export function SeriesOccurrenceSheet(props: {
               label="Serie löschen"
               icon="trash"
               variant="link"
-              disabled={online.disabled}
+              disabled={locked}
               hint={online.hint}
               onPress={remove}
               testID="series-delete"
