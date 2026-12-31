@@ -217,6 +217,18 @@ describe('PDF anhängen (spec 0238, REQ-001)', () => {
     expect(getData().planEntries).toHaveLength(before + 1);
   });
 
+  it('AC-002, AC-003: a file that is no PDF takes no place from the tenth', async () => {
+    const id = await started();
+    await attach(
+      id,
+      Array.from({ length: 9 }, (_, index) => pdf(`Ticket ${index}.pdf`)),
+    );
+    const result = await attach(id, [pdf('Foto.pdf', 'kein PDF'), pdf('Zehnte.pdf')]);
+    expect(result.refused.map(({ name }) => name)).toEqual(['Foto.pdf']);
+    expect(names(id)).toHaveLength(10);
+    expect(names(id)).toContain('Zehnte.pdf');
+  });
+
   it('REQ-001: offline nothing is sent', async () => {
     const id = await started();
     fx.environment.setOnline(false);

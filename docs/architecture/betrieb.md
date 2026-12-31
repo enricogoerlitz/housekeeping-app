@@ -429,8 +429,8 @@ Die Historie nie mit `migration repair` flicken.
   Format 1 (vor Spec 0043) ist wie Format 3. `compare.mjs` liest alle drei und vergleicht nur
   Zeilen und Fotos. Die Archive mit Videos laufen mit der Aufbewahrung ab (31 bzw. 366 Tage).
 - Fehlt der Foto-Bucket (vor der ersten Veröffentlichung), sichert der Lauf mit einer Warnung null
-  Fotos. Dass beide Buckets nach jeder Auslieferung da sind, prüft `verify.mjs` („Foto-Bucket“,
-  „Video-Bucket“; den Video-Bucket braucht die App, auch wenn ihn keine Sicherung liest).
+  Fotos. Dass alle Buckets nach jeder Auslieferung da sind, prüft `verify.mjs` („Foto-Bucket“,
+  „Video-Bucket“, „PDF-Bucket“; Videos und PDFs braucht die App, auch wenn sie keine Sicherung liest).
 - Größe: Fotos haben höchstens 2 MiB; die Zeitgrenzen von 45 Minuten für Sicherung und
   Wiederherstellungstest reichen reichlich.
 - Von Hand: `gh workflow run backup.yml --ref main` bzw. `gh workflow run restore-test.yml --ref main`.

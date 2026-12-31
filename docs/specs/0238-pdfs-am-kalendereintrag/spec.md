@@ -1,5 +1,5 @@
 ---
-status: in Umsetzung
+status: umgesetzt
 datum: 2026-12-31
 ---
 
@@ -88,24 +88,37 @@ persönliche Daten enthalten (Namen, Buchungsnummern); nur Mitglieder des Hausha
 
 ## Risiken
 
-| Risiko                                          | Gegenmaßnahme                                                                  | Test                                    |
-| ----------------------------------------------- | ------------------------------------------------------------------------------ | --------------------------------------- |
-| Fremder Haushalt oder Abgemeldete lesen Tickets | RLS an Tabelle und Bucket, keine öffentlichen Links, Pfad aus der Zeile        | pgTAP: fremd, abgemeldet, falscher Pfad |
-| Schadhafte PDF führt Code aus                   | pdf.js ohne Skripte und `eval`, CSP unverändert, Inhalt nie als Seite geöffnet | Prüfung der Einstellungen, Klicktest    |
-| Aufräumen löscht benutzte Datei                 | nur ohne Zeile und ohne Rückgängig-Sicherung, älter als ein Tag                | pgTAP                                   |
-| Alte App-Version kennt die Tabelle nicht        | unbekannte Tabellen überspringt der Sync; sie schreibt sie nie                 | Sync-Test                               |
-| Aufräumen nimmt eine gerade entfernte PDF       | Datei bleibt einen Tag nach dem Entfernen, auch wenn sie alt ist               | pgTAP                                   |
-| Volle Listen sprengen die Aufräumfunktion       | sie nimmt dreimal 500 Namen (256 KiB) an                                       | Handler-Test                            |
-| Aufräumfunktion noch alt, Datenbank schon neu   | `documents` wird nur mitgeschickt, wenn es welche gibt                         | pgTAP                                   |
+| Risiko                                          | Gegenmaßnahme                                                                                      | Test                                     |
+| ----------------------------------------------- | -------------------------------------------------------------------------------------------------- | ---------------------------------------- |
+| Fremder Haushalt oder Abgemeldete lesen Tickets | RLS an Tabelle und Bucket, keine öffentlichen Links, Pfad aus der Zeile                            | pgTAP: fremd, abgemeldet, falscher Pfad  |
+| Schadhafte PDF führt Code aus                   | pdf.js ohne Skripte und `eval`, CSP unverändert, Inhalt nie als Seite geöffnet                     | Prüfung der Einstellungen, Klicktest     |
+| Aufräumen löscht benutzte Datei                 | nur ohne Zeile und ohne Rückgängig-Sicherung, älter als ein Tag                                    | pgTAP                                    |
+| Alte App-Version kennt die Tabelle nicht        | unbekannte Tabellen überspringt der Sync; sie schreibt sie nie                                     | Sync-Test                                |
+| Aufräumen nimmt eine gerade entfernte PDF       | Datei bleibt einen Tag nach dem Entfernen, auch wenn sie alt ist                                   | pgTAP                                    |
+| Volle Listen sprengen die Aufräumfunktion       | sie nimmt dreimal 500 Namen (256 KiB) an                                                           | Handler-Test                             |
+| Aufräumfunktion noch alt, Datenbank schon neu   | `documents` wird nur mitgeschickt, wenn es welche gibt                                             | pgTAP                                    |
+| Präparierte PDF legt die App lahm               | höchstens 2000 Seiten, Bilder bis 50 Mio. Pixel, eigener Worker, der beim Schließen sofort endet   | Quelltest, Klicktest mit solchen Dateien |
+| Worker ohne CSP der Seite                       | `/pdfjs/*` hat eine eigene, strenge CSP                                                            | Quelltest, Klicktest mit dem Header      |
+| Bedienen während des Hochladens                 | Termin-Fenster gesperrt, „Fertig“ mit „Wiederholen“ wartet, derselbe Eintrag beim erneuten Versuch | Vitest, Klicktest                        |
 
 ## Umsetzung
 
-- [ ] Migration, RLS, Obergrenze, Sync, Löschen/Rückgängig, Aufräumen, pgTAP (AC-002, AC-004, AC-014 bis AC-016)
-- [ ] Lokaler Speicher und Befehle: anhängen, entfernen, Rückgängig, Serie (AC-001 bis AC-006, AC-013)
-- [ ] PDF-Ansicht mit pdf.js, Bundle- und CSP-Prüfung (AC-007 bis AC-012)
-- [ ] Kalendereintrag: Liste, Hinzufügen, Büroklammer (AC-001, AC-003, AC-017)
-- [ ] Sicherheitsprüfung, Spec-Prüfung, Klicktest Desktop und iPhone, Preview
+- [x] Migration, RLS, Obergrenze, Sync, Löschen/Rückgängig, Aufräumen, pgTAP (AC-002, AC-004, AC-014 bis AC-016)
+- [x] Lokaler Speicher und Befehle: anhängen, entfernen, Rückgängig, Serie (AC-001 bis AC-006, AC-013)
+- [x] PDF-Ansicht mit pdf.js, Bundle- und CSP-Prüfung (AC-007 bis AC-012)
+- [x] Kalendereintrag: Liste, Hinzufügen, Büroklammer (AC-001, AC-003, AC-017)
+- [x] Sicherheitsprüfung, Spec-Prüfung, Klicktest Desktop und iPhone (Preview nach dem Merge)
 
 ## Nachweis
 
-Folgt.
+- **Tests:** `pnpm check` und `pnpm format:check` grün; `entry-files.backend.test.ts` 19, pgTAP `entry_files` 74, davon
+  fremder Haushalt, abgemeldet und falscher Pfad; `pdf-0238.test.mjs` und `pdf-am-eintrag-0238.test.mjs`. Neue Tests zuerst
+  rot gezeigt.
+- **Prüfungen:** Sicherheit (Datenbank und Speicher, danach die Ansicht) und Spec-Treue; Funde behoben, siehe „Risiken“.
+  Hingenommen: Eine alte App-Version kann einen Haushalt mit PDFs nicht löschen (kein Datenverlust, Neuladen genügt).
+- **Klicktest Desktop** (Chromium hell und dunkel, WebKit hell, auch 390 px breit): anhängen, ablehnen, Abbruch und „Erneut
+  versuchen“, entfernen und „Rückgängig“, Obergrenze, offline, Serie, Termin, präparierte und beschädigte Dateien.
+- **iPhone-Simulator, installierte App** (hell und dunkel): zwei PDFs aus „Dateien“ anhängen, mit einem Tipp von der Übersicht
+  öffnen, mit zwei Fingern zoomen, teilen, mit der Rand-Geste zurück.
+- **Nicht geprüft:** echtes iPhone und Android-Gerät; die Header auf Azure (kommt mit der Preview). Die e2e-Datei
+  `rundgang-pdf-0238.spec.ts` läuft erst mit der vollen Suite vor dem Release.

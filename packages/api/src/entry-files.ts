@@ -131,18 +131,20 @@ export async function attachEntryFiles(
   const entryId = series ? ownEntryId(entry.id) : entry.id;
   const known = new Set(filesOf(entryId).map(({ id }) => id));
   const waiting = picked.filter(({ id }) => !known.has(id));
-  if (known.size + waiting.length > ENTRY_FILES_MAX) throw new Error(ENTRY_FILES_FULL_MESSAGE);
+  const refused: AttachResult['refused'] = [];
+  const fitting: PickedPdf[] = [];
+  for (const file of waiting) {
+    const problem = await fileProblem(file);
+    if (problem) refused.push({ name: file.name, message: problem });
+    else fitting.push(file);
+  }
+  if (known.size + fitting.length > ENTRY_FILES_MAX) throw new Error(ENTRY_FILES_FULL_MESSAGE);
 
   const householdId = getState().activeHouseholdId;
   // True for a Termin whose change arrived although its answer got lost.
   let adopted = getData().planEntries.some(({ id }) => id === entryId);
-  const result: AttachResult = { entryId: adopted ? entryId : entry.id, refused: [], unsent: [] };
-  for (const [index, file] of waiting.entries()) {
-    const problem = await fileProblem(file);
-    if (problem) {
-      result.refused.push({ name: file.name, message: problem });
-      continue;
-    }
+  const result: AttachResult = { entryId: adopted ? entryId : entry.id, refused, unsent: [] };
+  for (const [index, file] of fitting.entries()) {
     const path = entryFilePath(householdId, entryId, file.id);
     let uploaded = false;
     try {
@@ -164,7 +166,7 @@ export async function attachEntryFiles(
       );
     } catch (error) {
       if (isUnsent(error)) {
-        result.unsent = waiting.slice(index);
+        result.unsent = fitting.slice(index);
         return result;
       }
       result.refused.push({ name: file.name, message: refusal(error, file.name) });

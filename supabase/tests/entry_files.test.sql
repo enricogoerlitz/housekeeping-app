@@ -56,7 +56,7 @@ insert into public.meal_plan_entries (id, household_id, date, slot_id, kind, tex
 insert into public.meal_plan_entries (id, household_id, date, slot_id, kind, recipe_id)
 values (tests.fx('kochen'), tests.fx('home'), current_date + 1, tests.fx('slot'), 'recipe', tests.fx('lasagne'));
 insert into public.restaurants (id, household_id, name) values (tests.fx('enzo'), tests.fx('home'), 'Enzo');
-insert into public.activities (id, household_id, name) values (tests.fx('bouldern'), tests.fx('home'), 'Bouldern');
+insert into public.activities (id, household_id, name, name_key) values (tests.fx('bouldern'), tests.fx('home'), 'Bouldern', 'bouldern');
 insert into public.meal_plan_entries (id, household_id, date, slot_id, kind, restaurant_id)
 values (tests.fx('essen'), tests.fx('home'), current_date + 1, tests.fx('slot'), 'restaurant', tests.fx('enzo'));
 insert into public.meal_plan_entries (id, household_id, date, slot_id, kind, activity_id)
