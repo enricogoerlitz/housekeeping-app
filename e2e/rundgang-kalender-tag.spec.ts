@@ -46,8 +46,11 @@ freshSeed();
 const THURSDAY = day(3);
 const EMPTY_DAY = day(-7);
 const MALLORCA = day(12);
-/** A day in the same grid row as today, so it is always on the month grid with today. */
-const NEIGHBOUR = isoWeekday(TODAY) === 7 ? day(-1) : day(1);
+/**
+ * A day in the same grid row as today, so it is always on the month grid with today; on New Year's
+ * Eve the day before, or the year view would page on to the next year.
+ */
+const NEIGHBOUR = isoWeekday(TODAY) === 7 || TODAY.endsWith('-12-31') ? day(-1) : day(1);
 const OFFLINE_HINT = 'Offline – zum Bearbeiten brauchst du Netz';
 
 /** The title of the day window: "FR 27. NOVEMBER" (the capitals come from the styling). */
