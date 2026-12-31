@@ -5,7 +5,6 @@ import {
   toggleRestaurantFavorite,
   useCurrentMember,
   useMembers,
-  usePlanEntries,
   useRestaurant,
   useToday,
 } from '@housekeeping/api';
@@ -39,6 +38,7 @@ import { useRouter } from 'expo-router';
 import { useRef, useState } from 'react';
 import { Platform, View } from 'react-native';
 
+import { usePlanHistory } from '@/features/meal-plan/series-entries';
 import { PlanPlaceSheet } from '@/features/meal-plan/plan-place-sheet';
 import { useClosedByWindow } from '@/features/shell/closed-by-window';
 import { DetailPage, DetailTitle } from '@/features/shell/detail-page';
@@ -133,7 +133,7 @@ function RestaurantDetailBody(props: RestaurantDetailProps & { restaurant: Resta
   const online = useOnlineOnly();
   const me = useCurrentMember();
   const members = useMembers();
-  const entries = usePlanEntries();
+  const entries = usePlanHistory();
   const today = useToday();
   const [routeOpen, setRouteOpen] = useState(false);
   // Where "Restaurant bearbeiten" puts the cursor: "Notiz hinzufügen" opens it in "Notiz".

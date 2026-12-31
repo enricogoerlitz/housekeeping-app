@@ -1,7 +1,9 @@
-import { useHousehold, useHouseholdClock, usePlanEntries, useRecipeBook } from '@housekeeping/api';
-import { prepLines, type ISODate } from '@housekeeping/core';
+import { useHousehold, useHouseholdClock, useRecipeBook } from '@housekeeping/api';
+import { addDays, MAX_PREP_HOURS, prepLines, type ISODate } from '@housekeeping/core';
 import { Icon, Row, Text } from '@housekeeping/ui';
 import { View } from 'react-native';
+
+import { usePlanEntriesWithSeries } from '@/features/meal-plan/series-entries';
 
 /**
  * The Vorbereitung lines directly under the Tagesleiste (spec 0020, REQ-006): one per Vorlauf
@@ -9,7 +11,11 @@ import { View } from 'react-native';
  */
 export function TodayPrep(props: { shown: ISODate; today: ISODate }) {
   const household = useHousehold();
-  const entries = usePlanEntries();
+  // A Termin of a series needs its Vorlauf like any dish (spec 0237, REQ-004).
+  const entries = usePlanEntriesWithSeries(
+    props.today,
+    addDays(props.shown, Math.ceil(MAX_PREP_HOURS / 24) + 1),
+  );
   const book = useRecipeBook();
   const clock = useHouseholdClock();
   // The time only decides "Schon fällig"; the next render after a sync or a tap updates it.

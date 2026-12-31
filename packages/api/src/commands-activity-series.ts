@@ -8,6 +8,7 @@ import {
   entryLinkFields,
   firstSeriesDay,
   moveWorkoutTo,
+  parseSeriesEntryId,
   planDateProblem,
   planSeriesEdit,
   seriesNoteOf,
@@ -28,7 +29,7 @@ import {
   type Workout,
 } from '@housekeeping/core';
 
-import { splitForEaters } from './commands-plan';
+import { addPlanEntry, splitForEaters, type PlanEntryInput } from './commands-plan';
 import { changeTraining } from './commands-training';
 import { WRITE_REJECTED_MESSAGE } from './engine-context';
 import {
@@ -223,27 +224,65 @@ export function moveOccurrence(
 }
 
 /**
- * Spec 0071, REQ-007: "Übernehmen" makes a Termin of a recipe or restaurant series a real plan
- * entry (shopping list, history and "Wie war's?" see it from then on) and takes it out of the
- * series, in one call. Returns the new entry's id.
+ * The Termin `on` of a series as the plan entry it becomes, with the portions and variants of its
+ * people; undefined once the series or the Termin is gone.
  */
-export function adoptOccurrence(seriesId: Id, on: ISODate): Id {
+function terminOf(seriesId: Id, on: ISODate): MealPlanEntry | undefined {
   const data = getData();
   const series = data.activitySeries.find((candidate) => candidate.id === seriesId);
-  if (!series) throw new Error('Die Serie gibt es nicht mehr.');
+  if (!series) return undefined;
   const existing = exceptionOf(seriesId, on);
+  // The day it stands on, also one before its own (spec 0237, AC-006).
+  const day = existing?.movedTo ?? on;
   const termin = seriesPlanEntries(
     [series],
     existing ? [existing] : [],
-    on,
-    existing?.movedTo ?? on,
+    day,
+    day,
     data.seriesNotes,
   ).find((entry) => entry.series?.on === on);
+  if (termin?.kind !== 'recipe' || !termin.recipeId) return termin;
+  const split = splitForEaters(termin.recipeId, termin.eaterIds, termin.guests);
+  // Without anyone "dabei" it stays the one portion the calendar shows.
+  return split.portions > 0
+    ? { ...termin, portions: split.portions, variants: split.variants }
+    : termin;
+}
+
+/**
+ * The plan entry behind an id the calendar shows: a stored one, or a Termin of a series under its
+ * computed id (spec 0237, REQ-002).
+ */
+export function plannedEntryOf(id: Id): MealPlanEntry | undefined {
+  const stored = getData().planEntries.find((entry) => entry.id === id);
+  const key = stored ? undefined : parseSeriesEntryId(id);
+  return stored ?? (key && terminOf(key.seriesId, key.on));
+}
+
+/**
+ * addPlanEntry, also for "Reste" of a Termin of a series: that Termin becomes a plan entry in the
+ * same call, so the leftovers have a dish to refer to (spec 0237, AC-016).
+ */
+export function addPlanEntryOf(input: PlanEntryInput): Id {
+  const source = input.leftoversOfEntryId && parseSeriesEntryId(input.leftoversOfEntryId);
+  if (!source) return addPlanEntry(input);
+  return commit({ path: 'diff', maxDeletes: { activity_series_notes: 1 } }, () =>
+    addPlanEntry({ ...input, leftoversOfEntryId: adoptOccurrence(source.seriesId, source.on) }),
+  );
+}
+
+/**
+ * Makes a Termin of a series a plan entry of its own and takes it out of the series, in one call:
+ * what happens when it is rated, marked "Nicht gemacht" or put on the shopping list (spec 0071,
+ * REQ-007; spec 0237, REQ-002: never as a step of its own). Returns the new entry's id.
+ */
+export function adoptOccurrence(seriesId: Id, on: ISODate, id: Id = newId()): Id {
+  const data = getData();
+  if (!data.activitySeries.some((candidate) => candidate.id === seriesId))
+    throw new Error('Die Serie gibt es nicht mehr.');
+  const termin = terminOf(seriesId, on);
   if (!termin) throw new Error('Diesen Termin gibt es nicht mehr.');
-  const split =
-    termin.kind === 'recipe' && termin.recipeId
-      ? splitForEaters(termin.recipeId, termin.eaterIds, termin.guests)
-      : undefined;
+  const existing = exceptionOf(seriesId, on);
   const siblings = data.planEntries.filter(
     (entry) => entry.date === termin.date && entry.slotId === termin.slotId,
   );
@@ -253,9 +292,7 @@ export function adoptOccurrence(seriesId: Id, on: ISODate): Id {
     const { series: _series, ...plain } = termin;
     const entry: MealPlanEntry = {
       ...plain,
-      id: newId(),
-      portions: split?.portions ?? termin.portions,
-      variants: split?.variants ?? [],
+      id,
       sort: siblings.length,
     };
     updateData((current) => ({
@@ -284,11 +321,12 @@ export function singleFromSeries(seriesId: Id, on: ISODate, changes: SingleChang
   if (!series) throw new Error('Die Serie gibt es nicht mehr.');
   const own = data.activitySeriesExceptions.filter((exception) => exception.seriesId === seriesId);
   const existing = own.find((exception) => exception.on === on);
+  const day = existing?.movedTo ?? on;
   const termin = seriesPlanEntries(
     [series],
     existing ? [existing] : [],
-    on,
-    existing?.movedTo ?? on,
+    day,
+    day,
     data.seriesNotes,
   ).find((entry) => entry.series?.on === on);
   if (!termin) throw new Error('Diesen Termin gibt es nicht mehr.');

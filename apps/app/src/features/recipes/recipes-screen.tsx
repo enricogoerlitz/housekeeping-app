@@ -2,7 +2,6 @@ import {
   useArticlesById,
   useCurrentMember,
   useMembers,
-  usePlanEntries,
   useRecipeBook,
   useRecipes,
   useToday,
@@ -75,6 +74,7 @@ import { useRouter } from 'expo-router';
 import { type ComponentRef, useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, View, type TextInput } from 'react-native';
 
+import { usePlanHistory } from '@/features/meal-plan/series-entries';
 import { RestaurantsPanel } from '@/features/restaurants/restaurants-panel';
 import { ActivitiesScreen } from '@/features/activities/activities-panel';
 import { SelectionFab } from '@/features/selection/selection-fab';
@@ -182,7 +182,7 @@ function ErlebenView() {
   const settings = useSettings();
   const stored = useRecipes();
   const book = useRecipeBook();
-  const entries = usePlanEntries();
+  const entries = usePlanHistory();
   const articlesById = useArticlesById();
   const members = useMembers();
   const me = useCurrentMember();

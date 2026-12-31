@@ -11,6 +11,7 @@ import {
   mergeByArticle,
   normalizeText,
   parseItemAmount,
+  parseSeriesEntryId,
   parseSmartInput,
   RECURRING_LABEL,
   recipeSource,
@@ -34,6 +35,7 @@ import {
   type ShoppingItem,
 } from '@housekeeping/core';
 
+import { adoptOccurrence, plannedEntryOf } from './commands-activity-series';
 import {
   addLocally,
   addTextLocally,
@@ -617,9 +619,7 @@ function recipeContributions(
   const recipe = book.recipesById[chosen.recipeId];
   if (!recipe) return [];
   const articlesById = indexById(data.articles);
-  const planned = chosen.entryId
-    ? data.planEntries.find((candidate) => candidate.id === chosen.entryId)
-    : undefined;
+  const planned = chosen.entryId ? plannedEntryOf(chosen.entryId) : undefined;
   if (planned) {
     const entry: MealPlanEntry = {
       ...planned,
@@ -670,8 +670,13 @@ export function pantryCheckRows(
     collectionRecipes: data.collectionRecipes,
   };
   const planned: PlannedContribution[] = [];
-  for (const entry of data.planEntries) {
-    if (!entryIds.includes(entry.id) || entry.kind !== 'recipe' || !entry.recipeId) continue;
+  const stored = data.planEntries.filter((entry) => entryIds.includes(entry.id));
+  // Spec 0237, REQ-003: Termine of series, chosen by the id the calendar shows them with.
+  const termine = entryIds.flatMap((id) =>
+    stored.some((entry) => entry.id === id) ? [] : (plannedEntryOf(id) ?? []),
+  );
+  for (const entry of [...stored, ...termine]) {
+    if (entry.kind !== 'recipe' || !entry.recipeId) continue;
     const recipe = book.recipesById[entry.recipeId];
     if (!recipe) continue;
     if (recipe.kind === 'collection') {
@@ -769,13 +774,35 @@ function toContribution(planned: PlannedContribution, id: Id): ShoppingContribut
 }
 
 /**
+ * Spec 0237, REQ-002: the Termine of series behind the rows, each with the id of the plan entry it
+ * becomes, and the rows pointing to that entry. One gone meanwhile leaves its ingredients without.
+ */
+function withAdoptedTermine(rows: readonly PantryCheckRow[]) {
+  const adopting = new Map<Id, { seriesId: Id; on: ISODate; entryId: Id }>();
+  const adopted = rows.map((row) => ({
+    ...row,
+    contributions: row.contributions.map((contribution) => {
+      const key = parseSeriesEntryId(contribution.entryId);
+      if (!key) return contribution;
+      const { entryId: terminId } = contribution;
+      if (!adopting.has(terminId) && plannedEntryOf(terminId))
+        adopting.set(terminId, { ...key, entryId: newId() });
+      return { ...contribution, entryId: adopting.get(terminId)?.entryId ?? '' };
+    }),
+  }));
+  return { rows: adopted, adopting: [...adopting.values()] };
+}
+
+/**
  * Puts the rows the user kept in the pantry check on the list. Returns the number of articles.
  * All rows are one transaction (AC-020). A plan entry already on open items is replaced there,
  * not added again (spec 0031, REQ-027): one `replace_entry_contributions`, and undo brings back
- * its old contributions. Online only.
+ * its old contributions. A Termin of a series becomes a plan entry in the same call (spec 0237,
+ * REQ-002). Online only.
  */
-export function addPlannedToList(rows: PantryCheckRow[]): number {
+export function addPlannedToList(planned: PantryCheckRow[]): number {
   const data = getData();
+  const { rows, adopting } = withAdoptedTermine(planned);
   const articles = indexById(data.articles);
   // Rows that end on the same article after a swap become one item (spec 0025, AC-062).
   const additions = mergeByArticle(
@@ -796,10 +823,18 @@ export function addPlannedToList(rows: PantryCheckRow[]): number {
     newId,
     now: nowISO(),
   });
-  if (entryIds.length > 0) {
+  if (entryIds.length > 0 || adopting.length > 0) {
     return commitEntriesWithList(
-      { entryIds, rejectedMessage: articleGone },
-      () => additions.length,
+      {
+        entryIds: [...entryIds, ...adopting.map(({ entryId }) => entryId)],
+        // The Notiz of a Termin goes over to its entry (spec 0162, AC-004).
+        maxDeletes: { activity_series_notes: adopting.length },
+        rejectedMessage: articleGone,
+      },
+      () => {
+        for (const { seriesId, on, entryId } of adopting) adoptOccurrence(seriesId, on, entryId);
+        return additions.length;
+      },
       (current) => {
         const { items, additions: sent } = replacePlannedOnList({
           items: current.items,

@@ -2,9 +2,9 @@ import {
   addPlannedToList,
   pantryCheckRows,
   pantryRecipeFor,
+  plannedEntryOf,
   snapshot,
   useHousehold,
-  usePlanEntries,
   useArticlesById,
   useRecipeBook,
   useRecurringItems,
@@ -16,7 +16,9 @@ import {
   type PantryRecipe,
 } from '@housekeeping/api';
 import {
+  addDays,
   AMOUNT_NOT_RECOGNIZED,
+  LIST_PICKER_DAYS,
   listPickEdited,
   pantryCheckEdited,
   listPickKey,
@@ -63,6 +65,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ComponentRef } from 
 import { Platform, Pressable, TextInput, View } from 'react-native';
 
 import { PortionFields } from '@/features/meal-plan/plan-fields';
+import { usePlanEntriesWithSeries } from '@/features/meal-plan/series-entries';
 import { ArticleChoice } from '@/features/recurring/recurring-form';
 import { discardFirst } from '@/features/shell/confirm-dialog';
 import { undoAction, useOnlineOnly } from '@/features/shell/offline';
@@ -74,7 +77,6 @@ import {
   variantSplit,
   type ChosenRecipe,
 } from './list-picker';
-import { usePlanDates } from './origin-line';
 
 const PICK_AT_LEAST_ONE = 'Wähle mindestens ein Gericht';
 
@@ -248,8 +250,6 @@ type Step = 'pick' | 'search' | 'check' | 'swap';
 export function PantryCheckSheet(props: PantryCheckSheetProps) {
   const online = useOnlineOnly();
   const today = useToday();
-  const entries = usePlanEntries();
-  const planDates = usePlanDates();
   const book = useRecipeBook();
   const items = useShoppingItems();
   const household = useHousehold();
@@ -260,12 +260,18 @@ export function PantryCheckSheet(props: PantryCheckSheetProps) {
   // Seven days from today; from the calendar from the Monday of the week shown (Decision 2).
   const firstStart = listPickerStart(today, props.weekDates?.[0]);
 
+  const [start, setStart] = useState<ISODate>(firstStart);
+  // Spec 0237, REQ-003: with the Termine of series up to the last page seen, so one chosen there
+  // still counts after paging back.
+  const [seenUntil, setSeenUntil] = useState<ISODate>(firstStart);
+  if (start > seenUntil) setSeenUntil(start);
+  const entries = usePlanEntriesWithSeries(today, addDays(seenUntil, LIST_PICKER_DAYS - 1));
+
   const pickerInput = (start: ISODate) => ({ entries, ...book, items, today, start, slotOrder });
 
   const [step, setStep] = useState<Step>(direct ? 'check' : props.fromRecipes ? 'search' : 'pick');
   const searchInput = useRef<ComponentRef<typeof TextInput>>(null);
   const swapSearch = useRef<ComponentRef<typeof TextInput>>(null);
-  const [start, setStart] = useState<ISODate>(firstStart);
   const [preselected] = useState<Id[]>(() =>
     direct || props.fromRecipes ? [] : listPickerPreselection(pickerInput(firstStart)),
   );
@@ -641,7 +647,11 @@ export function PantryCheckSheet(props: PantryCheckSheetProps) {
               ...new Set(
                 row.contributions.map((contribution) =>
                   contribution.entryId
-                    ? datedOriginLabel(contribution.label, planDates(contribution.entryId), today)
+                    ? datedOriginLabel(
+                        contribution.label,
+                        plannedEntryOf(contribution.entryId)?.date,
+                        today,
+                      )
                     : contribution.label,
                 ),
               ),

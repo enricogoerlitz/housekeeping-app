@@ -33,7 +33,7 @@ export function slotForTime(slots: readonly MealSlot[], time: TimeOfDay): Id | u
 }
 
 /** The longest Vorlauf the recipe editor allows (RECIPE_LIMITS.leadTimeHoursMax). */
-const MAX_PREP_HOURS = 168;
+export const MAX_PREP_HOURS = 168;
 
 /** A start between 0 and 6 Uhr counts as the evening before (Entscheidung 9). */
 const NIGHT_ENDS_HOUR = 6;
