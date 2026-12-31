@@ -993,6 +993,17 @@ describe('Termine of series count as done (spec 0237, REQ-004)', () => {
     );
   });
 
+  it('AC-014: a first Termin moved to before the start of its series counts', () => {
+    const household = withSeries({ recipe_id: id('r', 1), starts_on: saturdays[0] });
+    household.rows.activity_series_exceptions = [
+      { id: id('x', 1), series_id: SERIES, on_date: saturdays[0], moved_to: '2026-11-06' },
+    ];
+    const result = run('list_recipes', { fields: ['title', 'cooked_count'] }, household);
+    expect(result.json.items).toContainEqual(
+      expect.objectContaining({ cooked_count: saturdays.length }),
+    );
+  });
+
   it('AC-014, AC-015: visits of an activity, without the cancelled Termin', () => {
     const household = withSeries({ activity_id: id('q', 1) });
     household.rows.activity_series_exceptions = [

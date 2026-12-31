@@ -318,7 +318,11 @@ function doneEntries(data: ToolData, kind: string): ToolRow[] {
   const termine = (data.rows.activity_series ?? []).flatMap((series): ToolRow[] => {
     const target = str(series[`${kind}_id`]);
     if (target === undefined) return [];
-    const from = str(series.starts_on) ?? data.today;
+    // Core historyStart: a Termin may stand before the start of its series.
+    const from = [
+      str(series.starts_on),
+      ...exceptions.map((row) => (row.series_id === series.id ? str(row.moved_to) : undefined)),
+    ].reduce<string>((first, day) => (day !== undefined && day < first ? day : first), data.today);
     return seriesOccurrences(series, exceptions, from, data.today).map(({ date }) => ({
       id: `${String(series.id)}:${date}`,
       kind,

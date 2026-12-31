@@ -136,3 +136,6 @@ Entfällt: `mapsOpening`, `routeOpening`, `openMaps` und die Wartezeit auf Googl
   `serien-0237.test.mjs`; vorher rot gesehen. `rundgang-serie-0071.spec.ts` angepasst, läuft mit der e2e-Suite vor dem
   Release.
 - **Gefunden und behoben:** „Nicht gemacht“ an einem Termin mit Notiz brach ab (AC-021).
+- **Aus der unabhängigen Prüfung behoben:** Ein auf einen früheren Tag verschobener Termin ließ sich nicht einkaufen,
+  bewerten oder zum Einzeltermin machen; stand er vor dem Serienbeginn, fehlte er im Verlauf. Eine getippte Notiz geht bei
+  „Auf die Liste“ jetzt mit an den Eintrag.

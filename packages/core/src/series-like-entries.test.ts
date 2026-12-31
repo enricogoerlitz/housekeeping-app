@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  historyStart,
   isSeriesDay,
   parseSeriesEntryId,
   seriesEntryId,
@@ -66,6 +67,14 @@ describe('history (REQ-004)', () => {
     const history = visitHistory('restaurant', 'r-enzo', entries, [], TODAY);
     expect(history.map((entry) => entry.date)).toEqual(['2026-12-30', '2026-12-22', '2026-12-09']);
     expect(history[1]?.series).toEqual({ seriesId: 'series-1', on: '2026-12-23' });
+  });
+
+  it('AC-014: the history begins with a first Termin moved to before the start of its series', () => {
+    const fridays = series({ restaurantId: 'r-enzo' });
+    const moved = { id: 'e1', seriesId: 'series-1', on: '2026-12-09', movedTo: '2026-12-08' };
+    expect(historyStart([fridays], [], TODAY)).toBe('2026-12-09');
+    expect(historyStart([fridays], [moved], TODAY)).toBe('2026-12-08');
+    expect(historyStart([], [moved], TODAY)).toBe(TODAY);
   });
 
   it('AC-015: "zuletzt gekocht" and "Heute gekocht eintragen?" know the Termine', () => {

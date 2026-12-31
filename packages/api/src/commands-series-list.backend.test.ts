@@ -8,8 +8,10 @@ import {
   addPlanEntryOf,
   createActivitySeries,
   deleteActivitySeries,
+  moveOccurrence,
   plannedEntryOf,
   setOccurrenceNotes,
+  singleFromSeries,
 } from './commands-activity-series';
 import { addPlannedToList, pantryCheckRows } from './commands-shopping';
 import { markVisitNotDone, rateVisit } from './commands-visits';
@@ -102,6 +104,33 @@ describe('a Termin of a series on the shopping list (spec 0237)', () => {
     await fx.settle();
     expect(entryIdsOnList()).toEqual(new Set([lasagneEntries().at(-1)?.id]));
     expect(termine(seriesId)).toEqual([addDays(TODAY, 7)]);
+  });
+
+  it('AC-006, AC-013: a Termin moved to an earlier day is planned, shopped for and rated like the others', async () => {
+    const { seriesId } = await lasagneFridays();
+    const friday = addDays(TODAY, 7);
+    moveOccurrence(seriesId, friday, { date: addDays(friday, -1) });
+    await fx.settle();
+    const terminId = seriesEntryId(seriesId, friday);
+    expect(plannedEntryOf(terminId)).toMatchObject({ date: addDays(friday, -1), portions: 2 });
+    expect(pantryCheckRows([terminId]).length).toBeGreaterThan(0);
+    addPlannedToList(pantryCheckRows([terminId]));
+    await fx.settle();
+    expect(plannedEntryOf(terminId)).toBeUndefined();
+    expect(getData().planEntries).toContainEqual(
+      expect.objectContaining({ recipeId: 'rec-lasagne', date: addDays(friday, -1) }),
+    );
+  });
+
+  it('"Einmalig" works on a Termin moved to an earlier day', async () => {
+    const { seriesId } = await lasagneFridays();
+    const friday = addDays(TODAY, 7);
+    moveOccurrence(seriesId, friday, { date: addDays(friday, -1) });
+    await fx.settle();
+    const entryId = singleFromSeries(seriesId, friday, {});
+    expect(getData().planEntries.find((entry) => entry.id === entryId)?.date).toBe(
+      addDays(friday, -1),
+    );
   });
 
   it('AC-007: "Rückgängig" takes the items away and gives the Termin back to the series', async () => {

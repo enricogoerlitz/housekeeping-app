@@ -180,6 +180,22 @@ export function seriesOccurrences(
   return result.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
 }
 
+/**
+ * The first day a Termin of any series can stand on, at the latest `today`: the earliest start, or
+ * the day before it that a Termin was moved to. Where the history begins (spec 0237, AC-014).
+ */
+export function historyStart(
+  seriesList: readonly ActivitySeries[],
+  exceptions: readonly ActivitySeriesException[],
+  today: ISODate,
+): ISODate {
+  if (seriesList.length === 0) return today;
+  return [
+    ...seriesList.map((series) => series.startsOn),
+    ...exceptions.flatMap((exception) => exception.movedTo ?? []),
+  ].reduce((first, day) => (day < first ? day : first), today);
+}
+
 /** The id a Termin carries as a plan entry: series and its own day. */
 export function seriesEntryId(seriesId: Id, on: ISODate): string {
   return `${seriesId}:${on}`;

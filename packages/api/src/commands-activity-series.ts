@@ -232,11 +232,13 @@ function terminOf(seriesId: Id, on: ISODate): MealPlanEntry | undefined {
   const series = data.activitySeries.find((candidate) => candidate.id === seriesId);
   if (!series) return undefined;
   const existing = exceptionOf(seriesId, on);
+  // The day it stands on, also one before its own (spec 0237, AC-006).
+  const day = existing?.movedTo ?? on;
   const termin = seriesPlanEntries(
     [series],
     existing ? [existing] : [],
-    on,
-    existing?.movedTo ?? on,
+    day,
+    day,
     data.seriesNotes,
   ).find((entry) => entry.series?.on === on);
   if (termin?.kind !== 'recipe' || !termin.recipeId) return termin;
@@ -319,11 +321,12 @@ export function singleFromSeries(seriesId: Id, on: ISODate, changes: SingleChang
   if (!series) throw new Error('Die Serie gibt es nicht mehr.');
   const own = data.activitySeriesExceptions.filter((exception) => exception.seriesId === seriesId);
   const existing = own.find((exception) => exception.on === on);
+  const day = existing?.movedTo ?? on;
   const termin = seriesPlanEntries(
     [series],
     existing ? [existing] : [],
-    on,
-    existing?.movedTo ?? on,
+    day,
+    day,
     data.seriesNotes,
   ).find((entry) => entry.series?.on === on);
   if (!termin) throw new Error('Diesen Termin gibt es nicht mehr.');

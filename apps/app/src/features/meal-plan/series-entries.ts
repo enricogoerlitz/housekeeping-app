@@ -5,7 +5,12 @@ import {
   useSeriesNotes,
   useToday,
 } from '@housekeeping/api';
-import { seriesPlanEntries, type ISODate, type MealPlanEntry } from '@housekeeping/core';
+import {
+  historyStart,
+  seriesPlanEntries,
+  type ISODate,
+  type MealPlanEntry,
+} from '@housekeeping/core';
 import { useMemo } from 'react';
 
 /**
@@ -32,6 +37,7 @@ export function usePlanHistory(until?: ISODate): MealPlanEntry[] {
   const today = useToday();
   const series = useActivitySeries();
   const to = until !== undefined && until > today ? until : today;
-  const from = series.reduce((first, { startsOn }) => (startsOn < first ? startsOn : first), today);
+  const exceptions = useActivitySeriesExceptions();
+  const from = historyStart(series, exceptions, today);
   return usePlanEntriesWithSeries(from, to);
 }

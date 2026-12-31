@@ -354,6 +354,16 @@ export function SeriesOccurrenceSheet(props: {
       },
     );
   };
+  // Spec 0237: a typed Notiz goes with the Termin onto its entry; refused, the window stays.
+  const openList = () => {
+    const saving = notesFirst();
+    if (saving)
+      saving.then(
+        () => setToList(true),
+        () => undefined,
+      );
+    else setToList(true);
+  };
 
   const run = (action: () => void, message: string) => {
     try {
@@ -600,7 +610,7 @@ export function SeriesOccurrenceSheet(props: {
                 variant="secondary"
                 disabled={online.disabled}
                 hint={online.hint}
-                onPress={() => setToList(true)}
+                onPress={openList}
                 testID="occurrence-to-list"
               />
             ) : null}
