@@ -1,3 +1,4 @@
+import { applyMemberships, applyPull, createSyncCache } from '@housekeeping/core';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { TransportError, classifyError, isTransient } from './transport';
@@ -680,6 +681,29 @@ describe('supabase transport', () => {
     });
     expect(result.households.h1?.rows.recipe_favorites?.[0]?.id).toBe('r1:m1');
     expect(result.households.h1?.rows.recipes?.[0]).toMatchObject({ id: 'r1', title: 'Dal' });
+  });
+
+  it('Risiken (spec 0238): a table this version does not know leaves the rest of the pull intact', async () => {
+    const at = '2026-12-31T10:00:00.000Z';
+    const { client } = stubClient([
+      ok({
+        serverTime: at,
+        small: {},
+        households: {
+          h1: {
+            full: false,
+            rows: {
+              from_the_future: [{ id: 'x1', updated_at: at, name: 'Ticket.pdf' }],
+              recipes: [{ id: 'r1', updated_at: at, title: 'Dal' }],
+            },
+            tombstones: [{ table: 'from_the_future', id: 'x0', deletedAt: at }],
+          },
+        },
+      }),
+    ]);
+    const pull = await createSupabaseTransport(client).syncPull({ households: {} });
+    const cache = applyPull(applyMemberships(createSyncCache(1), ['h1']), pull);
+    expect(cache.households.h1?.tables.recipes?.r1).toMatchObject({ title: 'Dal' });
   });
 
   it('rejects a malformed answer as permanent "invalid_response"', async () => {

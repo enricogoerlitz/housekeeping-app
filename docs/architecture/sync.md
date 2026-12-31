@@ -140,6 +140,12 @@ denselben Abgleich.
 Fotos lädt das Gerät bei Netz und hält sie im Cache vor. Hochladen geht nur online. Das Detail
 regelt die erste Spec mit Fotos.
 
+## PDFs am Kalendereintrag
+
+Namen und Größen (`meal_plan_entry_files`) kommen mit dem Delta-Sync und sind offline sichtbar. Die
+Dateien selbst liegen nur auf dem Server und werden bei jedem Öffnen geladen, nie auf dem Gerät
+gespeichert (Spec 0238). Anhängen und Entfernen gehen nur online.
+
 ## Testen
 
 - **Reine Funktionen in `packages/core`:** Delta anwenden (Upsert, Löschungen, Cursor,

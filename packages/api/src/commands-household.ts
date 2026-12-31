@@ -5,6 +5,7 @@ import {
   type FeedbackEntry,
   type Id,
   type ProfileDraft,
+  isEntryFilePath,
 } from '@housekeeping/core';
 
 import {
@@ -330,9 +331,10 @@ export async function deleteHouseholdOnServer(
 ): Promise<void> {
   await before();
   const names = await onlineCall((transport) => transport.beginHouseholdDeletion(householdId));
-  // Photos and, since spec 0043, videos (AC-010): each from its own bucket.
-  const photos = names.filter((name) => !isVideoPath(name));
+  // Photos, videos (spec 0043, AC-010) and PDFs (spec 0238, AC-016): each from its own bucket.
+  const photos = names.filter((name) => !isVideoPath(name) && !isEntryFilePath(name));
   const videos = names.filter(isVideoPath);
+  const documents = names.filter(isEntryFilePath);
   for (let start = 0; start < photos.length; start += 100) {
     const batch = photos.slice(start, start + 100);
     await before();
@@ -342,6 +344,11 @@ export async function deleteHouseholdOnServer(
     const batch = videos.slice(start, start + 100);
     await before();
     await onlineCall((transport) => transport.removeVideos(batch));
+  }
+  for (let start = 0; start < documents.length; start += 100) {
+    const batch = documents.slice(start, start + 100);
+    await before();
+    await onlineCall((transport) => transport.removeDocuments(batch));
   }
   await deleteAgentChats(householdId, undefined, before);
   await before();

@@ -14,6 +14,8 @@
 //    the Sport head in index.html, before the service worker lists them.
 // 5. Spec 0195 (P11-06): Housekeeping's index.html preloads the fonts of the default design
 //    (font-preload.mjs).
+// 6. Spec 0238: pdf.js in dist/pdfjs/<version>/ (pdfjs-files.mjs). Not precached: only a PDF that is
+//    opened, which needs the network anyway, loads it.
 // Only the export gets these; the dev server stays without service worker and CSP.
 // check-web-export.mjs then verifies the result (part of build:web).
 //
@@ -27,6 +29,7 @@ import { injectManifest } from 'workbox-build';
 
 import { appVariant, VARIANTS, variantHtml } from './app-variant.mjs';
 import { withFontPreloads } from './font-preload.mjs';
+import { copyPdfJs } from './pdfjs-files.mjs';
 
 const appDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const dist = path.resolve(appDir, process.argv[2] ?? 'dist');
@@ -141,6 +144,10 @@ html = html.replace(
 html = html.replace('</body>', '<script src="/register-sw.js" defer></script>\n</body>');
 writeFileSync(indexPath, html);
 
+// ---------- 6. pdf.js ----------
+
+copyPdfJs(dist);
+
 // ---------- 2. Service worker ----------
 
 // Written first, so the globIgnores below have something to keep out of the precache.
@@ -196,6 +203,7 @@ const { count, size, warnings } = await injectManifest({
     'metadata.json',
     'version.json',
     'staticwebapp.config.json',
+    'pdfjs/**',
   ],
   // The common bundle is several MB; without it the app cannot start offline.
   maximumFileSizeToCacheInBytes: 20 * 1024 * 1024,

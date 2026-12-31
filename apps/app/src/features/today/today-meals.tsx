@@ -13,6 +13,8 @@ import {
   plannedAllLabel,
   withTime,
   type Activity,
+  type EntryFile,
+  type Id,
   type ISODate,
   type MealPlanEntry,
   type Recipe,
@@ -39,6 +41,7 @@ import { Pressable, ScrollView, View } from 'react-native';
 
 import { useOpenActivity } from '@/features/activities/navigation';
 import { SeriesOccurrenceSheet } from '@/features/activities/series-occurrence-sheet';
+import { EntryFileViewer } from '@/features/documents/entry-files-section';
 import { EntryPicture } from '@/features/meal-plan/entry-picture';
 import { EntrySheet } from '@/features/meal-plan/entry-sheet';
 import { kindBadge } from '@/features/meal-plan/kind-badges';
@@ -156,6 +159,7 @@ export function TodayMeals(props: TodayMealsProps) {
       entry.kind === 'activity' && entry.activityId ? activitiesById[entry.activityId] : undefined,
   });
   // Measured, not by device: the text shows where every card has room (Nachtrag 04.12.).
+  const [fileFor, setFileFor] = useState<{ entryId: Id; file: EntryFile }>();
   const [sectionWidth, setSectionWidth] = useState(lastSectionWidth);
   const entryText =
     sectionWidth > 0 &&
@@ -181,6 +185,7 @@ export function TodayMeals(props: TodayMealsProps) {
           meta={restaurant.cuisine}
           onPress={() => openRestaurant(restaurant.id)}
           onEntry={() => setEntryFor(entry)}
+          onFile={(file) => setFileFor({ entryId: entry.id, file })}
           entryText={entryText}
           corner={
             // Only with a map link (spec 0036, AC-018).
@@ -200,6 +205,7 @@ export function TodayMeals(props: TodayMealsProps) {
           slotName={slotName}
           onPress={activity ? () => openActivity(activity.id) : undefined}
           onEntry={() => setEntryFor(entry)}
+          onFile={(file) => setFileFor({ entryId: entry.id, file })}
           entryText={entryText}
           onRoute={
             activity && showsRoute(activity)
@@ -224,6 +230,7 @@ export function TodayMeals(props: TodayMealsProps) {
         slotName={slotName}
         onPress={recipe ? () => openRecipe(recipe.id) : undefined}
         onEntry={() => setEntryFor(entry)}
+        onFile={(file) => setFileFor({ entryId: entry.id, file })}
         entryText={entryText}
       />
     );
@@ -315,6 +322,15 @@ export function TodayMeals(props: TodayMealsProps) {
       {routeFor ? (
         <RouteSheet restaurant={routeFor} visible onClose={() => setRouteFor(undefined)} />
       ) : null}
+      {fileFor ? (
+        // Here and not in its card: a sync that adds a meal lays the cards out anew, and the ticket
+        // held up at the door must not close with it (spec 0238).
+        <EntryFileViewer
+          entryId={fileFor.entryId}
+          file={fileFor.file}
+          onClose={() => setFileFor(undefined)}
+        />
+      ) : null}
       {entryFor?.series ? (
         // Spec 0082, REQ-003: a Termin of a series is no plan entry; it opens its own window, as
         // in the calendar (spec 0041), where it is also rated (spec 0079, AC-015).
@@ -353,6 +369,8 @@ function PlannedCard(props: {
   onPress?: () => void;
   /** Opens the calendar entry: guests, Notiz, Rhythmus (spec 0074, REQ-002). */
   onEntry?: () => void;
+  /** Opens its only PDF (spec 0238). */
+  onFile: (file: EntryFile) => void;
   /** "Eintrag" beside the symbol: the card has room for it. */
   entryText?: boolean;
   corner?: ReactNode;
@@ -361,6 +379,7 @@ function PlannedCard(props: {
   const hover = useHover();
   const badge = badgeFor(props.entry, props.collection === true);
   const [noteOpen, setNoteOpen] = useState(false);
+  const files = props.entry.files ?? [];
   const note = props.entry.notes;
   const content = (hovered: boolean) => (
     <Surface
@@ -452,6 +471,34 @@ function PlannedCard(props: {
               testID={`today-note-${props.entry.id}`}
             />
           ) : null}
+        </View>
+      ) : null}
+      {/* Spec 0238, AC-017: the PDFs in the photo's free corner. A single one opens at once (the
+          ticket at the door), several are chosen in the entry's window. */}
+      {files.length > 0 ? (
+        <View
+          pointerEvents="box-none"
+          style={{
+            position: 'absolute',
+            top: 0,
+            left: 0,
+            right: 0,
+            aspectRatio: PHOTO_RATIO,
+            alignItems: 'flex-end',
+            justifyContent: 'flex-end',
+            padding: 4,
+          }}
+        >
+          <CircleButton
+            icon="paperclip"
+            label={files.length === 1 ? 'PDF öffnen' : `${files.length} PDFs`}
+            onPress={() => {
+              const [file] = files;
+              if (file && files.length === 1) props.onFile(file);
+              else props.onEntry?.();
+            }}
+            testID={`today-files-${props.entry.id}`}
+          />
         </View>
       ) : null}
       {note && noteOpen ? (
@@ -557,6 +604,8 @@ function ActivityCard(props: {
   slotName: string;
   onPress?: () => void;
   onEntry?: () => void;
+  /** Opens its only PDF (spec 0238). */
+  onFile: (file: EntryFile) => void;
   /** "Eintrag" beside the symbol: the card has room for it. */
   entryText?: boolean;
   /** Only when the activity has a place. */
@@ -572,6 +621,7 @@ function ActivityCard(props: {
       meta={activity?.placeName ?? activity?.address}
       onPress={props.onPress}
       onEntry={props.onEntry}
+      onFile={props.onFile}
       entryText={props.entryText}
       corner={
         props.onRoute ? <RouteButton entryId={entry.id} onPress={props.onRoute} /> : undefined
@@ -587,6 +637,8 @@ function MealCard(props: {
   slotName: string;
   onPress?: () => void;
   onEntry?: () => void;
+  /** Opens its only PDF (spec 0238). */
+  onFile: (file: EntryFile) => void;
   /** "Eintrag" beside the symbol: the card has room for it. */
   entryText?: boolean;
 }) {
@@ -628,6 +680,7 @@ function MealCard(props: {
       collection={collection}
       onPress={props.onPress}
       onEntry={props.onEntry}
+      onFile={props.onFile}
       entryText={props.entryText}
     />
   );

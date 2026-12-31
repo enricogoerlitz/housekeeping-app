@@ -207,3 +207,4 @@ export * from './paged-list';
 export * from './back-layers';
 export * from './history-layers';
 export * from './pending-text';
+export * from './entry-files';

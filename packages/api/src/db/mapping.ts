@@ -135,6 +135,8 @@ import {
   type WorkoutTemplate,
   type CircuitTemplate,
   CircuitConfigSchema,
+  type EntryFile,
+  sortEntryFiles,
 } from '@housekeeping/core';
 import { z } from 'zod';
 
@@ -494,6 +496,13 @@ const planRow = (householdId: string, entry: MealPlanEntry) =>
       undefined,
       entry.comments ?? {},
     ),
+    meal_plan_entry_files: (entry.files ?? []).map((file) => ({
+      id: file.id,
+      household_id: householdId,
+      entry_id: entry.id,
+      name: file.name,
+      size_bytes: file.sizeBytes,
+    })),
   }));
 
 const itemCommentRow = (householdId: string, comment: ItemComment) =>
@@ -1047,6 +1056,7 @@ export function householdToRows(data: HouseholdData): HouseholdRows {
     activity_series_notes: [],
     meal_plan_entries: [],
     visit_ratings: [],
+    meal_plan_entry_files: [],
     // Spec 0098: after recipes, restaurants, activities (foreign keys).
     item_comments: [],
     // Spec 0108: before the items whose later_run_id points to it.
@@ -1681,7 +1691,18 @@ function toStore(row: Row): Store {
   };
 }
 
-function toPlanEntry(row: Row, ratings: Row[]): MealPlanEntry {
+function toEntryFiles(rows: Row[]): EntryFile[] | undefined {
+  if (rows.length === 0) return undefined;
+  return sortEntryFiles(
+    (rows as Cached<'meal_plan_entry_files'>[]).map((r) => ({
+      id: r.id,
+      name: r.name ?? '',
+      sizeBytes: r.size_bytes ?? 0,
+    })),
+  );
+}
+
+function toPlanEntry(row: Row, ratings: Row[], files: Row[]): MealPlanEntry {
   const r = row as Cached<'meal_plan_entries'>;
   return {
     id: r.id,
@@ -1707,6 +1728,7 @@ function toPlanEntry(row: Row, ratings: Row[]): MealPlanEntry {
     reminder: toReminder(r),
     ratings: ratings.length === 0 ? undefined : starsOf(ratings),
     comments: commentsOf(ratings),
+    files: toEntryFiles(files),
     // Spec 0191: read only, never written back (not in planEntryRow).
     createdAt: opt(r.created_at),
     updatedBy: opt(r.updated_by),
@@ -1977,6 +1999,7 @@ export function rowsToHousehold(
   });
 
   const visitRatings = groupBy(rowsOfTable(tables, 'visit_ratings', 'created'), 'entry_id');
+  const entryFiles = groupBy(rowsOfTable(tables, 'meal_plan_entry_files', 'created'), 'entry_id');
 
   const votes = groupBy(rowsOfTable(tables, 'feedback_votes', 'created'), 'feedback_id');
   const feedback = rowsOfTable(tables, 'feedback', 'newest').map((row) => {
@@ -2049,7 +2072,10 @@ export function rowsToHousehold(
       previous?.planEntries,
       rowsOfTable(tables, 'meal_plan_entries', 'created').map((row) => {
         const rowRatings = visitRatings.get(row.id) ?? [];
-        return cached(row, rowRatings, () => toPlanEntry(row, rowRatings));
+        const rowFiles = entryFiles.get(row.id) ?? [];
+        return cached(row, [...rowRatings, null, ...rowFiles], () =>
+          toPlanEntry(row, rowRatings, rowFiles),
+        );
       }),
     ),
     items: reuse(previous?.items, items),

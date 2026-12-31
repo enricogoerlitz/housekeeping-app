@@ -379,9 +379,10 @@ vorige grün ist:
    Befehl ausdrücklich an dieses Projekt (`--remote=<ref>`, kein `supabase link` nötig); ist ein
    anderes Projekt verlinkt, bricht es ab. Vor dem Löschen fragt es nach dem Projektnamen (braucht
    `supabase login`). Gelöscht werden die Objekte in `public` und `private`, die pg_cron-Aufträge, die
-   Migrationshistorie, die Fotos (`household-media`) und die Rezeptvideos (`household-videos`, Spec
-   0043, Entscheidung 8; fehlt der Bucket noch, ist dort nichts zu löschen). Konten, Vault,
-   Auth-Einstellungen und Function-Secrets bleiben (auch `--data-only` leert beide Buckets):
+   Migrationshistorie, die Fotos (`household-media`), die Rezeptvideos (`household-videos`, Spec
+   0043, Entscheidung 8) und die PDFs (`household-documents`, Spec 0238); fehlt ein Bucket noch, ist
+   dort nichts zu löschen. Konten, Vault, Auth-Einstellungen und Function-Secrets bleiben (auch
+   `--data-only` leert alle drei Buckets):
 
    ```sh
    node scripts/reset-app-data.mjs --project "<prod-ref>"
@@ -420,15 +421,16 @@ Die Historie nie mit `migration repair` flicken.
 - Inhalt des Archivs: `roles.sql`, `schema.sql`, `data.sql` (Datenbank) und `media/` (Fotos aus
   `household-media`). **Nicht enthalten** sind die Rezeptvideos aus `household-videos` (Spec
   0048, Entscheidung 1: über ihren TikTok-Link neu speicherbar, und jede Nacht alle Videos kostete
-  zu viel Egress), die Function-Secrets und die Vault-Einträge (`media_sweep_secret`,
+  zu viel Egress), die PDFs an Kalendereinträgen aus `household-documents` (Spec 0238, Enricos
+  Entscheidung), die Function-Secrets und die Vault-Einträge (`media_sweep_secret`,
   `media_sweep_url`).
 - `manifest.json` nennt Zeilen je Tabelle, die Zahl der Fotos und die Prüfsumme (Format 3).
   Ältere Sicherungen: Format 2 (Spec 0043 bis 0048) enthält zusätzlich `videos/` und zählt sie,
   Format 1 (vor Spec 0043) ist wie Format 3. `compare.mjs` liest alle drei und vergleicht nur
   Zeilen und Fotos. Die Archive mit Videos laufen mit der Aufbewahrung ab (31 bzw. 366 Tage).
 - Fehlt der Foto-Bucket (vor der ersten Veröffentlichung), sichert der Lauf mit einer Warnung null
-  Fotos. Dass beide Buckets nach jeder Auslieferung da sind, prüft `verify.mjs` („Foto-Bucket“,
-  „Video-Bucket“; den Video-Bucket braucht die App, auch wenn ihn keine Sicherung liest).
+  Fotos. Dass alle Buckets nach jeder Auslieferung da sind, prüft `verify.mjs` („Foto-Bucket“,
+  „Video-Bucket“, „PDF-Bucket“; Videos und PDFs braucht die App, auch wenn sie keine Sicherung liest).
 - Größe: Fotos haben höchstens 2 MiB; die Zeitgrenzen von 45 Minuten für Sicherung und
   Wiederherstellungstest reichen reichlich.
 - Von Hand: `gh workflow run backup.yml --ref main` bzw. `gh workflow run restore-test.yml --ref main`.
@@ -549,6 +551,10 @@ unset AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY
 Video, die Datei fehlt aber: Die App zeigt „Das Video ließ sich gerade nicht laden – bitte noch
 einmal versuchen“. Im Rezept „Video entfernen“ wählen und das Video bei Bedarf über den TikTok-Link
 neu speichern (das Entfernen klappt auch ohne Datei).
+
+**PDFs an Kalendereinträgen** (Spec 0238) sind nicht gesichert. Nach dem Einspielen stehen ihre Namen
+noch am Eintrag, beim Öffnen erscheint „Diese PDF gibt es nicht mehr.“; am Eintrag entfernen und bei
+Bedarf neu anhängen.
 
 **5. Was die Sicherung nicht enthält, neu setzen** (Runbook C3 bis C8 im Plan, jeweils für das neue
 Projekt):

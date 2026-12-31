@@ -7,9 +7,12 @@
 //   "nicht gefunden" there anyway (spec 0005, AC-059).
 // - zod's 64 language packs (zod/v4/locales/index.js, re-exported by zod's index) become English
 //   only, the one zod sets itself and the app uses.
+// Spec 0238: the development server also answers /pdfjs/<version>/ (scripts/pdfjs-files.mjs).
 const path = require('node:path');
 
 const { getDefaultConfig } = require('expo/metro-config');
+
+const { servePdfJs } = require('./scripts/pdfjs-files.mjs');
 
 const config = getDefaultConfig(__dirname);
 const routes = path.join(__dirname, 'src', 'app');
@@ -38,5 +41,9 @@ config.resolver.resolveRequest = (context, moduleName, platform) => {
   }
   return (fallback ?? context.resolveRequest)(context, moduleName, platform);
 };
+
+const { enhanceMiddleware } = config.server;
+config.server.enhanceMiddleware = (middleware, server) =>
+  servePdfJs(enhanceMiddleware ? enhanceMiddleware(middleware, server) : middleware);
 
 module.exports = config;

@@ -1309,6 +1309,7 @@ insert into public.meal_plan_entries (id, household_id, date, slot_id, kind, rec
 
 
 
+
 insert into public.shopping_items (id, household_id, article_id, checked, checked_at, checked_by, not_available, checked_on_list, later_run_id, created_at, check_seq) values
   ('2de4faa7-ac5c-5fd9-aabc-5c9229bfb4bf', 'c1437b0b-9d8a-50e6-b93b-6a826feaae34', '4549e98f-c1ff-5ea2-a2a7-8f95b276275d', false, null, null, false, false, null, now() + make_interval(days => 0, secs => -14400.000000), 0),
   ('8c030590-3c2f-5851-bab0-be766b9f5dd2', 'c1437b0b-9d8a-50e6-b93b-6a826feaae34', '25684a7f-5363-588e-b8c0-73b56c537f22', false, null, null, false, false, null, now() + make_interval(days => 0, secs => -14399.999999), 0),
@@ -2182,6 +2183,7 @@ insert into public.activity_kinds (id, household_id, name, name_key, icon, creat
   ('fa5d9e8a-e7b7-512a-a9b5-3c5d5390251b', '263209f8-b95d-525e-89fc-058960f220a2', 'Treffen', 'treffen', 'users', now() + make_interval(days => -120, secs => 0.000005)),
   ('b283b143-d840-54b3-8c50-55ccfda2d152', '263209f8-b95d-525e-89fc-058960f220a2', 'Reise', 'reise', 'plane', now() + make_interval(days => -120, secs => 0.000006)),
   ('a176bbb6-84e7-5279-a1e5-c0d6d8cbc8d9', '263209f8-b95d-525e-89fc-058960f220a2', 'Sonstiges', 'sonstiges', 'sparkles', now() + make_interval(days => -120, secs => 0.000007));
+
 
 
 

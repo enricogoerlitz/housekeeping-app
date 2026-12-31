@@ -7,6 +7,7 @@ import {
   checkEntryNotes,
   entryLinkFields,
   firstSeriesDay,
+  isSeriesDay,
   moveWorkoutTo,
   parseSeriesEntryId,
   planDateProblem,
@@ -513,7 +514,8 @@ export function deleteActivitySeries(id: Id): void {
 /**
  * "Wiederholen" at a planned recipe, restaurant or activity (spec 0070, AC-050): a series from the
  * entry's day with its target, Tageszeit, time, Zusatz and who is there; the entry itself goes, in
- * one apply_changes call. Throws for an entry without a day or of another kind.
+ * one apply_changes call. An entry with PDFs stays with them, its day comes out of the series
+ * (spec 0238, AC-006). Throws for an entry without a day or of another kind.
  */
 export function repeatPlanEntry(entryId: Id, rule: ActivitySeries['rule'], endsOn?: ISODate): Id {
   const entry = getData().planEntries.find((candidate) => candidate.id === entryId);
@@ -543,6 +545,14 @@ export function repeatPlanEntry(entryId: Id, rule: ActivitySeries['rule'], endsO
   };
   checkDraft(draft);
   const { date } = entry;
+  if (entry.files?.length) {
+    return commit({ path: 'diff' }, () => {
+      const series: ActivitySeries = { ...draft, id: newId(), note: trimmedNote(draft.note) };
+      updateData((data) => ({ ...data, activitySeries: [...data.activitySeries, series] }));
+      if (isSeriesDay(series, date)) putException({ id: newId(), seriesId: series.id, on: date });
+      return series.id;
+    });
+  }
   const change = () =>
     commit({ path: 'diff', maxDeletes: { meal_plan_entries: 1 } }, () => {
       const series: ActivitySeries = { ...draft, id: newId(), note: trimmedNote(draft.note) };

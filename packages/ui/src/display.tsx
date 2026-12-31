@@ -1239,6 +1239,8 @@ export interface KindLineProps {
   noteView?: ReactNode;
   /** More to say on hover under the tooltip's text, also when nothing is cut off (spec 0080). */
   hoverText?: string;
+  /** The entry has PDFs (spec 0238, REQ-004): a paperclip after the text. */
+  files?: boolean;
   testID?: string;
 }
 
@@ -1332,6 +1334,11 @@ export function KindLine(props: KindLineProps) {
       {props.note ? (
         <View testID={props.testID === undefined ? undefined : `${props.testID}-note`}>
           <Icon name="sticky-note" size={compact ? 12 : 14} color="muted" />
+        </View>
+      ) : null}
+      {props.files ? (
+        <View testID={props.testID === undefined ? undefined : `${props.testID}-files`}>
+          <Icon name="paperclip" size={compact ? 12 : 14} color="muted" />
         </View>
       ) : null}
       {props.trailing}
