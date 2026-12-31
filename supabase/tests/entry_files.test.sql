@@ -4,7 +4,7 @@
 -- household, signed out, foreign entry, no file, an eleventh file, invalid names.
 begin;
 \ir _helpers.psql
-select plan(62);
+select plan(66);
 
 create temp table fx (key text primary key, id uuid not null default gen_random_uuid()) on commit drop;
 grant select on fx to anon, authenticated;
@@ -184,6 +184,18 @@ select tests.store(tests.pdf('home', 'gone', 'neu'), tests.now() - interval '1 h
 select is(array(select private.document_orphans(tests.now()) n order by n),
   array(select n from unnest(array[tests.pdf('home', 'gone', 'alt'), tests.pdf('home', 'voll', 'n11')]) n order by n),
   'AC-015: only PDFs without a row, older than a day, go');
+
+-- Security check: "Rückgängig" of a removed PDF needs its file, however old the file is.
+select tests.authenticate_as(tests.fx('enrico'));
+select is(public.remove_entry_file(tests.fx('home'), md5('rezept')::uuid), true, 'AC-013: an old PDF is removed');
+select tests.clear_authentication();
+select is(array(select n from private.document_orphans(now()) n where n = tests.pdf('home', 'kochen', 'rezept')),
+  '{}'::text[], 'AC-013, AC-015: … its file stays for "Rückgängig"');
+select is(array(select n from private.document_orphans(now() + interval '25 hours') n where n = tests.pdf('home', 'kochen', 'rezept')),
+  array[tests.pdf('home', 'kochen', 'rezept')], 'AC-015: … and goes a day later');
+select tests.authenticate_as(tests.fx('enrico'));
+select lives_ok(tests.attach_sql('home', 'kochen', 'rezept', 'Kochkurs.pdf'), 'AC-013: "Rückgängig" works');
+select tests.clear_authentication();
 
 create function tests.set_sweep_vault() returns void language sql as $$
   delete from vault.secrets where name in ('media_sweep_secret', 'media_sweep_url');

@@ -95,12 +95,14 @@ const filesOf = (entryId: Id) =>
 const added = (file: EntryFile) => (files: EntryFile[]) =>
   sortEntryFiles([...files.filter(({ id }) => id !== file.id), file]);
 
-async function upload(path: string, blob: Blob): Promise<void> {
+/** False when an earlier try had brought the file there already. */
+async function upload(path: string, blob: Blob): Promise<boolean> {
   try {
     await onlineCall((transport) => transport.uploadDocument(path, blob));
+    return true;
   } catch (error) {
-    // The earlier try arrived after all.
     if (!(error instanceof TransportError && error.code === 'already_exists')) throw error;
+    return false;
   }
 }
 
@@ -141,8 +143,9 @@ export async function attachEntryFiles(
       continue;
     }
     const path = entryFilePath(householdId, entryId, file.id);
+    let uploaded = false;
     try {
-      await upload(path, file.blob);
+      uploaded = await upload(path, file.blob);
       if (series && !adopted) {
         await commitWatched(() => adoptOccurrence(series.seriesId, series.on, entryId));
         adopted = true;
@@ -163,7 +166,8 @@ export async function attachEntryFiles(
         return result;
       }
       result.refused.push({ name: file.name, message: refusal(error, file.name) });
-      await removeQuietly(path);
+      // A file of an earlier try may have been attached, and an undo may still need it: the sweep's.
+      if (uploaded) await removeQuietly(path);
     }
   }
   return result;

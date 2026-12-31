@@ -192,8 +192,8 @@ async function main(argv) {
   const name = projectName(project);
   const prompt = createInterface({ input: process.stdin, output: process.stdout });
   const what = dataOnly
-    ? 'Alle Haushaltsdaten, die Fotos und die Videos'
-    : 'Alle App-Daten, Aufträge, die Migrationshistorie, die Fotos und die Videos';
+    ? 'Alle Haushaltsdaten, die Fotos, die Videos und die PDFs'
+    : 'Alle App-Daten, Aufträge, die Migrationshistorie, die Fotos, die Videos und die PDFs';
   const typed = await prompt.question(
     `${what} von „${name}“ (${project}) werden gelöscht. Zum Bestätigen den Projektnamen eintippen: `,
   );

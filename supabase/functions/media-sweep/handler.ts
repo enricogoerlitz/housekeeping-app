@@ -13,7 +13,8 @@ import { readLimitedBody } from '../_shared/body.ts';
 import { ConfigError, jsonResponse, requireEnv } from '../_shared/errors.ts';
 import { freshTimestamp, validSignature } from '../_shared/signature.ts';
 
-const MAX_BODY_BYTES = 128 * 1024;
+/** Three full lists of 500 names each take about 190 KB. */
+const MAX_BODY_BYTES = 256 * 1024;
 /** The database sends at most this many names per run. */
 const MAX_NAMES = 500;
 const CHUNK = 100;

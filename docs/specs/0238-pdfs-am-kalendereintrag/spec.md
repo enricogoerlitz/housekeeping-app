@@ -78,6 +78,8 @@ ohne Mail-Suche und ohne die App zu verlassen.
 7. „Wiederholen“ an einem Eintrag mit PDFs lässt ihn als eigenen Eintrag stehen und nimmt seinen Tag aus der Serie
    (ergänzt Spec 0070, AC-050): sonst gingen die Tickets verloren.
 8. PDFs am Eintrag stehen nach Namen sortiert; angezeigt wird der Name ohne „.pdf“.
+9. In der Übersicht öffnet die Büroklammer eine einzelne PDF sofort (Ticket am Einlass); bei mehreren öffnet sie den Eintrag.
+10. Ein Termin einer Serie wird beim Anhängen im offenen Fenster zum Eintrag; eine getippte Notiz wird vorher gespeichert.
 
 ## Daten
 
@@ -92,6 +94,8 @@ persönliche Daten enthalten (Namen, Buchungsnummern); nur Mitglieder des Hausha
 | Schadhafte PDF führt Code aus                   | pdf.js ohne Skripte und `eval`, CSP unverändert, Inhalt nie als Seite geöffnet | Prüfung der Einstellungen, Klicktest    |
 | Aufräumen löscht benutzte Datei                 | nur ohne Zeile und ohne Rückgängig-Sicherung, älter als ein Tag                | pgTAP                                   |
 | Alte App-Version kennt die Tabelle nicht        | unbekannte Tabellen überspringt der Sync; sie schreibt sie nie                 | Sync-Test                               |
+| Aufräumen nimmt eine gerade entfernte PDF       | Datei bleibt einen Tag nach dem Entfernen, auch wenn sie alt ist               | pgTAP                                   |
+| Volle Listen sprengen die Aufräumfunktion       | sie nimmt dreimal 500 Namen (256 KiB) an                                       | Handler-Test                            |
 | Aufräumfunktion noch alt, Datenbank schon neu   | `documents` wird nur mitgeschickt, wenn es welche gibt                         | pgTAP                                   |
 
 ## Umsetzung

@@ -1,5 +1,6 @@
 // Spec 0238: PDFs at a calendar entry — attaching (upload, then attach_entry_file), removing,
 // "Rückgängig", a Termin of a series, "Wiederholen" and opening — against the in-memory server.
+import { entryFilePath } from '@housekeeping/core';
 import { describe, expect, it } from 'vitest';
 
 import { H, withBackend } from './backend-test-helpers';
@@ -147,6 +148,22 @@ describe('PDF anhängen (spec 0238, REQ-001)', () => {
     );
     const result = await attach(id, [pdf('a.pdf')]);
     expect(result.refused).toEqual([{ name: 'a.pdf', message: 'Den Eintrag gibt es nicht mehr.' }]);
+  });
+
+  it('AC-014: a refused second try leaves the file of the first for "Rückgängig" of the entry', async () => {
+    const id = await started();
+    const file = pdf('a.pdf');
+    fx.server.failNext('storage_upload', new TransportError('transient', 'timeout'), {
+      afterApply: true,
+    });
+    const first = await attach(id, [file]);
+    fx.server.failNext(
+      'attach_entry_file',
+      new TransportError('permanent', 'entry_not_found', 404),
+    );
+    const second = await attach(id, first.unsent);
+    expect(second.refused).toHaveLength(1);
+    expect(fx.server.document(entryFilePath(H, id, file.id))).toBeTruthy();
   });
 
   it('REQ-001: offline nothing is sent', async () => {

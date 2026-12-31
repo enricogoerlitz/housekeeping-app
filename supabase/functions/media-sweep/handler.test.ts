@@ -103,6 +103,21 @@ describe('media-sweep (spec 0039, REQ-005)', () => {
     }
   });
 
+  it('spec 0238, AC-015: takes a full list of photos, videos and PDFs at once', async () => {
+    const id = (n: number) => `dddddddd-0000-4000-8000-${String(n).padStart(12, '0')}`;
+    const list = (path: (n: number) => string) => Array.from({ length: 500 }, (_, n) => path(n));
+    const d = deps();
+    const response = await handler(
+      await request({
+        names: list((n) => `${HOUSEHOLD}/restaurants/${ROW}/${id(n)}.thumb.jpg`),
+        videos: list((n) => `${HOUSEHOLD}/recipes/${ROW}/${id(n)}.mp4`),
+        documents: list((n) => `${HOUSEHOLD}/entries/${ROW}/${id(n)}.pdf`),
+      }),
+      d,
+    );
+    expect(await response.json()).toEqual({ removed: 1500 });
+  });
+
   it('spec 0071, decision 4: deletes orphan previews (<uuid>.thumb.jpg) with the photos', async () => {
     const d = deps();
     const preview = ORPHAN.replace(/\.jpg$/, '.thumb.jpg');
@@ -175,9 +190,9 @@ describe('media-sweep (spec 0039, REQ-005)', () => {
     expect(d.remove).not.toHaveBeenCalled();
   });
 
-  it('a body over 128 KB gets 413', async () => {
+  it('a body over 256 KB gets 413', async () => {
     const d = deps();
-    const response = await handler(await request({ names: ['x'.repeat(130 * 1024)] }), d);
+    const response = await handler(await request({ names: ['x'.repeat(260 * 1024)] }), d);
     expect(response.status).toBe(413);
   });
 

@@ -399,6 +399,16 @@ Wochenplans abgeleitet („Zuletzt: vor 12 Tagen · 3 Besuche“); gespeichert w
 - **Abgrenzung:** Eine _Reservierung_ ist die Uhrzeit an einem Restaurant-Eintrag (Spec 0021), kein
   Besuch und kein Ersatz dafür.
 
+### PDF am Eintrag
+
+Eine PDF-Datei an genau einem Kalendereintrag, etwa ein Ticket oder eine Buchung (Spec 0238): bis zu
+zehn je Eintrag, je höchstens 10 MB. Der Name ist offline sichtbar, geöffnet wird nur online. Eine
+Büroklammer am Eintrag zeigt, dass er PDFs hat.
+
+- **Im Code:** `EntryFile`, `MealPlanEntry.files`, `meal_plan_entry_files`, Bucket
+  `household-documents`, `attachEntryFiles`, `removeEntryFile`
+- **Nicht verwenden:** Dokument, Anhang (das ist die Datei an einer Nachricht an den KI-Agenten)
+
 ### Geplant
 
 Der Abschnitt über den [Besuchen](#besuch) eines Rezepts, Restaurants oder einer Aktivität mit den
