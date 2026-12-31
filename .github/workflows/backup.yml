@@ -51,6 +51,8 @@ jobs:
       PREFIX: ${{ inputs.prefix }}
       BACKUP_AGE_RECIPIENT: ${{ vars.BACKUP_AGE_RECIPIENT }}
       BACKUP_STORAGE_ACCOUNT: ${{ vars.BACKUP_STORAGE_ACCOUNT }}
+      # The image `supabase db dump` of CLI 3.2.0 runs pg_dump in (Postgres 17), by digest.
+      PG_IMAGE: public.ecr.aws/supabase/postgres:17.12.0.000@sha256:8630950b489ecc70563300180287a98c192a4a48f5ae00b4febdaeea1abe85de
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -99,12 +101,26 @@ jobs:
           sudo apt-get install -y -qq age > /dev/null
           mkdir -p "$W/dump" "$W/dump/media" "$W/out"
 
+      - name: Postgres-Image laden
+        run: |
+          # The registry sometimes refuses with "toomanyrequests" (13.12. and 29.12.2026: no backup
+          # that night). Up to five attempts over 7.5 minutes; the dump then uses the loaded image.
+          wait=30
+          for attempt in 1 2 3 4 5; do
+            if docker pull --quiet "$PG_IMAGE"; then exit 0; fi
+            if [ "$attempt" -lt 5 ]; then
+              echo "Versuch $attempt gescheitert, nächster in $wait Sekunden"
+              sleep "$wait"
+              wait=$((wait * 2))
+            fi
+          done
+          echo "::error::Postgres-Image nicht geladen (Registry lehnt ab oder ist nicht erreichbar)"
+          exit 1
+
       - name: Datenbank sichern
         working-directory: ${{ runner.temp }}/backup/dump
         env:
           BACKUP_DB_URL: ${{ secrets.BACKUP_DB_URL }}
-          # The image `supabase db dump` of CLI 3.2.0 runs pg_dump in (Postgres 17), by digest.
-          PG_IMAGE: public.ecr.aws/supabase/postgres:17.12.0.000@sha256:8630950b489ecc70563300180287a98c192a4a48f5ae00b4febdaeea1abe85de
         run: |
           # `supabase db dump` (CLI 3.2.0) always reads with `--role "postgres"`; backup_reader is
           # no member of postgres and must not be one (it could write). So the CLI only writes its

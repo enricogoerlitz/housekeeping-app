@@ -434,6 +434,9 @@ Die Historie nie mit `migration repair` flicken.
 - Größe: Fotos haben höchstens 2 MiB; die Zeitgrenzen von 45 Minuten für Sicherung und
   Wiederherstellungstest reichen reichlich.
 - Von Hand: `gh workflow run backup.yml --ref main` bzw. `gh workflow run restore-test.yml --ref main`.
+- **Image für den Export:** Die Sicherung lädt es in einem eigenen Schritt und versucht es bis zu fünfmal in 7,5 Minuten
+  (die Registry lehnte am 13. und 29.12.2026 mit „toomanyrequests“ ab). Bleibt es dabei, heißt der Fehler
+  „Postgres-Image nicht geladen“; dann von Hand neu starten: `gh workflow run backup.yml --ref main`.
 
 ### Egress der Sicherung
 
