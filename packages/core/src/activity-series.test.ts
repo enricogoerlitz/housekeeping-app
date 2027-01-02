@@ -359,7 +359,7 @@ describe('planSeriesEnd', () => {
   /** The days left once the plan is carried out. */
   const daysAfter = (series: ActivitySeries, exceptions: ActivitySeriesException[]) => {
     const plan = planSeriesEnd(series, exceptions, [], today);
-    if (plan.kind === 'delete') return 'delete';
+    if (plan.kind === 'delete') return plan.past ? 'delete past' : 'delete';
     const kept = exceptions.filter(
       (exception) =>
         !plan.goneExceptionIds.includes(exception.id) && !plan.cancel.includes(exception.on),
@@ -420,14 +420,16 @@ describe('planSeriesEnd', () => {
 
   it('AC-003: nothing past, the whole series goes', () => {
     expect(daysAfter({ ...saturdays, startsOn: today }, [])).toBe('delete');
+    // Begun on Wednesday, its first Saturday is today.
+    expect(daysAfter({ ...saturdays, startsOn: '2026-12-30' }, [])).toBe('delete');
     expect(daysAfter({ ...saturdays, startsOn: '2026-12-26' }, [at('c', '2026-12-26')])).toBe(
       'delete',
     );
   });
 
   it('AC-004: nothing from today on, the whole series goes', () => {
-    expect(daysAfter({ ...saturdays, endsOn: '2027-01-01' }, [])).toBe('delete');
-    expect(daysAfter({ ...saturdays, endsOn: today }, [at('c', today)])).toBe('delete');
+    expect(daysAfter({ ...saturdays, endsOn: '2027-01-01' }, [])).toBe('delete past');
+    expect(daysAfter({ ...saturdays, endsOn: today }, [at('c', today)])).toBe('delete past');
     // One moved into the future is still to come.
     expect(
       daysAfter({ ...saturdays, endsOn: '2026-12-26' }, [at('m', '2026-12-26', '2027-01-05')]),

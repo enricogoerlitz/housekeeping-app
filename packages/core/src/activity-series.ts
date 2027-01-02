@@ -441,8 +441,8 @@ export function planSeriesEdit(
 
 /** What "Serie löschen" does (spec 0239). */
 export type SeriesEndPlan =
-  /** Nothing past, or nothing from today on: the series goes as a whole. */
-  | { kind: 'delete' }
+  /** Nothing past, or nothing from today on (`past`: only past ones): the series goes as a whole. */
+  | { kind: 'delete'; past: boolean }
   | {
       kind: 'end';
       endsOn: ISODate;
@@ -475,7 +475,9 @@ export function planSeriesEnd(
   );
   let next = nextSeriesDay(series, today);
   while (next !== undefined && changed.has(next)) next = nextSeriesDay(series, addDays(next, 1));
-  if (past.size === 0 || (next === undefined && movedOn.length === 0)) return { kind: 'delete' };
+  if (past.size === 0 || (next === undefined && movedOn.length === 0)) {
+    return { kind: 'delete', past: past.size > 0 };
+  }
   let endsOn = [...past].reduce((last, on) => (on > last ? on : last), yesterday);
   if (series.endsOn !== undefined && series.endsOn < endsOn) endsOn = series.endsOn;
   const cancel = new Set(movedOn.map(({ on }) => on).filter((on) => on <= endsOn));

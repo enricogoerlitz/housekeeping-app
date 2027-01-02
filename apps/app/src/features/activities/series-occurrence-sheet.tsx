@@ -515,13 +515,12 @@ export function SeriesOccurrenceSheet(props: {
   // Spec 0239: from today on only; what is past stays, unless nothing else is left of the series.
   const remove = () => {
     const plan = planSeriesEnd(series, exceptions, seriesNotes, today);
-    const over = plan.kind === 'delete' && series.startsOn < today;
     confirmRemoval({
       title: `Serie „${name}“ löschen?`,
       message:
         plan.kind === 'end'
           ? 'Ab heute verschwinden alle Termine aus dem Kalender. Vergangene bleiben.'
-          : over
+          : plan.past
             ? 'Die Serie ist schon vorbei. Ihre vergangenen Termine verschwinden aus dem Kalender.'
             : 'Alle Termine der Serie verschwinden aus dem Kalender.',
       confirmLabel: 'Löschen',

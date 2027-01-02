@@ -73,7 +73,9 @@ Termin. Quelle: Enrico, 02.01.2027. Offline: nur online, wie „Serie bearbeiten
    alle Felder im Fenster, nicht nur für das Restaurant (erweitert Spec 0041, AC-009).
 5. Die Serie behält in der Datenbank ihr Ziel; ein neues Ziel ist immer eine neue Serie. So braucht es
    keine Migration, und die Historie kann nicht kippen.
-6. Neues anlegen geht in der Suche nicht; fehlt das Restaurant, legt man es zuerst an.
+6. Nach einer Änderung sind es zwei Serien. „Serie löschen“ trifft die des geöffneten Termins; die
+   andere bleibt (vergangen oder ab dem späteren Termin).
+7. Neues anlegen geht in der Suche nicht; fehlt das Restaurant, legt man es zuerst an.
 
 ## Daten
 
