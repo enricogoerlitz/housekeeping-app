@@ -3,7 +3,7 @@ status: freigegeben
 datum: 2027-01-02
 ---
 
-# 0239 — „Serie löschen“ lässt vergangene Termine stehen
+# 0239 — Serien: löschen ab heute, Restaurant, Aktivität oder Rezept ab einem Termin ändern
 
 **Quelle:** Enrico, 02.01.2027: „ab jetzt sollte die Serie gelöscht sein und nicht die historischen
 Einträge“ (Takumi Nine 3, jeden Samstagmittag). **Kritischer Pfad:** ja: Löschen.
@@ -11,7 +11,8 @@ Einträge“ (Takumi Nine 3, jeden Samstagmittag). **Kritischer Pfad:** ja: Lös
 ## Ziel
 
 Wer eine laufende Serie löscht, will sie ab jetzt nicht mehr im Kalender haben. Was war, bleibt
-stehen: die vergangenen Termine samt Notizen und Trainings.
+stehen: die vergangenen Termine samt Notizen und Trainings. Zieht ein Restaurant um („von Takumi 1
+bald auf Takumi 2“), ändert man es an der Serie ab dem gewählten Termin, statt sie neu anzulegen.
 
 ## Nicht-Ziele
 
@@ -42,6 +43,24 @@ stehen. Offline: nur online, wie bisher.
 - AC-006: Angenommen eine laufende Serie mit Vergangenheit · Wenn ich „Serie löschen“ wähle · Dann
   steht dort „Ab heute verschwinden alle Termine aus dem Kalender. Vergangene bleiben.“
 
+**REQ-003 — Womit es weitergeht, ab einem Termin.** In „Serie bearbeiten“ lässt sich das Restaurant,
+die Aktivität oder das Rezept tauschen, und die Änderungen gelten auf Wunsch erst ab dem geöffneten
+Termin. Quelle: Enrico, 02.01.2027. Offline: nur online, wie „Serie bearbeiten“.
+
+- AC-007: Angenommen „Takumi 1“ jeden Samstag und der Termin in drei Wochen ist offen · Wenn ich in
+  „Serie bearbeiten“ „Takumi 2“ wähle und speichere · Dann steht ab diesem Termin „Takumi 2“, in den
+  Wochen davor und in der Vergangenheit „Takumi 1“, und ein Hinweis nennt den Tag
+- AC-008: Angenommen derselbe Termin · Wenn ich „Ab heute“ wähle · Dann gilt die Änderung ab heute,
+  Vergangenes bleibt
+- AC-009: Angenommen es gibt vor dem geöffneten Termin keinen anderen ab heute · Dann fehlt die Wahl,
+  und es gilt ab heute wie bisher
+- AC-010: Angenommen eine Serie, die noch nicht begonnen hat · Wenn ich das Restaurant tausche · Dann
+  trägt die ganze Serie das neue, samt Ausnahmen und Notizen
+- AC-011: Angenommen „Einmalig“ ist gewählt · Wenn ich dazu das Restaurant tausche · Dann trägt der
+  Einzeltermin das neue
+- AC-012: Angenommen eine Serie mit Restaurant · Dann lassen sich nur Restaurants wählen; ein Wechsel
+  der Art wird abgelehnt
+
 ## Entscheidungen
 
 1. Ersetzt Spec 0041 („Serie löschen“ nahm auch vergangene Termine weg). Gleiche Grenze wie „Serie
@@ -50,6 +69,11 @@ stehen. Offline: nur online, wie bisher.
    eigener Tag noch kommt, verschiebt das Ende bis dorthin; die übrigen Tage bis dahin sind abgesagt.
 3. Eine versehentlich angelegte Serie lässt sich ganz entfernen: nach dem ersten Löschen an einem
    vergangenen Termin noch einmal „Serie löschen“ (AC-004).
+4. „Gilt“ steht auf „Ab diesem Termin“, wenn die Wahl erscheint: man hat ihn ja geöffnet. Sie gilt für
+   alle Felder im Fenster, nicht nur für das Restaurant (erweitert Spec 0041, AC-009).
+5. Die Serie behält in der Datenbank ihr Ziel; ein neues Ziel ist immer eine neue Serie. So braucht es
+   keine Migration, und die Historie kann nicht kippen.
+6. Neues anlegen geht in der Suche nicht; fehlt das Restaurant, legt man es zuerst an.
 
 ## Daten
 
@@ -70,4 +94,6 @@ Notizen nach dem Ende. Keine Schema-Änderung, keine neuen Rechte (RLS unveränd
 - [ ] 1. `planSeriesEnd` in core (AC-001 bis AC-005)
 - [ ] 2. `deleteActivitySeries` nach dem Plan (AC-001 bis AC-004)
 - [ ] 3. Frage im Fenster (AC-004 bis AC-006)
+- [ ] 4. Ziel und Beginn in `planSeriesEdit`, `editActivitySeries`, `singleFromSeries` (AC-007 bis AC-012)
+- [ ] 5. Feld und „Gilt“ im Fenster (AC-007 bis AC-009)
 - [ ] Nachweis: `pnpm format:check && pnpm check && pnpm build:web` grün, selbst durchgeklickt

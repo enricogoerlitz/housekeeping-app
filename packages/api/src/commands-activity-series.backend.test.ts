@@ -306,6 +306,72 @@ describe('series (REQ-003)', () => {
     expect(fx.server.rows(H, 'activity_series_exceptions')).toEqual([]);
   });
 
+  it('0239 AC-007, AC-008: another activity from a later Termin on, or from today', async () => {
+    await fx.startEnrico();
+    const nadja = await fx.startNadja();
+    const other = createActivity({ name: 'Klettern' });
+    const id = createActivitySeries({
+      ...weekly(addDays(TODAY, -7)),
+      rule: { type: 'weekly', every: 1, weekdays: [isoWeekday(TODAY)] },
+    });
+    await setOccurrenceNotes(id, addDays(TODAY, 21), 'neu hier');
+    await fx.settle();
+    editActivitySeries(id, { activityId: other }, addDays(TODAY, 14));
+    await fx.settle(nadja);
+    const days = () => {
+      const data = fx.nadjaData(nadja);
+      return seriesPlanEntries(
+        data.activitySeries,
+        data.activitySeriesExceptions,
+        addDays(TODAY, -7),
+        addDays(TODAY, 21),
+        data.seriesNotes,
+      )
+        .sort((a, b) => (a.date ?? '').localeCompare(b.date ?? ''))
+        .map((entry) => [entry.activityId === other ? 'neu' : 'alt', entry.notes]);
+    };
+    expect(days()).toEqual([
+      ['alt', undefined],
+      ['alt', undefined],
+      ['alt', undefined],
+      ['neu', undefined],
+      ['neu', 'neu hier'],
+    ]);
+    editActivitySeries(id, { activityId: other }, TODAY);
+    await fx.settle(nadja);
+    expect(days().map(([name]) => name)).toEqual(['alt', 'neu', 'neu', 'neu', 'neu']);
+  });
+
+  it('0239 AC-010, AC-012: not started, the whole series; never another kind', async () => {
+    await fx.startEnrico();
+    const other = createActivity({ name: 'Klettern' });
+    const id = createActivitySeries(weekly(addDays(TODAY, 7)));
+    cancelOccurrence(id, addDays(TODAY, 14));
+    await fx.settle();
+    editActivitySeries(id, { activityId: other, guests: 2 }, TODAY);
+    await fx.settle();
+    const rows = fx.server.rows(H, 'activity_series');
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ activity_id: other, guests: 2 });
+    expect(fx.server.rows(H, 'activity_series_exceptions')[0]?.series_id).toBe(rows[0]?.id);
+    const now = String(rows[0]?.id);
+    expect(() => editActivitySeries(now, { recipeId: 'rec-lasagne' }, TODAY)).toThrow();
+    expect(fx.server.rows(H, 'activity_series')).toHaveLength(1);
+  });
+
+  it('0239 AC-011: "Einmalig" with another activity', async () => {
+    await fx.startEnrico();
+    const other = createActivity({ name: 'Klettern' });
+    const id = createActivitySeries({
+      ...weekly(TODAY),
+      rule: { type: 'weekly', every: 1, weekdays: [isoWeekday(TODAY)] },
+    });
+    await fx.settle();
+    const entry = singleFromSeries(id, addDays(TODAY, 7), { activityId: other });
+    await fx.settle();
+    expect(fx.server.row(H, 'meal_plan_entries', entry)).toMatchObject({ activity_id: other });
+  });
+
   it('"Serie löschen" takes its exceptions along; deleting the activity takes its series', async () => {
     await fx.startEnrico();
     const id = createActivitySeries(weekly(TODAY));

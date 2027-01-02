@@ -22,7 +22,7 @@ import {
 
 const SYNC = { timeout: 30_000 };
 const household = { id: '', name: `Dialog ${unique()}` };
-const [bouldern, series] = [randomUUID(), randomUUID()];
+const [bouldern, series, klettern] = [randomUUID(), randomUUID(), randomUUID()];
 
 test.beforeAll(async () => {
   household.id = await createTestHousehold(household.name);
@@ -40,6 +40,11 @@ test.beforeAll(async () => {
         kind: 'insert',
         table: 'activities',
         row: { id: bouldern, name: 'Dialog Bouldern', name_key: 'dialog bouldern' },
+      },
+      {
+        kind: 'insert',
+        table: 'activities',
+        row: { id: klettern, name: 'Dialog Klettern', name_key: 'dialog klettern' },
       },
       {
         kind: 'insert',
@@ -122,4 +127,39 @@ test('AC-001 to AC-006: "Serie bearbeiten" like an entry\'s window, with "Speich
   await expect(toastMessage(page)).toHaveText('Serie ab heute geändert');
   await tid(page, 'activity-history-planned-0').click();
   await expect(tid(page, 'occurrence-sheet-title')).toHaveText('Dialog Bouldern (Halle B)', SYNC);
+});
+
+test('0239 AC-001, AC-006, AC-007: another activity from a later Termin on, deleted from today', async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  const at = (offset: number) => `/kalender?ansicht=tag&tag=${day(offset)}`;
+  const termin = (name: string) => page.getByText(name).first();
+  await openInHousehold(page, household);
+
+  // The Termin in the third week: "Ab diesem Termin" is chosen, another activity picked.
+  await page.goto(at(19));
+  await termin('Dialog Bouldern').click(SYNC);
+  await tid(page, 'series-edit').click();
+  await expect(tid(page, 'series-edit-scope')).toContainText('frühere bleiben, wie sie sind');
+  await tid(page, 'series-edit-target-change').click();
+  await tid(page, 'series-edit-target-search-input').fill('klett');
+  await tid(page, `series-edit-target-search-hit-${klettern}`).click();
+  await expect(tid(page, 'series-edit-target')).toHaveText('Dialog Klettern');
+  await tid(page, 'series-edit-save').click();
+  await expect(toastMessage(page)).toContainText('geändert');
+  await page.goto(at(19));
+  await expect(termin('Dialog Klettern')).toBeVisible(SYNC);
+  await page.goto(at(12));
+  await expect(termin('Dialog Bouldern')).toBeVisible(SYNC);
+
+  // "Serie löschen": from today on nothing, the past stays.
+  await termin('Dialog Bouldern').click();
+  await tid(page, 'series-delete').click();
+  await expect(page.getByText('Vergangene bleiben.')).toBeVisible();
+  await tid(page, 'series-delete-confirm-confirm').click();
+  await expect(toastMessage(page)).toHaveText('Serie ab heute gelöscht');
+  await expect(page.getByText('Dialog Bouldern')).toHaveCount(0);
+  await page.goto(at(-2));
+  await expect(termin('Dialog Bouldern')).toBeVisible(SYNC);
 });

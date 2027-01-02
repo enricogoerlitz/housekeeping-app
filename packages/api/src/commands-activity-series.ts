@@ -4,6 +4,8 @@
 // exceptions happen together or not at all.
 import {
   addDays,
+  changesSeriesKind,
+  changesSeriesTarget,
   checkEntryNotes,
   entryLinkFields,
   firstSeriesDay,
@@ -307,9 +309,31 @@ export function adoptOccurrence(seriesId: Id, on: ISODate, id: Id = newId()): Id
   });
 }
 
+/** The other activity, recipe or restaurant in `changes`; another kind is refused (spec 0239). */
+function targetOf(series: ActivitySeries, changes: SeriesChanges): SeriesChanges {
+  if (changesSeriesKind(series, changes)) throw new Error('Die Serie behält ihre Art.');
+  if (!changesSeriesTarget(series, changes)) return {};
+  if (series.recipeId) return { recipeId: changes.recipeId };
+  return series.restaurantId
+    ? { restaurantId: changes.restaurantId }
+    : { activityId: changes.activityId };
+}
+
 /** What the form of "Serie bearbeiten" may change on the Termin that becomes single. */
 export type SingleChanges = Partial<
-  Pick<MealPlanEntry, 'slotId' | 'startsAt' | 'endsAt' | 'note' | 'notes' | 'eaterIds' | 'guests'>
+  Pick<
+    MealPlanEntry,
+    | 'slotId'
+    | 'startsAt'
+    | 'endsAt'
+    | 'note'
+    | 'notes'
+    | 'eaterIds'
+    | 'guests'
+    | 'activityId'
+    | 'recipeId'
+    | 'restaurantId'
+  >
 >;
 
 /**
@@ -321,11 +345,12 @@ export function singleFromSeries(seriesId: Id, on: ISODate, changes: SingleChang
   const data = getData();
   const series = data.activitySeries.find((candidate) => candidate.id === seriesId);
   if (!series) throw new Error('Die Serie gibt es nicht mehr.');
+  const target = targetOf(series, changes);
   const own = data.activitySeriesExceptions.filter((exception) => exception.seriesId === seriesId);
   const existing = own.find((exception) => exception.on === on);
   const day = existing?.movedTo ?? on;
   const termin = seriesPlanEntries(
-    [series],
+    [{ ...series, ...target }],
     existing ? [existing] : [],
     day,
     day,
@@ -430,13 +455,15 @@ export function restoreOccurrence(seriesId: Id, on: ISODate): void {
 }
 
 /**
- * AC-009: "Serie bearbeiten" changes the Termine from today on; the past keeps its values. A
- * series that has not started is changed as a whole. Throws when no Termin is left.
+ * AC-009: "Serie bearbeiten" changes the Termine from `today` on, or from a later Termin (spec 0239,
+ * REQ-003); what is before keeps its values. A series that has not started is changed as a whole.
+ * Throws when no Termin is left.
  */
 export function editActivitySeries(id: Id, changes: SeriesChanges, today: ISODate): SeriesEditPlan {
   const data = getData();
   const series = data.activitySeries.find((candidate) => candidate.id === id);
   if (!series) throw new Error(NO_FUTURE);
+  targetOf(series, changes);
   const clean: SeriesChanges = {
     ...changes,
     ...('note' in changes ? { note: trimmedNote(changes.note) } : {}),
@@ -450,8 +477,9 @@ export function editActivitySeries(id: Id, changes: SeriesChanges, today: ISODat
     data.seriesNotes,
   );
   if (plan.kind === 'ended') throw new Error(NO_FUTURE);
+  const replaced = plan.kind === 'replace';
   const change = () =>
-    commit({ path: 'diff' }, () => {
+    commit({ path: 'diff', maxDeletes: { activity_series: replaced ? 1 : 0 } }, () => {
       if (plan.kind === 'update') {
         updateData((current) => ({
           ...current,
@@ -467,9 +495,11 @@ export function editActivitySeries(id: Id, changes: SeriesChanges, today: ISODat
       updateData((current) => ({
         ...current,
         activitySeries: [
-          ...current.activitySeries.map((candidate) =>
-            candidate.id === id ? { ...candidate, endsOn: plan.endsOld } : candidate,
-          ),
+          ...(plan.kind === 'replace'
+            ? current.activitySeries.filter((candidate) => candidate.id !== id)
+            : current.activitySeries.map((candidate) =>
+                candidate.id === id ? { ...candidate, endsOn: plan.endsOld } : candidate,
+              )),
           ...(next ? [next] : []),
         ],
         activitySeriesExceptions: next

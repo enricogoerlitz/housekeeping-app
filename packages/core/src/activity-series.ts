@@ -323,14 +323,34 @@ export function firstSeriesDay(
  */
 export type SeriesDraft = Omit<ActivitySeries, 'id'> & { notes?: string };
 
-/** What "Serie bearbeiten" may change; the target and the start stay. */
-export type SeriesChanges = Partial<
-  Omit<ActivitySeries, 'id' | 'activityId' | 'recipeId' | 'restaurantId' | 'startsOn'>
->;
+/**
+ * What "Serie bearbeiten" may change; the start stays, and the kind of the target: a restaurant only
+ * becomes another restaurant (spec 0239, REQ-003).
+ */
+export type SeriesChanges = Partial<Omit<ActivitySeries, 'id' | 'startsOn'>>;
+
+const TARGET_KEYS = ['activityId', 'recipeId', 'restaurantId'] as const;
+
+/** Whether `changes` name another activity, recipe or restaurant than the series has. */
+export function changesSeriesTarget(series: ActivitySeries, changes: SeriesChanges): boolean {
+  return TARGET_KEYS.some((key) => changes[key] !== undefined && changes[key] !== series[key]);
+}
+
+/** Whether `changes` would turn the series into one of another kind. */
+export function changesSeriesKind(series: ActivitySeries, changes: SeriesChanges): boolean {
+  return TARGET_KEYS.some((key) => changes[key] !== undefined && series[key] === undefined);
+}
 
 export type SeriesEditPlan =
   /** The series has not started yet: change it as a whole. */
   | { kind: 'update'; changes: SeriesChanges }
+  /** Not started yet, with another target: `next` takes its place with everything it has. */
+  | {
+      kind: 'replace';
+      next: Omit<ActivitySeries, 'id'>;
+      movedExceptionIds: Id[];
+      movedNoteIds: Id[];
+    }
   /**
    * End the series yesterday and start `next` (none when the new end lies before it) for the
    * Termine from today on; the exceptions and Notizen (spec 0162, AC-005) of those Termine move to
@@ -347,7 +367,30 @@ export type SeriesEditPlan =
   | { kind: 'ended' };
 
 /**
- * "Serie bearbeiten" changes only the Termine from today on (AC-009). The new series starts today;
+ * From which day "Serie bearbeiten" can apply besides today (spec 0239, AC-009): the opened Termin
+ * `on`, when another one still comes before it; otherwise today, which is the same.
+ */
+export function seriesEditStart(
+  series: ActivitySeries,
+  exceptions: readonly ActivitySeriesException[],
+  on: ISODate,
+  today: ISODate,
+): ISODate {
+  const cancelled = new Set(
+    exceptions
+      .filter((exception) => exception.seriesId === series.id && exception.movedTo === undefined)
+      .map((exception) => exception.on),
+  );
+  let next = nextSeriesDay(series, today);
+  while (next !== undefined && next < on && cancelled.has(next)) {
+    next = nextSeriesDay(series, addDays(next, 1));
+  }
+  return next !== undefined && next < on ? on : today;
+}
+
+/**
+ * "Serie bearbeiten" changes only the Termine from `today` on (AC-009), which is a later day when it
+ * shall apply from a later Termin (spec 0239, `seriesEditStart`). The new series starts that day;
  * "alle N Wochen" starts in the week of its next Termin so its weeks stay, and a yearly series on
  * its next Termin so its day stays.
  */
@@ -358,7 +401,16 @@ export function planSeriesEdit(
   today: ISODate,
   notes: readonly SeriesNote[] = [],
 ): SeriesEditPlan {
-  if (today <= series.startsOn) return { kind: 'update', changes };
+  if (today <= series.startsOn) {
+    if (!changesSeriesTarget(series, changes)) return { kind: 'update', changes };
+    const { id, ...own } = series;
+    return {
+      kind: 'replace',
+      next: { ...own, ...changes },
+      movedExceptionIds: exceptions.filter((row) => row.seriesId === id).map((row) => row.id),
+      movedNoteIds: notes.filter((row) => row.seriesId === id).map((row) => row.id),
+    };
+  }
   const upcoming = nextSeriesDay(series, today);
   if (upcoming === undefined) return { kind: 'ended' };
   let startsOn = today;
