@@ -387,6 +387,61 @@ export function planSeriesEdit(
   };
 }
 
+/** What "Serie löschen" does (spec 0239). */
+export type SeriesEndPlan =
+  /** Nothing past, or nothing from today on: the series goes as a whole. */
+  | { kind: 'delete' }
+  | {
+      kind: 'end';
+      endsOn: ISODate;
+      /** Days up to `endsOn` whose Termin is not past: they are cancelled. */
+      cancel: ISODate[];
+      goneExceptionIds: Id[];
+      goneNoteIds: Id[];
+    };
+
+/**
+ * "Serie löschen" takes the Termine from today on, by the day each one stands on; the past ones stay.
+ * The series ends yesterday, or later for a Termin brought forward to a past day.
+ */
+export function planSeriesEnd(
+  series: ActivitySeries,
+  exceptions: readonly ActivitySeriesException[],
+  notes: readonly SeriesNote[],
+  today: ISODate,
+): SeriesEndPlan {
+  const own = exceptions.filter((exception) => exception.seriesId === series.id);
+  const yesterday = addDays(today, -1);
+  const past = new Set(
+    seriesOccurrences(series, own, historyStart([series], own, today), yesterday).map(
+      ({ on }) => on,
+    ),
+  );
+  const changed = new Set(own.map((exception) => exception.on));
+  const movedOn = own.filter(
+    ({ on, movedTo }) => movedTo !== undefined && movedTo >= today && isSeriesDay(series, on),
+  );
+  let next = nextSeriesDay(series, today);
+  while (next !== undefined && changed.has(next)) next = nextSeriesDay(series, addDays(next, 1));
+  if (past.size === 0 || (next === undefined && movedOn.length === 0)) return { kind: 'delete' };
+  let endsOn = [...past].reduce((last, on) => (on > last ? on : last), yesterday);
+  if (series.endsOn !== undefined && series.endsOn < endsOn) endsOn = series.endsOn;
+  const cancel = new Set(movedOn.map(({ on }) => on).filter((on) => on <= endsOn));
+  for (let on = nextSeriesDay(series, today); on !== undefined && on <= endsOn;) {
+    if (!past.has(on)) cancel.add(on);
+    on = nextSeriesDay(series, addDays(on, 1));
+  }
+  return {
+    kind: 'end',
+    endsOn,
+    cancel: [...cancel].sort(),
+    goneExceptionIds: own.filter(({ on }) => on > endsOn).map(({ id }) => id),
+    goneNoteIds: notes
+      .filter((note) => note.seriesId === series.id && note.on > endsOn)
+      .map(({ id }) => id),
+  };
+}
+
 /** Why a series cannot be saved, in the words of the form; undefined when it can. */
 export function seriesDraftProblem(
   series: Pick<ActivitySeries, 'rule' | 'startsOn' | 'endsOn'>,

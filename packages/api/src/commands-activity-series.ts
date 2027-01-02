@@ -12,6 +12,7 @@ import {
   parseSeriesEntryId,
   planDateProblem,
   planSeriesEdit,
+  planSeriesEnd,
   seriesNoteOf,
   seriesPlanEntries,
   seriesDraftProblem,
@@ -497,17 +498,53 @@ export function editActivitySeries(id: Id, changes: SeriesChanges, today: ISODat
   return plan;
 }
 
-/** "Serie löschen": every Termin goes, past ones too; its exceptions and Notizen go with it. */
-export function deleteActivitySeries(id: Id): void {
-  commit({ path: 'diff', maxDeletes: { activity_series: 1 } }, () =>
-    updateData((data) => ({
-      ...data,
-      activitySeries: data.activitySeries.filter((series) => series.id !== id),
-      activitySeriesExceptions: data.activitySeriesExceptions.filter(
-        (exception) => exception.seriesId !== id,
-      ),
-      seriesNotes: data.seriesNotes.filter((note) => note.seriesId !== id),
-    })),
+/**
+ * "Serie löschen" (spec 0239): the Termine from today on go, the past ones stay with their Notizen.
+ * A series without a past Termin, or with none from today on, goes as a whole.
+ */
+export function deleteActivitySeries(id: Id, today: ISODate): void {
+  const data = getData();
+  const series = data.activitySeries.find((candidate) => candidate.id === id);
+  if (!series) return;
+  const plan = planSeriesEnd(series, data.activitySeriesExceptions, data.seriesNotes, today);
+  if (plan.kind === 'delete') {
+    commit({ path: 'diff', maxDeletes: { activity_series: 1 } }, () =>
+      updateData((current) => ({
+        ...current,
+        activitySeries: current.activitySeries.filter((candidate) => candidate.id !== id),
+        activitySeriesExceptions: current.activitySeriesExceptions.filter(
+          (exception) => exception.seriesId !== id,
+        ),
+        seriesNotes: current.seriesNotes.filter((note) => note.seriesId !== id),
+      })),
+    );
+    return;
+  }
+  const goneExceptions = new Set(plan.goneExceptionIds);
+  const goneNotes = new Set(plan.goneNoteIds);
+  commit(
+    {
+      path: 'diff',
+      maxDeletes: {
+        activity_series_exceptions: goneExceptions.size,
+        activity_series_notes: goneNotes.size,
+      },
+    },
+    () => {
+      for (const on of plan.cancel) {
+        putException({ id: exceptionOf(id, on)?.id ?? newId(), seriesId: id, on });
+      }
+      updateData((current) => ({
+        ...current,
+        activitySeries: current.activitySeries.map((candidate) =>
+          candidate.id === id ? { ...candidate, endsOn: plan.endsOn } : candidate,
+        ),
+        activitySeriesExceptions: current.activitySeriesExceptions.filter(
+          (exception) => !goneExceptions.has(exception.id),
+        ),
+        seriesNotes: current.seriesNotes.filter((note) => !goneNotes.has(note.id)),
+      }));
+    },
   );
 }
 

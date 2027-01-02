@@ -124,7 +124,8 @@ Bearbeiten-Fenster. Herz = Favorit (persönlich), Lesezeichen = Gemerkt (Haushal
 9. Umsetzung: Löschen einer Aktivität nimmt ihre Serien mit (auch deren vergangene Termine; einzelne
    Einträge werden wie bisher Freitext); „Rückgängig“ bringt Serien und Ausnahmen zurück.
 10. Umsetzung: Ein Termin einer Serie wird nicht gezogen, sondern im Termin-Fenster verschoben;
-    „Termin absagen“ und „Serie löschen“ fragen vorher (Spec 0036).
+    „Termin absagen“ und „Serie löschen“ fragen vorher (Spec 0036). „Serie löschen“ gilt seit
+    Spec 0239 erst ab heute, vergangene Termine bleiben.
 11. Umsetzung: „Wer ist dabei?“ (optional) gibt es auch im Fenster „Einplanen“ der Aktivität und im
     Eintragsfenster; das hebt Spec 0024, REQ-006 („Aktivität ohne ‚Wer isst mit?‘“) auf. Die
     Übersicht zeigt die Termine der Serien wie der Kalender.

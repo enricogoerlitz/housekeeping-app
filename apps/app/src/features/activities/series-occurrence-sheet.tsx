@@ -38,6 +38,7 @@ import {
   isPastVisit,
   notThereHint,
   occurrenceNotesChanged,
+  planSeriesEnd,
   reminderTextCounter,
   repeatRule,
   SERIES_REMINDER_DAY_OPTIONS,
@@ -480,23 +481,38 @@ export function SeriesOccurrenceSheet(props: {
   };
   const editing = mode === 'edit' ? draft : undefined;
 
-  const remove = () =>
+  // Spec 0239: from today on only; what is past stays, unless nothing else is left of the series.
+  const remove = () => {
+    const plan = planSeriesEnd(series, exceptions, seriesNotes, today);
+    const over = plan.kind === 'delete' && series.startsOn < today;
     confirmRemoval({
       title: `Serie „${name}“ löschen?`,
-      message: 'Alle Termine der Serie verschwinden aus dem Kalender, auch vergangene.',
+      message:
+        plan.kind === 'end'
+          ? 'Ab heute verschwinden alle Termine aus dem Kalender. Vergangene bleiben.'
+          : over
+            ? 'Die Serie ist schon vorbei. Ihre vergangenen Termine verschwinden aus dem Kalender.'
+            : 'Alle Termine der Serie verschwinden aus dem Kalender.',
       confirmLabel: 'Löschen',
       testID: 'series-delete-confirm',
-      trainings: workouts.filter((workout) => workout.seriesId === series.id),
+      trainings: workouts.filter(
+        ({ seriesId, occurrenceDate }) =>
+          seriesId === series.id &&
+          (plan.kind === 'delete' ||
+            (occurrenceDate !== null &&
+              (occurrenceDate > plan.endsOn || plan.cancel.includes(occurrenceDate)))),
+      ),
       labels: {
         both: (what) => `Serie und ${what} löschen`,
         only: 'Nur die Serie löschen',
       },
       remove: (going) =>
-        removeTogether(() => deleteActivitySeries(series.id), going, {
-          message: 'Serie gelöscht',
+        removeTogether(() => deleteActivitySeries(series.id, today), going, {
+          message: plan.kind === 'end' ? 'Serie ab heute gelöscht' : 'Serie gelöscht',
           undoable: false,
         }),
     });
+  };
 
   return (
     <Sheet
