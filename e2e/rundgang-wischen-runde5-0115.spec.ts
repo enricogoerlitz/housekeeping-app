@@ -188,7 +188,11 @@ test.describe('REQ-003 (R-06): the whole year swipes', () => {
     await open(page, '/kalender?ansicht=jahr');
     await contentReady(page);
     await settle(page);
-    const trips = await page.locator(`[data-testid="year-trips"]${ACTIVE}`).first().boundingBox();
+    // Early in the year the page stands at its top, with the trips below the screen.
+    const section = page.locator(`[data-testid="year-trips"]${ACTIVE}`).first();
+    await section.evaluate((node) => node.scrollIntoView({ block: 'center' }));
+    await frames(page, 4);
+    const trips = await section.boundingBox();
     if (!trips) throw new Error('no trips');
     const y = Math.min(780, Math.round(trips.y + 20));
     const release = await hold(page, 320, y, HALF_LEFT);

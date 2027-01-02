@@ -245,6 +245,7 @@ Ablauf und Regeln: siehe `AGENTS.md`, Abschnitt „Workflow per feature“.
 | [0236](0236-wischen-ruhig/spec.md)                          | Wischen ruhig, auch im Stromsparmodus                                       | umgesetzt   |
 | [0237](0237-serien-routen-einplanen/spec.md)                | Serientermine wie normale Einträge, Routen, „Anlegen und einplanen“         | umgesetzt   |
 | [0238](0238-pdfs-am-kalendereintrag/spec.md)                | PDFs am Kalendereintrag: anhängen, in der App ansehen, teilen               | umgesetzt   |
+| [0239](0239-serie-ab-heute-loeschen/spec.md)                | Serien: löschen ab heute, Ziel ab einem Termin ändern                       | umgesetzt   |
 
 ## Welle 2 (0019–0028): Bau-Reihenfolge und Regeln
 

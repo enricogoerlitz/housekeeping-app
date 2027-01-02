@@ -494,7 +494,8 @@ alle N Wochen, monatlich an einem Tag oder jährlich am Datum des Starts, ab ein
 einem Datum oder dauerhaft, mit Tageszeit, Uhrzeit, Zusatz und wer dabei ist. Ihre **Termine**
 werden für den sichtbaren Zeitraum berechnet, nicht als Einträge gespeichert. Einen einzelnen
 Termin kann man absagen oder verschieben (eine Ausnahme); „Serie bearbeiten“ ändert nur die Termine
-ab heute, die vergangenen bleiben (Spec 0041). Jeder Termin hat seine eigene, optionale
+ab heute oder ab dem geöffneten Termin, auch das Restaurant, die Aktivität oder das Rezept; „Serie
+löschen“ nimmt nur die Termine ab heute weg (Spec 0041, 0239). Jeder Termin hat seine eigene, optionale
 [Notiz](#notiz), gespeichert zu Serie und dem eigenen Tag des Termins; ein verschobener Termin
 behält sie (Spec 0162). Die Serie selbst hat keine Notiz. Ein Termin zählt überall wie ein
 Eintrag: Er kommt auf die Einkaufsliste, lässt sich bewerten und steht unter „Gekocht“ und

@@ -138,6 +138,13 @@ describe('switching the view', () => {
     expect(switchView('week', 'year', '2026-12-28', today)).toBe('2026-01-01');
   });
 
+  it('week → year shows the year of today when the week across New Year holds today', () => {
+    expect(switchView('week', 'year', '2026-12-28', '2027-01-02')).toBe('2027-01-01');
+    expect(switchView('week', 'year', '2026-12-28', '2026-12-30')).toBe('2026-01-01');
+    // The week's Thursday already lies in the new year, today does not.
+    expect(switchView('week', 'year', '2025-12-29', '2025-12-30')).toBe('2025-01-01');
+  });
+
   it('"Heute" leads to the period with today in every view', () => {
     expect(periodContains('week', '2026-11-16', today)).toBe(true);
     expect(periodContains('week', '2026-11-23', today)).toBe(false);

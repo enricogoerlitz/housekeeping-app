@@ -124,7 +124,9 @@ test('REQ-001 to REQ-006, REQ-009: one calendar, a training at a new activity, t
   await tid(page, 'workout-calendar-apply').click();
   // The line names the Termin with its date, the day chip says „heute“.
   await expect(tid(page, 'workout-calendar')).toContainText(
-    new RegExp(`${PREFIX} John Reed · \\S+ ${TODAY.slice(8, 10)}\\.${TODAY.slice(5, 7)}\\.`),
+    new RegExp(
+      `${PREFIX} John Reed · \\S+ ${Number(TODAY.slice(8, 10))}\\.${Number(TODAY.slice(5, 7))}\\.`,
+    ),
     { timeout: 30_000 },
   );
   await expect(tid(page, 'workout-page-day')).toContainText('heute');
