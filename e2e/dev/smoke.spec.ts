@@ -197,7 +197,10 @@ test('dev smoke: every screen renders without a React warning or error', async (
   await tid(page, 'add-entry-sheet-close').click();
 
   // Month and year, and the trip window with its month calendar (spec 0010, REQ-004,
-  // REQ-005, REQ-010).
+  // REQ-005, REQ-010). The year first: the week across New Year belongs to December's month, the
+  // year always opens with today.
+  await tid(page, 'calendar-view-year').click();
+  await expect(tid(page, 'year-view')).toBeVisible();
   await tid(page, 'calendar-view-month').click();
   await expect(tid(page, 'month-phone')).toBeVisible();
   await tid(page, 'calendar-view-year').click();

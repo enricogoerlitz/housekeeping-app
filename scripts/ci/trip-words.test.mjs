@@ -18,6 +18,7 @@ const SKIP = new Set([
   'node_modules',
   '.expo',
   'dist',
+  'dist-sport',
   '.turbo',
   'coverage',
   'ios',

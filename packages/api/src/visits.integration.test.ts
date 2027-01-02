@@ -134,7 +134,7 @@ describe.skipIf(!enabled)('spec 0079: rating visits in the local stack', () => {
           .map((entry) => entry.ratings?.[enrico.userId])
           .sort(),
       ).toEqual([1, own]);
-      deleteActivitySeries(seriesId);
+      deleteActivitySeries(seriesId, getState().today);
       await settle();
     } finally {
       for (const entry of getData().planEntries) {

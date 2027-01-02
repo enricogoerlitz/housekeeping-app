@@ -5,7 +5,9 @@
 //
 //   node --test scripts/backup/workflows.test.mjs
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -105,15 +107,75 @@ describe('backup.yml', () => {
     const run = cmds.findIndex((c) => /^docker run /.test(c));
     assert.ok(strip >= 0 && run > strip, 'Rolle entfernt, bevor das Skript läuft');
     assert.match(cmds[run], /docker run --rm -i --entrypoint bash "\$PG_IMAGE" < "\$W\/dump\.sh"/);
-    const step = steps(job).find((s) => s.env?.PG_IMAGE);
     assert.match(
-      step.env.PG_IMAGE,
+      job.env.PG_IMAGE,
       /^public\.ecr\.aws\/supabase\/postgres:17[\d.]+@sha256:[0-9a-f]{64}$/,
     );
     assert.ok(
       cmds.some((c) => c === 'rm -f "$W/dump.sh"'),
       'Skript mit Zugangsdaten gelöscht',
     );
+  });
+
+  describe('the Postgres image is loaded before the dump, again when the registry refuses', () => {
+    const at = steps(job).findIndex((step) => /docker pull/.test(step.run ?? ''));
+    /** Runs the step's own script; `docker` refuses the first `refusals` times, `sleep` only notes. */
+    const load = (refusals) => {
+      const dir = mkdtempSync(path.join(tmpdir(), 'backup-pull-'));
+      const fake = (name, body) => {
+        writeFileSync(path.join(dir, name), `#!/bin/bash\n${body}\n`);
+        chmodSync(path.join(dir, name), 0o755);
+      };
+      fake(
+        'docker',
+        `echo "$*" >> "${dir}/pulls"; [ "$(wc -l < "${dir}/pulls")" -gt ${refusals} ] || { echo toomanyrequests >&2; exit 1; }`,
+      );
+      fake('sleep', `echo "$1" >> "${dir}/waits"`);
+      writeFileSync(path.join(dir, 'waits'), '');
+      try {
+        const { status, stdout } = spawnSync(
+          'bash',
+          ['-eo', 'pipefail', '-c', steps(job)[at].run],
+          {
+            encoding: 'utf8',
+            env: { PATH: `${dir}:${process.env.PATH}`, PG_IMAGE: 'image' },
+          },
+        );
+        const lines = (file) =>
+          readFileSync(path.join(dir, file), 'utf8').split('\n').filter(Boolean);
+        return { status, stdout, pulls: lines('pulls'), waits: lines('waits').map(Number) };
+      } finally {
+        rmSync(dir, { recursive: true });
+      }
+    };
+
+    test('it stands before the dump and sees no secret', () => {
+      const dump = steps(job).findIndex((step) => /supabase db dump/.test(step.run ?? ''));
+      assert.ok(at >= 0 && at < dump);
+      assert.doesNotMatch(JSON.stringify(steps(job)[at]), /secrets\./);
+    });
+
+    test('loaded at once, it does not wait', () => {
+      const { status, pulls, waits } = load(0);
+      assert.equal(status, 0);
+      assert.deepEqual(pulls, ['pull --quiet image']);
+      assert.deepEqual(waits, []);
+    });
+
+    test('refused twice, it waits longer each time and goes on', () => {
+      const { status, pulls, waits } = load(2);
+      assert.equal(status, 0);
+      assert.equal(pulls.length, 3);
+      assert.deepEqual(waits, [30, 60]);
+    });
+
+    test('refused every time, it stops after five attempts and names the cause', () => {
+      const { status, stdout, pulls, waits } = load(99);
+      assert.equal(status, 1);
+      assert.equal(pulls.length, 5);
+      assert.deepEqual(waits, [30, 60, 120, 240]);
+      assert.match(stdout, /::error::Postgres-Image/);
+    });
   });
 
   test('AC-052: roles, schema and data are dumped, data with COPY', () => {

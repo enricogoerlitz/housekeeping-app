@@ -38,9 +38,11 @@ import {
   isPastVisit,
   notThereHint,
   occurrenceNotesChanged,
+  planSeriesEnd,
   reminderTextCounter,
   repeatRule,
   SERIES_REMINDER_DAY_OPTIONS,
+  seriesEditStart,
   seriesPlanEntries,
   seriesReminderDraft,
   seriesReminderSave,
@@ -108,6 +110,7 @@ import { useActivityIcon } from './activity-photo';
 import { useOpenActivity } from './navigation';
 import { OccurrenceNotes } from './occurrence-notes';
 import { RepeatFields } from './series-fields';
+import { SeriesTargetField, targetIdOf } from './series-target-field';
 
 type Mode = 'view' | 'move' | 'edit';
 
@@ -116,6 +119,10 @@ type Mode = 'view' | 'move' | 'edit';
  * each Termin (spec 0162, REQ-001).
  */
 interface SeriesDraft {
+  /** The restaurant, activity or recipe (spec 0239, REQ-003). */
+  target: Id | undefined;
+  /** From the opened Termin on instead of today; counts only where the choice is offered. */
+  fromTermin: boolean;
   repeat: RepeatDraft;
   slotId: Id;
   startsAt: TimeOfDay | undefined;
@@ -134,6 +141,8 @@ interface SeriesErrors {
 
 function draftOf(series: ActivitySeries): SeriesDraft {
   return {
+    target: targetIdOf(series),
+    fromTermin: true,
     repeat: repeatOf(series),
     slotId: series.slotId,
     startsAt: series.startsAt,
@@ -146,21 +155,36 @@ function draftOf(series: ActivitySeries): SeriesDraft {
 }
 
 /**
- * Saves "Serie bearbeiten" for the Termine from today on, or makes the Termin `on` single when no
- * rhythm is chosen (spec 0097, REQ-002): the toast's text, or the errors to show.
+ * Saves "Serie bearbeiten" for the Termine from `start` on (today or the opened Termin, spec 0239),
+ * or makes the Termin `on` single when no rhythm is chosen (spec 0097, REQ-002): the toast's text, or
+ * the errors to show.
  */
 function saveSeries(
   series: ActivitySeries,
   on: ISODate,
   draft: SeriesDraft,
+  start: ISODate,
   today: ISODate,
 ): { message: string | undefined } | { errors: SeriesErrors } {
   const rule = repeatRule(draft.repeat);
   const { slotId, startsAt, endsAt, note, eaterIds, guests } = draft;
+  const target = series.restaurantId
+    ? { restaurantId: draft.target }
+    : series.activityId
+      ? { activityId: draft.target }
+      : { recipeId: draft.target };
   if (!rule) {
     try {
       // Spec 0162, AC-004: the entry takes the Notiz of the Termin.
-      singleFromSeries(series.id, on, { slotId, startsAt, endsAt, note, eaterIds, guests });
+      singleFromSeries(series.id, on, {
+        ...target,
+        slotId,
+        startsAt,
+        endsAt,
+        note,
+        eaterIds,
+        guests,
+      });
     } catch (caught) {
       return { errors: { save: errorMessage(caught, FAILED_MESSAGE) } };
     }
@@ -168,10 +192,14 @@ function saveSeries(
   }
   const checked = seriesReminderSave(draft.reminder);
   if (!checked.ok) return { errors: { reminder: checked.error } };
+  if (start > today && draft.repeat.until !== undefined && draft.repeat.until < start) {
+    return { errors: { save: '„Bis“ liegt vor diesem Termin.' } };
+  }
   try {
     const { kind } = editActivitySeries(
       series.id,
       {
+        ...target,
         rule,
         endsOn: draft.repeat.until,
         slotId,
@@ -182,10 +210,11 @@ function saveSeries(
         guests,
         reminder: checked.reminder,
       },
-      today,
+      start,
     );
-    // Spec 0172, REQ-001: a plain change says nothing; a split from today is news.
-    return { message: kind === 'split' ? 'Serie ab heute geändert' : undefined };
+    // Spec 0172, REQ-001: a plain change says nothing; a split is news, with its day.
+    const since = start > today ? formatPickerDate(start) : 'heute';
+    return { message: kind === 'split' ? `Serie ab ${since} geändert` : undefined };
   } catch (caught) {
     return { errors: { save: errorMessage(caught, FAILED_MESSAGE) } };
   }
@@ -223,7 +252,7 @@ function repeatOf(series: ActivitySeries): RepeatDraft {
 /**
  * A Termin of a series in the calendar (spec 0041, REQ-003): when, rhythm and who is "dabei";
  * "Termin verschieben", "Termin absagen" (AC-008), "Serie bearbeiten" for the Termine from today
- * on (AC-009), "Serie löschen" and the activity's page. Every change needs the network.
+ * or this one on (AC-009, spec 0239), "Serie löschen" and the activity's page. Every change needs the network.
  */
 export function SeriesOccurrenceSheet(props: {
   seriesId: Id;
@@ -468,9 +497,12 @@ export function SeriesOccurrenceSheet(props: {
       reminder: 'reminder' in patch ? undefined : current.reminder,
     }));
   };
+  // Spec 0239, AC-009: today, or the opened Termin when another one comes before it.
+  const laterStart = seriesEditStart(series, exceptions, props.on, today);
   const save = () => {
     if (!draft || online.disabled) return;
-    const result = saveSeries(series, props.on, draft, today);
+    const start = draft.fromTermin ? laterStart : today;
+    const result = saveSeries(series, props.on, draft, start, today);
     if ('errors' in result) {
       setErrors(result.errors);
       return;
@@ -480,23 +512,41 @@ export function SeriesOccurrenceSheet(props: {
   };
   const editing = mode === 'edit' ? draft : undefined;
 
-  const remove = () =>
+  // Spec 0239: from today on only; what is past stays, unless nothing else is left of the series.
+  const remove = () => {
+    const plan = planSeriesEnd(series, exceptions, seriesNotes, today);
     confirmRemoval({
       title: `Serie „${name}“ löschen?`,
-      message: 'Alle Termine der Serie verschwinden aus dem Kalender, auch vergangene.',
+      message:
+        plan.kind === 'end'
+          ? 'Ab heute verschwinden alle Termine aus dem Kalender. Vergangene bleiben.'
+          : plan.past
+            ? 'Die Serie ist schon vorbei. Ihre vergangenen Termine verschwinden aus dem Kalender.'
+            : 'Alle Termine der Serie verschwinden aus dem Kalender.',
       confirmLabel: 'Löschen',
       testID: 'series-delete-confirm',
-      trainings: workouts.filter((workout) => workout.seriesId === series.id),
+      trainings: workouts.filter(
+        ({ seriesId, occurrenceDate }) =>
+          seriesId === series.id &&
+          (plan.kind === 'delete' ||
+            (occurrenceDate !== null &&
+              (occurrenceDate > plan.endsOn || plan.cancel.includes(occurrenceDate)))),
+      ),
       labels: {
         both: (what) => `Serie und ${what} löschen`,
         only: 'Nur die Serie löschen',
       },
       remove: (going) =>
-        removeTogether(() => deleteActivitySeries(series.id), going, {
-          message: 'Serie gelöscht',
-          undoable: false,
-        }),
+        removeTogether(
+          () => deleteActivitySeries(series.id, today, { keepPast: plan.kind === 'end' }),
+          going,
+          {
+            message: plan.kind === 'end' ? 'Serie ab heute gelöscht' : 'Serie gelöscht',
+            undoable: false,
+          },
+        ),
     });
+  };
 
   return (
     <Sheet
@@ -557,6 +607,7 @@ export function SeriesOccurrenceSheet(props: {
         <EditForm
           series={series}
           draft={editing}
+          laterStart={laterStart > today ? laterStart : undefined}
           onChange={changeDraft}
           errors={errors}
           disabled={online.disabled}
@@ -957,6 +1008,8 @@ function Label(props: { children: string }) {
 function EditForm(props: {
   series: ActivitySeries;
   draft: SeriesDraft;
+  /** The opened Termin, when the changes may also apply from there on only (spec 0239). */
+  laterStart: ISODate | undefined;
   onChange: (patch: Partial<SeriesDraft>) => void;
   errors: SeriesErrors;
   disabled: boolean;
@@ -971,11 +1024,35 @@ function EditForm(props: {
   const examples = ENTRY_EXAMPLES[kind];
   return (
     <Stack gap={20}>
-      <Text variant="small" color="muted">
-        {draft.repeat.kind === 'none'
-          ? 'Dieser Termin wird ein Einzeltermin; spätere Termine entfallen, frühere bleiben.'
-          : 'Gilt für alle Termine ab heute; vergangene bleiben, wie sie waren.'}
-      </Text>
+      <Stack gap={10}>
+        <Text variant="small" color="muted" testID="series-edit-scope">
+          {draft.repeat.kind === 'none'
+            ? 'Dieser Termin wird ein Einzeltermin; spätere Termine entfallen, frühere bleiben.'
+            : props.laterStart && draft.fromTermin
+              ? `Gilt für alle Termine ab ${formatPickerDate(props.laterStart)}; frühere bleiben, wie sie sind.`
+              : 'Gilt für alle Termine ab heute; vergangene bleiben, wie sie waren.'}
+        </Text>
+        {props.laterStart && draft.repeat.kind !== 'none' ? (
+          <ChoiceChips
+            label="Gilt"
+            options={[
+              { value: 'termin', label: 'Ab diesem Termin' },
+              { value: 'today', label: 'Ab heute' },
+            ]}
+            value={draft.fromTermin ? 'termin' : 'today'}
+            onChange={(from) => onChange({ fromTermin: from === 'termin' })}
+            disabled={props.disabled}
+            testID="series-edit-from"
+          />
+        ) : null}
+      </Stack>
+      <SeriesTargetField
+        series={series}
+        value={draft.target}
+        onChange={(target) => onChange({ target })}
+        disabled={props.disabled}
+        hint={props.hint}
+      />
       <EaterPicker
         label={kind === 'activity' ? 'Wer ist dabei?' : undefined}
         members={members}

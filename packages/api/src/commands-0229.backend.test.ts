@@ -381,9 +381,19 @@ describe('REQ-004: removing a Termin with its plans', () => {
     await start();
     const series = await dailySeries();
     const plan = await planAtTermin(series, day(3));
-    removeWithTrainings(() => deleteActivitySeries(series), [plan]);
+    removeWithTrainings(() => deleteActivitySeries(series, day(0)), [plan]);
     await settle();
     expect(stored(plan.id)).toBeUndefined();
+  });
+
+  it('0239 AC-005: „Serie löschen“ with a past: only the plan whose Termin goes', async () => {
+    await start();
+    const series = await dailySeries(undefined, day(-7));
+    const plan = await planAtTermin(series, day(3));
+    removeWithTrainings(() => deleteActivitySeries(series, day(0)), [plan]);
+    await settle();
+    expect(stored(plan.id)).toBeUndefined();
+    expect(getData().activitySeries.find(({ id }) => id === series)?.endsOn).toBe(day(-1));
   });
 
   it('AC-020: what Nadja did while the question was open stays', async () => {

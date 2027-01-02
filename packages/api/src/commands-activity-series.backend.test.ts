@@ -1,7 +1,7 @@
 // Spec 0041: kinds, own symbol and "Merken" of activities, series with cancelled and moved
 // Termine, and "Serie bearbeiten" as one apply_changes call, through the fake server and the
 // other device's delta sync.
-import { addDays, seriesPlanEntries } from '@housekeeping/core';
+import { addDays, isoWeekday, seriesPlanEntries } from '@housekeeping/core';
 import { describe, expect, it } from 'vitest';
 
 import { H, TODAY, withBackend } from './backend-test-helpers';
@@ -237,11 +237,212 @@ describe('series (REQ-003)', () => {
     expect(fx.server.row(H, 'activity_series', id)).toMatchObject({ guests: 1 });
   });
 
+  it('0239 AC-001: "Serie löschen" keeps the past Termine and their Notiz, on both devices', async () => {
+    await fx.startEnrico();
+    const nadja = await fx.startNadja();
+    const start = addDays(TODAY, -21);
+    const id = createActivitySeries({
+      ...weekly(start),
+      rule: { type: 'weekly', every: 1, weekdays: [isoWeekday(TODAY)] },
+    });
+    await setOccurrenceNotes(id, addDays(TODAY, -14), 'Ramen');
+    await setOccurrenceNotes(id, addDays(TODAY, 7), 'Tisch');
+    cancelOccurrence(id, addDays(TODAY, -7));
+    cancelOccurrence(id, addDays(TODAY, 14));
+    await fx.settle(nadja);
+    deleteActivitySeries(id, TODAY);
+    await fx.settle(nadja);
+    const left = (data: ReturnType<typeof getData>) =>
+      seriesPlanEntries(
+        data.activitySeries.filter((series) => series.id === id),
+        data.activitySeriesExceptions,
+        addDays(TODAY, -60),
+        addDays(TODAY, 60),
+        data.seriesNotes,
+      ).map((entry) => [entry.date, entry.notes]);
+    const expected = [
+      [start, undefined],
+      [addDays(TODAY, -14), 'Ramen'],
+    ];
+    expect(left(getData())).toEqual(expected);
+    expect(left(fx.nadjaData(nadja))).toEqual(expected);
+    expect(fx.server.row(H, 'activity_series', id)?.ends_on).toBe(addDays(TODAY, -1));
+    expect(fx.server.rows(H, 'activity_series_exceptions')).toHaveLength(1);
+    expect(fx.server.rows(H, 'activity_series_notes')).toHaveLength(1);
+  });
+
+  it('0239 AC-002, AC-004: a Termin brought forward stays; deleted once more, the series is gone', async () => {
+    await fx.startEnrico();
+    const id = createActivitySeries({
+      ...weekly(addDays(TODAY, -7)),
+      rule: { type: 'weekly', every: 1, weekdays: [isoWeekday(TODAY)] },
+    });
+    moveOccurrence(id, addDays(TODAY, 7), { date: addDays(TODAY, -1) });
+    moveOccurrence(id, addDays(TODAY, -7), { date: addDays(TODAY, 3), startsAt: '19:00' });
+    await fx.settle();
+    deleteActivitySeries(id, TODAY);
+    await fx.settle();
+    const days = () =>
+      seriesPlanEntries(
+        getData().activitySeries.filter((series) => series.id === id),
+        getData().activitySeriesExceptions,
+        addDays(TODAY, -60),
+        addDays(TODAY, 60),
+      ).map((entry) => entry.date);
+    expect(days()).toEqual([addDays(TODAY, -1)]);
+    expect(
+      fx.server
+        .rows(H, 'activity_series_exceptions')
+        .map((row) => [row.on_date, row.moved_to, row.starts_at])
+        .sort(),
+    ).toEqual([
+      [addDays(TODAY, -7), null, null],
+      [TODAY, null, null],
+      [addDays(TODAY, 7), addDays(TODAY, -1), null],
+    ]);
+    deleteActivitySeries(id, TODAY);
+    await fx.settle();
+    expect(fx.server.rows(H, 'activity_series')).toEqual([]);
+    expect(fx.server.rows(H, 'activity_series_exceptions')).toEqual([]);
+  });
+
+  it('0239 AC-007, AC-008: another activity from a later Termin on, or from today', async () => {
+    await fx.startEnrico();
+    const nadja = await fx.startNadja();
+    const other = createActivity({ name: 'Klettern' });
+    const id = createActivitySeries({
+      ...weekly(addDays(TODAY, -7)),
+      rule: { type: 'weekly', every: 1, weekdays: [isoWeekday(TODAY)] },
+    });
+    await setOccurrenceNotes(id, addDays(TODAY, 21), 'neu hier');
+    await fx.settle();
+    editActivitySeries(id, { activityId: other }, addDays(TODAY, 14));
+    await fx.settle(nadja);
+    const days = () => {
+      const data = fx.nadjaData(nadja);
+      return seriesPlanEntries(
+        data.activitySeries,
+        data.activitySeriesExceptions,
+        addDays(TODAY, -7),
+        addDays(TODAY, 21),
+        data.seriesNotes,
+      )
+        .sort((a, b) => (a.date ?? '').localeCompare(b.date ?? ''))
+        .map((entry) => [entry.activityId === other ? 'neu' : 'alt', entry.notes]);
+    };
+    expect(days()).toEqual([
+      ['alt', undefined],
+      ['alt', undefined],
+      ['alt', undefined],
+      ['neu', undefined],
+      ['neu', 'neu hier'],
+    ]);
+    editActivitySeries(id, { activityId: other }, TODAY);
+    await fx.settle(nadja);
+    expect(days().map(([name]) => name)).toEqual(['alt', 'neu', 'neu', 'neu', 'neu']);
+  });
+
+  it('0239 AC-010, AC-012: not started, the whole series; never another kind', async () => {
+    await fx.startEnrico();
+    const other = createActivity({ name: 'Klettern' });
+    const id = createActivitySeries(weekly(addDays(TODAY, 7)));
+    cancelOccurrence(id, addDays(TODAY, 14));
+    await fx.settle();
+    editActivitySeries(id, { activityId: other, guests: 2 }, TODAY);
+    await fx.settle();
+    const rows = fx.server.rows(H, 'activity_series');
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ activity_id: other, guests: 2 });
+    expect(fx.server.rows(H, 'activity_series_exceptions')[0]?.series_id).toBe(rows[0]?.id);
+    const now = String(rows[0]?.id);
+    expect(() => editActivitySeries(now, { recipeId: 'rec-lasagne' }, TODAY)).toThrow();
+    expect(fx.server.rows(H, 'activity_series')).toHaveLength(1);
+  });
+
+  it('0239 AC-008: another activity leaves a Termin brought forward to the past as it was', async () => {
+    await fx.startEnrico();
+    const nadja = await fx.startNadja();
+    const other = createActivity({ name: 'Klettern' });
+    const id = createActivitySeries({
+      ...weekly(addDays(TODAY, -7)),
+      rule: { type: 'weekly', every: 1, weekdays: [isoWeekday(TODAY)] },
+    });
+    moveOccurrence(id, addDays(TODAY, 14), { date: addDays(TODAY, -1) });
+    moveOccurrence(id, addDays(TODAY, 7), { date: addDays(TODAY, 8) });
+    await setOccurrenceNotes(id, addDays(TODAY, 14), 'war gut');
+    await setOccurrenceNotes(id, addDays(TODAY, 7), 'Tisch');
+    await fx.settle();
+    editActivitySeries(id, { activityId: other }, TODAY);
+    await fx.settle(nadja);
+    const days = (data: ReturnType<typeof getData>) =>
+      seriesPlanEntries(
+        data.activitySeries,
+        data.activitySeriesExceptions,
+        addDays(TODAY, -7),
+        addDays(TODAY, 21),
+        data.seriesNotes,
+      )
+        .sort((a, b) => (a.date ?? '').localeCompare(b.date ?? ''))
+        .map((entry) => [entry.date, entry.activityId === other ? 'neu' : 'alt', entry.notes]);
+    const expected = [
+      [addDays(TODAY, -7), 'alt', undefined],
+      [addDays(TODAY, -1), 'alt', 'war gut'],
+      [TODAY, 'neu', undefined],
+      [addDays(TODAY, 8), 'neu', 'Tisch'],
+      [addDays(TODAY, 21), 'neu', undefined],
+    ];
+    expect(days(getData())).toEqual(expected);
+    expect(days(fx.nadjaData(nadja))).toEqual(expected);
+  });
+
+  it('0239 AC-001: asked for "ab heute", a series ended meanwhile keeps its past', async () => {
+    await fx.startEnrico();
+    const id = createActivitySeries({
+      ...weekly(addDays(TODAY, -7)),
+      rule: { type: 'weekly', every: 1, weekdays: [isoWeekday(TODAY)] },
+    });
+    await fx.settle();
+    // The other device deleted it while the question stood open here.
+    deleteActivitySeries(id, TODAY);
+    await fx.settle();
+    deleteActivitySeries(id, TODAY, { keepPast: true });
+    await fx.settle();
+    expect(fx.server.rows(H, 'activity_series').map((row) => row.id)).toEqual([id]);
+    deleteActivitySeries(id, TODAY);
+    await fx.settle();
+    expect(fx.server.rows(H, 'activity_series')).toEqual([]);
+  });
+
+  it('0239 AC-010: a series deleted on the other device does not come back with another target', async () => {
+    await fx.startEnrico();
+    const other = createActivity({ name: 'Klettern' });
+    const id = createActivitySeries(weekly(addDays(TODAY, 7)));
+    await fx.settle();
+    fx.server.deleteRow(H, 'activity_series', id);
+    editActivitySeries(id, { activityId: other }, TODAY);
+    await fx.settle();
+    expect(fx.server.rows(H, 'activity_series')).toEqual([]);
+    expect(getData().activitySeries).toEqual([]);
+  });
+
+  it('0239 AC-011: "Einmalig" with another activity', async () => {
+    await fx.startEnrico();
+    const other = createActivity({ name: 'Klettern' });
+    const id = createActivitySeries({
+      ...weekly(TODAY),
+      rule: { type: 'weekly', every: 1, weekdays: [isoWeekday(TODAY)] },
+    });
+    await fx.settle();
+    const entry = singleFromSeries(id, addDays(TODAY, 7), { activityId: other });
+    await fx.settle();
+    expect(fx.server.row(H, 'meal_plan_entries', entry)).toMatchObject({ activity_id: other });
+  });
+
   it('"Serie löschen" takes its exceptions along; deleting the activity takes its series', async () => {
     await fx.startEnrico();
     const id = createActivitySeries(weekly(TODAY));
     cancelOccurrence(id, addDays(TODAY, 30));
-    deleteActivitySeries(id);
+    deleteActivitySeries(id, TODAY);
     const other = createActivitySeries(weekly(TODAY));
     await fx.settle();
     expect(fx.server.rows(H, 'activity_series').map((row) => row.id)).toEqual([other]);
@@ -637,7 +838,7 @@ describe('the Notiz of a Termin (spec 0162, REQ-001, REQ-003)', () => {
     await setOccurrenceNotes(id, first, NOTES);
     await fx.settle(nadja);
     expect(fx.nadjaData(nadja).seriesNotes).toHaveLength(1);
-    deleteActivitySeries(id);
+    deleteActivitySeries(id, TODAY);
     await fx.settle(nadja);
     expect(getData().seriesNotes).toEqual([]);
     expect(fx.server.rows(H, 'activity_series_notes')).toEqual([]);

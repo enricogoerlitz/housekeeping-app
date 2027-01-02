@@ -11,6 +11,8 @@ import {
   repeatRule,
   peopleLabel,
   planSeriesEdit,
+  planSeriesEnd,
+  seriesEditStart,
   plannedDays,
   SeriesRuleSchema,
   seriesDraftProblem,
@@ -338,6 +340,103 @@ describe('firstSeriesDay (spec 0162)', () => {
   });
 });
 
+describe('planSeriesEnd', () => {
+  // A Saturday, as when Enrico deleted "Takumi, jeden Samstag" (spec 0239).
+  const today = '2027-01-02';
+  const saturdays: ActivitySeries = {
+    ...tuesdays,
+    id: 'takumi',
+    rule: { type: 'weekly', every: 1, weekdays: [6] },
+    startsOn: '2026-12-05',
+    endsOn: undefined,
+  };
+  const at = (id: string, on: string, movedTo?: string): ActivitySeriesException => ({
+    id,
+    seriesId: saturdays.id,
+    on,
+    ...(movedTo ? { movedTo } : {}),
+  });
+  /** The days left once the plan is carried out. */
+  const daysAfter = (series: ActivitySeries, exceptions: ActivitySeriesException[]) => {
+    const plan = planSeriesEnd(series, exceptions, [], today);
+    if (plan.kind === 'delete') return plan.past ? 'delete past' : 'delete';
+    const kept = exceptions.filter(
+      (exception) =>
+        !plan.goneExceptionIds.includes(exception.id) && !plan.cancel.includes(exception.on),
+    );
+    return dates({ ...series, endsOn: plan.endsOn }, '2026-11-01', '2028-01-01', [
+      ...kept,
+      ...plan.cancel.map((on) => at(`cancel-${on}`, on)),
+    ]);
+  };
+
+  it('AC-001: the past Termine stay, none from today on', () => {
+    expect(planSeriesEnd(saturdays, [], [], today)).toEqual({
+      kind: 'end',
+      endsOn: '2027-01-01',
+      cancel: [],
+      goneExceptionIds: [],
+      goneNoteIds: [],
+    });
+    expect(daysAfter(saturdays, [])).toEqual([
+      '2026-12-05',
+      '2026-12-12',
+      '2026-12-19',
+      '2026-12-26',
+    ]);
+  });
+
+  it('AC-001: Notizen and exceptions after the end go, the past ones stay', () => {
+    const notes: SeriesNote[] = [
+      { id: 'old', seriesId: 'takumi', on: '2026-12-12', notes: 'Ramen' },
+      { id: 'new', seriesId: 'takumi', on: '2027-01-09', notes: 'Tisch' },
+      { id: 'other', seriesId: 'else', on: '2027-01-09', notes: 'x' },
+    ];
+    const exceptions = [at('past', '2026-12-26'), at('future', '2027-01-16')];
+    expect(planSeriesEnd(saturdays, exceptions, notes, today)).toMatchObject({
+      goneExceptionIds: ['future'],
+      goneNoteIds: ['new'],
+    });
+  });
+
+  it('AC-002: cancelled stays cancelled, moved to a past day stays, moved to today or later goes', () => {
+    expect(
+      daysAfter(saturdays, [at('c', '2026-12-12'), at('m', '2026-12-19', '2026-12-21')]),
+    ).toEqual(['2026-12-05', '2026-12-21', '2026-12-26']);
+    expect(daysAfter(saturdays, [at('later', '2026-12-26', today)])).toEqual([
+      '2026-12-05',
+      '2026-12-12',
+      '2026-12-19',
+    ]);
+    // Brought forward to yesterday: its own day is still to come, and it did happen.
+    expect(daysAfter(saturdays, [at('early', '2027-01-09', '2027-01-01')])).toEqual([
+      '2026-12-05',
+      '2026-12-12',
+      '2026-12-19',
+      '2026-12-26',
+      '2027-01-01',
+    ]);
+  });
+
+  it('AC-003: nothing past, the whole series goes', () => {
+    expect(daysAfter({ ...saturdays, startsOn: today }, [])).toBe('delete');
+    // Begun on Wednesday, its first Saturday is today.
+    expect(daysAfter({ ...saturdays, startsOn: '2026-12-30' }, [])).toBe('delete');
+    expect(daysAfter({ ...saturdays, startsOn: '2026-12-26' }, [at('c', '2026-12-26')])).toBe(
+      'delete',
+    );
+  });
+
+  it('AC-004: nothing from today on, the whole series goes', () => {
+    expect(daysAfter({ ...saturdays, endsOn: '2027-01-01' }, [])).toBe('delete past');
+    expect(daysAfter({ ...saturdays, endsOn: today }, [at('c', today)])).toBe('delete past');
+    // One moved into the future is still to come.
+    expect(
+      daysAfter({ ...saturdays, endsOn: '2026-12-26' }, [at('m', '2026-12-26', '2027-01-05')]),
+    ).toEqual(['2026-12-05', '2026-12-12', '2026-12-19']);
+  });
+});
+
 describe('planSeriesEdit', () => {
   const exceptions: ActivitySeriesException[] = [
     { id: 'past', seriesId: tuesdays.id, on: '2026-12-08' },
@@ -349,6 +448,8 @@ describe('planSeriesEdit', () => {
     expect(plan).toEqual({
       kind: 'split',
       endsOld: '2027-01-13',
+      cancelOld: [],
+      nextExceptions: [],
       next: expect.objectContaining({
         startsOn: '2027-01-14',
         startsAt: '19:00',
@@ -417,6 +518,111 @@ describe('planSeriesEdit', () => {
     expect(planSeriesEdit(tuesdays, [], { startsAt: '19:00' }, '2027-04-01')).toEqual({
       kind: 'ended',
     });
+  });
+});
+
+describe('another target from a Termin on (spec 0239)', () => {
+  const takumi: ActivitySeries = {
+    ...tuesdays,
+    id: 'takumi',
+    activityId: undefined,
+    restaurantId: 'nine-1',
+    startsOn: '2026-12-01',
+    endsOn: undefined,
+  };
+
+  it('AC-007: the new restaurant from the chosen Termin on, the weeks before keep the old', () => {
+    const exceptions: ActivitySeriesException[] = [
+      { id: 'near', seriesId: 'takumi', on: '2027-01-12' },
+      { id: 'far', seriesId: 'takumi', on: '2027-02-02' },
+    ];
+    const plan = planSeriesEdit(takumi, exceptions, { restaurantId: 'nine-2' }, '2027-01-26');
+    expect(plan).toMatchObject({
+      kind: 'split',
+      endsOld: '2027-01-25',
+      next: { restaurantId: 'nine-2', startsOn: '2027-01-26' },
+      movedExceptionIds: ['far'],
+    });
+  });
+
+  it('AC-008: a Termin brought forward to a past day keeps the old restaurant', () => {
+    // Tue 12.1. took place on Fr 8.1., Tue 19.1. is moved to Wed 20.1.
+    const exceptions: ActivitySeriesException[] = [
+      { id: 'early', seriesId: 'takumi', on: '2027-01-12', movedTo: '2027-01-08' },
+      { id: 'later', seriesId: 'takumi', on: '2027-01-19', movedTo: '2027-01-20' },
+    ];
+    const notes: SeriesNote[] = [
+      { id: 'n', seriesId: 'takumi', on: '2027-01-12', notes: 'gut' },
+      { id: 'm', seriesId: 'takumi', on: '2027-01-19', notes: 'Tisch' },
+    ];
+    expect(
+      planSeriesEdit(takumi, exceptions, { restaurantId: 'nine-2' }, '2027-01-10', notes),
+    ).toMatchObject({
+      kind: 'split',
+      endsOld: '2027-01-12',
+      cancelOld: [],
+      nextExceptions: [{ on: '2027-01-12' }],
+      movedExceptionIds: ['later'],
+      movedNoteIds: ['m'],
+    });
+    // The days between which did not take place leave the old series, with what they had.
+    const far: ActivitySeriesException[] = [
+      { id: 'far', seriesId: 'takumi', on: '2027-01-26', movedTo: '2027-01-08' },
+      { id: 'later', seriesId: 'takumi', on: '2027-01-19', movedTo: '2027-01-20' },
+    ];
+    expect(
+      planSeriesEdit(takumi, far, { restaurantId: 'nine-2' }, '2027-01-10', notes),
+    ).toMatchObject({
+      endsOld: '2027-01-26',
+      cancelOld: ['2027-01-12', '2027-01-19'],
+      nextExceptions: [{ on: '2027-01-26' }, { on: '2027-01-19', movedTo: '2027-01-20' }],
+      movedExceptionIds: [],
+      movedNoteIds: ['n', 'm'],
+    });
+    // Also when the new end leaves no Termin of the new series.
+    expect(
+      planSeriesEdit(takumi, exceptions, { endsOn: '2027-01-09' }, '2027-01-10', notes),
+    ).toMatchObject({ endsOld: '2027-01-12', next: undefined, movedExceptionIds: [] });
+    // Not started by its rule, but its first Termin was brought forward and is over.
+    expect(
+      planSeriesEdit(
+        { ...takumi, startsOn: '2027-01-12' },
+        exceptions,
+        { restaurantId: 'nine-2' },
+        '2027-01-10',
+      ),
+    ).toMatchObject({ kind: 'split', endsOld: '2027-01-12', next: { startsOn: '2027-01-12' } });
+  });
+
+  it('AC-010: not started yet, the whole series is replaced with its exceptions and Notizen', () => {
+    const exceptions: ActivitySeriesException[] = [
+      { id: 'e', seriesId: 'takumi', on: '2026-12-08' },
+    ];
+    const notes: SeriesNote[] = [{ id: 'n', seriesId: 'takumi', on: '2026-12-15', notes: 'x' }];
+    expect(
+      planSeriesEdit(takumi, exceptions, { restaurantId: 'nine-2' }, '2026-11-20', notes),
+    ).toMatchObject({
+      kind: 'replace',
+      next: { restaurantId: 'nine-2', startsOn: '2026-12-01' },
+      movedExceptionIds: ['e'],
+      movedNoteIds: ['n'],
+    });
+    // The same restaurant again is a plain change.
+    expect(planSeriesEdit(takumi, [], { restaurantId: 'nine-1' }, '2026-11-20').kind).toBe(
+      'update',
+    );
+  });
+
+  it('AC-009: from the opened Termin only when another one comes before it', () => {
+    const start = (on: string, exceptions: ActivitySeriesException[] = []) =>
+      seriesEditStart(takumi, exceptions, on, '2027-01-02');
+    expect(start('2027-01-26')).toBe('2027-01-26');
+    expect(start('2027-01-05')).toBe('2027-01-02');
+    expect(start('2026-12-22')).toBe('2027-01-02');
+    // The one before is cancelled, so nothing comes before it.
+    expect(start('2027-01-12', [{ id: 'c', seriesId: 'takumi', on: '2027-01-05' }])).toBe(
+      '2027-01-02',
+    );
   });
 });
 

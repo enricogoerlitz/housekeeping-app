@@ -70,7 +70,8 @@ export function periodContains(view: CalendarView, start: ISODate, iso: ISODate)
 /**
  * Where a change of view leads (spec 0010, rules): week → month the month with most days of the
  * week (the one of its Thursday); month → week the week with today when today lies in the month,
- * else the week with the first; to the year its year; year → month or week the period with today
+ * else the week with the first; to the year its year, from the week with today
+ * the year of today (the week across New Year); year → month or week the period with today
  * when today lies in that year, else January or the week with 1 January. A day chosen in the
  * day window leads to its week, month or year instead (spec 0016, AC-027).
  */
@@ -83,7 +84,8 @@ export function switchView(
 ): ISODate {
   if (selected !== undefined) return periodStart(to, selected);
   const reference = from === 'week' ? addDays(startOfWeek(start), 3) : periodStart(from, start);
-  if (to === 'year') return periodStart('year', reference);
+  if (to === 'year')
+    return periodStart('year', periodContains(from, reference, today) ? today : reference);
   if (from === 'week') return periodStart(to, reference);
   return periodStart(to, periodContains(from, reference, today) ? today : reference);
 }

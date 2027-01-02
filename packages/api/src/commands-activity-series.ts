@@ -4,6 +4,8 @@
 // exceptions happen together or not at all.
 import {
   addDays,
+  changesSeriesKind,
+  changesSeriesTarget,
   checkEntryNotes,
   entryLinkFields,
   firstSeriesDay,
@@ -12,6 +14,7 @@ import {
   parseSeriesEntryId,
   planDateProblem,
   planSeriesEdit,
+  planSeriesEnd,
   seriesNoteOf,
   seriesPlanEntries,
   seriesDraftProblem,
@@ -43,6 +46,7 @@ import {
   newId,
   OfflineError,
   updateData,
+  type CommitSpec,
 } from './store';
 import { TransportError } from './transport';
 
@@ -306,9 +310,31 @@ export function adoptOccurrence(seriesId: Id, on: ISODate, id: Id = newId()): Id
   });
 }
 
+/** The other activity, recipe or restaurant in `changes`; another kind is refused (spec 0239). */
+function targetOf(series: ActivitySeries, changes: SeriesChanges): SeriesChanges {
+  if (changesSeriesKind(series, changes)) throw new Error('Die Serie behält ihre Art.');
+  if (!changesSeriesTarget(series, changes)) return {};
+  if (series.recipeId) return { recipeId: changes.recipeId };
+  return series.restaurantId
+    ? { restaurantId: changes.restaurantId }
+    : { activityId: changes.activityId };
+}
+
 /** What the form of "Serie bearbeiten" may change on the Termin that becomes single. */
 export type SingleChanges = Partial<
-  Pick<MealPlanEntry, 'slotId' | 'startsAt' | 'endsAt' | 'note' | 'notes' | 'eaterIds' | 'guests'>
+  Pick<
+    MealPlanEntry,
+    | 'slotId'
+    | 'startsAt'
+    | 'endsAt'
+    | 'note'
+    | 'notes'
+    | 'eaterIds'
+    | 'guests'
+    | 'activityId'
+    | 'recipeId'
+    | 'restaurantId'
+  >
 >;
 
 /**
@@ -320,11 +346,12 @@ export function singleFromSeries(seriesId: Id, on: ISODate, changes: SingleChang
   const data = getData();
   const series = data.activitySeries.find((candidate) => candidate.id === seriesId);
   if (!series) throw new Error('Die Serie gibt es nicht mehr.');
+  const target = targetOf(series, changes);
   const own = data.activitySeriesExceptions.filter((exception) => exception.seriesId === seriesId);
   const existing = own.find((exception) => exception.on === on);
   const day = existing?.movedTo ?? on;
   const termin = seriesPlanEntries(
-    [series],
+    [{ ...series, ...target }],
     existing ? [existing] : [],
     day,
     day,
@@ -429,13 +456,15 @@ export function restoreOccurrence(seriesId: Id, on: ISODate): void {
 }
 
 /**
- * AC-009: "Serie bearbeiten" changes the Termine from today on; the past keeps its values. A
- * series that has not started is changed as a whole. Throws when no Termin is left.
+ * AC-009: "Serie bearbeiten" changes the Termine from `today` on, or from a later Termin (spec 0239,
+ * REQ-003); what is before keeps its values. A series that has not started is changed as a whole.
+ * Throws when no Termin is left.
  */
 export function editActivitySeries(id: Id, changes: SeriesChanges, today: ISODate): SeriesEditPlan {
   const data = getData();
   const series = data.activitySeries.find((candidate) => candidate.id === id);
   if (!series) throw new Error(NO_FUTURE);
+  targetOf(series, changes);
   const clean: SeriesChanges = {
     ...changes,
     ...('note' in changes ? { note: trimmedNote(changes.note) } : {}),
@@ -449,8 +478,23 @@ export function editActivitySeries(id: Id, changes: SeriesChanges, today: ISODat
     data.seriesNotes,
   );
   if (plan.kind === 'ended') throw new Error(NO_FUTURE);
+  const replaced = plan.kind === 'replace';
+  // A delete of a missing row is no error: deleted on another device, the series would come back as
+  // `next`. The update before it is refused then (`row_not_found`), and nothing is written.
+  const send: Extract<CommitSpec<unknown>, { path: 'diff' }>['send'] = replaced
+    ? (transport, householdId, ops) =>
+        transport.applyChanges(householdId, [
+          {
+            kind: 'patch',
+            table: 'activity_series',
+            id,
+            changes: { ends_on: series.endsOn ?? null },
+          },
+          ...ops,
+        ])
+    : undefined;
   const change = () =>
-    commit({ path: 'diff' }, () => {
+    commit({ path: 'diff', maxDeletes: { activity_series: replaced ? 1 : 0 }, send }, () => {
       if (plan.kind === 'update') {
         updateData((current) => ({
           ...current,
@@ -461,14 +505,24 @@ export function editActivitySeries(id: Id, changes: SeriesChanges, today: ISODat
         return id;
       }
       const next = plan.next ? { ...plan.next, id: newId() } : undefined;
+      if (plan.kind === 'split') {
+        for (const on of plan.cancelOld) {
+          putException({ id: exceptionOf(id, on)?.id ?? newId(), seriesId: id, on });
+        }
+        for (const exception of next ? plan.nextExceptions : []) {
+          putException({ ...exception, id: newId(), seriesId: next?.id ?? id });
+        }
+      }
       const moved = new Set(plan.movedExceptionIds);
       const movedNotes = new Set(plan.movedNoteIds);
       updateData((current) => ({
         ...current,
         activitySeries: [
-          ...current.activitySeries.map((candidate) =>
-            candidate.id === id ? { ...candidate, endsOn: plan.endsOld } : candidate,
-          ),
+          ...(plan.kind === 'replace'
+            ? current.activitySeries.filter((candidate) => candidate.id !== id)
+            : current.activitySeries.map((candidate) =>
+                candidate.id === id ? { ...candidate, endsOn: plan.endsOld } : candidate,
+              )),
           ...(next ? [next] : []),
         ],
         activitySeriesExceptions: next
@@ -487,8 +541,14 @@ export function editActivitySeries(id: Id, changes: SeriesChanges, today: ISODat
     });
   withTrainings(
     change,
-    (workout) =>
-      workout.seriesId === id && workout.occurrenceDate !== null && workout.occurrenceDate >= today,
+    ({ seriesId, occurrenceDate }) =>
+      seriesId === id &&
+      occurrenceDate !== null &&
+      occurrenceDate >= today &&
+      // The one of a Termin that stays in the old series stays with it.
+      (plan.kind !== 'split' ||
+        occurrenceDate > plan.endsOld ||
+        plan.cancelOld.includes(occurrenceDate)),
     (workout, seriesId) =>
       seriesId === undefined || workout.occurrenceDate === null
         ? undefined
@@ -497,17 +557,59 @@ export function editActivitySeries(id: Id, changes: SeriesChanges, today: ISODat
   return plan;
 }
 
-/** "Serie löschen": every Termin goes, past ones too; its exceptions and Notizen go with it. */
-export function deleteActivitySeries(id: Id): void {
-  commit({ path: 'diff', maxDeletes: { activity_series: 1 } }, () =>
-    updateData((data) => ({
-      ...data,
-      activitySeries: data.activitySeries.filter((series) => series.id !== id),
-      activitySeriesExceptions: data.activitySeriesExceptions.filter(
-        (exception) => exception.seriesId !== id,
-      ),
-      seriesNotes: data.seriesNotes.filter((note) => note.seriesId !== id),
-    })),
+/**
+ * "Serie löschen" (spec 0239): the Termine from today on go, the past ones stay with their Notizen.
+ * A series without a past Termin, or with none from today on, goes as a whole. `keepPast`: the person
+ * was told that the past stays; a series another device ended meanwhile is then left as it is.
+ */
+export function deleteActivitySeries(
+  id: Id,
+  today: ISODate,
+  { keepPast = false }: { keepPast?: boolean } = {},
+): void {
+  const data = getData();
+  const series = data.activitySeries.find((candidate) => candidate.id === id);
+  if (!series) return;
+  const plan = planSeriesEnd(series, data.activitySeriesExceptions, data.seriesNotes, today);
+  if (plan.kind === 'delete') {
+    if (keepPast && plan.past) return;
+    commit({ path: 'diff', maxDeletes: { activity_series: 1 } }, () =>
+      updateData((current) => ({
+        ...current,
+        activitySeries: current.activitySeries.filter((candidate) => candidate.id !== id),
+        activitySeriesExceptions: current.activitySeriesExceptions.filter(
+          (exception) => exception.seriesId !== id,
+        ),
+        seriesNotes: current.seriesNotes.filter((note) => note.seriesId !== id),
+      })),
+    );
+    return;
+  }
+  const goneExceptions = new Set(plan.goneExceptionIds);
+  const goneNotes = new Set(plan.goneNoteIds);
+  commit(
+    {
+      path: 'diff',
+      maxDeletes: {
+        activity_series_exceptions: goneExceptions.size,
+        activity_series_notes: goneNotes.size,
+      },
+    },
+    () => {
+      for (const on of plan.cancel) {
+        putException({ id: exceptionOf(id, on)?.id ?? newId(), seriesId: id, on });
+      }
+      updateData((current) => ({
+        ...current,
+        activitySeries: current.activitySeries.map((candidate) =>
+          candidate.id === id ? { ...candidate, endsOn: plan.endsOn } : candidate,
+        ),
+        activitySeriesExceptions: current.activitySeriesExceptions.filter(
+          (exception) => !goneExceptions.has(exception.id),
+        ),
+        seriesNotes: current.seriesNotes.filter((note) => !goneNotes.has(note.id)),
+      }));
+    },
   );
 }
 

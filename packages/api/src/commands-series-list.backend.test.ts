@@ -163,7 +163,7 @@ describe('a Termin of a series on the shopping list (spec 0237)', () => {
     const { seriesId, terminId } = await lasagneFridays();
     const rows = pantryCheckRows([terminId]);
     const before = lasagneEntries().length;
-    deleteActivitySeries(seriesId);
+    deleteActivitySeries(seriesId, TODAY);
     expect(addPlannedToList(rows)).toBe(rows.length);
     await fx.settle();
     expect(lasagneEntries()).toHaveLength(before);
