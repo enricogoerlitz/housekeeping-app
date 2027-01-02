@@ -75,7 +75,9 @@ Termin. Quelle: Enrico, 02.01.2027. Offline: nur online, wie „Serie bearbeiten
    keine Migration, und die Historie kann nicht kippen.
 6. Nach einer Änderung sind es zwei Serien. „Serie löschen“ trifft die des geöffneten Termins; die
    andere bleibt (vergangen oder ab dem späteren Termin).
-7. Neues anlegen geht in der Suche nicht; fehlt das Restaurant, legt man es zuerst an.
+7. Ein auf einen vergangenen Tag vorgezogener Termin bleibt auch beim Ändern, wie er war: Die alte Serie
+   endet dann erst an seinem eigentlichen Tag, die übrigen Tage bis dahin sind in ihr abgesagt.
+8. Neues anlegen geht in der Suche nicht; fehlt das Restaurant, legt man es zuerst an.
 
 ## Daten
 
@@ -84,12 +86,14 @@ Notizen nach dem Ende. Keine Schema-Änderung, keine neuen Rechte (RLS unveränd
 
 ## Risiken
 
-| Risiko                                           | Gegenmaßnahme                                       | Test                              |
-| ------------------------------------------------ | --------------------------------------------------- | --------------------------------- |
-| Vergangenes geht doch verloren                   | Plan als reine Funktion, Vergleich vorher/nachher   | `planSeriesEnd` AC-001, AC-002    |
-| Es bleiben Termine ab heute stehen               | derselbe Vergleich ab heute                         | `planSeriesEnd` AC-001, AC-002    |
-| Mehr Zeilen als geplant werden gelöscht          | `maxDeletes` genau nach Plan                        | `commands-activity-series` AC-001 |
-| Fremder Haushalt, abgemeldet, abgelehntes Ändern | unverändert: RLS und Rücknahme abgelehnter Schritte | pgTAP und Tests von `store`       |
+| Risiko                                              | Gegenmaßnahme                                       | Test                              |
+| --------------------------------------------------- | --------------------------------------------------- | --------------------------------- |
+| Vergangenes geht doch verloren                      | Plan als reine Funktion, Vergleich vorher/nachher   | `planSeriesEnd` AC-001, AC-002    |
+| Es bleiben Termine ab heute stehen                  | derselbe Vergleich ab heute                         | `planSeriesEnd` AC-001, AC-002    |
+| Serie endet anderswo, während die Frage offen steht | Bestätigtes „ab heute“ löscht nie Vergangenes       | `commands-activity-series` AC-001 |
+| Anderswo gelöschte Serie lebt wieder auf            | Änderung an der alten Zeile geht dem Tausch voraus  | `commands-activity-series` AC-010 |
+| Mehr Zeilen als geplant werden gelöscht             | `maxDeletes` genau nach Plan                        | `commands-activity-series` AC-001 |
+| Fremder Haushalt, abgemeldet, abgelehntes Ändern    | unverändert: RLS und Rücknahme abgelehnter Schritte | pgTAP und Tests von `store`       |
 
 ## Umsetzung
 
@@ -102,6 +106,8 @@ Notizen nach dem Ende. Keine Schema-Änderung, keine neuen Rechte (RLS unveränd
 
 ## Nachweis
 
+- **Sicherheitsprüfung** des Diffs: kein Zugriff über Haushalte hinweg; drei Funde (zwei mittel, einer niedrig) behoben,
+  siehe Entscheidung 7 und „Risiken“.
 - **Tests:** `activity-series.test.ts`, `commands-activity-series.backend.test.ts`, `commands-0229.backend.test.ts`,
   `visits.integration.test.ts`; neue Tests zuerst rot gezeigt. Browser-Test `rundgang-serie-bearbeiten-0126.spec.ts` auf
   Handy- und Desktop-Breite: Ziel ab einem späteren Termin ändern, Früheres bleibt, Serie ab heute löschen.

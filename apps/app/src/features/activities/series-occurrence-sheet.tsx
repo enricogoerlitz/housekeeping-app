@@ -537,10 +537,14 @@ export function SeriesOccurrenceSheet(props: {
         only: 'Nur die Serie löschen',
       },
       remove: (going) =>
-        removeTogether(() => deleteActivitySeries(series.id, today), going, {
-          message: plan.kind === 'end' ? 'Serie ab heute gelöscht' : 'Serie gelöscht',
-          undoable: false,
-        }),
+        removeTogether(
+          () => deleteActivitySeries(series.id, today, { keepPast: plan.kind === 'end' }),
+          going,
+          {
+            message: plan.kind === 'end' ? 'Serie ab heute gelöscht' : 'Serie gelöscht',
+            undoable: false,
+          },
+        ),
     });
   };
 

@@ -46,6 +46,7 @@ import {
   newId,
   OfflineError,
   updateData,
+  type CommitSpec,
 } from './store';
 import { TransportError } from './transport';
 
@@ -478,8 +479,22 @@ export function editActivitySeries(id: Id, changes: SeriesChanges, today: ISODat
   );
   if (plan.kind === 'ended') throw new Error(NO_FUTURE);
   const replaced = plan.kind === 'replace';
+  // A delete of a missing row is no error: deleted on another device, the series would come back as
+  // `next`. The update before it is refused then (`row_not_found`), and nothing is written.
+  const send: Extract<CommitSpec<unknown>, { path: 'diff' }>['send'] = replaced
+    ? (transport, householdId, ops) =>
+        transport.applyChanges(householdId, [
+          {
+            kind: 'patch',
+            table: 'activity_series',
+            id,
+            changes: { ends_on: series.endsOn ?? null },
+          },
+          ...ops,
+        ])
+    : undefined;
   const change = () =>
-    commit({ path: 'diff', maxDeletes: { activity_series: replaced ? 1 : 0 } }, () => {
+    commit({ path: 'diff', maxDeletes: { activity_series: replaced ? 1 : 0 }, send }, () => {
       if (plan.kind === 'update') {
         updateData((current) => ({
           ...current,
@@ -490,6 +505,14 @@ export function editActivitySeries(id: Id, changes: SeriesChanges, today: ISODat
         return id;
       }
       const next = plan.next ? { ...plan.next, id: newId() } : undefined;
+      if (plan.kind === 'split') {
+        for (const on of plan.cancelOld) {
+          putException({ id: exceptionOf(id, on)?.id ?? newId(), seriesId: id, on });
+        }
+        for (const exception of next ? plan.nextExceptions : []) {
+          putException({ ...exception, id: newId(), seriesId: next?.id ?? id });
+        }
+      }
       const moved = new Set(plan.movedExceptionIds);
       const movedNotes = new Set(plan.movedNoteIds);
       updateData((current) => ({
@@ -518,8 +541,14 @@ export function editActivitySeries(id: Id, changes: SeriesChanges, today: ISODat
     });
   withTrainings(
     change,
-    (workout) =>
-      workout.seriesId === id && workout.occurrenceDate !== null && workout.occurrenceDate >= today,
+    ({ seriesId, occurrenceDate }) =>
+      seriesId === id &&
+      occurrenceDate !== null &&
+      occurrenceDate >= today &&
+      // The one of a Termin that stays in the old series stays with it.
+      (plan.kind !== 'split' ||
+        occurrenceDate > plan.endsOld ||
+        plan.cancelOld.includes(occurrenceDate)),
     (workout, seriesId) =>
       seriesId === undefined || workout.occurrenceDate === null
         ? undefined
@@ -530,14 +559,20 @@ export function editActivitySeries(id: Id, changes: SeriesChanges, today: ISODat
 
 /**
  * "Serie löschen" (spec 0239): the Termine from today on go, the past ones stay with their Notizen.
- * A series without a past Termin, or with none from today on, goes as a whole.
+ * A series without a past Termin, or with none from today on, goes as a whole. `keepPast`: the person
+ * was told that the past stays; a series another device ended meanwhile is then left as it is.
  */
-export function deleteActivitySeries(id: Id, today: ISODate): void {
+export function deleteActivitySeries(
+  id: Id,
+  today: ISODate,
+  { keepPast = false }: { keepPast?: boolean } = {},
+): void {
   const data = getData();
   const series = data.activitySeries.find((candidate) => candidate.id === id);
   if (!series) return;
   const plan = planSeriesEnd(series, data.activitySeriesExceptions, data.seriesNotes, today);
   if (plan.kind === 'delete') {
+    if (keepPast && plan.past) return;
     commit({ path: 'diff', maxDeletes: { activity_series: 1 } }, () =>
       updateData((current) => ({
         ...current,

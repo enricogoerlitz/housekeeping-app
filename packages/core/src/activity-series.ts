@@ -352,14 +352,18 @@ export type SeriesEditPlan =
       movedNoteIds: Id[];
     }
   /**
-   * End the series yesterday and start `next` (none when the new end lies before it) for the
+   * End the series yesterday (later for a Termin brought forward to a past day) and start `next` (none when the new end lies before it) for the
    * Termine from today on; the exceptions and Notizen (spec 0162, AC-005) of those Termine move to
    * `next`.
    */
   | {
       kind: 'split';
       endsOld: ISODate;
+      /** Days of the old series up to `endsOld` which do not stay there (spec 0239, AC-008). */
+      cancelOld: ISODate[];
       next?: Omit<ActivitySeries, 'id'>;
+      /** Exceptions `next` needs of its own for days up to `endsOld`. */
+      nextExceptions: Omit<ActivitySeriesException, 'id' | 'seriesId'>[];
       movedExceptionIds: Id[];
       movedNoteIds: Id[];
     }
@@ -401,40 +405,63 @@ export function planSeriesEdit(
   today: ISODate,
   notes: readonly SeriesNote[] = [],
 ): SeriesEditPlan {
-  if (today <= series.startsOn) {
+  // Brought forward to a day before: it stays as it was, though its own day is still to come.
+  const own = exceptions.filter((exception) => exception.seriesId === series.id);
+  const stays = new Set(
+    own
+      .filter(
+        ({ on, movedTo }) =>
+          on >= today && movedTo !== undefined && movedTo < today && isSeriesDay(series, on),
+      )
+      .map(({ on }) => on),
+  );
+  if (today <= series.startsOn && stays.size === 0) {
     if (!changesSeriesTarget(series, changes)) return { kind: 'update', changes };
-    const { id, ...own } = series;
+    const { id, ...same } = series;
     return {
       kind: 'replace',
-      next: { ...own, ...changes },
-      movedExceptionIds: exceptions.filter((row) => row.seriesId === id).map((row) => row.id),
+      next: { ...same, ...changes },
+      movedExceptionIds: own.map((row) => row.id),
       movedNoteIds: notes.filter((row) => row.seriesId === id).map((row) => row.id),
     };
   }
-  const upcoming = nextSeriesDay(series, today);
+  const from = today > series.startsOn ? today : series.startsOn;
+  const upcoming = nextSeriesDay(series, from);
   if (upcoming === undefined) return { kind: 'ended' };
-  let startsOn = today;
+  let startsOn = from;
   if (series.rule.type === 'yearly') startsOn = upcoming;
   else if (series.rule.type === 'weekly' && series.rule.every > 1) {
     const week = startOfWeek(upcoming);
-    startsOn = week > today ? week : today;
+    startsOn = week > from ? week : from;
   }
   const { id: _id, ...rest } = series;
   const next: Omit<ActivitySeries, 'id'> = { ...rest, ...changes, startsOn };
   const endsBefore = next.endsOn !== undefined && next.endsOn < startsOn;
+  const endsOld = [...stays].reduce((last, on) => (on > last ? on : last), addDays(today, -1));
+  const cancelOld: ISODate[] = [];
+  for (let on = nextSeriesDay(series, from); on !== undefined && on <= endsOld;) {
+    if (!stays.has(on)) cancelOld.push(on);
+    on = nextSeriesDay(series, addDays(on, 1));
+  }
   return {
     kind: 'split',
-    endsOld: addDays(today, -1),
+    endsOld,
+    cancelOld,
     next: endsBefore ? undefined : next,
+    nextExceptions: endsBefore
+      ? []
+      : own
+          .filter(({ on }) => on >= today && on <= endsOld)
+          .map(({ id: _own, seriesId: _old, ...exception }) =>
+            stays.has(exception.on) ? { on: exception.on } : exception,
+          ),
     movedExceptionIds: endsBefore
       ? []
-      : exceptions
-          .filter((exception) => exception.seriesId === series.id && exception.on >= today)
-          .map((exception) => exception.id),
+      : own.filter(({ on }) => on >= today && on > endsOld).map(({ id }) => id),
     movedNoteIds: endsBefore
       ? []
       : notes
-          .filter((note) => note.seriesId === series.id && note.on >= today)
+          .filter((note) => note.seriesId === series.id && note.on >= today && !stays.has(note.on))
           .map((note) => note.id),
   };
 }

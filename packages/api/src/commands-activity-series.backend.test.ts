@@ -359,6 +359,72 @@ describe('series (REQ-003)', () => {
     expect(fx.server.rows(H, 'activity_series')).toHaveLength(1);
   });
 
+  it('0239 AC-008: another activity leaves a Termin brought forward to the past as it was', async () => {
+    await fx.startEnrico();
+    const nadja = await fx.startNadja();
+    const other = createActivity({ name: 'Klettern' });
+    const id = createActivitySeries({
+      ...weekly(addDays(TODAY, -7)),
+      rule: { type: 'weekly', every: 1, weekdays: [isoWeekday(TODAY)] },
+    });
+    moveOccurrence(id, addDays(TODAY, 14), { date: addDays(TODAY, -1) });
+    moveOccurrence(id, addDays(TODAY, 7), { date: addDays(TODAY, 8) });
+    await setOccurrenceNotes(id, addDays(TODAY, 14), 'war gut');
+    await setOccurrenceNotes(id, addDays(TODAY, 7), 'Tisch');
+    await fx.settle();
+    editActivitySeries(id, { activityId: other }, TODAY);
+    await fx.settle(nadja);
+    const days = (data: ReturnType<typeof getData>) =>
+      seriesPlanEntries(
+        data.activitySeries,
+        data.activitySeriesExceptions,
+        addDays(TODAY, -7),
+        addDays(TODAY, 21),
+        data.seriesNotes,
+      )
+        .sort((a, b) => (a.date ?? '').localeCompare(b.date ?? ''))
+        .map((entry) => [entry.date, entry.activityId === other ? 'neu' : 'alt', entry.notes]);
+    const expected = [
+      [addDays(TODAY, -7), 'alt', undefined],
+      [addDays(TODAY, -1), 'alt', 'war gut'],
+      [TODAY, 'neu', undefined],
+      [addDays(TODAY, 8), 'neu', 'Tisch'],
+      [addDays(TODAY, 21), 'neu', undefined],
+    ];
+    expect(days(getData())).toEqual(expected);
+    expect(days(fx.nadjaData(nadja))).toEqual(expected);
+  });
+
+  it('0239 AC-001: asked for "ab heute", a series ended meanwhile keeps its past', async () => {
+    await fx.startEnrico();
+    const id = createActivitySeries({
+      ...weekly(addDays(TODAY, -7)),
+      rule: { type: 'weekly', every: 1, weekdays: [isoWeekday(TODAY)] },
+    });
+    await fx.settle();
+    // The other device deleted it while the question stood open here.
+    deleteActivitySeries(id, TODAY);
+    await fx.settle();
+    deleteActivitySeries(id, TODAY, { keepPast: true });
+    await fx.settle();
+    expect(fx.server.rows(H, 'activity_series').map((row) => row.id)).toEqual([id]);
+    deleteActivitySeries(id, TODAY);
+    await fx.settle();
+    expect(fx.server.rows(H, 'activity_series')).toEqual([]);
+  });
+
+  it('0239 AC-010: a series deleted on the other device does not come back with another target', async () => {
+    await fx.startEnrico();
+    const other = createActivity({ name: 'Klettern' });
+    const id = createActivitySeries(weekly(addDays(TODAY, 7)));
+    await fx.settle();
+    fx.server.deleteRow(H, 'activity_series', id);
+    editActivitySeries(id, { activityId: other }, TODAY);
+    await fx.settle();
+    expect(fx.server.rows(H, 'activity_series')).toEqual([]);
+    expect(getData().activitySeries).toEqual([]);
+  });
+
   it('0239 AC-011: "Einmalig" with another activity', async () => {
     await fx.startEnrico();
     const other = createActivity({ name: 'Klettern' });
