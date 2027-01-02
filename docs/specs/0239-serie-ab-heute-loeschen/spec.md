@@ -1,5 +1,5 @@
 ---
-status: freigegeben
+status: umgesetzt
 datum: 2027-01-02
 ---
 
@@ -93,9 +93,17 @@ Notizen nach dem Ende. Keine Schema-Änderung, keine neuen Rechte (RLS unveränd
 
 ## Umsetzung
 
-- [ ] 1. `planSeriesEnd` in core (AC-001 bis AC-005)
-- [ ] 2. `deleteActivitySeries` nach dem Plan (AC-001 bis AC-004)
-- [ ] 3. Frage im Fenster (AC-004 bis AC-006)
-- [ ] 4. Ziel und Beginn in `planSeriesEdit`, `editActivitySeries`, `singleFromSeries` (AC-007 bis AC-012)
-- [ ] 5. Feld und „Gilt“ im Fenster (AC-007 bis AC-009)
-- [ ] Nachweis: `pnpm format:check && pnpm check && pnpm build:web` grün, selbst durchgeklickt
+- [x] 1. `planSeriesEnd` in core (AC-001 bis AC-005)
+- [x] 2. `deleteActivitySeries` nach dem Plan (AC-001 bis AC-004)
+- [x] 3. Frage im Fenster (AC-004 bis AC-006)
+- [x] 4. Ziel und Beginn in `planSeriesEdit`, `editActivitySeries`, `singleFromSeries` (AC-007 bis AC-012)
+- [x] 5. Feld und „Gilt“ im Fenster (AC-007 bis AC-009)
+- [x] Nachweis: `pnpm format:check && pnpm check && pnpm build:web` grün, selbst durchgeklickt
+
+## Nachweis
+
+- **Tests:** `activity-series.test.ts`, `commands-activity-series.backend.test.ts`, `commands-0229.backend.test.ts`,
+  `visits.integration.test.ts`; neue Tests zuerst rot gezeigt. Browser-Test `rundgang-serie-bearbeiten-0126.spec.ts` auf
+  Handy- und Desktop-Breite: Ziel ab einem späteren Termin ändern, Früheres bleibt, Serie ab heute löschen.
+- **Beim vollen Browser-Lauf am 02.01.2027 gefunden und behoben** (`switchView`, Regeln aus Spec 0010): In der Woche über
+  Neujahr öffnete „Jahr“ das alte Jahr. Jetzt zählt das Jahr von heute, wenn heute in der gezeigten Woche liegt.
